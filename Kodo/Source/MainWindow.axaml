@@ -5562,7 +5562,7 @@
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="Back up or restore your settings, or show the first-launch prompts again." />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
                                             <Button Classes="chrome"
                                                     Click="BackupSettingsDataButton_OnClick"
                                                     ToolTip.Tip="Regenerate the settings backup file (kodosettings.json.bak) from your current settings"
@@ -5595,7 +5595,7 @@
                                                     ToolTip.Tip="Make the first-launch tutorial, data tracking prompt, and privacy policy prompt show again"
                                                     AutomationProperties.Name="Make the first-launch tutorial, data tracking prompt, and privacy policy prompt show again"
                                                     Content="Reset Tutorial &amp; Consent Prompts" />
-                                        </StackPanel>
+                                        </WrapPanel>
 
                                         <TextBlock Classes="settingsgroupheader"
                                                    Margin="0,8,0,0"
