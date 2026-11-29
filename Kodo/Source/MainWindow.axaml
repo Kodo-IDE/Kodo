@@ -5476,6 +5476,16 @@
                                                     Content="Clear Settings Backup"
                                                     IsVisible="{Binding HasSettingsBackupFile}" />
                                             <Button Classes="chrome"
+                                                    Click="ExportSettingsButton_OnClick"
+                                                    ToolTip.Tip="Save your current settings to a JSON file"
+                                                    AutomationProperties.Name="Save your current settings to a JSON file"
+                                                    Content="Export Settings" />
+                                            <Button Classes="chrome"
+                                                    Click="ImportSettingsButton_OnClick"
+                                                    ToolTip.Tip="Replace your settings with a previously exported JSON file and relaunch Kodo"
+                                                    AutomationProperties.Name="Replace your settings with a previously exported JSON file and relaunch Kodo"
+                                                    Content="Import Settings" />
+                                            <Button Classes="chrome"
                                                     Click="ResetTutorialPromptsButton_OnClick"
                                                     ToolTip.Tip="Make the first-launch tutorial, data tracking prompt, and privacy policy prompt show again"
                                                     AutomationProperties.Name="Make the first-launch tutorial, data tracking prompt, and privacy policy prompt show again"
@@ -5978,7 +5988,7 @@
                             <DataTemplate x:DataType="kodoModels:QuickActionItem" x:CompileBindings="True">
                                 <Button Classes="activity quickaction"
                                         AutomationProperties.Name="{Binding Title}"
-                                        ToolTip.Tip="{Binding Title}"
+                                        ToolTip.Tip="{Binding Tooltip}"
                                         Tag="{Binding Id}"
                                         Click="QuickAction_OnClick">
                                     <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -6230,6 +6240,8 @@
                                                 <MenuItem Header="Duplicate in Other Pane"
                                                           Tag="{Binding}"
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
+                                                <MenuItem Header="Reopen Closed File"
+                                                          Click="ReopenClosedTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close File"
                                                           Tag="{Binding}"
@@ -7402,6 +7414,8 @@
                                                 <MenuItem Header="Duplicate in Other Pane"
                                                           Tag="{Binding}"
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
+                                                <MenuItem Header="Reopen Closed File"
+                                                          Click="ReopenClosedTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -7555,6 +7569,8 @@
                                                 <MenuItem Header="Duplicate in Other Pane"
                                                           Tag="{Binding}"
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
+                                                <MenuItem Header="Reopen Closed File"
+                                                          Click="ReopenClosedTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -7970,6 +7986,8 @@
                                                 <MenuItem Header="Duplicate in Other Pane"
                                                           Tag="{Binding}"
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
+                                                <MenuItem Header="Reopen Closed File"
+                                                          Click="ReopenClosedTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -9787,6 +9805,12 @@ ToolTip.Tip="{Binding Path}" />
                                      KeyDown="SearchResultsListBox_OnKeyDown"
                                      DoubleTapped="SearchResultsListBox_OnDoubleTapped"
                                      SelectionChanged="SearchResultsListBox_OnSelectionChanged">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Bookmark All Results"
+                                                  Click="BookmarkAllSearchResultsMenuItem_OnClick" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="kodoModels:SearchDisplayItem" x:CompileBindings="True">
                                         <Border Background="Transparent">

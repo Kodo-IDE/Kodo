@@ -1618,6 +1618,29 @@ public partial class MainWindow
         };
     }
 
+    private async Task RestartLanguageServersAsync()
+    {
+        if (!LspEnabled)
+        {
+            ShowStatusBarMessage("Language servers are disabled.");
+            return;
+        }
+
+        var documents = OpenTabs
+            .Where(tab => !tab.IsUntitled && !string.IsNullOrWhiteSpace(tab.Path) && tab.Document is not null)
+            .Select(tab => tab.Path!)
+            .Distinct(FileSystemPaths.Comparer)
+            .ToList();
+
+        await _lspManager.ShutdownAllAsync("restart requested");
+        if (documents.Count > 0)
+            await ReopenLspDocumentsAfterExitAsync(documents);
+
+        ShowStatusBarMessage(documents.Count == 0
+            ? "Language servers restarted."
+            : $"Language servers restarted for {documents.Count} file{(documents.Count == 1 ? string.Empty : "s")}.");
+    }
+
     private async Task ReopenLspDocumentsAfterExitAsync(IReadOnlyList<string> documents)
     {
         foreach (var path in documents)
