@@ -971,6 +971,8 @@ public partial class MainWindow
         var secondaryTab = FindPersistedPaneTab(_startupSecondaryPaneTabPath, _secondaryEditorPane) ?? FindTab(_startupSecondaryPaneTabPath) ??
             (_startupActivePaneIsSecondary ? activeTab : null) ??
             OpenTabs.FirstOrDefault(tab => !ReferenceEquals(tab, primaryTab));
+        if (ReferenceEquals(secondaryTab, primaryTab))
+            secondaryTab = null;
         foreach (var tab in OpenTabs)
         {
             if (!_editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab))
@@ -992,6 +994,13 @@ public partial class MainWindow
             if (primaryNeedsContentRestore)
                 await SetEditorTabContentSafelyAsync(primaryTab, activationVersion, _editorPane);
             await EnsurePaneDocumentHasContentAsync(_editorPane, primaryTab);
+        }
+
+        if (secondaryTab is null)
+        {
+            ActivateEditorPane(_editorPane, focusEditor: false);
+            SaveSettings();
+            return;
         }
 
         ShowSplitEditor(secondaryTab, useSecondaryTabOverride: true);
@@ -1181,6 +1190,9 @@ public partial class MainWindow
         _isPointerOverEditorLink = false;
         _lspHoverTooltip = null;
         SavePaneViewState(_secondaryEditorPane, SecondaryEditorTextBox);
+        if (_editorPane.ActiveTab is { } primaryActiveTab &&
+            ReferenceEquals(PrimaryEditorTextBox.Document, primaryActiveTab.Document))
+            SavePaneViewState(_editorPane, PrimaryEditorTextBox);
         SaveCurrentEditorStateIntoTab();
         var wasSecondaryActive = ReferenceEquals(_activeEditorPane, _secondaryEditorPane);
         var primaryWasEmpty = _editorPane.ActiveTab is null;
@@ -1429,6 +1441,20 @@ public partial class MainWindow
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
             OpenEditorTabToSide(tab, moveFromSourcePane: true);
+    }
+
+    private void DuplicateEditorTabInOtherPaneMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<EditorTab>(sender) is not { } tab) return;
+        var sourcePane = _editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab)
+            ? _editorPane
+            : _secondaryEditorPane.Tabs.Contains(tab) && !_editorPane.Tabs.Contains(tab)
+                ? _secondaryEditorPane
+                : _activeEditorPane;
+        var wasSplit = IsSplitScreenVisible;
+        OpenEditorTabToSide(tab, sourcePane, moveFromSourcePane: false);
+        if (!wasSplit && IsSplitScreenVisible && !sourcePane.Tabs.Contains(tab))
+            AddTabToPane(sourcePane, tab);
     }
 
     private void OpenPrimaryEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
