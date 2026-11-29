@@ -6227,6 +6227,9 @@
                                                 <MenuItem Header="Open to the Side"
                                                           Tag="{Binding}"
                                                           Click="OpenEditorTabToSideMenuItem_OnClick" />
+                                                <MenuItem Header="Duplicate in Other Pane"
+                                                          Tag="{Binding}"
+                                                          Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close File"
                                                           Tag="{Binding}"
@@ -7396,6 +7399,9 @@
                                                 <MenuItem Header="Open to the Side"
                                                           Tag="{Binding}"
                                                           Click="OpenEditorTabToSideMenuItem_OnClick" />
+                                                <MenuItem Header="Duplicate in Other Pane"
+                                                          Tag="{Binding}"
+                                                          Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -7546,6 +7552,9 @@
                                                 <MenuItem Header="Open to the Side"
                                                           Tag="{Binding}"
                                                           Click="OpenPrimaryEditorTabToSideMenuItem_OnClick" />
+                                                <MenuItem Header="Duplicate in Other Pane"
+                                                          Tag="{Binding}"
+                                                          Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -7958,6 +7967,9 @@
                                                 <MenuItem Header="Open to the Side"
                                                           Tag="{Binding}"
                                                           Click="OpenSecondaryEditorTabToSideMenuItem_OnClick" />
+                                                <MenuItem Header="Duplicate in Other Pane"
+                                                          Tag="{Binding}"
+                                                          Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"

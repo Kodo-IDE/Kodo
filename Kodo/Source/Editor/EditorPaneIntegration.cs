@@ -425,7 +425,7 @@ public partial class MainWindow
             (pane.ActiveTab is null ||
              (ReferenceEquals(entryPaneEditor.Document, pane.ActiveTab.Document) &&
               ReferenceEquals(EditorSession.Document, entryPaneEditor.Document) &&
-              string.Equals(_currentFilePath, pane.ActiveTab.IsUntitled ? null : pane.ActiveTab.Path, StringComparison.Ordinal))))
+              string.Equals(_currentFilePath, pane.ActiveTab.IsUntitled ? null : pane.ActiveTab.Path, FileSystemPaths.Comparison))))
         {
             if (focusEditor) EditorTextBox.Focus();
             return;
@@ -978,9 +978,9 @@ public partial class MainWindow
         else
         {
             CopyMissingPaneViewState(secondaryTab, _editorPane, _secondaryEditorPane);
-            if (_editorPane.Tabs.Contains(secondaryTab))
+            if (_editorPane.Tabs.Contains(secondaryTab) && _editorPane.Tabs.Count > 1)
                 _editorPane.Tabs.Remove(secondaryTab);
-            if (ReferenceEquals(_editorPane.ActiveTab, secondaryTab))
+            if (ReferenceEquals(_editorPane.ActiveTab, secondaryTab) && _editorPane.Tabs.Count > 1)
                 SetOtherPaneTab(_editorPane, _editorPane.Tabs.FirstOrDefault());
             SetOtherPaneTab(_secondaryEditorPane, secondaryTab);
             ActivateEditorPane(_secondaryEditorPane);
@@ -1025,6 +1025,8 @@ public partial class MainWindow
         var secondaryTab = FindPersistedPaneTab(_startupSecondaryPaneTabPath, _secondaryEditorPane) ?? FindTab(_startupSecondaryPaneTabPath) ??
             (_startupActivePaneIsSecondary ? activeTab : null) ??
             OpenTabs.FirstOrDefault(tab => !ReferenceEquals(tab, primaryTab));
+        if (ReferenceEquals(secondaryTab, primaryTab))
+            secondaryTab = null;
         foreach (var tab in OpenTabs)
         {
             if (!_editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab))
@@ -1046,6 +1048,13 @@ public partial class MainWindow
             if (primaryNeedsContentRestore)
                 await SetEditorTabContentSafelyAsync(primaryTab, activationVersion, _editorPane);
             await EnsurePaneDocumentHasContentAsync(_editorPane, primaryTab);
+        }
+
+        if (secondaryTab is null)
+        {
+            ActivateEditorPane(_editorPane, focusEditor: false);
+            SaveSettings();
+            return;
         }
 
         ShowSplitEditor(secondaryTab, useSecondaryTabOverride: true);
@@ -1235,6 +1244,9 @@ public partial class MainWindow
         _isPointerOverEditorLink = false;
         _lspHoverTooltip = null;
         SavePaneViewState(_secondaryEditorPane, SecondaryEditorTextBox);
+        if (_editorPane.ActiveTab is { } primaryActiveTab &&
+            ReferenceEquals(PrimaryEditorTextBox.Document, primaryActiveTab.Document))
+            SavePaneViewState(_editorPane, PrimaryEditorTextBox);
         SaveCurrentEditorStateIntoTab();
 
         var primaryTab = _editorPane.ActiveTab;
@@ -1454,6 +1466,20 @@ public partial class MainWindow
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
             OpenEditorTabToSide(tab, moveFromSourcePane: true);
+    }
+
+    private void DuplicateEditorTabInOtherPaneMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<EditorTab>(sender) is not { } tab) return;
+        var sourcePane = _editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab)
+            ? _editorPane
+            : _secondaryEditorPane.Tabs.Contains(tab) && !_editorPane.Tabs.Contains(tab)
+                ? _secondaryEditorPane
+                : _activeEditorPane;
+        var wasSplit = IsSplitScreenVisible;
+        OpenEditorTabToSide(tab, sourcePane, moveFromSourcePane: false);
+        if (!wasSplit && IsSplitScreenVisible && !sourcePane.Tabs.Contains(tab))
+            AddTabToPane(sourcePane, tab);
     }
 
     private void OpenPrimaryEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
