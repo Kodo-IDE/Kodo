@@ -207,8 +207,33 @@ internal static class SettingsStore
         }
         catch (Exception ex)
         {
+            if (TryReadBackup() is { } recovered)
+            {
+                KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex,
+                    operation: $"Settings at '{FilePath}' could not be read; restored the values from '{BackupFilePath}'.");
+                return recovered;
+            }
             KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex, operation: $"Failed to load settings from '{FilePath}'");
             return new AppSettings();
+        }
+    }
+
+    private static AppSettings? TryReadBackup()
+    {
+        try
+        {
+            var backupPath = BackupFilePath;
+            if (!File.Exists(backupPath)) return null;
+
+            var json = File.ReadAllText(backupPath);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+
+            return JsonSerializer.Deserialize<AppSettings>(json, ReadOptions);
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("SettingsStore: the settings backup could not be read.", ex);
+            return null;
         }
     }
 
@@ -240,6 +265,8 @@ internal static class SettingsStore
 
     private static void EnsurePrivateDirectory(string path)
     {
+        if (AclAppliedPaths.Count > 64)
+            AclAppliedPaths.Clear();
         if (!AclAppliedPaths.TryAdd("dir:" + path, 0))
             return;
         try
@@ -261,15 +288,17 @@ internal static class SettingsStore
             security.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inheritance, PropagationFlags.None, AccessControlType.Allow));
             new DirectoryInfo(path).SetAccessControl(security);
         }
-        catch
+        catch (Exception ex)
         {
             AclAppliedPaths.TryRemove("dir:" + path, out _);
-            throw;
+            KodoDiagnostics.LogDebug($"SettingsStore: could not restrict permissions on directory '{path}'.", ex);
         }
     }
 
     private static void EnsurePrivateFile(string path)
     {
+        if (AclAppliedPaths.Count > 64)
+            AclAppliedPaths.Clear();
         if (!AclAppliedPaths.TryAdd("file:" + path, 0))
             return;
         try
@@ -289,10 +318,10 @@ internal static class SettingsStore
             security.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, AccessControlType.Allow));
             new FileInfo(path).SetAccessControl(security);
         }
-        catch
+        catch (Exception ex)
         {
             AclAppliedPaths.TryRemove("file:" + path, out _);
-            throw;
+            KodoDiagnostics.LogDebug($"SettingsStore: could not restrict permissions on file '{path}'.", ex);
         }
     }
 
