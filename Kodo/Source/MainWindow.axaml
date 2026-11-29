@@ -1131,6 +1131,18 @@
             <Setter Property="Opacity" Value="0" />
         </Style>
 
+        <Style Selector="Border.openeditorrow Viewbox.openeditordot">
+            <Setter Property="Margin" Value="6,0,0,0" />
+        </Style>
+
+        <Style Selector="Border.openeditorrow.active Viewbox.openeditordot">
+            <Setter Property="Margin" Value="6,0,18,0" />
+        </Style>
+
+        <Style Selector="Border.openeditorrow:pointerover Viewbox.openeditordot">
+            <Setter Property="Margin" Value="6,0,18,0" />
+        </Style>
+
         <Style Selector="Border.tabunderline">
             <Setter Property="Opacity" Value="0" />
             <Setter Property="Height" Value="2.5" />
@@ -6425,8 +6437,8 @@
                                                                    VerticalAlignment="Center" />
                                                     </Border>
                                                     <Viewbox Grid.Column="3"
+                                                             Classes="openeditordot"
                                                              Width="7" Height="7"
-                                                             Margin="6,0,0,0"
                                                              VerticalAlignment="Center"
                                                              IsVisible="{Binding IsDirty}">
                                                         <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
