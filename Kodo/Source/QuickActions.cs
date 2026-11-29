@@ -49,6 +49,11 @@ public partial class MainWindow
         get => UserInsight.IsQuickActionsLearningEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowPersonalization)
+            {
+                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                return;
+            }
             if (UserInsight.IsQuickActionsLearningEnabled == value) return;
             UserInsight.IsQuickActionsLearningEnabled = value;
             OnPropertyChanged();
@@ -64,6 +69,11 @@ public partial class MainWindow
         get => UserInsight.IsPaletteLearningEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowPersonalization)
+            {
+                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                return;
+            }
             if (UserInsight.IsPaletteLearningEnabled == value) return;
             UserInsight.IsPaletteLearningEnabled = value;
             OnPropertyChanged();
@@ -80,9 +90,17 @@ public partial class MainWindow
 
     private void InitializeInsightLearning(AppSettings settings)
     {
-        UserInsight.IsQuickActionsLearningEnabled = settings.QuickActionsLearningEnabled;
-        UserInsight.IsPaletteLearningEnabled = settings.PaletteLearningEnabled;
-        UserInsight.IsLearningEnabled = settings.InsightLearningEnabled;
+        var personalizationEnabled = SafeModeSession.Policy.AllowPersonalization;
+        UserInsight.IsQuickActionsLearningEnabled = personalizationEnabled && settings.QuickActionsLearningEnabled;
+        UserInsight.IsPaletteLearningEnabled = personalizationEnabled && settings.PaletteLearningEnabled;
+        UserInsight.IsLearningEnabled = personalizationEnabled && settings.InsightLearningEnabled;
+        if (!personalizationEnabled)
+        {
+            SafeModeSession.LogSkipped("personalization", "Insight learning and personalization are paused in Safe Mode.");
+            _insightSaveTimer.Tick += InsightSaveTimer_OnTick;
+            RefreshInsightBackupState();
+            return;
+        }
         if (UserInsight.LoadFailed)
             KodoDiagnostics.LogDebug("Insight learning data could not be read; using defaults.");
         KodoDiagnostics.LogDebug($"Insight learning loaded: file={UserInsight.FilePath} quickActions={UserInsight.HasQuickActionLearningData} palette={UserInsight.HasPaletteLearningData} queries={UserInsight.HasQueryAssociationData} analysisDays={UserInsight.AnalysisCompletedDays}");
@@ -104,6 +122,8 @@ public partial class MainWindow
 
     private void ScheduleInsightSave()
     {
+        if (SafeModeSession.IsActive)
+            return;
         _insightSaveTimer.Stop();
         _insightSaveTimer.Start();
     }

@@ -91,6 +91,11 @@ public partial class MainWindow
         get => UserInsight.IsLearningEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowPersonalization)
+            {
+                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                return;
+            }
             if (UserInsight.IsLearningEnabled == value) return;
             UserInsight.IsLearningEnabled = value;
             OnPropertyChanged();

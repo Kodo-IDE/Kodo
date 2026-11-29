@@ -2190,6 +2190,11 @@ public partial class MainWindow
 
     private async Task RunStaggeredStartupLoadingAsync()
     {
+        if (!SafeModeSession.Policy.AllowStartupNetwork)
+        {
+            SafeModeSession.LogSkipped("startup network services", "Marketplace, release notes and announcements are not fetched automatically in Safe Mode.");
+            return;
+        }
         if (IsAutoUpdateExtensionsEnabled)
             await RefreshExtensionsDataAsync(skipInstalledScan: true, staggerLoadStages: true);
         await Task.Delay(150);
@@ -2202,7 +2207,8 @@ public partial class MainWindow
 
     private async Task AutoUpdateExtensionsIfEnabledAsync()
     {
-        if (!IsAutoUpdateExtensionsEnabled || _isAutoUpdatingExtensions || IsUpdatingAllExtensions)
+        if (!SafeModeSession.Policy.AllowExtensionAutoUpdates ||
+            !IsAutoUpdateExtensionsEnabled || _isAutoUpdatingExtensions || IsUpdatingAllExtensions)
             return;
 
         var pendingUpdateIds = MarketplaceExtensions

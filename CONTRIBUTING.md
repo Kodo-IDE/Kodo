@@ -36,6 +36,8 @@ To run Kodo locally, you'll need:
 
 That's it. No complicated build pipeline, no extra tools.
 
+If Kodo is not starting, run `dotnet run -- --safe-mode` from `Kodo\Source` to disable optional subsystems for that session and see what was skipped. [SAFE_MODE.md](SAFE_MODE.md) documents the policy, the startup recovery state file and how to test both startup paths.
+
 > **Plugin authors:** build `Kodo.csproj` once first so that your plugin can find `Kodo\Source\bin\Debug\net10.0\Kodo.dll` (`Source\bin\Debug\net10.0\Kodo.dll` from the repo root; `..\..\Kodo\Kodo\Source\bin\Debug\net10.0\Kodo.dll` from `TemplatePlugin` - `HintPath` with `Private=false`).
 
 See [Getting Started](https://github.com/Kodo-IDE/Kodo/wiki/Getting-Started) in the wiki for the full guide.

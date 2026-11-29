@@ -62,7 +62,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private const string AutoSaveFailedMessagePrefix = "Save failed:";
     private static readonly string CurrentAppVersion = KodoDiagnostics.AppVersion;
     public string CopyrightText => $"© {DateTime.Now.Year} Kodo-IDE, built by KerbalMissile and SS-YYC. Licensed under the GNU GPL-v3.0 license.";
-    public string AboutTitle => $"Kodo for {AboutPlatformName}";
+    public string AboutTitle => $"Kodo for {AboutPlatformName}{(SafeModeSession.IsActive ? " (Safe Mode)" : string.Empty)}";
 
     private static string AboutPlatformName =>
         OperatingSystem.IsWindows() ? "Windows" :
@@ -1083,12 +1083,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SecondaryImageScrollViewer.ScrollChanged += ImageScrollViewer_OnScrollChanged;
         _isFirstLaunch = !File.Exists(SettingsFilePath);
         var settings = LoadSettings();
-        StartupTrace.Mark("settings loaded", $"firstLaunch={_isFirstLaunch}");
+        _safeModeBaseline = SafeModeSession.IsActive ? SafeModeSettingsBaseline.Capture(settings) : null;
+        StartupTrace.Mark("settings loaded", $"firstLaunch={_isFirstLaunch} safeMode={SafeModeSession.IsActive}");
         InitializeKeybinds(settings);
         StartupTrace.Mark("keybinds initialized");
         _requestedThemeName = string.IsNullOrWhiteSpace(settings.ThemeName) ? "Dark" : settings.ThemeName;
         _isAutoSaveEnabled = settings.AutoSaveEnabled;
-        _isDiscordRichPresenceEnabled = settings.DiscordRichPresenceEnabled;
+        _isDiscordRichPresenceEnabled = settings.DiscordRichPresenceEnabled && SafeModeSession.Policy.AllowDiscordPresence;
         _isGitSourceControlEnabled = settings.GitSourceControlEnabled;
         _isDeveloperOptionsVisible = settings.DeveloperOptionsVisible;
         _hasSettingsBackupFile = SettingsStore.HasBackup;
@@ -1109,10 +1110,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeInsightLearning(settings);
         _isStickyScrollEnabled = settings.StickyScrollEnabled;
         _stickyScrollMaxLines = Math.Clamp(settings.StickyScrollMaxLines, 1, 5);
-        _isInsightEnabled = settings.InsightEnabled;
-        _isInsightCodeSuggestionsEnabled = settings.InsightCodeSuggestionsEnabled;
-        _isInsightDeadCodeEnabled = settings.InsightDeadCodeEnabled;
-        _isInsightErrorDetectionEnabled = settings.InsightErrorDetectionEnabled;
+        _isInsightEnabled = settings.InsightEnabled && SafeModeSession.Policy.AllowInsight;
+        _isInsightCodeSuggestionsEnabled = settings.InsightCodeSuggestionsEnabled && SafeModeSession.Policy.AllowInsight;
+        _isInsightDeadCodeEnabled = settings.InsightDeadCodeEnabled && SafeModeSession.Policy.AllowInsight;
+        _isInsightErrorDetectionEnabled = settings.InsightErrorDetectionEnabled && SafeModeSession.Policy.AllowInsight;
+        if (!SafeModeSession.Policy.AllowInsight)
+            SafeModeSession.LogSkipped("insight", "Insight analysis is disabled in Safe Mode.");
         _insightBlacklistExtensions = string.IsNullOrWhiteSpace(settings.InsightBlacklistExtensions) ? ".txt,.md" : settings.InsightBlacklistExtensions;
         RebuildInsightBlacklist();
         _insightErrorDeadCodeBlacklistExtensions = string.IsNullOrWhiteSpace(settings.InsightErrorDeadCodeBlacklistExtensions) ? string.Empty : settings.InsightErrorDeadCodeBlacklistExtensions;
@@ -1120,12 +1123,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _dismissedDiagnostics = new HashSet<string>(settings.DismissedDiagnostics ?? new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         _dismissedDiagnosticsRevision++;
         _isConfirmBeforeClosingUnsavedTabsEnabled = settings.ConfirmBeforeClosingUnsavedTabsEnabled;
-        _isRestoreOpenTabsOnLaunchEnabled = settings.RestoreOpenTabsOnLaunchEnabled && !KodoStartup.SafeMode;
-        _isAutoUpdateExtensionsEnabled = settings.AutoUpdateExtensionsEnabled;
-        _isAutoUpdateExtensionsInBackgroundEnabled = settings.AutoUpdateExtensionsInBackgroundEnabled;
-        _isAutoUpdateAppEnabled = settings.AutoUpdateAppEnabled && !KodoStartup.SafeMode;
-        IsAutoUpdateAppInBackgroundEnabled1 = settings.AutoUpdateAppInBackgroundEnabled && !KodoStartup.SafeMode;
-        _lspEnabled = settings.LspEnabled && !KodoStartup.SafeMode;
+        _isRestoreOpenTabsOnLaunchEnabled = settings.RestoreOpenTabsOnLaunchEnabled && SafeModeSession.Policy.AllowSessionRestore;
+        _isAutoUpdateExtensionsEnabled = settings.AutoUpdateExtensionsEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
+        _isAutoUpdateExtensionsInBackgroundEnabled = settings.AutoUpdateExtensionsInBackgroundEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
+        _isAutoUpdateAppEnabled = settings.AutoUpdateAppEnabled && SafeModeSession.Policy.AllowAutomaticAppUpdates;
+        IsAutoUpdateAppInBackgroundEnabled1 = settings.AutoUpdateAppInBackgroundEnabled && SafeModeSession.Policy.AllowAutomaticAppUpdates;
+        _lspEnabled = settings.LspEnabled && SafeModeSession.Policy.AllowLanguageServers;
+        if (!SafeModeSession.Policy.AllowLanguageServers)
+            SafeModeSession.LogSkipped("language servers", "Language servers are disabled in Safe Mode.");
+        if (!SafeModeSession.Policy.AllowSessionRestore)
+            SafeModeSession.LogSkipped("session restore", "Session restore is disabled in Safe Mode.");
         _lspCompletionEnabled = settings.LspCompletionEnabled;
         _lspHoverEnabled = settings.LspHoverEnabled;
         _lspSignatureHelpEnabled = settings.LspSignatureHelpEnabled;
@@ -3425,6 +3432,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _isDiscordRichPresenceEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowDiscordPresence)
+            {
+                ShowStatusBarMessage("Discord Rich Presence is disabled in Safe Mode. Restart Kodo normally to use it.");
+                return;
+            }
             if (_isDiscordRichPresenceEnabled == value) return;
             _isDiscordRichPresenceEnabled = value;
             OnPropertyChanged();
@@ -3971,6 +3983,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _isInsightEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowInsight)
+            {
+                ShowStatusBarMessage("Insight analysis is disabled in Safe Mode. Restart Kodo normally to use it.");
+                return;
+            }
             if (_isInsightEnabled == value) return;
             _isInsightEnabled = value;
             CancelEditorAnalysisRequests();
@@ -4067,6 +4084,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _lspEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowLanguageServers)
+            {
+                ShowStatusBarMessage("Language servers are disabled in Safe Mode. Restart Kodo normally to use them.");
+                return;
+            }
             if (_lspEnabled == value) return;
             _lspEnabled = value;
             _lspCompletionSettingsRevision++;
@@ -4615,6 +4637,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _isAutoUpdateExtensionsEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowExtensionAutoUpdates)
+            {
+                ShowStatusBarMessage("Extension updates are disabled in Safe Mode. Restart Kodo normally to use them.");
+                return;
+            }
             if (_isAutoUpdateExtensionsEnabled == value) return;
             _isAutoUpdateExtensionsEnabled = value;
             OnPropertyChanged();
@@ -4631,6 +4658,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _isAutoUpdateExtensionsInBackgroundEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowExtensionAutoUpdates)
+            {
+                ShowStatusBarMessage("Extension updates are disabled in Safe Mode. Restart Kodo normally to use them.");
+                return;
+            }
             if (_isAutoUpdateExtensionsInBackgroundEnabled == value) return;
             _isAutoUpdateExtensionsInBackgroundEnabled = value;
             OnPropertyChanged();
@@ -4644,6 +4676,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _isAutoUpdateAppEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowAutomaticAppUpdates)
+            {
+                ShowStatusBarMessage("Automatic app updates are disabled in Safe Mode. Restart Kodo normally to use them.");
+                return;
+            }
             if (_isAutoUpdateAppEnabled == value) return;
             _isAutoUpdateAppEnabled = value;
             OnPropertyChanged();
@@ -4658,6 +4695,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => IsAutoUpdateAppInBackgroundEnabled1;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowAutomaticAppUpdates)
+            {
+                ShowStatusBarMessage("Automatic app updates are disabled in Safe Mode. Restart Kodo normally to use them.");
+                return;
+            }
             if (IsAutoUpdateAppInBackgroundEnabled1 == value) return;
             IsAutoUpdateAppInBackgroundEnabled1 = value;
             OnPropertyChanged();
@@ -5311,6 +5353,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _isRestoreOpenTabsOnLaunchEnabled;
         set
         {
+            if (value && !SafeModeSession.Policy.AllowSessionRestore)
+            {
+                ShowStatusBarMessage("Session restore is disabled in Safe Mode. Restart Kodo normally to use it.");
+                return;
+            }
             if (_isRestoreOpenTabsOnLaunchEnabled == value) return;
             _isRestoreOpenTabsOnLaunchEnabled = value;
             OnPropertyChanged();
@@ -6791,7 +6838,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private AppSettings BuildSettingsSnapshot()
     {
-        return new AppSettings
+        var snapshot = new AppSettings
         {
             ThemeName = _requestedThemeName,
             AutoSaveEnabled = IsAutoSaveEnabled,
@@ -6911,6 +6958,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             LspDismissedInstallPrompts = new HashSet<string>(_lspDismissedInstallPrompts, StringComparer.OrdinalIgnoreCase),
             DismissedAnnouncementBanners = new HashSet<string>(_dismissedAnnouncementBannerIds, StringComparer.Ordinal)
         };
+
+        _safeModeBaseline?.ApplyTo(snapshot);
+        return snapshot;
     }
 
     private void PersistSettingsSnapshot(AppSettings snapshot, bool synchronous = false)
@@ -7084,8 +7134,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         ApplyThemeToEditor();
         StartupTrace.Mark("editor theme applied");
-        if (KodoStartup.SafeMode)
-            ShowStatusBarMessage("Safe mode: language servers, session restore, and automatic updates are disabled.");
+        if (SafeModeSession.IsActive)
+            ShowStatusBarMessage("Safe mode: optional features are disabled. Use Restart normally to return to the full editor.");
+        else if (SettingsStore.HasUnreadableSettings)
+            ShowStatusBarMessage("Your settings file could not be read. A preserved copy is available in the settings folder.");
         var startupRestoreLoading = IsRestoreOpenTabsOnLaunchEnabled && _startupOpenTabPaths.Count > 0
             ? BeginAppLoading("Restoring startup session")
             : null;
@@ -7281,6 +7333,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     ApplyLoadedExtensionsResult(scan);
                     RefreshCurrentFileSyntaxHighlighting();
+                    if (SafeModeSession.IsActive)
+                        ExtensionsStatusText = "Safe Mode: plugin assemblies are not loaded. Restart normally to use installed plugins.";
                 }, DispatcherPriority.Background);
             }
             catch (Exception ex) { KodoDiagnostics.LogDebug("Deferred LoadExtensions failed", ex); }
@@ -9513,7 +9567,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var settings = JsonSerializer.Deserialize<AppSettings>(json)
                 ?? throw new InvalidDataException("The selected file is not a Kodo settings file.");
 
-            SettingsStore.WriteToDisk(settings);
+            SettingsStore.WriteToDisk(settings, replaceUnreadableSettings: true);
             DeveloperOptionsStatusText = "Settings imported. Relaunching Kodo.";
             RelaunchForSettingsChange();
         }
@@ -9793,6 +9847,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         sb.Append("Architecture: ").Append(RuntimeInformation.ProcessArchitecture)
           .Append(" / ").AppendLine(Environment.Is64BitProcess ? "64-bit" : "32-bit");
 
+        Section("Safe Mode");
+        sb.AppendLine($"Active: {SafeModeSession.IsActive}");
+        if (SafeModeSession.IsActive)
+        {
+            sb.AppendLine($"Activated by: {SafeModeSession.ActivationSource}");
+            if (!string.IsNullOrWhiteSpace(SafeModeSession.ActivationDetail))
+                sb.AppendLine($"Reason: {SafeModeSession.ActivationDetail}");
+            foreach (var restriction in SafeModeSession.Policy.Restrictions)
+                sb.AppendLine($"Disabled: {restriction.Feature} - {restriction.Impact}");
+        }
+
         var latestTag = LatestReleaseTag;
         sb.Append("Latest release: ").AppendLine(
             string.IsNullOrWhiteSpace(latestTag)
@@ -9838,6 +9903,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Section("File Locations");
         sb.AppendLine($"Settings: {SettingsFilePath}");
+        if (SettingsStore.HasUnreadableSettings)
+            sb.AppendLine($"Settings recovery copy: {SettingsStore.SettingsRecoveryCopyPath ?? "(copy unavailable; settings are not being saved)"}");
         sb.AppendLine($"Main log: {MainLogFilePath}");
         sb.AppendLine($"Crash log: {CrashLogFilePath}");
         sb.AppendLine($"Extensions folder: {ExtensionsFolderPath}");
@@ -11436,11 +11503,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void MainWindow_OnClosed(object? sender, EventArgs e)
     {
+        StartupRecovery.MarkHealthy();
         StopGitSourceControl();
         BookmarkService.Flush();
         _insightSaveTimer.Stop();
-        try { UserInsight.Save(); }
-        catch (Exception ex) { KodoDiagnostics.LogWarning("Insight learning data could not be saved on close.", ex); }
+        if (!SafeModeSession.IsActive)
+        {
+            try { UserInsight.Save(); }
+            catch (Exception ex) { KodoDiagnostics.LogWarning("Insight learning data could not be saved on close.", ex); }
+        }
         SaveSettings(immediate: true, synchronous: true);
         _autoSaveTimer.Stop();
         _autoSaveStatusTimer.Stop();

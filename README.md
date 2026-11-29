@@ -39,6 +39,8 @@ Released under the [GPL-v3.0 license](https://github.com/Kodo-IDE/Kodo/blob/main
   </a>
 </p>
 
+If Kodo will not start, launch it with `--safe-mode` or accept the startup recovery offer. Safe Mode disables optional subsystems for one session and leaves your settings, extensions and files untouched. See [Safe Mode](SAFE_MODE.md) for what it disables and how to return to normal.
+
 ---
 
 ## What's New in v2.4.0

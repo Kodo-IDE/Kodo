@@ -68,6 +68,7 @@ public sealed class LangRulesAdapter : IDisposable
 
     public static LangRulesAdapter? TryLoad(string? folder, string? assemblyFile)
     {
+        if (!SafeModeSession.Policy.AllowExtensionPlugins) return null;
         if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(assemblyFile)) return null;
         var path = Path.Combine(folder, assemblyFile);
         if (!File.Exists(path)) return null;

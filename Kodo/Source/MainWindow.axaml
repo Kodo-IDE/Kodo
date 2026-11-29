@@ -3398,6 +3398,102 @@
                                     HorizontalAlignment="Stretch"
                                     VerticalAlignment="Top">
 
+                            <Grid x:Name="SectionHeaderSafeMode"
+                                  Tag="safemode"
+                                  ColumnDefinitions="Auto,*"
+                                  ColumnSpacing="12"
+                                  Margin="4,10,4,-2"
+                                  IsVisible="{Binding IsSafeModeActive}">
+                                <TextBlock Grid.Column="0"
+                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                           FontWeight="Bold"
+                                           LetterSpacing="1"
+                                           VerticalAlignment="Center"
+                                           Text="SAFE MODE">
+                                    <TextBlock.Foreground>
+                                        <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningColor}" />
+                                    </TextBlock.Foreground>
+                                </TextBlock>
+                                <Border Grid.Column="1"
+                                        Height="1"
+                                        VerticalAlignment="Center"
+                                        Opacity="{x:Static kodo:KodoDesignTokens.AccentPillOpacity}">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningColor}" />
+                                    </Border.Background>
+                                </Border>
+                            </Grid>
+
+                            <Border IsVisible="{Binding IsSafeModeActive}"
+                                    Background="{Binding CardBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{x:Static kodo:KodoDesignTokens.HeroRadius}"
+                                    Padding="24"
+                                    x:Name="SafeModeSettingsCard"
+                                    Tag="safemode">
+                                <Border.BorderBrush>
+                                    <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningBorderColor}" />
+                                </Border.BorderBrush>
+                                <StackPanel Spacing="14">
+                                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                        <Border Height="22" Width="4" CornerRadius="2">
+                                            <Border.Background>
+                                                <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningColor}" />
+                                            </Border.Background>
+                                        </Border>
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Text="Safe Mode is active" />
+                                    </StackPanel>
+                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Text="{Binding SafeModeExplanation}" />
+                                    <Border Background="{Binding ButtonBrush}"
+                                            BorderBrush="{Binding SurfaceBorderBrush}"
+                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                            CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                            Padding="12">
+                                        <TextBlock Foreground="{Binding PrimaryTextBrush}"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding SafeModeRestrictionsText}" />
+                                    </Border>
+                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               TextWrapping="Wrap"
+                                               Text="Settings for these features are kept exactly as they were and apply again after a normal restart. Nothing in this session is saved as a Safe Mode preference." />
+                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               TextWrapping="Wrap"
+                                               Text="{Binding SafeModeLogPathText}" />
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               TextWrapping="Wrap"
+                                               IsVisible="{Binding IsSettingsRecoveryWarningVisible}"
+                                               Text="{Binding SettingsRecoveryWarningText}">
+                                        <TextBlock.Foreground>
+                                            <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningColor}" />
+                                        </TextBlock.Foreground>
+                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="chrome"
+                                                Click="RestartNormallyButton_OnClick"
+                                                AutomationProperties.Name="Restart Kodo normally"
+                                                Content="Restart Kodo normally" />
+                                        <Button Classes="chrome"
+                                                Click="SafeModeDetailsButton_OnClick"
+                                                Content="Safe Mode details" />
+                                        <Button Classes="chrome"
+                                                Click="SafeModeCopyDiagnosticsButton_OnClick"
+                                                Content="Copy Diagnostics" />
+                                        <Button Classes="chrome"
+                                                Click="SafeModeOpenSettingsFolderButton_OnClick"
+                                                Content="Open Settings Folder" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
                             <Grid x:Name="SectionHeaderAppearance" Tag="appearance" ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="4,10,4,-2">
                                 <TextBlock Grid.Column="0"
                                            FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
@@ -4101,6 +4197,7 @@
                                                Text="Kodo's built-in code analysis, suggestions, and the controls for what it learns." />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsInsightEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Enable Insight" />
                                         <TextBlock Margin="24,0,0,0"
@@ -4273,6 +4370,7 @@
                                     </Border>
 
                                     <CheckBox IsChecked="{Binding IsInsightLearningEnabled, Mode=TwoWay}"
+                                              IsEnabled="{Binding IsSafeModeInactive}"
                                               Foreground="{Binding PrimaryTextBrush}"
                                               ToolTip.Tip="Stop recording new interactions and stop Insight from influencing results. Existing learning is kept."
                                               AutomationProperties.Name="Learn from my usage"
@@ -4291,6 +4389,7 @@
                                                Text="Quick Actions are ordered using the ones you tend to run in the current context, with recent choices counting most." />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsQuickActionsLearningEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Personalize Quick Actions" />
                                         <TextBlock Margin="24,0,0,0"
@@ -4348,6 +4447,7 @@
                                                Text="Commands you pick gain a small boost, although a clearly better text match still ranks above them." />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsPaletteLearningEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Personalize Command Palette" />
                                         <TextBlock Margin="24,0,0,0"
@@ -4518,6 +4618,7 @@
                                     </StackPanel>
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding LspEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Enable language server features" />
                                         <TextBlock Margin="24,0,0,0"
@@ -4706,6 +4807,7 @@
                                                Text="TABS" />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsRestoreOpenTabsOnLaunchEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Restore tabs on launch" />
                                         <TextBlock Margin="24,0,0,0"
@@ -4857,6 +4959,7 @@
                                     </StackPanel>
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsDiscordRichPresenceEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Discord Rich Presence" />
                                         <TextBlock Margin="24,0,0,0"
@@ -4933,6 +5036,7 @@
                                                Text="APPLICATION" />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsAutoUpdateAppEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Check for Kodo updates automatically" />
                                         <TextBlock Margin="24,0,0,0"
@@ -4965,6 +5069,7 @@
                                                Text="EXTENSIONS" />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsAutoUpdateExtensionsEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Update extensions automatically" />
                                         <TextBlock Margin="24,0,0,0"
@@ -5517,6 +5622,18 @@
                                                     AutomationProperties.Name="Reset all Kodo data and relaunch the application"
                                                     HorizontalAlignment="Right" />
                                         </StackPanel>
+
+                                        <TextBlock Classes="settingsgroupheader"
+                                                   Text="SAFE MODE" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Start Kodo with optional features disabled to diagnose a startup problem. Your settings, extensions and personalization data are preserved, and the next normal restart restores the full editor." />
+                                        <Button Classes="chrome"
+                                                Click="StartSafeModeButton_OnClick"
+                                                HorizontalAlignment="Left"
+                                                AutomationProperties.Name="Restart Kodo in Safe Mode"
+                                                Content="Restart in Safe Mode" />
 
                                         <TextBlock VerticalAlignment="Center"
                                                    FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
@@ -6867,6 +6984,115 @@
         <Grid x:Name="ContentRegionGrid" Grid.Row="1" Grid.Column="3" RowDefinitions="Auto,*" VerticalAlignment="Stretch">
 
             <StackPanel Grid.Row="0" Spacing="1">
+
+                <Border IsVisible="{Binding IsSafeModeActive}"
+                        Padding="18,8"
+                        BorderThickness="0,0,0,1">
+                    <Border.Background>
+                        <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningSurfaceColor}" />
+                    </Border.Background>
+                    <Border.BorderBrush>
+                        <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningBorderColor}" />
+                    </Border.BorderBrush>
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="10"
+                                    VerticalAlignment="Center">
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center"
+                                       Text="SAFE MODE">
+                                <TextBlock.Foreground>
+                                    <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningColor}" />
+                                </TextBlock.Foreground>
+                            </TextBlock>
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       Text="{Binding SafeModeBannerText}">
+                                <TextBlock.Foreground>
+                                    <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningColor}" />
+                                </TextBlock.Foreground>
+                            </TextBlock>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Classes="chrome"
+                                Click="SafeModeDetailsButton_OnClick"
+                                VerticalAlignment="Center"
+                                Margin="0,0,8,0"
+                                AutomationProperties.Name="Show Safe Mode details"
+                                Content="Details" />
+                        <Button Grid.Column="2"
+                                Classes="chrome"
+                                Click="RestartNormallyButton_OnClick"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Restart Kodo normally"
+                                Content="Restart normally" />
+                    </Grid>
+                </Border>
+
+                <Border IsVisible="{Binding IsSafeModeSuggestionVisible}"
+                        Background="{Binding AccentBrush}"
+                        Padding="18,8">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                   Foreground="{Binding AccentForegroundBrush}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding SafeModeSuggestionText}" />
+                        <Button Grid.Column="1"
+                                Classes="chrome"
+                                Click="StartSafeModeButton_OnClick"
+                                VerticalAlignment="Center"
+                                Margin="0,0,8,0"
+                                AutomationProperties.Name="Restart Kodo in Safe Mode"
+                                Content="Start in Safe Mode" />
+                        <Button Grid.Column="2"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="{Binding AccentForegroundBrush}"
+                                Padding="6,4"
+                                VerticalAlignment="Center"
+                                Click="DismissSafeModeSuggestionButton_OnClick"
+                                ToolTip.Tip="Dismiss this recovery suggestion"
+                                AutomationProperties.Name="Dismiss the Safe Mode recovery suggestion"
+                                Content="×" />
+                    </Grid>
+                </Border>
+
+                <Border IsVisible="{Binding IsSettingsRecoveryWarningVisible}"
+                        Padding="18,8"
+                        BorderThickness="0,0,0,1">
+                    <Border.Background>
+                        <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningSurfaceColor}" />
+                    </Border.Background>
+                    <Border.BorderBrush>
+                        <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningBorderColor}" />
+                    </Border.BorderBrush>
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Text="{Binding SettingsRecoveryWarningText}">
+                            <TextBlock.Foreground>
+                                <SolidColorBrush Color="{x:Static kodo:KodoDesignTokens.WarningColor}" />
+                            </TextBlock.Foreground>
+                        </TextBlock>
+                        <Button Grid.Column="1"
+                                Classes="chrome"
+                                Click="SafeModeOpenSettingsFolderButton_OnClick"
+                                VerticalAlignment="Center"
+                                Margin="0,0,8,0"
+                                AutomationProperties.Name="Open the settings folder"
+                                Content="Open Settings Folder" />
+                        <Button Grid.Column="2"
+                                Classes="chrome"
+                                Click="SafeModeCopyDiagnosticsButton_OnClick"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Copy diagnostic information"
+                                Content="Copy Diagnostics" />
+                    </Grid>
+                </Border>
 
                 <Border IsVisible="{Binding IsAppUpdateAvailable}"
                         Background="{Binding AccentBrush}"

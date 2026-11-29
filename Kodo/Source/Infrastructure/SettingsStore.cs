@@ -30,6 +30,19 @@ internal static class SettingsStore
 
     public static bool HasBackup => File.Exists(BackupFilePath);
 
+    public static bool HasUnreadableSettings { get; private set; }
+
+    public static string? SettingsRecoveryCopyPath { get; private set; }
+
+    public static bool IsWriteBlockedByUnreadableSettings { get; private set; }
+
+    private static void ClearReadFailure()
+    {
+        HasUnreadableSettings = false;
+        SettingsRecoveryCopyPath = null;
+        IsWriteBlockedByUnreadableSettings = false;
+    }
+
     public static void DeleteBackup()
     {
         var backupPath = BackupFilePath;
@@ -78,6 +91,7 @@ internal static class SettingsStore
         }
 
         AtomicWrite(WritePath, payload);
+        ClearReadFailure();
         Reload();
     }
 
@@ -136,9 +150,14 @@ internal static class SettingsStore
         lock (Gate) { _current = snapshot; }
     }
 
-    public static void WriteToDisk(AppSettings snapshot)
+    public static void WriteToDisk(AppSettings snapshot, bool replaceUnreadableSettings = false)
     {
         if (snapshot is null) return;
+        if (IsWriteBlockedByUnreadableSettings && !replaceUnreadableSettings)
+        {
+            KodoDiagnostics.LogDebug("Settings were not saved because the unreadable settings file could not be preserved. Restore a backup or import settings first.");
+            return;
+        }
         try
         {
             var writePath = WritePath;
@@ -180,7 +199,12 @@ internal static class SettingsStore
                 try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
             }
 
-            lock (Gate) { _current = snapshot; }
+            lock (Gate)
+            {
+                _current = snapshot;
+                if (replaceUnreadableSettings)
+                    ClearReadFailure();
+            }
         }
         catch (Exception ex)
         {
@@ -207,13 +231,18 @@ internal static class SettingsStore
         }
         catch (Exception ex)
         {
+            HasUnreadableSettings = true;
+            SettingsRecoveryCopyPath = SettingsFileRecovery.TryPreserve(FilePath);
+            IsWriteBlockedByUnreadableSettings = SettingsRecoveryCopyPath is null;
+
             if (TryReadBackup() is { } recovered)
             {
                 KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex,
-                    operation: $"Settings at '{FilePath}' could not be read; restored the values from '{BackupFilePath}'.");
+                    operation: $"Settings at '{FilePath}' could not be read; restored the values from '{BackupFilePath}'. The original was preserved at '{SettingsRecoveryCopyPath ?? "(copy unavailable)"}'.");
                 return recovered;
             }
-            KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex, operation: $"Failed to load settings from '{FilePath}'");
+            KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex,
+                operation: $"Failed to load settings from '{FilePath}'. The original was preserved at '{SettingsRecoveryCopyPath ?? "(copy unavailable)"}'.");
             return new AppSettings();
         }
     }

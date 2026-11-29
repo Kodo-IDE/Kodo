@@ -31,6 +31,18 @@ public partial class MainWindow
         var effectiveForceResolve = forceResolve || !_hasResolvedCompilersThisSession;
         _hasResolvedCompilersThisSession = true;
 
+        if (!SafeModeSession.Policy.AllowCompilerIndexFetch)
+        {
+            await Task.Run(() =>
+            {
+                LoadInstalledCompilerRegistry();
+                LoadManualCompilerRegistry();
+            }).ConfigureAwait(false);
+            await Dispatcher.UIThread.InvokeAsync(RefreshManualCompilerExtensions, DispatcherPriority.Background);
+            SafeModeSession.LogSkipped("compiler index", "Installed compilers stay available; the remote compiler index and automatic compiler detection are off.");
+            return;
+        }
+
         var compilerEntries = new List<CompilerIndexEntry>();
         var loadErrors = new List<string>();
 

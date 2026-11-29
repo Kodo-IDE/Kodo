@@ -29,6 +29,11 @@ public partial class MainWindow
     private void SetupExtensionFolderWatchers()
     {
         DisposeExtensionFolderWatchers();
+        if (!SafeModeSession.Policy.AllowExtensionPlugins)
+        {
+            SafeModeSession.LogSkipped("extension folder watchers", "Safe Mode does not watch the extensions folder.");
+            return;
+        }
         _extensionsFolderWatcher = CreateExtensionFolderWatcher(ExtensionsFolderPath);
 
         if (Directory.Exists(ProjectExtensionsFolderPath) &&
@@ -140,8 +145,15 @@ public partial class MainWindow
             var stageErrors = new List<string>();
             if (staggerLoadStages) await Task.Delay(150);
             await RunExtensionLoadStageAsync("marketplace extensions", LoadMarketplaceExtensionsAsync, stageErrors);
-            if (staggerLoadStages) await Task.Delay(150);
-            await RunExtensionLoadStageAsync("plugins", LoadPluginsIndexAsync, stageErrors);
+            if (SafeModeSession.Policy.AllowExtensionPlugins)
+            {
+                if (staggerLoadStages) await Task.Delay(150);
+                await RunExtensionLoadStageAsync("plugins", LoadPluginsIndexAsync, stageErrors);
+            }
+            else
+            {
+                SafeModeSession.LogSkipped("plugin index", "The marketplace plugin index is not fetched in Safe Mode.");
+            }
             if (staggerLoadStages) await Task.Delay(150);
             await RunExtensionLoadStageAsync("compilers", () => LoadCompilerExtensionsAsync(forceResolve: force), stageErrors);
             if (stageErrors.Count > 0)
@@ -727,13 +739,15 @@ public partial class MainWindow
         baseExt.SourcePath = folderPath;
         baseExt.IsDirectorySource = true;
         baseExt.InstalledOnUtc = GetExtensionSourceActivityUtc(folderPath, isDirectory: true);
-        if (baseExt.PluginAssemblyFileName is not null &&
+        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.PluginAssemblyFileName is not null &&
             File.Exists(Path.Combine(folderPath, baseExt.PluginAssemblyFileName)))
         {
             baseExt.PluginFolderPath = folderPath;
             baseExt.LangRules = LangRulesAdapter.TryLoad(folderPath, baseExt.PluginAssemblyFileName);
         }
-        if (baseExt.LanguagePluginAssemblyFileName is not null &&
+        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.LanguagePluginAssemblyFileName is not null &&
             File.Exists(Path.Combine(folderPath, baseExt.LanguagePluginAssemblyFileName)))
         {
             baseExt.LanguagePluginFolderPath = folderPath;
@@ -808,13 +822,15 @@ public partial class MainWindow
         baseExt.SourcePath = koxPath;
         baseExt.IsDirectorySource = false;
         baseExt.InstalledOnUtc = GetExtensionSourceActivityUtc(koxPath, isDirectory: false);
-        if (baseExt.PluginAssemblyFileName is not null &&
+        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.PluginAssemblyFileName is not null &&
             GetKoxEntry(archive, baseExt.PluginAssemblyFileName) is not null)
         {
             baseExt.PluginFolderPath = ExtractKoxPluginFiles(archive, baseExt.Id, baseExt.Version);
             baseExt.LangRules = LangRulesAdapter.TryLoad(baseExt.PluginFolderPath, baseExt.PluginAssemblyFileName);
         }
-        if (baseExt.LanguagePluginAssemblyFileName is not null &&
+        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.LanguagePluginAssemblyFileName is not null &&
             GetKoxEntry(archive, baseExt.LanguagePluginAssemblyFileName) is not null)
         {
             if (baseExt.PluginFolderPath is not null)

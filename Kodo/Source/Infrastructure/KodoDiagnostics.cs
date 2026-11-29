@@ -363,6 +363,9 @@ internal static class KodoDiagnostics
         sb.Append("Runtime: ").AppendLine(RuntimeInformation.FrameworkDescription);
         sb.Append("Architecture: ").Append(RuntimeInformation.ProcessArchitecture)
           .Append(" / ").AppendLine(Environment.Is64BitProcess ? "64-bit" : "32-bit");
+        sb.Append("Safe Mode: ").AppendLine(SafeModeSession.IsActive
+            ? $"Active ({SafeModeSession.ActivationSource})"
+            : "Inactive");
         sb.Append("Log: ").AppendLine(redactPaths ? RedactPath(MainLogFilePath) : MainLogFilePath);
         sb.AppendLine();
         sb.AppendLine(redactPaths ? RedactExceptionText(exception.ToString()) : exception.ToString());

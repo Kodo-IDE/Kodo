@@ -105,6 +105,9 @@ public partial class MainWindow
         _ => true
     };
 
+    private static bool IsSettingsSearchStateManaged(Control control) =>
+        control.Name is "SafeModeSettingsCard" or "SectionHeaderSafeMode";
+
     private bool IsSettingsSectionPlatformSupported(Control header) => header.Name switch
     {
         "SectionHeaderTerminal" => IsTerminalSupported,
@@ -118,7 +121,8 @@ public partial class MainWindow
         var cards = settingsCards.Children
             .OfType<Control>()
             .Where(c => c.Name != "SettingsSearchEmptyPlaceholder" &&
-                        (c.Name is null || !c.Name.StartsWith("SectionHeader", StringComparison.Ordinal)))
+                        (c.Name is null || !c.Name.StartsWith("SectionHeader", StringComparison.Ordinal)) &&
+                        !IsSettingsSearchStateManaged(c))
             .ToList();
         var headers = settingsCards.Children
             .OfType<Control>()
@@ -138,6 +142,9 @@ public partial class MainWindow
 
         foreach (var header in headers)
         {
+            if (IsSettingsSearchStateManaged(header))
+                continue;
+
             if (!IsSettingsSectionPlatformSupported(header))
             {
                 header.IsVisible = false;

@@ -161,6 +161,11 @@ public partial class MainWindow
     private async Task RecheckLanguageServersAsync()
     {
         if (IsRecheckingLanguageServers) return;
+        if (!SafeModeSession.Policy.AllowLanguageServers)
+        {
+            ExtensionsStatusText = "Language servers are disabled in Safe Mode. Restart Kodo normally to use them.";
+            return;
+        }
         if (!_lspEnabled)
         {
             ExtensionsStatusText = "Language server features are turned off in Settings.";

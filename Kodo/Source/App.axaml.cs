@@ -84,6 +84,17 @@ public partial class App : Application
             StartupTrace.Mark("main window constructed");
             desktop.MainWindow = mainWindow;
 
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(15));
+                    StartupRecovery.MarkHealthy();
+                    KodoDiagnostics.LogDebug("Startup recovery: startup completed successfully; the failure count was cleared.");
+                }
+                catch { }
+            });
+
             SingleInstance.StartListening(handoffPath =>
                 Dispatcher.UIThread.Post(() => mainWindow.ActivateFromSecondaryInstance(handoffPath)));
 
@@ -100,16 +111,24 @@ public partial class App : Application
         }
 
 #if !DEBUG
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        if (SafeModeSession.Policy.AllowFileAssociationRegistration)
         {
-            DeferFileAssociationsRegistration();
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                DeferFileAssociationsRegistration();
+            }
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                DeferDesktopEntryRegistration();
+            }
         }
-        else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        else
         {
-            DeferDesktopEntryRegistration();
+            SafeModeSession.LogSkipped("file associations", "Safe Mode does not change file associations or desktop entries.");
         }
 #endif
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        if (SafeModeSession.Policy.AllowStartupNetwork &&
+            (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)))
         {
             DeferUpdateChecks();
         }
@@ -180,7 +199,7 @@ public partial class App : Application
 
     private static void CheckForUpdatesInBackground()
     {
-        if (UpdateService.IsDevelopmentBuild) return;
+        if (UpdateService.IsDevelopmentBuild || !SafeModeSession.Policy.AllowAutomaticAppUpdates) return;
         _ = Task.Run(async () =>
         {
             try

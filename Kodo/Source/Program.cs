@@ -25,7 +25,9 @@ class Program
             try { AttachConsole(0xFFFFFFFF); } catch { }
         }
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-        KodoStartup.SafeMode = args.Any(arg => string.Equals(arg, "--safe-mode", StringComparison.OrdinalIgnoreCase));
+        var startupRequest = SafeModeRequest.Parse(args);
+        if (startupRequest.Explicit)
+            SafeModeSession.Activate(SafeModeActivationSource.CommandLine, "started with --safe-mode");
 
         if (InsightWorker.IsWorkerRequest(args))
             return InsightWorker.Run(args);
@@ -38,6 +40,7 @@ class Program
             return 0;
         }
 
+        StartupRecovery.Begin(SafeModeSession.IsActive, allowPrompt: true);
         AptabaseClient.Initialize();
 
         var app = BuildAvaloniaApp();
@@ -63,11 +66,6 @@ class Program
             })
             .WithInterFont()
             .LogToTrace();
-}
-
-internal static class KodoStartup
-{
-    public static bool SafeMode { get; set; }
 }
 
 internal static class SingleInstance
