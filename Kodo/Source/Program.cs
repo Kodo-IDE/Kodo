@@ -25,6 +25,7 @@ class Program
             try { AttachConsole(0xFFFFFFFF); } catch { }
         }
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        KodoStartup.SafeMode = args.Any(arg => string.Equals(arg, "--safe-mode", StringComparison.OrdinalIgnoreCase));
 
         if (InsightWorker.IsWorkerRequest(args))
             return InsightWorker.Run(args);
@@ -62,6 +63,11 @@ class Program
             })
             .WithInterFont()
             .LogToTrace();
+}
+
+internal static class KodoStartup
+{
+    public static bool SafeMode { get; set; }
 }
 
 internal static class SingleInstance
