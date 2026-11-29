@@ -720,6 +720,7 @@ public partial class MainWindow
         var caretColumnInLine = Math.Clamp(offset - line.Offset, 0, lineText.Length);
         var textBeforeCaret = lineText[..caretColumnInLine];
         var baseIndent = GetLeadingWhitespace(textBeforeCaret);
+        var caretInsideIndent = textBeforeCaret.Length == baseIndent.Length;
         var pasteLines = normalized.Split('\n');
 
         if (pasteLines.Length <= 1)
@@ -740,7 +741,8 @@ public partial class MainWindow
                 break;
         }
 
-        for (var i = 1; i < pasteLines.Length; i++)
+        var firstLineIndex = caretInsideIndent ? 0 : 1;
+        for (var i = firstLineIndex; i < pasteLines.Length; i++)
         {
             if (pasteLines[i].Length == 0)
                 continue;
