@@ -163,10 +163,10 @@ public partial class MainWindow
         lineNumber = Math.Clamp(lineNumber, 1, Math.Max(1, document.LineCount));
         var lineText = document.GetText(document.GetLineByNumber(lineNumber));
 
-        BookmarkService.ToggleBookmark(relative, lineNumber, lineText);
+        var added = BookmarkService.ToggleBookmark(relative, lineNumber, lineText);
         InvalidateBookmarkMargins();
         RefreshBookmarksList();
-        RecordObservedAction("ToggleBookmark");
+        if (added) RecordObservedAction("ToggleBookmark");
     }
 
     private void EnsureBookmarkMargin(TextEditor editor)
@@ -188,18 +188,24 @@ public partial class MainWindow
         };
         margin.BookmarkToggled += line => ToggleBookmarkAtLine(editor, line);
 
+        margin.SetValue(TextBlock.ForegroundProperty, editor.LineNumbersForeground);
         var lineNumbers = editor.TextArea.LeftMargins.OfType<LineNumberMargin>().FirstOrDefault();
         if (lineNumbers is not null)
         {
-            margin.SetValue(TextBlock.ForegroundProperty, lineNumbers.GetValue(TextBlock.ForegroundProperty));
             var index = editor.TextArea.LeftMargins.IndexOf(lineNumbers);
             editor.TextArea.LeftMargins[index] = margin;
         }
         else
         {
-            margin.SetValue(TextBlock.ForegroundProperty, editor.LineNumbersForeground);
             editor.TextArea.LeftMargins.Insert(0, margin);
         }
+    }
+
+    private static void RefreshBookmarkMarginForeground(TextEditor editor)
+    {
+        if (editor.TextArea is not { } area) return;
+        foreach (var margin in area.LeftMargins.OfType<BookmarkLineNumberMargin>())
+            margin.SetValue(TextBlock.ForegroundProperty, editor.LineNumbersForeground);
     }
 
     private void ToggleBookmarkAtLine(TextEditor editor, int line)
@@ -208,7 +214,7 @@ public partial class MainWindow
         ToggleBookmarkInEditor(editor, line);
     }
 
-    private void MoveToBookmark(int direction)
+    private async void MoveToBookmark(int direction)
     {
         var relative = ActiveRelativePath();
         if (relative is null) return;
@@ -224,7 +230,18 @@ public partial class MainWindow
         {
             GoToLineInActiveEditor(destination, 1);
             RecordObservedAction(direction > 0 ? "cmd.next-bookmark" : "cmd.previous-bookmark");
+            return;
         }
+
+        if (BookmarkService.NextBookmarkAcrossFiles(relative, line, direction) is not { } next) return;
+        var absolute = BookmarkService.ToAbsolutePath(next.RelativePath);
+        if (absolute is null || !File.Exists(absolute)) return;
+
+        await OpenFileFromPathAsync(absolute);
+        var document = EditorTextBox.Document;
+        if (document is null) return;
+        GoToLineInActiveEditor(Math.Clamp(next.Line, 1, document.LineCount), 1);
+        RecordObservedAction(direction > 0 ? "cmd.next-bookmark" : "cmd.previous-bookmark");
     }
 
     private void NextBookmark() => MoveToBookmark(1);

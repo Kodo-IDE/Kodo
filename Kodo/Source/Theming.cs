@@ -245,6 +245,7 @@ public partial class MainWindow
         editor.Background = EditorBackgroundBrush;
         editor.Foreground = PrimaryTextBrush;
         editor.LineNumbersForeground = MutedTextBrush;
+        RefreshBookmarkMarginForeground(editor);
         editor.TextArea.SelectionBrush = AccentBrush.ToImmutable() is ISolidColorBrush solid
             ? new SolidColorBrush(solid.Color, 0.3)
             : new SolidColorBrush(Color.Parse(KodoAccentHex), 0.3);
