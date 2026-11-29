@@ -5853,7 +5853,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public IBrush WarningSurfaceBrush { get; } = new SolidColorBrush(KodoDesignTokens.WarningSurfaceColor);
     public IBrush WarningBorderBrush { get; } = new SolidColorBrush(KodoDesignTokens.WarningBorderColor);
 
-        public IBrush AccentForegroundBrush { get; private set; } = Brushes.White;
+    public IBrush AccentForegroundBrush { get; private set; } = Brushes.White;
 
     private void RefreshAccentDepthResources()
     {
