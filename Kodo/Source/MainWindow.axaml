@@ -507,7 +507,7 @@
 
         <Style Selector="Button.marketinstall">
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.PillRadius}" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
             <Setter Property="Padding" Value="10,4" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
