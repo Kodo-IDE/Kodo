@@ -2,6 +2,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -363,10 +364,12 @@ public partial class MainWindow
 
         row.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
         {
+            if (e.GetCurrentPoint(row).Properties.IsRightButtonPressed) return;
             e.Handled = true;
             if (e.ClickCount >= 2) SelectStickyScope(mainEditor, targetLine0, scopeEndLine0);
             else NavigateStickyScrollLine(mainEditor, targetLine0);
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        row.ContextMenu = BuildStickyScopeMenu(mainEditor, targetLine0, scopeEndLine0);
         row.PointerEntered += (_, _) => clone.Background = ButtonBrush;
         row.PointerExited += (_, _) =>
             clone.Background = new SolidColorBrush((EditorBackgroundBrush as ISolidColorBrush)?.Color ?? Color.Parse(KodoDesignTokens.EditorBackground));
@@ -422,10 +425,12 @@ public partial class MainWindow
         row.Child = panel;
         row.PointerPressed += (_, e) =>
         {
+            if (e.GetCurrentPoint(row).Properties.IsRightButtonPressed) return;
             e.Handled = true;
             if (e.ClickCount >= 2) SelectStickyScope(mainEditor, targetLine0, scopeEndLine0);
             else NavigateStickyScrollLine(mainEditor, targetLine0);
         };
+        row.ContextMenu = BuildStickyScopeMenu(mainEditor, targetLine0, scopeEndLine0);
         row.PointerEntered += (_, _) => row.Background = ButtonBrush;
         row.PointerExited += (_, _) => row.Background = Brushes.Transparent;
     }
@@ -453,6 +458,29 @@ public partial class MainWindow
         var errorDarkener = new ErrorTextDarkener();
         errorDarkener.SetSpans(errors.Spans, errors.SpanIndex, deadCode.Spans, deadCode.SpanIndex);
         clone.TextArea.TextView.LineTransformers.Add(errorDarkener);
+    }
+
+    private ContextMenu BuildStickyScopeMenu(TextEditor editor, int startLine0, int endLine0)
+    {
+        var menu = new ContextMenu();
+        var select = new MenuItem { Header = "Select Scope" };
+        select.Click += (_, _) => SelectStickyScope(editor, startLine0, endLine0);
+        var copy = new MenuItem { Header = "Copy Scope" };
+        copy.Click += (_, _) =>
+        {
+            if (editor.Document is not { } document) return;
+            var start = document.GetLineByNumber(Math.Clamp(startLine0 + 1, 1, document.LineCount)).Offset;
+            var end = document.GetLineByNumber(Math.Clamp(endLine0 + 1, 1, document.LineCount)).EndOffset;
+            var text = document.GetText(start, Math.Max(0, end - start));
+            if (text.Length == 0) return;
+            TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(text);
+        };
+        var goToLine = new MenuItem { Header = "Go to Line" };
+        goToLine.Click += (_, _) => NavigateStickyScrollLine(editor, startLine0);
+        menu.Items.Add(select);
+        menu.Items.Add(copy);
+        menu.Items.Add(goToLine);
+        return menu;
     }
 
     private void SelectStickyScope(TextEditor editor, int startLine0, int endLine0)

@@ -762,8 +762,51 @@ public partial class MainWindow
             }
         }
 
+        RecordClosedTab(tab);
         CloseTab(tab);
         return true;
+    }
+
+    private readonly List<ClosedEditorTabEntry> _closedEditorTabs = new();
+
+    private sealed class ClosedEditorTabEntry
+    {
+        public string Path { get; init; } = string.Empty;
+        public EditorPaneState Pane { get; init; } = null!;
+    }
+
+    private void RecordClosedTab(EditorTab tab)
+    {
+        if (tab.IsUntitled || string.IsNullOrWhiteSpace(tab.Path)) return;
+        var pane = IsSplitScreenVisible && ReferenceEquals(_secondaryEditorPane.ActiveTab, tab)
+            ? _secondaryEditorPane
+            : _editorPane;
+        _closedEditorTabs.RemoveAll(entry => FileSystemPaths.Equals(entry.Path, tab.Path));
+        _closedEditorTabs.Add(new ClosedEditorTabEntry { Path = tab.Path, Pane = pane });
+        if (_closedEditorTabs.Count > 12) _closedEditorTabs.RemoveAt(0);
+    }
+
+    private async void ReopenClosedTabMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_closedEditorTabs.Count == 0)
+        {
+            ShowStatusBarMessage("No recently closed files.");
+            return;
+        }
+
+        var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
+        var index = _closedEditorTabs.FindLastIndex(entry => ReferenceEquals(entry.Pane, pane));
+        if (index < 0) index = _closedEditorTabs.Count - 1;
+
+        var entry = _closedEditorTabs[index];
+        _closedEditorTabs.RemoveAt(index);
+        if (!File.Exists(entry.Path))
+        {
+            ShowStatusBarMessage($"{Path.GetFileName(entry.Path)} no longer exists.");
+            return;
+        }
+
+        await OpenFileFromPathAsync(entry.Path, entry.Pane);
     }
 
     private void RestoreAfterClosePrompt(EditorPaneState savePane, EditorPaneState originalPane, EditorTab? originalTab, EditorTab closingTab)

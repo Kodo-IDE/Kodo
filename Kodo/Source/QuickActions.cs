@@ -224,6 +224,14 @@ public partial class MainWindow
         {
             var category = contextKey == "project" ? "project" : contextKey.Split('|', 2)[0];
             var fileType = string.IsNullOrWhiteSpace(extension) ? "unknown" : extension;
+            var reason = category switch
+            {
+                "diagnostic" => diagnostic ? "the caret is on a problem" : "problems were found in this file",
+                "selection" => "text is selected",
+                "symbol" => string.IsNullOrWhiteSpace(word) ? "a document is open" : "the caret is on a symbol",
+                "project" => "a project is open",
+                _ => fileType == "unknown" ? "a document is open" : $"suggested for {fileType.TrimStart('.')} files",
+            };
             target.Add(new QuickActionItem
             {
                 Id = id,
@@ -231,6 +239,7 @@ public partial class MainWindow
                 Icon = icon,
                 ContextKey = contextKey,
                 BaseRelevance = baseRelevance,
+                Reason = $"suggested because {reason}",
                 LearningFeatures =
                 [
                     $"category:{category}",

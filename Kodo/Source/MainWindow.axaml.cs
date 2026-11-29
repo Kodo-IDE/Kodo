@@ -9460,6 +9460,98 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private async void ExportSettingsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export settings",
+                SuggestedFileName = SettingsStore.FileName,
+                DefaultExtension = "json",
+                FileTypeChoices = [new FilePickerFileType("Kodo settings") { Patterns = ["*.json"] }],
+            });
+
+            if (file?.TryGetLocalPath() is not { } path) return;
+
+            await File.WriteAllTextAsync(path,
+                JsonSerializer.Serialize(BuildSettingsSnapshot(), new JsonSerializerOptions { WriteIndented = true }));
+            DeveloperOptionsStatusText = $"Settings exported to {Path.GetFileName(path)}.";
+        }
+        catch (Exception ex)
+        {
+            DeveloperOptionsStatusText = $"Could not export settings: {ex.Message}";
+            KodoDiagnostics.LogWarning("MainWindow.ExportSettingsButton", ex, "Settings export failed");
+        }
+    }
+
+    private async void ImportSettingsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var confirmed = await ShowConfirmationDialogAsync(
+            "Import settings?",
+            "This replaces your current settings with the selected file and relaunches Kodo. Your current settings are not backed up first. This can't be undone.",
+            confirmLabel: "Import",
+            isDestructive: true);
+
+        if (!confirmed) return;
+
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import settings",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("Kodo settings") { Patterns = ["*.json"] }],
+            });
+
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path || !File.Exists(path)) return;
+
+            var json = await File.ReadAllTextAsync(path);
+            if (JsonNode.Parse(json) is not JsonObject)
+                throw new InvalidDataException("The selected file is not a Kodo settings file.");
+
+            var settings = JsonSerializer.Deserialize<AppSettings>(json)
+                ?? throw new InvalidDataException("The selected file is not a Kodo settings file.");
+
+            SettingsStore.WriteToDisk(settings);
+            DeveloperOptionsStatusText = "Settings imported. Relaunching Kodo.";
+            RelaunchForSettingsChange();
+        }
+        catch (Exception ex)
+        {
+            DeveloperOptionsStatusText = $"Could not import settings: {ex.Message}";
+            KodoDiagnostics.LogWarning("MainWindow.ImportSettingsButton", ex, "Settings import failed");
+        }
+    }
+
+    private void RelaunchForSettingsChange()
+    {
+        var exeFileName = OperatingSystem.IsWindows() ? "Kodo.exe" : "Kodo";
+        var exePath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+            exePath = Path.Combine(AppContext.BaseDirectory, exeFileName);
+        if (!File.Exists(exePath)) return;
+
+        try
+        {
+            _isConfirmedClose = true;
+            _suppressSettingsSave = true;
+            _settingsSaveDebounceTimer.Stop();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = "--relaunch",
+                UseShellExecute = true,
+            });
+            Environment.Exit(0);
+        }
+        catch
+        {
+            _isConfirmedClose = false;
+            _suppressSettingsSave = false;
+        }
+    }
+
     private void BackupSettingsDataButton_OnClick(object? sender, RoutedEventArgs e)
     {
         try

@@ -1494,4 +1494,53 @@ public partial class MainWindow
             SearchStatusText = $"{_currentFindMatchIndex + 1} of {total}";
     }
 
+    private async void BookmarkAllSearchResultsMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen || string.IsNullOrWhiteSpace(_currentFolderPath))
+        {
+            ShowStatusBarMessage("Open a folder to bookmark search results.");
+            return;
+        }
+
+        var groups = _searchResults
+            .Where(result => !string.IsNullOrWhiteSpace(result.Path) && result.LineNumber > 0)
+            .GroupBy(result => result.Path, FileSystemPaths.Comparer)
+            .ToList();
+        if (groups.Count == 0)
+        {
+            ShowStatusBarMessage("There are no search results to bookmark.");
+            return;
+        }
+
+        var added = 0;
+        foreach (var group in groups)
+        {
+            var relative = BookmarkService.TryMakeRelativePath(group.Key, _currentFolderPath);
+            if (relative is null) continue;
+
+            string[] lines;
+            try
+            {
+                if (!File.Exists(group.Key) || new FileInfo(group.Key).Length > MaxFileSizeForFullLoad) continue;
+                lines = await File.ReadAllLinesAsync(group.Key);
+            }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogDebug($"Search results could not be read for bookmarks: '{group.Key}'", ex);
+                continue;
+            }
+
+            foreach (var line in group.Select(result => result.LineNumber).Distinct().OrderBy(number => number))
+            {
+                if (line < 1 || line > lines.Length) continue;
+                if (BookmarkService.ToggleBookmark(relative, line, lines[line - 1])) added++;
+            }
+        }
+
+        InvalidateBookmarkMargins();
+        RefreshBookmarksList();
+        ShowStatusBarMessage(added == 0
+            ? "Search results were already bookmarked."
+            : $"Added {added} bookmark{(added == 1 ? string.Empty : "s")} from search results.");
+    }
 }
