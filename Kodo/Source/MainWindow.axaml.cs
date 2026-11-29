@@ -902,20 +902,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
 
             ClearLspSignatureHelpTooltip();
-            var previousTab = _activeEditorPane.ActiveTab;
-            var otherPane = ReferenceEquals(_activeEditorPane, _editorPane)
-                ? _secondaryEditorPane
-                : _editorPane;
-            if (previousTab is not null && !ReferenceEquals(previousTab, otherPane.ActiveTab))
-                previousTab.IsSelected = false;
-
             _activeEditorPane.ActiveTab = value;
             RefreshPanePreviewState(_activeEditorPane);
             RestorePaneImageScrollOffset(_activeEditorPane, value);
             ImageZoomLevel = value?.GetViewState(_activeEditorPane.Id).ImageZoomLevel ?? 1.0;
-
-            if (_activeEditorPane.ActiveTab is not null)
-                _activeEditorPane.ActiveTab.IsSelected = true;
 
             RefreshPaneTabSelection();
             ClearDeadCodeHighlighting();
@@ -5947,7 +5937,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         RefreshPaneTabSelection();
         RaiseMany(nameof(HasOpenEditors), nameof(HasMultipleOpenEditors), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(IsHomeOrEditorPageVisible), nameof(HasDocumentOpen), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor));
-        Dispatcher.UIThread.Post(() => SaveSettings(), DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() =>
+        {
+            SaveSettings();
+            CollapseEmptyEditorPanes();
+        }, DispatcherPriority.Background);
     }
 
     private void TerminalSessions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -6996,6 +6990,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        var existingDocument = IsImagePreviewFile(_currentFilePath) ? null : EditorTextBox?.Document;
+        var ownerTab = existingDocument is null
+            ? null
+            : OpenTabs.FirstOrDefault(tab => ReferenceEquals(tab.Document, existingDocument));
+        if (ownerTab is not null)
+        {
+            var ownerPane = ResolveEditorPaneForOpen(_activeEditorPane);
+            AddTabToPane(ownerPane, ownerTab);
+            ActivateTab(ownerTab, focusEditor: false);
+            return;
+        }
+
         var displayName = _currentFilePath is not null
             ? Path.GetFileName(_currentFilePath)
             : $"untitled-{_nextUntitledTabNumber++}.txt";
@@ -7893,12 +7899,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void RestartAutoSaveTimerIfNeeded()
     {
-        if (IsAutoSaveEnabled && HasFileOpen && _isDirty)
-        {
-            _autoSaveTimer.Stop();
-            _autoSaveTimer.Start();
-        }
+        if (!IsAutoSaveEnabled || !HasAutoSaveWork())
+            return;
+
+        _autoSaveTimer.Stop();
+        _autoSaveTimer.Start();
     }
+
+    private bool HasAutoSaveWork() =>
+        (_isDirty && HasFileOpen) ||
+        OpenTabs.Any(tab => tab.IsDirty && !tab.IsUntitled && !tab.IsModifiedExternally && !_corruptedTabs.Contains(tab));
 
     private void ClearAutoSaveStatus()
     {
