@@ -109,11 +109,11 @@ This update features a command palette, editor minimap, native Git Source Contro
 This patch features UI improvements, editor fixes, Marketplace refinements, and various bug fixes for a smoother Kodo experience.
 ---
 
-## v2.3 is here!
-> 2026-11-17
+## v2.4.0 is almost here!
+> 2026-11-28
 ~Banner~
-#71257273357192747485#
-All systems go!
+#84729160538471602953#
+Join us on Saturday, December 5 for the release of v2.4.0!
 ---
 
 ## v2.3 is here!
