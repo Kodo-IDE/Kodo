@@ -1289,9 +1289,14 @@ public partial class MainWindow
 
         if (extension is null)
         {
-            if (!_contentSniffCache.TryGetValue(filePath, out var sniffed))
+            lock (ContentSniffCacheLock)
             {
-                sniffed = TryDetectLanguageFromContent(filePath);
+                if (_contentSniffCache.TryGetValue(filePath, out var cachedSniffed)) return cachedSniffed;
+            }
+            var sniffed = TryDetectLanguageFromContent(filePath);
+            lock (ContentSniffCacheLock)
+            {
+                if (_contentSniffCache.Count >= 512) _contentSniffCache.Clear();
                 _contentSniffCache[filePath] = sniffed;
             }
             return sniffed;
@@ -1830,10 +1835,14 @@ public partial class MainWindow
 
         var syntaxWatch = System.Diagnostics.Stopwatch.StartNew();
         var syntaxProfile = ResolveCompiledSyntaxProfile(ext);
-        if (!_highlightingCache.TryGetValue(ext, out var definition))
+        KodoHighlightingDefinition definition;
+        lock (HighlightingCacheLock)
         {
-            definition = new KodoHighlightingDefinition(ext, syntaxProfile);
-            _highlightingCache[ext] = definition;
+            if (!_highlightingCache.TryGetValue(ext, out definition!))
+            {
+                definition = new KodoHighlightingDefinition(ext, syntaxProfile);
+                _highlightingCache[ext] = definition;
+            }
         }
         syntaxWatch.Stop();
         KodoDiagnostics.ReportSlowStage("syntax profile compile", syntaxWatch.ElapsedMilliseconds, 500, $"ext={ext.Id}");
@@ -1883,14 +1892,20 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(filePath)) return null;
         var extension = GetLanguageExtension(filePath);
         if (extension is null) return null;
-        if (_highlightingCache.TryGetValue(extension, out var definition)) return definition;
-        definition = new KodoHighlightingDefinition(extension, ResolveCompiledSyntaxProfile(extension));
-        _highlightingCache[extension] = definition;
-        return definition;
+        lock (HighlightingCacheLock)
+        {
+            if (_highlightingCache.TryGetValue(extension, out var cached)) return cached;
+            var created = new KodoHighlightingDefinition(extension, ResolveCompiledSyntaxProfile(extension));
+            if (_highlightingCache.Count >= 256) _highlightingCache.Clear();
+            _highlightingCache[extension] = created;
+            return created;
+        }
     }
 
     private CompiledSyntaxProfile ResolveCompiledSyntaxProfile(LoadedExtension extension)
     {
+        if (_compiledSyntaxProfileCache.Count > 256)
+            _compiledSyntaxProfileCache.Clear();
         var profile = _compiledSyntaxProfileCache.GetOrAdd(
             extension,
             static item => new Lazy<CompiledSyntaxProfile>(
