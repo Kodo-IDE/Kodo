@@ -1120,12 +1120,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _dismissedDiagnostics = new HashSet<string>(settings.DismissedDiagnostics ?? new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         _dismissedDiagnosticsRevision++;
         _isConfirmBeforeClosingUnsavedTabsEnabled = settings.ConfirmBeforeClosingUnsavedTabsEnabled;
-        _isRestoreOpenTabsOnLaunchEnabled = settings.RestoreOpenTabsOnLaunchEnabled && !KodoStartup.SafeMode;
+        _isRestoreOpenTabsOnLaunchEnabled = settings.RestoreOpenTabsOnLaunchEnabled;
         _isAutoUpdateExtensionsEnabled = settings.AutoUpdateExtensionsEnabled;
         _isAutoUpdateExtensionsInBackgroundEnabled = settings.AutoUpdateExtensionsInBackgroundEnabled;
-        _isAutoUpdateAppEnabled = settings.AutoUpdateAppEnabled && !KodoStartup.SafeMode;
-        IsAutoUpdateAppInBackgroundEnabled1 = settings.AutoUpdateAppInBackgroundEnabled && !KodoStartup.SafeMode;
-        _lspEnabled = settings.LspEnabled && !KodoStartup.SafeMode;
+        _isAutoUpdateAppEnabled = settings.AutoUpdateAppEnabled;
+        IsAutoUpdateAppInBackgroundEnabled1 = settings.AutoUpdateAppInBackgroundEnabled;
+        _lspEnabled = settings.LspEnabled;
         _lspCompletionEnabled = settings.LspCompletionEnabled;
         _lspHoverEnabled = settings.LspHoverEnabled;
         _lspSignatureHelpEnabled = settings.LspSignatureHelpEnabled;
@@ -7084,8 +7084,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         ApplyThemeToEditor();
         StartupTrace.Mark("editor theme applied");
-        if (KodoStartup.SafeMode)
-            ShowStatusBarMessage("Safe mode: language servers, session restore, and automatic updates are disabled.");
         var startupRestoreLoading = IsRestoreOpenTabsOnLaunchEnabled && _startupOpenTabPaths.Count > 0
             ? BeginAppLoading("Restoring startup session")
             : null;
