@@ -113,6 +113,7 @@ internal static class BookmarkService
             BookmarksInternal.Clear();
             CurrentWorkspaceRoot = string.IsNullOrWhiteSpace(workspaceRoot) ? null : workspaceRoot;
             _currentWorkspaceKey = CurrentWorkspaceRoot is null ? null : WorkspaceKey(workspaceRoot!);
+            _dirty = false;
 
             var file = CurrentFilePath();
             if (file is null || !File.Exists(file)) return;
@@ -152,8 +153,8 @@ internal static class BookmarkService
         lock (Gate)
         {
             if (!_dirty) return;
+            if (!SaveLocked()) return;
             _dirty = false;
-            SaveLocked();
         }
     }
 
@@ -284,6 +285,39 @@ internal static class BookmarkService
         }
     }
 
+    public static (string RelativePath, int Line)? NextBookmarkAcrossFiles(string relativePath, int currentLine, int direction)
+    {
+        lock (Gate)
+        {
+            var ordered = BookmarksInternal
+                .Where(b => !string.IsNullOrWhiteSpace(b.RelativePath) && !b.Unresolved)
+                .OrderBy(b => b.RelativePath, FileSystemPaths.Comparer)
+                .ThenBy(b => b.Line)
+                .ToList();
+            if (ordered.Count == 0) return null;
+
+            if (direction < 0)
+            {
+                for (var index = ordered.Count - 1; index >= 0; index--)
+                {
+                    var bookmark = ordered[index];
+                    var comparison = FileSystemPaths.Comparer.Compare(bookmark.RelativePath, relativePath);
+                    if (comparison < 0 || (comparison == 0 && bookmark.Line < currentLine))
+                        return (bookmark.RelativePath, bookmark.Line);
+                }
+                return null;
+            }
+
+            foreach (var bookmark in ordered)
+            {
+                var comparison = FileSystemPaths.Comparer.Compare(bookmark.RelativePath, relativePath);
+                if (comparison > 0 || (comparison == 0 && bookmark.Line > currentLine))
+                    return (bookmark.RelativePath, bookmark.Line);
+            }
+            return null;
+        }
+    }
+
     public static bool SyncLines(string relativePath, IReadOnlyList<(string Id, int Line)> updates)
     {
         if (updates.Count == 0) return false;
@@ -365,72 +399,81 @@ internal static class BookmarkService
     {
         if (lines.Count == 0) return false;
 
+        List<CodeBookmark> targets;
         lock (Gate)
         {
-            var targets = BookmarksInternal
+            targets = BookmarksInternal
                 .Where(b => string.Equals(b.RelativePath, relativePath, FileSystemPaths.Comparison))
+                .Select(b => new CodeBookmark
+                {
+                    Id = b.Id,
+                    RelativePath = b.RelativePath,
+                    Line = b.Line,
+                    Preview = b.Preview,
+                    LineFingerprint = b.LineFingerprint,
+                    Unresolved = b.Unresolved,
+                })
                 .ToList();
-            if (targets.Count == 0) return false;
+        }
+        if (targets.Count == 0) return false;
 
-            var changed = false;
-            foreach (var bookmark in targets)
+        var recovered = new List<(string Id, int Line, bool Unresolved, string? Fingerprint, string? Preview)>(targets.Count);
+        foreach (var bookmark in targets)
+        {
+            var saved = Math.Clamp(bookmark.Line, 1, lines.Count);
+            var fingerprint = bookmark.LineFingerprint;
+
+            if (string.IsNullOrEmpty(fingerprint))
             {
-                var saved = Math.Clamp(bookmark.Line, 1, lines.Count);
-                var fingerprint = bookmark.LineFingerprint;
+                recovered.Add((bookmark.Id, saved, false, Fingerprint(lines[saved - 1]),
+                    bookmark.Preview ?? NullIfEmpty(PreviewOf(lines[saved - 1]))));
+                continue;
+            }
 
-                if (string.IsNullOrEmpty(fingerprint))
+            if (Fingerprint(lines[saved - 1]) == fingerprint)
+            {
+                recovered.Add((bookmark.Id, saved, false, null,
+                    bookmark.Preview ?? NullIfEmpty(PreviewOf(lines[saved - 1]))));
+                continue;
+            }
+
+            var match = FindNearbyMatch(lines, fingerprint, saved);
+            if (match > 0)
+            {
+                recovered.Add((bookmark.Id, match, false, null,
+                    bookmark.Preview ?? NullIfEmpty(PreviewOf(lines[match - 1]))));
+                continue;
+            }
+
+            recovered.Add((bookmark.Id, bookmark.Line, true, null, bookmark.Preview));
+        }
+
+        lock (Gate)
+        {
+            var changed = false;
+            foreach (var entry in recovered)
+            {
+                var bookmark = BookmarksInternal.FirstOrDefault(b => string.Equals(b.Id, entry.Id, StringComparison.Ordinal));
+                if (bookmark is null) continue;
+
+                if (bookmark.Line != entry.Line)
                 {
-                    bookmark.LineFingerprint = Fingerprint(lines[saved - 1]);
-                    bookmark.Preview ??= NullIfEmpty(PreviewOf(lines[saved - 1]));
-                    if (bookmark.Line != saved)
-                    {
-                        bookmark.Line = saved;
-                        changed = true;
-                    }
-                    if (bookmark.Unresolved)
-                    {
-                        bookmark.Unresolved = false;
-                        changed = true;
-                    }
-                    continue;
+                    bookmark.Line = entry.Line;
+                    changed = true;
                 }
-
-                if (Fingerprint(lines[saved - 1]) == fingerprint)
+                if (bookmark.Unresolved != entry.Unresolved)
                 {
-                    if (bookmark.Line != saved)
-                    {
-                        bookmark.Line = saved;
-                        changed = true;
-                    }
-                    if (bookmark.Unresolved)
-                    {
-                        bookmark.Unresolved = false;
-                        changed = true;
-                    }
-                    bookmark.Preview ??= NullIfEmpty(PreviewOf(lines[saved - 1]));
-                    continue;
+                    bookmark.Unresolved = entry.Unresolved;
+                    changed = true;
                 }
-
-                var match = FindNearbyMatch(lines, fingerprint, saved);
-                if (match > 0)
+                if (entry.Fingerprint is not null && !string.Equals(bookmark.LineFingerprint, entry.Fingerprint, StringComparison.Ordinal))
                 {
-                    if (bookmark.Line != match)
-                    {
-                        bookmark.Line = match;
-                        changed = true;
-                    }
-                    if (bookmark.Unresolved)
-                    {
-                        bookmark.Unresolved = false;
-                        changed = true;
-                    }
-                    bookmark.Preview ??= NullIfEmpty(PreviewOf(lines[match - 1]));
-                    continue;
+                    bookmark.LineFingerprint = entry.Fingerprint;
+                    changed = true;
                 }
-
-                if (!bookmark.Unresolved)
+                if (entry.Preview is not null && !string.Equals(bookmark.Preview, entry.Preview, StringComparison.Ordinal))
                 {
-                    bookmark.Unresolved = true;
+                    bookmark.Preview = entry.Preview;
                     changed = true;
                 }
             }
@@ -504,10 +547,10 @@ internal static class BookmarkService
         }
     }
 
-    private static void SaveLocked()
+    private static bool SaveLocked()
     {
         var file = CurrentFilePath();
-        if (file is null) return;
+        if (file is null) return false;
 
         try
         {
@@ -518,10 +561,12 @@ internal static class BookmarkService
             };
 
             AtomicWrite(file, JsonSerializer.Serialize(snapshot, WriteOptions));
+            return true;
         }
         catch (Exception ex)
         {
             KodoDiagnostics.LogDebug("Failed to serialize bookmarks", ex);
+            return false;
         }
     }
 
