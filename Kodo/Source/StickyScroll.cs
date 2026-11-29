@@ -13,6 +13,8 @@ using AvaloniaEdit.Rendering;
 using Kodo.Models;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -201,10 +203,11 @@ public partial class MainWindow
         var pane = ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane;
         var pathText = pane.ActiveTab?.Path;
         var useSyntaxPipeline = document.TextLength <= StickyScrollMaxPrefixCloneBytes;
+        var gutterWidth = ComputeStickyGutterWidth(editor);
         var editorBackgroundFingerprint = ((EditorBackgroundBrush as ISolidColorBrush)?.Color ?? Color.Parse(KodoDesignTokens.EditorBackground)).ToString();
         var signature = topLine0 + "|" + string.Join(",", kept.Select((scope, i) => $"{scope.StartLine0}:{keptTexts[i]}"))
             + "|" + (useSyntaxPipeline ? 1 : 0) + "|" + (string.IsNullOrWhiteSpace(pathText) ? "" : pathText)
-            + "|" + editorBackgroundFingerprint;
+            + "|" + editorBackgroundFingerprint + "|" + gutterWidth.ToString("0.#", CultureInfo.InvariantCulture);
         if (string.Equals(sticky.RowSignature, signature, StringComparison.Ordinal))
         {
             ApplyStickyRowOffsets(sticky);
@@ -214,9 +217,10 @@ public partial class MainWindow
         sticky.RowSignature = signature;
         sticky.Lines.Children.Clear();
         sticky.RowHandles.Clear();
-        var gutterWidth = ComputeStickyGutterWidth(editor);
         var extension = ResolveStickySyntaxExtension(pane);
         var isMarkdown = KodoExtensionIds.IsMarkdown(extension?.Id);
+        var prefixDocument = useSyntaxPipeline ? BuildStickyPrefixDocument(document, kept[^1].StartLine0) : null;
+        var secondaryPane = ReferenceEquals(editor, SecondaryEditorTextBox);
         for (var depth = 0; depth < kept.Count; depth++)
         {
             var scope = kept[depth];
@@ -229,13 +233,13 @@ public partial class MainWindow
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Focusable = false,
             };
-            ToolTip.SetTip(row, $"Line {target + 1}");
-            if (useSyntaxPipeline)
-                sticky.RowHandles.Add(BuildSyntaxStickyRow(row, editor, document, extension, isMarkdown,
-                    depth, keptTexts[depth], target, gutterWidth, lineHeight));
+            ToolTip.SetTip(row, $"Line {target + 1} (double-click to select the scope)");
+            if (useSyntaxPipeline && prefixDocument is not null)
+                sticky.RowHandles.Add(BuildSyntaxStickyRow(row, editor, prefixDocument, extension, isMarkdown,
+                    secondaryPane, depth, keptTexts[depth], target, scope.EndLine0, gutterWidth, lineHeight));
             else
             {
-                BuildPlainStickyRow(row, editor, keptTexts[depth], depth, target, lineHeight);
+                BuildPlainStickyRow(row, editor, keptTexts[depth], depth, target, scope.EndLine0, lineHeight);
                 sticky.RowHandles.Add(new StickyScrollPane.StickyRowHandle());
             }
             sticky.Lines.Children.Add(row);
@@ -256,7 +260,20 @@ public partial class MainWindow
         var total = 0d;
         foreach (var margin in editor.TextArea.LeftMargins)
             total += margin.Bounds.Width;
-        return total;
+        if (total > 0) return total;
+        foreach (var margin in editor.TextArea.LeftMargins)
+        {
+            var desired = margin.DesiredSize.Width;
+            if (desired > 0) total += desired;
+        }
+        if (total > 0) return total;
+        return editor.ShowLineNumbers ? 40 : 0;
+    }
+
+    private static TextDocument BuildStickyPrefixDocument(TextDocument document, int lastLine0)
+    {
+        var line = document.GetLineByNumber(Math.Clamp(lastLine0 + 1, 1, document.LineCount));
+        return new TextDocument(document.GetText(0, line.EndOffset));
     }
 
     private Control CreateStickyLineNumberMargin(TextEditor mainEditor, int targetLine0, double width)
@@ -283,23 +300,21 @@ public partial class MainWindow
     private StickyScrollPane.StickyRowHandle BuildSyntaxStickyRow(
         Border row,
         TextEditor mainEditor,
-        TextDocument document,
+        TextDocument prefixDocument,
         LoadedExtension? extension,
         bool isMarkdown,
+        bool secondaryPane,
         int depth,
         string text,
         int targetLine0,
+        int scopeEndLine0,
         double gutterWidth,
         double lineHeight)
     {
-        var line = document.GetLineByNumber(targetLine0 + 1);
-        var end = Math.Min(document.TextLength, line.EndOffset);
-        var prefixText = document.GetText(0, end);
         var rowScrollViewer = default(ScrollViewer);
         var handle = new StickyScrollPane.StickyRowHandle();
         var clone = new TextEditor
         {
-            Text = prefixText,
             IsReadOnly = true,
             WordWrap = false,
             ShowLineNumbers = false,
@@ -321,9 +336,10 @@ public partial class MainWindow
         clone.TextArea.TextView.CurrentLineBackground = Brushes.Transparent;
         clone.TextArea.TextView.CurrentLineBorder = null;
         clone.TextArea.Caret.Hide();
+        clone.Document = prefixDocument;
         if (gutterWidth > 0)
             clone.TextArea.LeftMargins.Add(CreateStickyLineNumberMargin(mainEditor, targetLine0, gutterWidth));
-        ConfigureStickyRowHighlighting(clone, extension, isMarkdown);
+        ConfigureStickyRowHighlighting(clone, extension, isMarkdown, secondaryPane);
 
         var positionPending = true;
         clone.LayoutUpdated += (_, _) =>
@@ -337,7 +353,8 @@ public partial class MainWindow
                     if (descendant is ScrollViewer found) { rowScrollViewer = found; handle.ScrollViewer = found; break; }
             if (rowScrollViewer is null) return;
             var horizontalOffset = GetEditorScrollViewer(mainEditor)?.Offset.X ?? 0d;
-            var verticalOffset = Math.Max(0, totalHeight - lineHeight);
+            var linesBelow = Math.Max(1, clone.Document.LineCount - (targetLine0 + 1) + 1);
+            var verticalOffset = Math.Max(0, totalHeight - linesBelow * lineHeight);
             positionPending = false;
             var target = new Vector(horizontalOffset, verticalOffset);
             if (rowScrollViewer.Offset != target)
@@ -347,7 +364,8 @@ public partial class MainWindow
         row.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
         {
             e.Handled = true;
-            NavigateStickyScrollLine(mainEditor, targetLine0);
+            if (e.ClickCount >= 2) SelectStickyScope(mainEditor, targetLine0, scopeEndLine0);
+            else NavigateStickyScrollLine(mainEditor, targetLine0);
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         row.PointerEntered += (_, _) => clone.Background = ButtonBrush;
         row.PointerExited += (_, _) =>
@@ -367,6 +385,7 @@ public partial class MainWindow
         string text,
         int depth,
         int targetLine0,
+        int scopeEndLine0,
         double lineHeight)
     {
         if (text.Length > 240) text = text[..240] + "…";
@@ -404,13 +423,14 @@ public partial class MainWindow
         row.PointerPressed += (_, e) =>
         {
             e.Handled = true;
-            NavigateStickyScrollLine(mainEditor, targetLine0);
+            if (e.ClickCount >= 2) SelectStickyScope(mainEditor, targetLine0, scopeEndLine0);
+            else NavigateStickyScrollLine(mainEditor, targetLine0);
         };
         row.PointerEntered += (_, _) => row.Background = ButtonBrush;
         row.PointerExited += (_, _) => row.Background = Brushes.Transparent;
     }
 
-    private void ConfigureStickyRowHighlighting(TextEditor clone, LoadedExtension? extension, bool isMarkdown)
+    private void ConfigureStickyRowHighlighting(TextEditor clone, LoadedExtension? extension, bool isMarkdown, bool secondaryPane)
     {
         var rainbow = new RainbowBracketColorizer();
         rainbow.UpdateSyntax(isMarkdown ? null : extension);
@@ -425,8 +445,31 @@ public partial class MainWindow
         markdown.UpdateSyntax(extension, ResolveFenceLanguageSyntaxProfile, ResolveInlineCodeLanguageExtension);
         clone.TextArea.TextView.LineTransformers.Add(markdown);
         clone.TextArea.TextView.LineTransformers.Add(new EmojiTypefaceColorizer());
-        clone.TextArea.TextView.LineTransformers.Add(new DeadCodeTextBrightener());
-        clone.TextArea.TextView.LineTransformers.Add(new ErrorTextDarkener());
+        var deadCode = secondaryPane ? _secondaryDeadCodeHighlightRenderer : _primaryDeadCodeHighlightRenderer;
+        var errors = secondaryPane ? _secondaryErrorHighlightRenderer : _primaryErrorHighlightRenderer;
+        var deadCodeBrightener = new DeadCodeTextBrightener();
+        deadCodeBrightener.SetSpans(deadCode.Spans);
+        clone.TextArea.TextView.LineTransformers.Add(deadCodeBrightener);
+        var errorDarkener = new ErrorTextDarkener();
+        errorDarkener.SetSpans(errors.Spans, errors.SpanIndex, deadCode.Spans, deadCode.SpanIndex);
+        clone.TextArea.TextView.LineTransformers.Add(errorDarkener);
+    }
+
+    private void SelectStickyScope(TextEditor editor, int startLine0, int endLine0)
+    {
+        var document = editor.Document;
+        if (document is null) return;
+        var startLine = document.GetLineByNumber(Math.Clamp(startLine0 + 1, 1, document.LineCount));
+        var endLine = document.GetLineByNumber(Math.Clamp(endLine0 + 1, 1, document.LineCount));
+        var start = startLine.Offset;
+        while (start < startLine.EndOffset)
+        {
+            var ch = document.GetCharAt(start);
+            if (ch is not (' ' or '\t')) break;
+            start++;
+        }
+        editor.Select(start, Math.Max(0, endLine.EndOffset - start));
+        editor.Focus();
     }
 
     private ScrollViewer? GetEditorScrollViewer(TextEditor editor)
@@ -515,7 +558,8 @@ public partial class MainWindow
         {
             if (rules is { HasSymbolAnalyzer: true } && text.Length <= StickyScrollMaxSyntaxAnalyzerBytes)
             {
-                scopes = await Task.Run(() => ComputeSyntaxStickyScopes(text, rules)).ConfigureAwait(false);
+                var hashLineComments = SupportsStickyHashComments(path);
+                scopes = await Task.Run(() => ComputeSyntaxStickyScopes(text, rules, hashLineComments)).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -523,22 +567,27 @@ public partial class MainWindow
             KodoDiagnostics.LogDebug("Sticky scroll syntax analysis failed.", ex);
         }
         if (scopes is null && !tab.IsUntitled && !string.IsNullOrWhiteSpace(path) && LspEnabled)
-            scopes = await LoadLspStickyScopesAsync(path, text, document.LineCount).ConfigureAwait(false);
+        {
+            var versionSnapshot = document.Version;
+            scopes = await LoadLspStickyScopesAsync(path, document.LineCount).ConfigureAwait(false);
+            if (!ReferenceEquals(document.Version, versionSnapshot))
+                scopes = null;
+        }
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (version != sticky.ReloadVersion) return;
+            if (version != sticky.ReloadVersion || !ReferenceEquals(editor.Document, document)) return;
             sticky.Scopes = scopes ?? new List<StickyScope>();
             sticky.Stale = false;
             UpdateStickyScrollForPane(sticky);
         });
     }
 
-    private static List<StickyScope> ComputeSyntaxStickyScopes(string text, LangRulesAdapter rules)
+    private static List<StickyScope> ComputeSyntaxStickyScopes(string text, LangRulesAdapter rules, bool hashLineComments)
     {
         var lineStarts = BuildStickyLineStarts(text);
         var lineCount = lineStarts.Length;
-        var masked = MaskStickyScrollText(text);
+        var masked = MaskStickyScrollText(text, hashLineComments);
         var scopes = new List<StickyScope>();
         foreach (var symbol in rules.AnalyzeSymbolsUncapped(text))
         {
@@ -575,7 +624,7 @@ public partial class MainWindow
         return false;
     }
 
-    private async Task<List<StickyScope>?> LoadLspStickyScopesAsync(string path, string text, int lineCount)
+    private async Task<List<StickyScope>?> LoadLspStickyScopesAsync(string path, int lineCount)
     {
         JsonElement? result;
         try { result = await GetLspDocumentSymbolsAsync(path).ConfigureAwait(false); }
@@ -697,7 +746,31 @@ public partial class MainWindow
         return null;
     }
 
-    private static string MaskStickyScrollText(string text)
+    private static readonly HashSet<string> StickyHashCommentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".py", ".pyw", ".pyi", ".sh", ".bash", ".zsh", ".fish", ".rb", ".yml", ".yaml", ".toml",
+        ".ps1", ".psm1", ".r", ".pl", ".pm", ".cmake", ".gd", ".nix", ".conf", ".ini", ".env",
+        ".coffee", ".jl", ".ex", ".exs", ".rake", ".dockerfile", ".tf", ".hcl", ".gitignore",
+    };
+
+    private static bool SupportsStickyHashComments(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        return StickyHashCommentExtensions.Contains(Path.GetExtension(path));
+    }
+
+    private static bool IsStickyPreprocessorDirective(char[] chars, int index)
+    {
+        for (var i = index - 1; i >= 0; i--)
+        {
+            var ch = chars[i];
+            if (ch == '\n') return true;
+            if (ch is not (' ' or '\t' or '\r')) return false;
+        }
+        return true;
+    }
+
+    private static string MaskStickyScrollText(string text, bool hashLineComments)
     {
         var chars = text.ToCharArray();
         var length = chars.Length;
@@ -726,7 +799,7 @@ public partial class MainWindow
                 i = end;
                 continue;
             }
-            if (current == '#')
+            if (current == '#' && (hashLineComments || IsStickyPreprocessorDirective(chars, i)))
             {
                 var end = i;
                 while (end < length && chars[end] != '\n') end++;
