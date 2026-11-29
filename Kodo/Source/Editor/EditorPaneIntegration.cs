@@ -649,7 +649,8 @@ public partial class MainWindow
 
         var pane = _activeEditorPane;
         var otherPane = ReferenceEquals(pane, _editorPane) ? _secondaryEditorPane : _editorPane;
-        if (preserveOtherPaneMembership)
+        var tabIsInBothPanes = _editorPane.Tabs.Contains(tab) && _secondaryEditorPane.Tabs.Contains(tab);
+        if (preserveOtherPaneMembership || tabIsInBothPanes)
         {
             AddTabToPane(pane, tab);
             RefreshPaneTabSelection();
