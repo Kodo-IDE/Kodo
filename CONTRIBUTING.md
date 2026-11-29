@@ -4,8 +4,8 @@ Thanks for your interest in contributing! Kodo is a small project built by two p
 
 This file is a quick-start overview. **Full contributor documentation lives in the [Kodo wiki](https://github.com/Kodo-IDE/Kodo/wiki).**
 
-- 📖 [User Guide](https://github.com/Kodo-IDE/Kodo/wiki/User-Guide) — for using Kodo
-- 🤝 [Contributions](https://github.com/Kodo-IDE/Kodo/wiki/Contributions) — for building Kodo and its extensions
+- 📖 [User Guide](https://github.com/Kodo-IDE/Kodo/wiki/User-Guide) - for using Kodo
+- 🤝 [Contributions](https://github.com/Kodo-IDE/Kodo/wiki/Contributions) - for building Kodo and its extensions
 
 Examples for all types of extensions can be found in [Kodo-Extension-Template](https://github.com/Kodo-IDE/Kodo-Extension-Template).
 
@@ -88,13 +88,13 @@ Look at the existing code and match it. A few things to keep consistent:
 
 Detailed guides for building themes, language extensions, plugins, and compilers live in the wiki:
 
-- [Extension Development](https://github.com/Kodo-IDE/Kodo/wiki/Extension-Development) — which kind of extension to build
-- [Theme Extensions](https://github.com/Kodo-IDE/Kodo/wiki/Theme-Extensions) — every theme color key
-- [Language Extensions](https://github.com/Kodo-IDE/Kodo/wiki/Language-Extensions) — Legacy, LangRules, and LSP engines
-- [Plugins](https://github.com/Kodo-IDE/Kodo/wiki/Plugins) — `IKodoPlugin`, lifecycle, debugging
-- [Compilers](https://github.com/Kodo-IDE/Kodo/wiki/Compilers) — registering a run/build toolchain
-- [Kodo File Format](https://github.com/Kodo-IDE/Kodo/wiki/Kodo-File-Format) — `.kox` anatomy and `manifest.json` reference
-- [Testing and Pull Requests](https://github.com/Kodo-IDE/Kodo/wiki/Testing-and-Pull-Requests) — checklists and marketplace submission
+- [Extension Development](https://github.com/Kodo-IDE/Kodo/wiki/Extension-Development) - which kind of extension to build
+- [Theme Extensions](https://github.com/Kodo-IDE/Kodo/wiki/Theme-Extensions) - every theme color key
+- [Language Extensions](https://github.com/Kodo-IDE/Kodo/wiki/Language-Extensions) - Legacy, LangRules, and LSP engines
+- [Plugins](https://github.com/Kodo-IDE/Kodo/wiki/Plugins) - `IKodoPlugin`, lifecycle, debugging
+- [Compilers](https://github.com/Kodo-IDE/Kodo/wiki/Compilers) - registering a run/build toolchain
+- [Kodo File Format](https://github.com/Kodo-IDE/Kodo/wiki/Kodo-File-Format) - `.kox` anatomy and `manifest.json` reference
+- [Testing and Pull Requests](https://github.com/Kodo-IDE/Kodo/wiki/Testing-and-Pull-Requests) - checklists and marketplace submission
 
 ---
 

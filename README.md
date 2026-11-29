@@ -67,7 +67,7 @@ Released under the [GPL-v3.0 license](https://github.com/Kodo-IDE/Kodo/blob/main
 | 🔎 **Search**                       | Find in file, file-name search, and project-wide search (`Ctrl+Shift+F`)                                |
 | 📌 **Bookmarks**                    | Bookmark lines, label them, jump across files, and track them on the minimap                            |
 | 🧷 **Sticky Scroll**                | Nested classes and structures stay pinned at the top while you scroll                                    |
-| ⚡ **Quick Actions**                 | Context-aware actions in the Activity Bar — run the top one with `Ctrl + .`                              |
+| ⚡ **Quick Actions**                 | Context-aware actions in the Activity Bar - run the top one with `Ctrl + .`                              |
 | ⌘ **Command Palette**                | Open files, run commands, navigate to lines and symbols, and run plugin commands                        |
 | ↔ **Split Editor**                   | Edit two files side by side with independent editor groups                                                |
 | 🌿 **Git Source Control**            | Review repository changes and use Git tools from the native Integrations UI                              |
