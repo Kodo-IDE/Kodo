@@ -1395,7 +1395,7 @@ public partial class MainWindow
                 var label = TruncateStatusText(confirmation.Label, 100);
                 var description = string.IsNullOrWhiteSpace(confirmation.Description)
                     ? string.Empty
-                    : $" — {TruncateStatusText(confirmation.Description, 150)}";
+                    : $" - {TruncateStatusText(confirmation.Description, 150)}";
                 return $"  • {label}{description}";
             }).ToList();
             var moreConfirmations = requiredConfirmations.Count - shownConfirmations.Count;

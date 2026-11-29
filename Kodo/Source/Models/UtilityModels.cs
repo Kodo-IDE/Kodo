@@ -15,7 +15,7 @@ public sealed class QuickActionItem
     public string Reason { get; init; } = string.Empty;
     public string[] LearningFeatures { get; init; } = [];
 
-    public string Tooltip => string.IsNullOrWhiteSpace(Reason) ? Title : $"{Title} — {Reason}";
+    public string Tooltip => string.IsNullOrWhiteSpace(Reason) ? Title : $"{Title} - {Reason}";
 }
 
 public sealed class NaturalSortComparer : IComparer<string>
