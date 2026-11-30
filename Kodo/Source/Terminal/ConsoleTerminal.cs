@@ -1693,7 +1693,11 @@ public sealed class ConsoleTerminal : Control
                 case '\r': _cursorCol = 0; break;
                 case '\n': LineFeed(); break;
                 case '\b': if (_cursorCol > 0) _cursorCol--; break;
-                case '\t': _cursorCol = Math.Min(_cols - 1, (_cursorCol / 8 + 1) * 8); break;
+                case '\t':
+                    var nextTabStop = (_cursorCol / 8 + 1) * 8;
+                    if (nextTabStop >= _cols) { _cursorCol = 0; LineFeed(); }
+                    else _cursorCol = nextTabStop;
+                    break;
                 case '\a': break;
                 case '\x0E': break;
                 case '\x0F': break;
@@ -2189,18 +2193,24 @@ public sealed class ConsoleTerminal : Control
 
     private void InsertLines(int n)
     {
-        for (var r = _rows - 1; r >= _cursorRow + n; r--)
+        var bottom = RegionBottom;
+        if (_cursorRow > bottom) return;
+        n = Math.Clamp(n, 0, bottom - _cursorRow + 1);
+        for (var r = bottom; r >= _cursorRow + n; r--)
             for (var c = 0; c < _cols; c++)
                 _cells[r, c] = _cells[r - n, c];
-        for (var r = _cursorRow; r < _cursorRow + n && r < _rows; r++) ClearRow(r);
+        for (var r = _cursorRow; r < _cursorRow + n; r++) ClearRow(r);
     }
 
     private void DeleteLines(int n)
     {
-        for (var r = _cursorRow; r < _rows - n; r++)
+        var bottom = RegionBottom;
+        if (_cursorRow > bottom) return;
+        n = Math.Clamp(n, 0, bottom - _cursorRow + 1);
+        for (var r = _cursorRow; r <= bottom - n; r++)
             for (var c = 0; c < _cols; c++)
                 _cells[r, c] = _cells[r + n, c];
-        for (var r = Math.Max(0, _rows - n); r < _rows; r++) ClearRow(r);
+        for (var r = bottom - n + 1; r <= bottom; r++) ClearRow(r);
     }
 
     private void InsertChars(int n)
@@ -2213,6 +2223,7 @@ public sealed class ConsoleTerminal : Control
 
     private void DeleteChars(int n)
     {
+        n = Math.Clamp(n, 0, _cols - _cursorCol);
         for (var c = _cursorCol; c < _cols - n; c++)
             _cells[_cursorRow, c] = _cells[_cursorRow, c + n];
         for (var c = Math.Max(0, _cols - n); c < _cols; c++)
@@ -2305,7 +2316,7 @@ public sealed class ConsoleTerminal : Control
     private static List<int> ParseNums(string s)
     {
         var result = new List<int>();
-        foreach (var part in s.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in s.Split(';'))
             if (int.TryParse(part, out var n)) result.Add(n);
             else result.Add(0);
         return result;

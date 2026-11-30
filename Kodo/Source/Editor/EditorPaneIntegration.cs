@@ -1681,19 +1681,28 @@ public partial class MainWindow
         }
         if (wraps.Count == 0)
             return pane.Tabs.Count;
-        wraps.Sort((left, right) => left.Origin.X.CompareTo(right.Origin.X));
+        wraps.Sort((left, right) => left.Origin.Y.Equals(right.Origin.Y)
+            ? left.Origin.X.CompareTo(right.Origin.X)
+            : left.Origin.Y.CompareTo(right.Origin.Y));
 
         var position = e.GetPosition(this);
-        if (position.Y > wraps[0].Origin.Y + wraps[0].Border.Bounds.Height)
-            return pane.Tabs.Count;
-
-        var index = 0;
+        var index = pane.Tabs.Count;
         foreach (var (border, origin) in wraps)
         {
             if (border.DataContext is not EditorTab wrapTab)
                 continue;
-            if (position.X > origin.X + border.Bounds.Width / 2)
-                index = pane.Tabs.IndexOf(wrapTab) + 1;
+            var tabIndex = pane.Tabs.IndexOf(wrapTab);
+            if (tabIndex < 0)
+                continue;
+            var top = origin.Y - border.Bounds.Height / 2;
+            var bottom = origin.Y + border.Bounds.Height * 1.5;
+            if (position.Y < top || position.Y > bottom)
+                continue;
+            if (position.X <= origin.X + border.Bounds.Width / 2)
+            {
+                index = tabIndex;
+                break;
+            }
         }
         return index;
     }
