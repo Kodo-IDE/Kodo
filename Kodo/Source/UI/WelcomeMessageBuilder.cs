@@ -17,6 +17,8 @@ internal static class WelcomeMessageBuilder
         var dow = date.DayOfWeek;
         var y = date.Year;
 
+        if (m == 1 && d == 1 && country == "JP")
+            return new("Shōgatsu", "あけましておめでとうございます！Happy New Year!");
         if (m == 1 && d == 1) return new("New Year's Day", "Happy New Year!");
         if (m == 12 && d == 31) return new("New Year's Eve", "Happy New Year's Eve!");
         if (m == 12 && d == 25) return new("Christmas Day", "Merry Christmas!");
@@ -127,7 +129,6 @@ internal static class WelcomeMessageBuilder
 
         if (country == "JP")
         {
-            if (m == 1 && d == 1) return new("Shōgatsu", "あけましておめでとうございます！Happy New Year!");
             if (m == 11 && d == 3) return new("Culture Day", "Happy Culture Day!");
         }
 
