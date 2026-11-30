@@ -300,7 +300,9 @@ internal static class FuzzyMatch
 
         while (qi < query.Length && vi < value.Length)
         {
-            if (char.ToUpperInvariant(query[qi]) == char.ToUpperInvariant(value[vi]))
+            if (matchCase
+                    ? query[qi] == value[vi]
+                    : char.ToUpperInvariant(query[qi]) == char.ToUpperInvariant(value[vi]))
             {
                 fuzzyIndices.Add(vi);
 
