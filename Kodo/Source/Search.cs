@@ -689,11 +689,11 @@ public partial class MainWindow
         if (_historyIndex < 0)
         {
             _savedFindText = FindText ?? string.Empty;
-            _historyIndex = direction < 0 ? 0 : history.Count - 1;
+            _historyIndex = 0;
         }
         else
         {
-            _historyIndex += direction;
+            _historyIndex -= direction;
         }
 
         if (_historyIndex < 0)
