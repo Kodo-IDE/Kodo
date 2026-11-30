@@ -79,7 +79,7 @@ internal static class SystemThemeHelper
             }
             if (key?.GetValue("AccentColor") is int rawDword)
             {
-                var b = rawDword & 0xFF; var g = (rawDword >> 8) & 0xFF; var r = (rawDword >> 16) & 0xFF;
+                var r = rawDword & 0xFF; var g = (rawDword >> 8) & 0xFF; var b = (rawDword >> 16) & 0xFF;
                 return $"#{r:X2}{g:X2}{b:X2}";
             }
         }
