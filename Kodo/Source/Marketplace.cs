@@ -1066,19 +1066,19 @@ public partial class MainWindow
         using var doc = JsonDocument.Parse(json, jsonOptions);
 
         JsonElement? extensionsElement = null;
-        var triedProperties = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        do
+        if (doc.RootElement.ValueKind == JsonValueKind.Object)
         {
-            if (triedProperties.Add(rootPropertyName) &&
-                doc.RootElement.TryGetProperty(rootPropertyName, out var element) &&
-                element.ValueKind == JsonValueKind.Array)
+            var fallbackPropertyName = rootPropertyName.Equals("extensions", StringComparison.OrdinalIgnoreCase) ? "plugins" : "extensions";
+            foreach (var propertyName in new[] { rootPropertyName, fallbackPropertyName })
             {
-                extensionsElement = element;
-                break;
+                if (doc.RootElement.TryGetProperty(propertyName, out var element) &&
+                    element.ValueKind == JsonValueKind.Array)
+                {
+                    extensionsElement = element;
+                    break;
+                }
             }
-            rootPropertyName = rootPropertyName == "extensions" ? "plugins" : "extensions";
-        } while (true);
+        }
 
         if (extensionsElement is null)
             return;
@@ -1088,7 +1088,8 @@ public partial class MainWindow
             try
             {
                 var entry = ParseMarketplaceExtension(item);
-                if (string.IsNullOrWhiteSpace(entry.Id) || marketplaceExtensions.Any(e => e.Id == entry.Id))
+                if (string.IsNullOrWhiteSpace(entry.Id) ||
+                    marketplaceExtensions.Any(e => string.Equals(e.Id, entry.Id, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 marketplaceExtensions.Add(entry);
             }
@@ -1730,7 +1731,7 @@ public partial class MainWindow
             return false;
 
         var segments = uri.AbsolutePath.TrimStart('/').Split('/');
-        if (segments.Length < 6 ||
+        if (segments.Length < 5 ||
             !segments[0].Equals("repos", StringComparison.OrdinalIgnoreCase) ||
             !segments[3].Equals("contents", StringComparison.OrdinalIgnoreCase))
         {
@@ -1759,12 +1760,12 @@ public partial class MainWindow
             return false;
 
         var segments = uri.AbsolutePath.TrimStart('/').Split('/');
-        if (segments.Length < 3)
+        if (segments.Length < 4)
             return false;
 
         owner = segments[0];
         repo = segments[1];
-        path = string.Join("/", segments, 2, segments.Length - 2);
+        path = string.Join("/", segments, 3, segments.Length - 3);
         return true;
     }
 

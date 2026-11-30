@@ -446,6 +446,7 @@ public partial class MainWindow
                     {
                         foreach (var exeName in GetPlatformExeNames(candidate))
                         {
+                            var foundBefore = results.Count;
                             if (candidate.MultiVersion)
                             {
                                 var allFound = FindAllOnPath(exeName);
@@ -474,7 +475,9 @@ public partial class MainWindow
 
                                 results.Add((candidate.Id, found, candidate.DisplayName, candidate.Author, candidate.CanonicalCompilerId));
                             }
-                            break;
+
+                            if (results.Count > foundBefore)
+                                break;
                         }
                     }
                     catch
@@ -805,7 +808,7 @@ public partial class MainWindow
             {
                 var id = item.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
                 entryId = string.IsNullOrWhiteSpace(id) ? "?" : id;
-                if (string.IsNullOrWhiteSpace(id) || result.Any(e => e.Id == id))
+                if (string.IsNullOrWhiteSpace(id) || result.Any(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase)))
                     continue;
 
                 string GetStr(string prop) =>
