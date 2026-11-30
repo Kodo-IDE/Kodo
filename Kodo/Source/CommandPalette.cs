@@ -1591,6 +1591,16 @@ public partial class MainWindow
                 }
                 rest.Add((command, GetPaletteCommandAdjustment(command.Id), i));
             }
+            var recentRank = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < _recentPaletteCommands.Count; i++) recentRank.TryAdd(_recentPaletteCommands[i], i);
+            recent.Sort((x, y) =>
+            {
+                var xKey = x.Id.Length > 0 ? x.Id : x.Title;
+                var yKey = y.Id.Length > 0 ? y.Id : y.Title;
+                var xRank = recentRank.TryGetValue(xKey, out var xr) ? xr : int.MaxValue;
+                var yRank = recentRank.TryGetValue(yKey, out var yr) ? yr : int.MaxValue;
+                return xRank.CompareTo(yRank);
+            });
             rest.Sort((x, y) =>
             {
                 var byScore = y.Score.CompareTo(x.Score);
@@ -1678,9 +1688,11 @@ public partial class MainWindow
                     entries.Add(CreateQuickAccessFileEntry(file, "Recent", null, null, line, column));
             }
             var recentCommands = BuildCommandPaletteCommands()
-                .Where(command => command.Id.Length > 0 && _recentPaletteCommands.Contains(command.Id, StringComparer.Ordinal))
                 .Where(command => command.IsAvailable?.Invoke() != false)
-                .Select(command => command with { Section = "Recently Used" })
+                .Select(command => (Command: command, Key: command.Id.Length > 0 ? command.Id : command.Title))
+                .Where(entry => _recentPaletteCommands.Contains(entry.Key, StringComparer.Ordinal))
+                .OrderBy(entry => _recentPaletteCommands.IndexOf(entry.Key))
+                .Select(entry => entry.Command with { Section = "Recently Used" })
                 .ToList();
             entries.AddRange(recentCommands);
             entries.AddRange(BuildQuickAccessHintEntries());
