@@ -22,7 +22,7 @@
 
 ---
 
-Kodo is built by [KerbalMissile](https://github.com/KerbalMissile) and [SS-YYC](https://github.com/SS-YYC) around a few simple ideas: your editor should stay out of your way. Quick setup, syntax highlighting via extensions, and zero friction from launch to coding. We want to make coding human again; no bloat, but still a good user experience.
+Kodo is built by [KerbalMissile](https://github.com/KerbalMissile) and [SS-YYC](https://github.com/SS-YYC) around a few simple ideas: your editor should stay out of your way. Quick setup, syntax highlighting via extensions, and zero friction from launch to coding. We want to make coding human again; no bloat, while still giving a good user experience.
 
 **Kodo v2.3.0** redesigns the UI around a shared token system, rebuilds the terminal around an always-visible, resizable sidebar, adds project-aware file icons, ships a much more capable engine for extensions, and introduces KodoIcons - our custom-drawn SVG icon set. Announcement banners can now appear right above the editor for real-time posts from Kodo devs.
 
