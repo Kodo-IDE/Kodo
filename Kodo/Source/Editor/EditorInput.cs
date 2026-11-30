@@ -207,8 +207,13 @@ public partial class MainWindow
         var selection = textArea.Selection;
         if (selection is not null && !selection.IsEmpty && selection.SurroundingSegment is not null)
         {
-            var first = doc.GetLineByOffset(selection.SurroundingSegment.Offset).LineNumber;
-            var last = doc.GetLineByOffset(selection.SurroundingSegment.EndOffset).LineNumber;
+            var startOffset = Math.Clamp(selection.SurroundingSegment.Offset, 0, doc.TextLength);
+            var endOffset = Math.Clamp(selection.SurroundingSegment.EndOffset, 0, doc.TextLength);
+            var lastOffset = endOffset > startOffset && doc.GetCharAt(endOffset - 1) is '\r' or '\n'
+                ? endOffset - 1
+                : endOffset;
+            var first = doc.GetLineByOffset(startOffset).LineNumber;
+            var last = doc.GetLineByOffset(lastOffset).LineNumber;
             return (first, last);
         }
 
@@ -237,23 +242,31 @@ public partial class MainWindow
         if (direction < 0 && first == 1) return;
         if (direction > 0 && last >= doc.LineCount) return;
 
+        var regionFirst = direction > 0 ? first : first - 1;
+        var regionLast = direction > 0 ? last + 1 : last;
+        var (texts, delimiters, start, length) = ReadEditorLineBlock(doc, regionFirst, regionLast);
+        var reordered = new string[texts.Length];
+        if (direction > 0)
+        {
+            reordered[0] = texts[^1];
+            for (var i = 0; i < texts.Length - 1; i++)
+                reordered[i + 1] = texts[i];
+        }
+        else
+        {
+            for (var i = 1; i < texts.Length; i++)
+                reordered[i - 1] = texts[i];
+            reordered[^1] = texts[0];
+        }
+
+        var builder = new StringBuilder(length);
+        for (var i = 0; i < reordered.Length; i++)
+            builder.Append(reordered[i]).Append(delimiters[i]);
+
         doc.UndoStack.StartUndoGroup();
         try
         {
-            if (direction > 0)
-            {
-                var block = doc.GetLineByNumber(last + 1);
-                var text = doc.GetText(block);
-                doc.Remove(block.Offset, block.TotalLength);
-                doc.Insert(doc.GetLineByNumber(first).Offset, text);
-            }
-            else
-            {
-                var block = doc.GetLineByNumber(first);
-                var text = doc.GetText(block);
-                doc.Remove(block.Offset, block.TotalLength);
-                doc.Insert(doc.GetLineByNumber(last).Offset + doc.GetLineByNumber(last).Length, text);
-            }
+            doc.Replace(start, length, builder.ToString());
         }
         finally
         {
@@ -265,22 +278,50 @@ public partial class MainWindow
         RecordObservedAction(direction > 0 ? "MoveLineDown" : "MoveLineUp");
     }
 
+    private static (string[] Texts, string[] Delimiters, int Start, int Length) ReadEditorLineBlock(
+        AvaloniaEdit.Document.TextDocument doc, int firstLine, int lastLine)
+    {
+        var count = lastLine - firstLine + 1;
+        var texts = new string[count];
+        var delimiters = new string[count];
+        for (var i = 0; i < count; i++)
+        {
+            var line = doc.GetLineByNumber(firstLine + i);
+            texts[i] = doc.GetText(line.Offset, line.Length);
+            delimiters[i] = doc.GetText(line.EndOffset, line.DelimiterLength);
+        }
+
+        var regionFirst = doc.GetLineByNumber(firstLine);
+        var regionLast = doc.GetLineByNumber(lastLine);
+        var length = regionLast.EndOffset + regionLast.DelimiterLength - regionFirst.Offset;
+        return (texts, delimiters, regionFirst.Offset, length);
+    }
+
     private void EditorDuplicateLines(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea, int direction)
     {
         var (first, last) = EditorGetLineOperationRange(doc, textArea);
         if (first < 0) return;
         var span = last - first + 1;
-        var startOffset = doc.GetLineByNumber(first).Offset;
-        var endOffset = doc.GetLineByNumber(last).EndOffset;
-        var text = doc.GetText(startOffset, endOffset - startOffset);
+        var firstLine = doc.GetLineByNumber(first);
+        var lastLine = doc.GetLineByNumber(last);
+        var blockText = doc.GetText(firstLine.Offset, lastLine.EndOffset - firstLine.Offset);
+        var delimiter = lastLine.DelimiterLength > 0
+            ? doc.GetText(lastLine.EndOffset, lastLine.DelimiterLength)
+            : first > 1
+                ? doc.GetText(doc.GetLineByNumber(first - 1).EndOffset, doc.GetLineByNumber(first - 1).DelimiterLength)
+                : Environment.NewLine;
+
         var insertOffset = direction > 0
-            ? doc.GetLineByNumber(last).EndOffset
-            : doc.GetLineByNumber(first).Offset;
+            ? last < doc.LineCount ? lastLine.Offset + lastLine.TotalLength : doc.TextLength
+            : firstLine.Offset;
+        var insertText = direction > 0 && last >= doc.LineCount
+            ? delimiter + blockText
+            : blockText + delimiter;
 
         doc.UndoStack.StartUndoGroup();
         try
         {
-            doc.Insert(insertOffset, text);
+            doc.Insert(insertOffset, insertText);
         }
         finally
         {
@@ -289,7 +330,7 @@ public partial class MainWindow
 
         EditorRestoreLineSelection(doc, textArea,
             direction > 0 ? last + 1 : first,
-            direction > 0 ? last + span : first);
+            direction > 0 ? last + span : first + span - 1);
         EditorInvalidateEditorLayers(textArea);
         RecordObservedAction(direction > 0 ? "DuplicateLineDown" : "DuplicateLineUp");
     }
@@ -751,7 +792,7 @@ public partial class MainWindow
             if (commonIndent.Length > 0 && trimmedLine.StartsWith(commonIndent, StringComparison.Ordinal))
                 trimmedLine = trimmedLine[commonIndent.Length..];
 
-            pasteLines[i] = baseIndent + trimmedLine;
+            pasteLines[i] = i == 0 && caretInsideIndent ? trimmedLine : baseIndent + trimmedLine;
         }
 
         return string.Join(Environment.NewLine, pasteLines);
