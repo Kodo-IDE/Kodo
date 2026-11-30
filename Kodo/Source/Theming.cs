@@ -654,12 +654,15 @@ public partial class MainWindow
             Width = 110,
         };
 
+        var syncingHexFromPicker = false;
         void UpdateAll()
         {
             HsvToRgb(hue, sat, val, out var r2, out var g2, out var b2);
             var c = Color.FromRgb(r2, g2, b2);
             previewBorder.Background = new SolidColorBrush(c);
-            hexInput.Text = $"#{r2:X2}{g2:X2}{b2:X2}";
+            syncingHexFromPicker = true;
+            try { hexInput.Text = $"#{r2:X2}{g2:X2}{b2:X2}"; }
+            finally { syncingHexFromPicker = false; }
             Canvas.SetLeft(hueCursor, hue / 360.0 * 296);
             Canvas.SetLeft(svCursor, sat * svSize - 6);
             Canvas.SetTop(svCursor, (1 - val) * svHeight - 6);
@@ -701,6 +704,7 @@ public partial class MainWindow
 
         hexInput.TextChanged += (_, _) =>
         {
+            if (syncingHexFromPicker) return;
             try
             {
                 var t = hexInput.Text?.Trim() ?? "";
