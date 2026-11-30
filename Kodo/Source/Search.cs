@@ -444,9 +444,21 @@ public partial class MainWindow
             var lineNumber = Math.Clamp(result.LineNumber, 1, doc.LineCount);
             var line = doc.GetLineByNumber(lineNumber);
             var documentVersion = doc.Version;
-            var matchOffset = string.IsNullOrEmpty(query)
-                ? -1
-                : doc.GetText(line.Offset, line.Length).IndexOf(query, StringComparison.OrdinalIgnoreCase);
+            var lineText = doc.GetText(line.Offset, line.Length);
+            (int Offset, int Length) match = (-1, 0);
+            if (!string.IsNullOrEmpty(query))
+            {
+                match = SearchEngine.FindNextMatch(
+                    lineText,
+                    query,
+                    0,
+                    true,
+                    IsSearchMatchCaseEnabled ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase,
+                    IsSearchWholeWordEnabled,
+                    BuildFindRegex());
+            }
+            var matchOffset = match.Offset;
+            match.Length = match.Offset >= 0 ? match.Length : 0;
 
             Dispatcher.UIThread.Post(() =>
             {
@@ -456,10 +468,10 @@ public partial class MainWindow
                     return;
                 var caretOffset = matchOffset >= 0 ? line.Offset + matchOffset : line.Offset;
                 destinationEditor.TextArea.Caret.Offset = caretOffset;
-                if (matchOffset >= 0 && !string.IsNullOrEmpty(query))
+                if (matchOffset >= 0 && match.Length > 0)
                 {
                     destinationEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(
-                        destinationEditor.TextArea, caretOffset, caretOffset + query.Length);
+                        destinationEditor.TextArea, caretOffset, caretOffset + match.Length);
                 }
                 else
                 {

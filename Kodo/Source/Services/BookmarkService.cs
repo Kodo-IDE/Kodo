@@ -124,7 +124,7 @@ internal static class BookmarkService
                 var snapshot = JsonSerializer.Deserialize<CodeBookmarkSnapshot>(stream, ReadOptions);
                 if (snapshot?.Bookmarks is null) return;
 
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var seen = new HashSet<string>(FileSystemPaths.Comparer);
                 foreach (var bookmark in snapshot.Bookmarks)
                 {
                     if (bookmark is null || bookmark.Line <= 0) continue;
