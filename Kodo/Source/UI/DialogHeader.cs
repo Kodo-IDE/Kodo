@@ -65,6 +65,8 @@ internal static class DialogHeader
             Padding = KodoDesignTokens.DepthPadding,
             Margin = new Thickness(inset.Left, inset.Top, inset.Right, inset.Bottom - KodoDesignTokens.DepthLift),
             BoxShadow = KodoDesignTokens.DepthShadow,
+            HorizontalAlignment = button.HorizontalAlignment,
+            VerticalAlignment = button.VerticalAlignment,
             Child = button,
         };
         depth.Bind(Border.BackgroundProperty, new Binding(nameof(Button.Background))
