@@ -133,7 +133,13 @@ public partial class MainWindow
             if (sticky is null) continue;
             sticky.Root.Background = EditorBackgroundBrush;
             sticky.Root.BorderBrush = SurfaceBorderBrush;
+            sticky.RowSignature = string.Empty;
         }
+        Dispatcher.UIThread.Post(() =>
+        {
+            UpdateStickyScrollForPane(_primaryStickyPane);
+            UpdateStickyScrollForPane(_secondaryStickyPane);
+        }, DispatcherPriority.Background);
     }
 
     private double StickyScrollLineHeight(TextView textView)
