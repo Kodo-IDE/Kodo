@@ -334,7 +334,11 @@ internal static class SearchEngine
                 AppendRange(builder, source, position, match.Offset - position, cancellationToken);
             builder.Append(replacement);
             position = match.Offset + match.Length;
-            if (match.Length == 0) position = Math.Min(source.TextLength, position + 1);
+            if (match.Length == 0 && position < source.TextLength)
+            {
+                builder.Append(source.GetText(position, 1));
+                position++;
+            }
         }
         if (position < source.TextLength)
             AppendRange(builder, source, position, source.TextLength - position, cancellationToken);
