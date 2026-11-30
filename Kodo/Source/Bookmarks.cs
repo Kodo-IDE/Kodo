@@ -115,7 +115,7 @@ public partial class MainWindow
         if (document is null) return 1;
 
         var offset = EditorTextBox.TextArea.Caret?.Offset ?? 0;
-        offset = Math.Clamp(offset, 0, Math.Max(0, document.TextLength - 1));
+        offset = Math.Clamp(offset, 0, document.TextLength);
         return document.GetLineByOffset(offset).LineNumber;
     }
 
@@ -156,7 +156,7 @@ public partial class MainWindow
         if (line is null)
         {
             var offset = editor.TextArea.Caret?.Offset ?? 0;
-            offset = Math.Clamp(offset, 0, Math.Max(0, document.TextLength - 1));
+            offset = Math.Clamp(offset, 0, document.TextLength);
             lineNumber = document.GetLineByOffset(offset).LineNumber;
         }
 
