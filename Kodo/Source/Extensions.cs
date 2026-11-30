@@ -919,11 +919,17 @@ public partial class MainWindow
             Description = manifest.TryGetProperty("description", out var desc) ? desc.GetString() ?? "" : "",
             EnableSemanticDiagnostics = manifest.TryGetProperty("enableSemanticDiagnostics", out var semantic) &&
                 semantic.ValueKind == JsonValueKind.True,
-            Extensions = manifest.TryGetProperty("extensions", out var exts)
-                ? exts.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+            Extensions = manifest.TryGetProperty("extensions", out var exts) && exts.ValueKind == JsonValueKind.Array
+                ? exts.EnumerateArray()
+                    .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() ?? string.Empty : string.Empty)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToArray()
                 : [],
-            Dependencies = manifest.TryGetProperty("dependencies", out var deps)
-                ? deps.EnumerateArray().Select(e => e.GetString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)).ToArray()
+            Dependencies = manifest.TryGetProperty("dependencies", out var deps) && deps.ValueKind == JsonValueKind.Array
+                ? deps.EnumerateArray()
+                    .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() ?? string.Empty : string.Empty)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToArray()
                 : [],
             LangRulesOptions = ReadStringDictionary(manifest, "langRulesOptions"),
             PluginAssemblyFileName = manifest.TryGetProperty("plugin", out var plugin) ? plugin.GetString() : null,
