@@ -84,9 +84,9 @@ public static class ExternalLanguageToolRunner
     {
         var arguments = string.Join(" ", tool.Arguments.Select(argument => QuoteArgument(
             argument.Replace("{file}", temporaryFile, StringComparison.OrdinalIgnoreCase)
-                .Replace("{fileName}", Path.GetFileName(originalFile ?? temporaryFile), StringComparison.OrdinalIgnoreCase))));
-        arguments = arguments.Replace("{project}", projectFile ?? string.Empty, StringComparison.OrdinalIgnoreCase)
-            .Replace("{projectName}", Path.GetFileName(projectFile ?? string.Empty), StringComparison.OrdinalIgnoreCase);
+                .Replace("{fileName}", Path.GetFileName(originalFile ?? temporaryFile), StringComparison.OrdinalIgnoreCase)
+                .Replace("{project}", projectFile ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                .Replace("{projectName}", Path.GetFileName(projectFile ?? string.Empty), StringComparison.OrdinalIgnoreCase))));
         var startInfo = new ProcessStartInfo
         {
             FileName = ResolveToolCommand(tool.Command),

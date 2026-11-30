@@ -227,7 +227,7 @@ public sealed class ColorSwatchElementGenerator : VisualLineElementGenerator
         {
             Width = 140,
             Text = FormatHex(initialColor, hasAlpha),
-            PlaceholderText = hasAlpha ? "#RRGGBBAA" : "#RRGGBB",
+            PlaceholderText = hasAlpha ? "#AARRGGBB" : "#RRGGBB",
             Foreground = TextBrush,
             Background = PanelBrush,
             BorderBrush = PanelBrush,
