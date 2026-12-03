@@ -1205,6 +1205,11 @@ public partial class MainWindow
             ext.SyntaxProfiles.Add(profile);
     }
 
+    private static string? ReadCommentMarker(JsonElement lang, string name) =>
+        lang.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? NormalizeSyntaxToken(value.GetString()) ?? string.Empty
+            : null;
+
     private static LanguageSyntaxProfile ParseLanguageProfile(JsonElement lang)
     {
         var profile = new LanguageSyntaxProfile
@@ -1220,9 +1225,9 @@ public partial class MainWindow
             Blacklist = ReadStringArray(lang, "blacklist"),
             DeadCodeIgnore = ReadStringArray(lang, "deadCodeIgnore"),
             DeadCodeEntryPoints = ReadStringArray(lang, "deadCodeEntryPoints"),
-            CommentLine = lang.TryGetProperty("commentLine", out var cl) ? NormalizeSyntaxToken(cl.GetString()) : null,
-            CommentBlockStart = lang.TryGetProperty("commentBlockStart", out var cbs) ? NormalizeSyntaxToken(cbs.GetString()) : null,
-            CommentBlockEnd = lang.TryGetProperty("commentBlockEnd", out var cbe) ? NormalizeSyntaxToken(cbe.GetString()) : null,
+            CommentLine = ReadCommentMarker(lang, "commentLine"),
+            CommentBlockStart = ReadCommentMarker(lang, "commentBlockStart"),
+            CommentBlockEnd = ReadCommentMarker(lang, "commentBlockEnd"),
             StringDelimiters = lang.TryGetProperty("stringDelimiters", out var sd) ? ReadStringArray(sd) : null,
             MultiLineStringDelimiters = lang.TryGetProperty("multiLineStringDelimiters", out var msd) ? ReadStringArray(msd) : null,
             DisableSingleQuoteStrings = lang.TryGetProperty("disableSingleQuoteStrings", out var dsqs) && dsqs.ValueKind is JsonValueKind.True or JsonValueKind.False
