@@ -275,6 +275,24 @@ public record class LoadedExtension : INotifyPropertyChanged
         }
     }
 
+    private bool _isDisabled;
+    public bool IsDisabled
+    {
+        get => _isDisabled;
+        internal set
+        {
+            if (_isDisabled == value) return;
+            _isDisabled = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDisabled)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnableButtonText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnableButtonTooltip)));
+        }
+    }
+
+    public string EnableButtonText => IsDisabled ? "Enable" : "Disable";
+
+    public string EnableButtonTooltip => IsDisabled ? "Enable this extension" : "Disable this extension";
+
     private bool _isActiveTheme;
     public bool IsActiveTheme
     {

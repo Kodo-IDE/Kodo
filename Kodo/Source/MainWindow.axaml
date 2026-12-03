@@ -2350,6 +2350,11 @@
                                                                        VerticalAlignment="Center"
                                                                        Text="{Binding Version}" />
                                                         </StackPanel>
+                                                        <TextBlock Foreground="{Binding #RootWindow.MutedTextBrush}"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                                   VerticalAlignment="Center"
+                                                                   Text="Disabled"
+                                                                   IsVisible="{Binding IsDisabled}" />
                                                         <Button Classes="chrome"
                                                         Background="{Binding #RootWindow.ButtonBrush}"
                                                         BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
@@ -2358,6 +2363,14 @@
                                                         Click="UpdateInstalledExtensionButton_OnClick"
                                                         Content="Update"
                                                         IsVisible="{Binding IsUpdateAvailable}" />
+                                                        <Button Classes="chrome"
+                                                        Background="{Binding #RootWindow.ButtonBrush}"
+                                                        BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                        Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                        Tag="{Binding}"
+                                                        Click="ToggleExtensionEnabledButton_OnClick"
+                                                        Content="{Binding EnableButtonText}"
+                                                        ToolTip.Tip="{Binding EnableButtonTooltip}" />
                                                         <Button Classes="uninstall"
                                                         Tag="{Binding}"
                                                         Click="UninstallExtensionButton_OnClick"
@@ -2456,6 +2469,11 @@
                                                                        VerticalAlignment="Center"
                                                                        Text="{Binding Version}" />
                                                         </StackPanel>
+                                                        <TextBlock Foreground="{Binding #RootWindow.MutedTextBrush}"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                                   VerticalAlignment="Center"
+                                                                   Text="Disabled"
+                                                                   IsVisible="{Binding IsDisabled}" />
                                                         <Button Classes="chrome"
                                                         Background="{Binding #RootWindow.ButtonBrush}"
                                                         BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
@@ -2464,6 +2482,14 @@
                                                         Click="UpdateInstalledExtensionButton_OnClick"
                                                         Content="Update"
                                                         IsVisible="{Binding IsUpdateAvailable}" />
+                                                        <Button Classes="chrome"
+                                                        Background="{Binding #RootWindow.ButtonBrush}"
+                                                        BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                        Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                        Tag="{Binding}"
+                                                        Click="ToggleExtensionEnabledButton_OnClick"
+                                                        Content="{Binding EnableButtonText}"
+                                                        ToolTip.Tip="{Binding EnableButtonTooltip}" />
                                                         <Button Classes="uninstall"
                                                         Tag="{Binding}"
                                                         Click="UninstallExtensionButton_OnClick"
@@ -2562,6 +2588,11 @@
                                                                        VerticalAlignment="Center"
                                                                        Text="{Binding Version}" />
                                                         </StackPanel>
+                                                        <TextBlock Foreground="{Binding #RootWindow.MutedTextBrush}"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                                   VerticalAlignment="Center"
+                                                                   Text="Disabled"
+                                                                   IsVisible="{Binding IsDisabled}" />
                                                         <Button Classes="chrome"
                                                         Background="{Binding #RootWindow.ButtonBrush}"
                                                         BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
@@ -2570,6 +2601,14 @@
                                                         Click="UpdateInstalledExtensionButton_OnClick"
                                                         Content="Update"
                                                         IsVisible="{Binding IsUpdateAvailable}" />
+                                                        <Button Classes="chrome"
+                                                        Background="{Binding #RootWindow.ButtonBrush}"
+                                                        BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                        Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                        Tag="{Binding}"
+                                                        Click="ToggleExtensionEnabledButton_OnClick"
+                                                        Content="{Binding EnableButtonText}"
+                                                        ToolTip.Tip="{Binding EnableButtonTooltip}" />
                                                         <Button Classes="uninstall"
                                                         Tag="{Binding}"
                                                         Click="UninstallExtensionButton_OnClick"

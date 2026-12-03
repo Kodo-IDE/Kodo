@@ -1086,6 +1086,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _safeModeBaseline = SafeModeSession.IsActive ? SafeModeSettingsBaseline.Capture(settings) : null;
         StartupTrace.Mark("settings loaded", $"firstLaunch={_isFirstLaunch} safeMode={SafeModeSession.IsActive}");
         InitializeKeybinds(settings);
+        InitializeDisabledExtensions(settings);
         StartupTrace.Mark("keybinds initialized");
         _requestedThemeName = string.IsNullOrWhiteSpace(settings.ThemeName) ? "Dark" : settings.ThemeName;
         _isAutoSaveEnabled = settings.AutoSaveEnabled;
@@ -2785,7 +2786,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         HasVisibleInstalledExtensions && HasVisibleInstalledCompilerExtensions;
 
     public IEnumerable<LoadedExtension> ThemeExtensions =>
-        LoadedExtensions.Where(e => e.Type.Equals("theme", StringComparison.OrdinalIgnoreCase) && e.ThemeDefinition is not null);
+        LoadedExtensions.Where(e => e.Type.Equals("theme", StringComparison.OrdinalIgnoreCase) && e.ThemeDefinition is not null && !e.IsDisabled);
 
     public bool HasThemeExtensions => ThemeExtensions.Any();
 
@@ -6726,6 +6727,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private HashSet<string> _disabledKeybinds = new(StringComparer.OrdinalIgnoreCase);
 
+    private HashSet<string> _disabledExtensions = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool IsExtensionDisabled(string extensionId) => _disabledExtensions.Contains(extensionId);
+
+    private void InitializeDisabledExtensions(AppSettings settings) =>
+        _disabledExtensions = settings.DisabledExtensions is null
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(settings.DisabledExtensions, StringComparer.OrdinalIgnoreCase);
+
+    private HashSet<string> BuildDisabledExtensionsSnapshot() => new(_disabledExtensions, StringComparer.OrdinalIgnoreCase);
+
     private static string SerializeGesture(KeyGesture gesture) => $"{gesture.KeyModifiers}|{gesture.Key}";
 
     private static KeyGesture? DeserializeGesture(string? raw)
@@ -6940,6 +6952,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             CustomBuildScripts = new Dictionary<string, string>(_customBuildScripts, StringComparer.OrdinalIgnoreCase),
             CustomKeybinds = BuildCustomKeybindsSnapshot(),
             DisabledKeybinds = BuildDisabledKeybindsSnapshot(),
+            DisabledExtensions = BuildDisabledExtensionsSnapshot(),
             LspEnabled = _lspEnabled,
             LspCompletionEnabled = _lspCompletionEnabled,
             LspHoverEnabled = _lspHoverEnabled,

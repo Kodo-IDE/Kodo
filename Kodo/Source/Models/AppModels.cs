@@ -105,6 +105,8 @@ internal sealed class AppSettings
 
     public HashSet<string> DisabledKeybinds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    public HashSet<string> DisabledExtensions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public HashSet<string> DismissedDiagnostics { get; set; } = new(StringComparer.Ordinal);
 
     public bool LspEnabled { get; set; } = true;

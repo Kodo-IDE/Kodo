@@ -59,7 +59,7 @@ internal static class SmartFileIcons
     public static Dictionary<string, string> BuildExtensionIcons(IEnumerable<LoadedExtension> extensions)
     {
         var icons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var extension in extensions.Where(extension => extension.Type.Equals("language", StringComparison.OrdinalIgnoreCase)))
+        foreach (var extension in extensions.Where(extension => !extension.IsDisabled && extension.Type.Equals("language", StringComparison.OrdinalIgnoreCase)))
         {
             foreach (var profile in extension.SyntaxProfiles)
             {

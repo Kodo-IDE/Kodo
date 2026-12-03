@@ -889,6 +889,7 @@ public static class InlineCodeLanguageDetector
 
         var bestMatch = extensions
             .Where(extension =>
+                !extension.IsDisabled &&
                 extension.Type == "language" &&
                 !KodoExtensionIds.IsMarkdown(extension.Id))
             .Select(extension => Score(extension, lowerSnippet, hasCodePunctuation))

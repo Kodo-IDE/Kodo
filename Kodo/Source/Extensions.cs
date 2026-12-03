@@ -311,6 +311,9 @@ public partial class MainWindow
         if (!anyFolderFound)
             extensionLoadErrors.Add($"Extensions folder not found. Expected: {ExtensionsFolderPath}");
 
+        foreach (var extension in loadedExtensions)
+            extension.IsDisabled = IsExtensionDisabled(extension.Id);
+
         var result = new ExtensionScanResult(loadedExtensions, extensionLoadErrors);
         SaveInstalledThemeCache(result.Extensions, ComputeInstalledThemeFingerprint());
         return result;
@@ -414,7 +417,10 @@ public partial class MainWindow
         }
 
         foreach (var theme in themes)
+        {
+            theme.IsDisabled = IsExtensionDisabled(theme.Id);
             LoadedExtensions.Add(theme);
+        }
     }
 
     private static LoadedExtension CreateCachedThemeExtension(CachedThemeEntry entry) => new()
@@ -563,7 +569,7 @@ public partial class MainWindow
     {
         var fingerprint = string.Join('\u001F', result.Extensions
             .OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(e => e.Id + "@" + (e.Version ?? string.Empty)));
+            .Select(e => e.Id + "@" + (e.Version ?? string.Empty) + (e.IsDisabled ? "!disabled" : string.Empty)));
         if (fingerprint.Equals(_lastAppliedExtensionFingerprint, StringComparison.Ordinal))
         {
             DisposeScanLangRules(result.Extensions);
@@ -677,7 +683,7 @@ public partial class MainWindow
         KodoDiagnostics.ReportSlowStage("apply/theme+marketplace+plugins", stageWatch.ElapsedMilliseconds, 250);
 
         stageWatch.Restart();
-        LspProviderRegistry.RefreshFromLoadedExtensions(LoadedExtensions);
+        LspProviderRegistry.RefreshFromLoadedExtensions(LoadedExtensions.Where(extension => !extension.IsDisabled));
         stageWatch.Stop();
         KodoDiagnostics.ReportSlowStage("apply/lsp provider registry", stageWatch.ElapsedMilliseconds, 250, $"extensions={LoadedExtensions.Count}");
 
@@ -739,14 +745,16 @@ public partial class MainWindow
         baseExt.SourcePath = folderPath;
         baseExt.IsDirectorySource = true;
         baseExt.InstalledOnUtc = GetExtensionSourceActivityUtc(folderPath, isDirectory: true);
-        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
             baseExt.PluginAssemblyFileName is not null &&
             File.Exists(Path.Combine(folderPath, baseExt.PluginAssemblyFileName)))
         {
             baseExt.PluginFolderPath = folderPath;
             baseExt.LangRules = LangRulesAdapter.TryLoad(folderPath, baseExt.PluginAssemblyFileName);
         }
-        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
             baseExt.LanguagePluginAssemblyFileName is not null &&
             File.Exists(Path.Combine(folderPath, baseExt.LanguagePluginAssemblyFileName)))
         {
@@ -822,14 +830,16 @@ public partial class MainWindow
         baseExt.SourcePath = koxPath;
         baseExt.IsDirectorySource = false;
         baseExt.InstalledOnUtc = GetExtensionSourceActivityUtc(koxPath, isDirectory: false);
-        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
             baseExt.PluginAssemblyFileName is not null &&
             GetKoxEntry(archive, baseExt.PluginAssemblyFileName) is not null)
         {
             baseExt.PluginFolderPath = ExtractKoxPluginFiles(archive, baseExt.Id, baseExt.Version);
             baseExt.LangRules = LangRulesAdapter.TryLoad(baseExt.PluginFolderPath, baseExt.PluginAssemblyFileName);
         }
-        if (SafeModeSession.Policy.AllowExtensionPlugins &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
             baseExt.LanguagePluginAssemblyFileName is not null &&
             GetKoxEntry(archive, baseExt.LanguagePluginAssemblyFileName) is not null)
         {
@@ -1311,6 +1321,7 @@ public partial class MainWindow
         }
 
         var extension = LoadedExtensions.FirstOrDefault(e =>
+            !e.IsDisabled &&
             e.Type == "language" &&
             e.Extensions.Any(ex => ex.Equals(fileExt, StringComparison.OrdinalIgnoreCase)));
 
@@ -1844,6 +1855,7 @@ public partial class MainWindow
                 return null;
 
             return LoadedExtensions.FirstOrDefault(e =>
+                !e.IsDisabled &&
                 e.Type == "language" &&
                 e.Extensions.Any(ex => ex.Equals(syntheticExt, StringComparison.OrdinalIgnoreCase)));
         }

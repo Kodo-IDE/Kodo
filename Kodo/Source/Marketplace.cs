@@ -1816,6 +1816,9 @@ public partial class MainWindow
                     File.Delete(resolvedPath);
             }
 
+            if (_disabledExtensions.Remove(extension.Id))
+                SaveSettings();
+
             await RefreshExtensionsDataAsync(force: true, suppressWatchdog: true, showLoadingIndicator: false);
 
             foreach (var pid in providerIds)
@@ -1862,6 +1865,30 @@ public partial class MainWindow
         if (!confirmed) return;
 
         await UninstallExtensionAsync(extension);
+    }
+
+    private async void ToggleExtensionEnabledButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: LoadedExtension extension }) return;
+        await SetExtensionEnabledAsync(extension, extension.IsDisabled);
+    }
+
+    private async Task SetExtensionEnabledAsync(LoadedExtension extension, bool enabled)
+    {
+        var updated = new HashSet<string>(_disabledExtensions, StringComparer.OrdinalIgnoreCase);
+        if (enabled) updated.Remove(extension.Id);
+        else updated.Add(extension.Id);
+        _disabledExtensions = updated;
+
+        if (!enabled && extension.ThemeDefinition is not null &&
+            string.Equals(extension.ThemeCardThemeId, _currentThemeName, StringComparison.OrdinalIgnoreCase))
+        {
+            ApplyTheme("Dark");
+        }
+
+        SaveSettings();
+        await RefreshExtensionsDataAsync(force: true, suppressWatchdog: true, showLoadingIndicator: false);
+        ExtensionsStatusText = enabled ? $"{extension.Name} enabled." : $"{extension.Name} disabled.";
     }
 
     private IEnumerable<LoadedExtension> SortInstalledExtensions(IEnumerable<LoadedExtension> source) =>
