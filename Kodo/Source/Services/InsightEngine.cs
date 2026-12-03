@@ -426,9 +426,9 @@ public sealed class InsightEngine
         if (_maskedCache.TryGetValue(hash, out var cached) && cached.ext == extKey)
             return cached.masked;
 
-        var commentLine = extension?.CommentLine is { Length: > 0 } cl ? cl : "//";
-        var blockStart = extension?.CommentBlockStart is { Length: > 0 } bs ? bs : "/*";
-        var blockEnd = extension?.CommentBlockEnd is { Length: > 0 } be ? be : "*/";
+        var commentLine = extension is null ? "//" : extension.CommentLine;
+        var blockStart = extension is null ? "/*" : extension.CommentBlockStart;
+        var blockEnd = extension is null ? "*/" : extension.CommentBlockEnd;
         var multiDelims = extension?.MultiLineStringDelimiters is { Length: > 0 } mls ? mls : Array.Empty<string>();
         var disableSingle = extension?.DisableSingleQuoteStrings ?? false;
 
@@ -601,7 +601,7 @@ public sealed class InsightEngine
                 continue;
             }
 
-            if (MatchesAt(documentText, i, commentLine))
+            if (!string.IsNullOrEmpty(commentLine) && MatchesAt(documentText, i, commentLine))
             {
                 for (var k = 0; k < commentLine.Length && i + k < docLen; k++)
                     if (masked[i + k] != '\n' && masked[i + k] != '\r')
@@ -611,7 +611,7 @@ public sealed class InsightEngine
                 continue;
             }
 
-            if (MatchesAt(documentText, i, blockStart))
+            if (!string.IsNullOrEmpty(blockStart) && MatchesAt(documentText, i, blockStart))
             {
                 for (var k = 0; k < blockStart.Length && i + k < docLen; k++)
                     if (masked[i + k] != '\n' && masked[i + k] != '\r')
