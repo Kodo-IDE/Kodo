@@ -53,7 +53,7 @@ public partial class MainWindow
     private const int PaletteMaxRecentCommands = 5;
     private const double RarePreviewSeconds = 15;
     private const string QuickAccessPlaceholderText = "Search files (> commands, : line, @ symbol)";
-    private static readonly bool RarePreviewEnabledThisSession = true;
+    private static readonly bool RarePreviewEnabledThisSession = Random.Shared.Next(1_000_000) == 0;
     private static readonly TimeSpan QuickAccessIndexLifetime = TimeSpan.FromSeconds(15);
     private static readonly Regex PaletteFileLineSuffix = new(@"^(?<query>.*?):(?<line>\d+)(?::(?<column>\d+))?$", RegexOptions.CultureInvariant);
     private static readonly Regex PaletteLineSpec = new(@"^(?<line>\d+)(?:[:,\s]+(?<column>\d+))?$", RegexOptions.CultureInvariant);
