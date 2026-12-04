@@ -8,6 +8,23 @@ using Xunit;
 
 namespace Kodo.Tests;
 
+public sealed class QuickAccessInsightHintTests
+{
+    [Theory]
+    [InlineData(@"C:\work\a.cs|True|False", @"C:\work\a.cs|True|False", ".cs", 2)]
+    [InlineData(@"C:\work\b.cs|True|False", @"C:\work\a.cs|True|False", ".cs", 1)]
+    [InlineData(@"C:\work\b.CS|True|False", @"C:\work\a.cs|True|False", ".cs", 1)]
+    [InlineData(@"C:\work\b.cs|True|False", @"C:\work\a.cs|True|False", ".txt", -1)]
+    [InlineData("|True|False", @"C:\work\a.cs|True|False", ".cs", 0)]
+    [InlineData(@"C:\work\a.cs|False|False", @"C:\work\a.cs|True|False", ".cs", -1)]
+    [InlineData(@"C:\work\a.cs|True|False", @"C:\work\a.cs|True|False", "", 2)]
+    [InlineData("garbage", @"C:\work\a.cs|True|False", ".cs", -1)]
+    public void QuickAccessContextTier_RanksContextMatches(string candidate, string current, string extension, int expected)
+    {
+        Assert.Equal(expected, MainWindow.QuickAccessContextTier(candidate, current, extension));
+    }
+}
+
 public sealed class InsightLearningStoreTests
 {
     private static readonly DateTime Now = new(2026, 4, 8, 12, 0, 0, DateTimeKind.Utc);
