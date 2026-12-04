@@ -5,7 +5,6 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Kodo.Models;
 using System;
 using System.Diagnostics;
 using System.IO;
