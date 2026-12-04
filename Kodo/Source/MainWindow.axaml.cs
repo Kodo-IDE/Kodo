@@ -5015,7 +5015,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _isTerminalVisible = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTerminalPanelVisible));
-            RefreshQuickAccessIdlePlaceholder(animate: true);
+            RefreshQuickAccessIdlePlaceholder();
             RefreshTerminalStatusBindings();
             SaveSettings();
             if (_isTerminalVisible)
@@ -5802,7 +5802,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _statusBarSelectionText = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelection));
-            if (hadSelection != HasSelection) RefreshQuickAccessIdlePlaceholder(animate: true);
+            if (hadSelection != HasSelection) RefreshQuickAccessIdlePlaceholder();
         }
     }
 
@@ -5837,7 +5837,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _statusBarDiagnosticsText = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasDiagnostics));
-            RefreshQuickAccessIdlePlaceholder(animate: true);
+            RefreshQuickAccessIdlePlaceholder();
         }
     }
 
