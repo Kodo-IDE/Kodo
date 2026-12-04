@@ -7259,7 +7259,7 @@
                                            Foreground="{Binding PrimaryTextBrush}"
                                            Opacity="0.6"
                                            FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}">
-                                    <TextBlock.Inlines><Run Text="Welcome to "/><Run Text="Kodo" Foreground="{Binding AccentBrush}"/><Run Text="!"/></TextBlock.Inlines>
+                                    <TextBlock.Inlines><Run Text="Welcome to "/><Run Text="Kodo"/><Run Text="!"/></TextBlock.Inlines>
                                 </TextBlock>
                                 <TextBlock x:Name="QuickAccessRarePreviewText"
                                            Grid.Column="1"
@@ -9598,34 +9598,37 @@ ToolTip.Tip="{Binding Path}" />
                                         IsVisible="{Binding HasStatusBarMessage}"
                                         Margin="6,0" />
                                 <TextBlock Classes="statusDim"
-                                           FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                           Text="{Binding StatusBarMessage}"
-                                           ToolTip.Tip="{Binding StatusBarMessage}"
-                                           TextTrimming="CharacterEllipsis"
-                                           MaxWidth="300"
-                                           IsVisible="{Binding HasStatusBarMessage}"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1"
-                                    Orientation="Horizontal"
-                                    VerticalAlignment="Center"
-                                    HorizontalAlignment="Center"
-                                    Spacing="8">
-                            <StackPanel.IsVisible>
-                                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                    <Binding Path="IsAppLoadingVisible" />
-                                    <Binding Path="IsEditorPageVisible" />
-                                    <Binding Path="!HasStatusBarMessage" />
-                                </MultiBinding>
-                            </StackPanel.IsVisible>
-                            <TextBlock Text="{Binding AppLoadingLabel}"
-                                       FontSize="{x:Static kodo:KodoDesignTokens.StatusFontSize}"
-                                       Foreground="{Binding MutedTextBrush}"
+                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                       Text="{Binding StatusBarMessage}"
+                                       ToolTip.Tip="{Binding StatusBarMessage}"
                                        TextTrimming="CharacterEllipsis"
-                                       MaxWidth="320"
+                                       MaxWidth="300"
+                                       IsVisible="{Binding HasStatusBarMessage}"
                                        VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Border Classes="statusDivider" Margin="8,0,6,0">
+                                <Border.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="IsAppLoadingVisible" />
+                                        <Binding Path="IsEditorPageVisible" />
+                                        <Binding Path="!HasStatusBarMessage" />
+                                    </MultiBinding>
+                                </Border.IsVisible>
+                            </Border>
+                            <TextBlock Classes="statusDim"
+                                       Text="{Binding AppLoadingLabel}"
+                                       ToolTip.Tip="{Binding AppLoadingLabel}"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="260"
+                                       VerticalAlignment="Center">
+                                <TextBlock.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="IsAppLoadingVisible" />
+                                        <Binding Path="IsEditorPageVisible" />
+                                        <Binding Path="!HasStatusBarMessage" />
+                                    </MultiBinding>
+                                </TextBlock.IsVisible>
+                            </TextBlock>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2"
