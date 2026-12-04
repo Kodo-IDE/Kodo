@@ -1,6 +1,5 @@
 // Licensed under the GNU GPL-v3.0
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit.Document;

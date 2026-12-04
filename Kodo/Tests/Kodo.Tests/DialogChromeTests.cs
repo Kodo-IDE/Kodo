@@ -2,7 +2,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Kodo;
 using Xunit;
 
 namespace Kodo.Tests;
