@@ -944,6 +944,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeComponent();
         StartupTrace.Mark("xaml loaded");
         RefreshAccentDepthResources();
+        InitializeQuickAccessPlaceholder();
         PrimaryEditorPane.AddHandler(
             InputElement.PointerPressedEvent,
             PrimaryEditorPane_OnPointerPressed,
@@ -5629,9 +5630,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string TaglinePrefixText => WelcomeMessageBuilder.TaglinePrefix;
     public string TaglineAccentText => WelcomeMessageBuilder.TaglineAccentSuffix;
 
-    private readonly bool _isRareWordmarkVariant = Random.Shared.Next(1_000_000) == 0;
-    public string KodoWordmarkText => _isRareWordmarkVariant ? "KODE-O" : "KODO";
-
     private static readonly DateTime _kodoBirthDate = new(2026, 4, 18);
 
     public bool IsKodoBirthday
@@ -5909,6 +5907,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var accentHex = DialogHeader.Hex(accentColor);
         Resources["AccentDepthBrush"] = new SolidColorBrush(DialogHeader.DepthColor(AccentBrush));
         Resources["ButtonDepthBrush"] = new SolidColorBrush(DialogHeader.DepthColor(ButtonBrush));
+        Resources["ButtonDepthShadows"] = BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(ButtonBrush))}, 0 4 12 0 #70000000");
+        Resources["AccentDepthShadows"] = BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(AccentBrush))}, 0 4 12 0 #70000000");
         Resources["AccentUnderlineShadows"] = BoxShadows.Parse($"inset 0 -2 0 0 {accentHex}");
         Resources["AccentInputShadows"] = BoxShadows.Parse($"inset 0 1 0 0 #22000000, inset 0 -2 0 0 {accentHex}, 0 1 3 0 #66000000");
         Resources["AccentBadgeShadows"] = BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(AccentBrush))}, 0 6 12 0 #70000000");

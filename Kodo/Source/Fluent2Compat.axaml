@@ -53,19 +53,25 @@
     </Style>
 
     <Style Selector="Border.depth, Border.savegroup, Border.runbuildgroup">
-        <Setter Property="Padding" Value="{x:Static kodo:KodoDesignTokens.DepthPadding}" />
-        <Setter Property="Margin" Value="{x:Static kodo:KodoDesignTokens.DepthInset}" />
-        <Setter Property="BoxShadow" Value="{x:Static kodo:KodoDesignTokens.DepthShadow}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BoxShadow" Value="{DynamicResource ButtonDepthShadows}" />
     </Style>
 
     <Style Selector="Border.savegroup">
-        <Setter Property="Background" Value="{DynamicResource ButtonDepthBrush}" />
-        <Setter Property="CornerRadius" Value="0,0,8,8" />
+        <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
     </Style>
 
     <Style Selector="Border.runbuildgroup">
-        <Setter Property="Background" Value="{DynamicResource AccentDepthBrush}" />
-        <Setter Property="CornerRadius" Value="0,0,8,8" />
+        <Setter Property="BoxShadow" Value="{DynamicResource AccentDepthShadows}" />
+        <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
+    </Style>
+
+    <Style Selector="Border.runbuildgroup.disabled">
+        <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    </Style>
+
+    <Style Selector="Border.depth Button:pointerover, Border.savegroup Button:pointerover, Border.runbuildgroup Button:pointerover">
+        <Setter Property="RenderTransform" Value="translate(0px,0px)" />
     </Style>
 
     <Style Selector="Button.saveprimary:pressed, Button.savearrow:pressed, Button.runbuildprimary:pressed, Button.runbuildarrow:pressed">
@@ -77,7 +83,6 @@
     </Style>
 
     <Style Selector="Border.depth">
-        <Setter Property="Background" Value="{DynamicResource ButtonDepthBrush}" />
         <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
     </Style>
 

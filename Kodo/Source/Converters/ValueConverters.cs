@@ -214,7 +214,7 @@ public sealed class DepthShadowConverter : IValueConverter
     public static readonly DepthShadowConverter Instance = new();
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(value as IBrush))}, 0 6 12 0 #70000000");
+        BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(value as IBrush))}, 0 4 12 0 #70000000");
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

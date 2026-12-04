@@ -414,11 +414,11 @@ internal sealed class GitSourceControlIntegration
         var header = new Border
         {
             Padding = new Thickness(12, 8),
-            Background = GetWindowBrush("TopBarBrush"),
+            Background = GetWindowBrush("SidebarBrush"),
             BorderBrush = GetWindowBrush("SurfaceBorderBrush"),
             BorderThickness = new Thickness(0, 0, 0, 1)
         };
-        TrackTheme(header, Border.BackgroundProperty, "TopBarBrush", _fixedThemeSyncs);
+        TrackTheme(header, Border.BackgroundProperty, "SidebarBrush", _fixedThemeSyncs);
         TrackTheme(header, Border.BorderBrushProperty, "SurfaceBorderBrush", _fixedThemeSyncs);
         var headerGrid = new Grid
         {

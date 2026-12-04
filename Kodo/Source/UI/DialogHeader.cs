@@ -61,18 +61,20 @@ internal static class DialogHeader
         button.Margin = default;
         var depth = new Border
         {
-            CornerRadius = button.CornerRadius,
-            Padding = KodoDesignTokens.DepthPadding,
-            Margin = new Thickness(inset.Left, inset.Top, inset.Right, inset.Bottom - KodoDesignTokens.DepthLift),
-            BoxShadow = KodoDesignTokens.DepthShadow,
+            Background = Brushes.Transparent,
+            Margin = inset,
             HorizontalAlignment = button.HorizontalAlignment,
             VerticalAlignment = button.VerticalAlignment,
             Child = button,
         };
-        depth.Bind(Border.BackgroundProperty, new Binding(nameof(Button.Background))
+        depth.Bind(Border.CornerRadiusProperty, new Binding(nameof(Button.CornerRadius))
         {
             Source = button,
-            Converter = DepthBrushConverter.Instance,
+        });
+        depth.Bind(Border.BoxShadowProperty, new Binding(nameof(Button.Background))
+        {
+            Source = button,
+            Converter = DepthShadowConverter.Instance,
         });
         return depth;
     }
