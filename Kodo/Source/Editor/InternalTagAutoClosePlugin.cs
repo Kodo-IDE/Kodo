@@ -6,7 +6,6 @@ using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
-using Kodo;
 using Kodo.Models;
 using System;
 using System.Collections.Generic;
