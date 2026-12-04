@@ -6,7 +6,6 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
@@ -17,18 +16,13 @@ using Kodo.Models;
 using Kodo.QuickActions;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using DiscordAssetsModel = DiscordRPC.Assets;
-using DiscordRichPresenceModel = DiscordRPC.RichPresence;
-using DiscordRpcClient = DiscordRPC.DiscordRpcClient;
 
 namespace Kodo;
 
@@ -57,7 +51,9 @@ public partial class MainWindow
     private const int PaletteMaxResults = 80;
     private const int PaletteMaxFuzzyGap = 20;
     private const int PaletteMaxRecentCommands = 5;
-    private static readonly bool ShowRareCommandPalettePreviewThisSession = Random.Shared.Next(1_000_000) == 0;
+    private const double RarePreviewSeconds = 15;
+    private const string QuickAccessPlaceholderText = "Search files (> commands, : line, @ symbol)";
+    private static readonly bool RarePreviewEnabledThisSession = true;
     private static readonly TimeSpan QuickAccessIndexLifetime = TimeSpan.FromSeconds(15);
     private static readonly Regex PaletteFileLineSuffix = new(@"^(?<query>.*?):(?<line>\d+)(?::(?<column>\d+))?$", RegexOptions.CultureInvariant);
     private static readonly Regex PaletteLineSpec = new(@"^(?<line>\d+)(?:[:,\s]+(?<column>\d+))?$", RegexOptions.CultureInvariant);
@@ -76,6 +72,9 @@ public partial class MainWindow
     private readonly Dictionary<PaletteMode, PaletteRowCache> _paletteRowCache = [];
     private TextBlock? _commandPaletteStatus;
     private TextBlock? _commandPalettePreviewText;
+    private TextBlock? _quickAccessRarePreviewText;
+    private DispatcherTimer? _rarePreviewTimer;
+    private bool _rarePreviewExpired;
     private Grid? _paletteCachedOverlay;
     private bool _paletteCachedUsesOverlaySearchBox;
     private Border? _commandPaletteCachedCard;
@@ -97,7 +96,7 @@ public partial class MainWindow
     private bool _palettePointerActivated;
     private bool _paletteShortcutIsCommands;
     private bool _suppressQuickAccessTextChanged;
-    private bool _isCommandPaletteRarePreviewVisible = ShowRareCommandPalettePreviewThisSession;
+    private bool _isCommandPaletteRarePreviewVisible = RarePreviewEnabledThisSession;
 
     internal const double MinCommandPaletteWidth = 320;
     internal const double MaxCommandPaletteWidth = 760;
@@ -185,14 +184,16 @@ public partial class MainWindow
     private void InitializeQuickAccessPlaceholder()
     {
         _quickAccessSearchBox = this.FindControl<TextBox>("QuickAccessSearchBox");
+        _quickAccessRarePreviewText = this.FindControl<TextBlock>("QuickAccessRarePreviewText");
         if (_quickAccessSearchBox is not null)
         {
-            _quickAccessSearchBox.PlaceholderText = ShowRareCommandPalettePreviewThisSession
+            _quickAccessSearchBox.PlaceholderText = IsRarePreviewAvailable
                 ? string.Empty
-                : "Search files (> commands, : line, @ symbol)";
+                : QuickAccessPlaceholderText;
         }
 
         OnPropertyChanged(nameof(IsCommandPaletteRarePreviewVisible));
+        StartRarePreviewTimerWhenVisible();
     }
     private string? _quickAccessIndexedFolder;
     private bool _quickAccessIndexing;
@@ -312,7 +313,7 @@ public partial class MainWindow
             }
             cachedOverlay.IsVisible = true;
             AddHandler(InputElement.PointerPressedEvent, PaletteWindowPointerPressed, RoutingStrategies.Tunnel);
-            IsCommandPaletteRarePreviewVisible = ShowRareCommandPalettePreviewThisSession;
+            IsCommandPaletteRarePreviewVisible = IsRarePreviewAvailable;
             var reuseText = commandsOnly ? ">" : prefix ?? string.Empty;
             _suppressQuickAccessTextChanged = true;
             try
@@ -553,12 +554,94 @@ public partial class MainWindow
         {
             FontSize = 13,
             Margin = new Thickness(2, 0),
-            Foreground = MutedTextBrush,
+            Foreground = PrimaryTextBrush,
+            Opacity = 0.6,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
             IsVisible = IsCommandPaletteRarePreviewVisible,
             Inlines = inlines,
         };
+    }
+
+    private bool IsRarePreviewAvailable => RarePreviewEnabledThisSession && !_rarePreviewExpired;
+
+    private static string PlaceholderForMode(PaletteMode mode) => mode switch
+    {
+        PaletteMode.Commands => "Show and Run Commands",
+        PaletteMode.Symbols => "Go to Symbol in File",
+        PaletteMode.Line => "Go to Line",
+        _ => "Search files by name (: line, @ symbol, > commands)",
+    };
+
+    private void StartRarePreviewTimerWhenVisible()
+    {
+        if (!IsRarePreviewAvailable || _rarePreviewTimer is not null || _quickAccessSearchBox is not { } box)
+            return;
+        if (box.IsEffectivelyVisible)
+        {
+            StartRarePreviewTimer();
+            return;
+        }
+
+        void OnLayout(object? sender, EventArgs e)
+        {
+            if (_rarePreviewTimer is not null || _rarePreviewExpired)
+            {
+                LayoutUpdated -= OnLayout;
+                return;
+            }
+            if (!box.IsEffectivelyVisible)
+                return;
+            LayoutUpdated -= OnLayout;
+            StartRarePreviewTimer();
+        }
+
+        LayoutUpdated += OnLayout;
+    }
+
+    private void StartRarePreviewTimer()
+    {
+        if (_rarePreviewTimer is not null || _rarePreviewExpired)
+            return;
+        _rarePreviewTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(RarePreviewSeconds) };
+        _rarePreviewTimer.Tick += (_, _) => ExpireRarePreview();
+        _rarePreviewTimer.Start();
+    }
+
+    private void ExpireRarePreview()
+    {
+        if (_rarePreviewExpired)
+            return;
+        _rarePreviewExpired = true;
+        _rarePreviewTimer?.Stop();
+        _rarePreviewTimer = null;
+        if (_commandPalettePreviewText is { IsVisible: true } preview)
+            AnimationKit.Pulse(preview, 0.25, 200);
+        if (_quickAccessRarePreviewText is { IsVisible: true } quickAccessPreview)
+            AnimationKit.Pulse(quickAccessPreview, 0.25, 200);
+        var restoreTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(210) };
+        restoreTimer.Tick += (_, _) =>
+        {
+            restoreTimer.Stop();
+            RestorePalettePlaceholder();
+        };
+        restoreTimer.Start();
+    }
+
+    private void RestorePalettePlaceholder()
+    {
+        IsCommandPaletteRarePreviewVisible = false;
+        if (_quickAccessRarePreviewText is { } quickAccessPreview)
+            quickAccessPreview.Opacity = 1d;
+        if (_commandPalettePreviewText is { } preview)
+        {
+            preview.IsVisible = false;
+            preview.Opacity = 1d;
+        }
+        if (_quickAccessSearchBox is { } quickAccess)
+            quickAccess.PlaceholderText = QuickAccessPlaceholderText;
+        if (_commandPaletteSearchBox is { } paletteSearchBox && !ReferenceEquals(paletteSearchBox, _quickAccessSearchBox))
+            paletteSearchBox.PlaceholderText = PlaceholderForMode(GetPaletteMode(paletteSearchBox.Text ?? string.Empty, out _));
     }
 
     private void CommandPalettePopupSearchBox_OnTextChanged(object? sender, TextChangedEventArgs e)
@@ -613,7 +696,7 @@ public partial class MainWindow
         _paletteGitBranches = null;
         _paletteGitBranchesLoading = false;
         _paletteGitBranchesVersion++;
-        IsCommandPaletteRarePreviewVisible = ShowRareCommandPalettePreviewThisSession;
+        IsCommandPaletteRarePreviewVisible = IsRarePreviewAvailable;
         RemoveHandler(InputElement.PointerPressedEvent, PaletteWindowPointerPressed);
         if (overlay is not null && ReferenceEquals(overlay, _paletteCachedOverlay))
             overlay.IsVisible = false;
@@ -626,9 +709,9 @@ public partial class MainWindow
             if (_quickAccessSearchBox is not null)
             {
                 _quickAccessSearchBox.Text = string.Empty;
-                _quickAccessSearchBox.PlaceholderText = ShowRareCommandPalettePreviewThisSession
+                _quickAccessSearchBox.PlaceholderText = IsRarePreviewAvailable
                     ? string.Empty
-                    : "Search files (> commands, : line, @ symbol)";
+                    : QuickAccessPlaceholderText;
             }
         }
         finally { _suppressQuickAccessTextChanged = false; }
@@ -2158,17 +2241,13 @@ public partial class MainWindow
         var mode = GetPaletteMode(_commandPaletteSearchBox.Text, out var query);
         UpdatePaletteModeLabel(mode);
         UpdatePaletteShortcutText();
-        var showRarePreview = ShowRareCommandPalettePreviewThisSession && string.IsNullOrEmpty(_commandPaletteSearchBox.Text);
+        var showRarePreview = IsRarePreviewAvailable && string.IsNullOrEmpty(_commandPaletteSearchBox.Text);
         IsCommandPaletteRarePreviewVisible = showRarePreview;
         if (_commandPalettePreviewText is not null)
             _commandPalettePreviewText.IsVisible = showRarePreview;
-        _commandPaletteSearchBox.PlaceholderText = showRarePreview ? string.Empty : mode switch
-        {
-            PaletteMode.Commands => "Show and Run Commands",
-            PaletteMode.Symbols => "Go to Symbol in File",
-            PaletteMode.Line => "Go to Line",
-            _ => "Search files by name (: line, @ symbol, > commands)",
-        };
+        if (showRarePreview)
+            StartRarePreviewTimer();
+        _commandPaletteSearchBox.PlaceholderText = showRarePreview ? string.Empty : PlaceholderForMode(mode);
 
         string? message = null;
         var totalMatches = 0;

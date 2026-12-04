@@ -1407,7 +1407,7 @@
                                 <Button Classes="chrome"
                                         Click="SkipTutorialButton_OnClick"
                                         Content="Skip Tutorial" />
-                                <Border Classes="depth" Background="{DynamicResource AccentDepthBrush}">
+                                <Border Classes="depth" BoxShadow="{DynamicResource AccentDepthShadows}">
                                     <Button Classes="marketaction"
                                             Click="NextTutorialStepButton_OnClick"
                                             Content="Get started" />
@@ -1955,7 +1955,7 @@
                                                     </ScrollViewer>
                                                 </Border>
                                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                                    <Border Classes="depth" Background="{DynamicResource AccentDepthBrush}">
+                                                    <Border Classes="depth" BoxShadow="{DynamicResource AccentDepthShadows}">
                                                         <Button Classes="marketaction"
                                                                 IsEnabled="{Binding IsPrivacyPolicyScrolledToBottom}"
                                                                 Click="AcceptPrivacyPolicyButton_OnClick"
@@ -1989,7 +1989,7 @@
                                                     <Button Classes="chrome"
                                                             Click="DeclineDataTrackingButton_OnClick"
                                                             Content="Not now" />
-                                                    <Border Classes="depth" Background="{DynamicResource AccentDepthBrush}">
+                                                    <Border Classes="depth" BoxShadow="{DynamicResource AccentDepthShadows}">
                                                         <Button Classes="marketaction"
                                                                 Click="AcceptDataTrackingButton_OnClick"
                                                                 Content="Accept" />
@@ -2064,7 +2064,7 @@
                                         IsVisible="{Binding IsNotTutorialSetupStep}"
                                         IsEnabled="{Binding CanSkipTutorial}"
                                         Content="Skip tutorial" />
-                                <Border Classes="depth" Background="{DynamicResource AccentDepthBrush}">
+                                <Border Classes="depth" BoxShadow="{DynamicResource AccentDepthShadows}">
                                     <Button Classes="marketaction"
                                             Click="NextTutorialStepButton_OnClick"
                                             MinWidth="148"
@@ -6098,7 +6098,7 @@
             <Grid RowDefinitions="Auto,Auto,*">
 
                 <Border Grid.Row="0"
-                        Background="{Binding TopBarBrush}"
+                        Background="{Binding SidebarBrush}"
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         Padding="12,8">
@@ -6628,7 +6628,7 @@
             <Grid RowDefinitions="Auto,*">
 
                 <Border Grid.Row="0"
-                        Background="{Binding TopBarBrush}"
+                        Background="{Binding SidebarBrush}"
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         Padding="12,8">
@@ -7031,12 +7031,17 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <Border IsVisible="{Binding IsAppLoadingVisible}"
-                        Background="{Binding TopBarBrush}"
+                <Border Background="{Binding TopBarBrush}"
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         Padding="18,5"
                         IsHitTestVisible="False">
+                    <Border.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="IsAppLoadingVisible" />
+                            <Binding Path="!IsEditorPageVisible" />
+                        </MultiBinding>
+                    </Border.IsVisible>
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
                         <TextBlock Text="{Binding AppLoadingLabel}"
                                    FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
@@ -7211,12 +7216,14 @@
                                          GotFocus="QuickAccessSearchBox_OnGotFocus"
                                          LostFocus="QuickAccessSearchBox_OnLostFocus"
                                          KeyDown="CommandPaletteSearch_OnKeyDown" />
-                                <TextBlock Grid.Column="1"
+                                <TextBlock x:Name="QuickAccessRarePreviewText"
+                                           Grid.Column="1"
                                            Margin="2,0"
                                            VerticalAlignment="Center"
                                            IsHitTestVisible="False"
                                            IsVisible="{Binding IsCommandPaletteRarePreviewVisible}"
-                                           Foreground="{Binding MutedTextBrush}"
+                                           Foreground="{Binding PrimaryTextBrush}"
+                                           Opacity="0.6"
                                            FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}">
                                     <TextBlock.Inlines><Run Text="Code fast, stay"/><Run Text=" "/><Run Text="light" Foreground="{Binding AccentBrush}"/><Run Text="."/></TextBlock.Inlines>
                                 </TextBlock>
@@ -7307,7 +7314,7 @@
                                     VerticalAlignment="Center"
                                     IsVisible="{Binding IsEditorTabsVisible}">
 
-                            <Border Classes="runbuildgroup">
+                            <Border Classes="runbuildgroup" Classes.disabled="{Binding !IsRunButtonEnabled}">
                                 <Grid ColumnDefinitions="Auto,Auto">
                                     <Button Classes="runbuildprimary"
                                             IsEnabled="{Binding IsRunButtonEnabled}"
@@ -7326,7 +7333,7 @@
                                 </Grid>
                             </Border>
 
-                            <Border Classes="runbuildgroup">
+                            <Border Classes="runbuildgroup" Classes.disabled="{Binding !IsBuildButtonEnabled}">
                                 <Grid ColumnDefinitions="Auto,Auto">
                                     <Button Classes="runbuildprimary"
                                             IsEnabled="{Binding IsBuildButtonEnabled}"
@@ -8298,7 +8305,7 @@
                                                        LetterSpacing="0.8"
                                                        Foreground="{Binding AccentBrush}"
                                                        VerticalAlignment="Center"
-                                                       Text="{Binding KodoWordmarkText}" />
+                                                       Text="KODO" />
                                             <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                        VerticalAlignment="Center"
                                                        IsVisible="{Binding IsKodoBirthday}"
@@ -9554,6 +9561,32 @@ ToolTip.Tip="{Binding Path}" />
                                            IsVisible="{Binding HasStatusBarMessage}"
                                            VerticalAlignment="Center" />
                             </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    Spacing="8">
+                            <StackPanel.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="IsAppLoadingVisible" />
+                                    <Binding Path="IsEditorPageVisible" />
+                                </MultiBinding>
+                            </StackPanel.IsVisible>
+                            <TextBlock Text="{Binding AppLoadingLabel}"
+                                       FontSize="{x:Static kodo:KodoDesignTokens.StatusFontSize}"
+                                       Foreground="{Binding MutedTextBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="320"
+                                       VerticalAlignment="Center" />
+                            <ProgressBar Width="54"
+                                         Height="3"
+                                         Minimum="0"
+                                         Maximum="1"
+                                         Value="{Binding AppLoadingProgress}"
+                                         IsIndeterminate="{Binding AppLoadingIsIndeterminate}"
+                                         VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2"
