@@ -2638,7 +2638,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         frame.RenderTransform = new TranslateTransform(delta, 0);
         if (wasVisible != frame.IsVisible &&
             _commandPaletteOverlay is { IsVisible: true } &&
-            _commandPaletteUsesOverlaySearchBox != (!IsEditorPageVisible || !frame.IsVisible))
+            _commandPaletteUsesOverlaySearchBox != (!IsHomeOrEditorPageVisible || !frame.IsVisible))
             ReopenCommandPaletteForLayout();
     }
 
@@ -5015,6 +5015,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _isTerminalVisible = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTerminalPanelVisible));
+            RefreshQuickAccessIdlePlaceholder(animate: true);
             RefreshTerminalStatusBindings();
             SaveSettings();
             if (_isTerminalVisible)
@@ -5794,7 +5795,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string StatusBarSelectionText
     {
         get => _statusBarSelectionText;
-        private set { if (_statusBarSelectionText == value) return; _statusBarSelectionText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSelection)); }
+        private set
+        {
+            if (_statusBarSelectionText == value) return;
+            var hadSelection = !string.IsNullOrWhiteSpace(_statusBarSelectionText);
+            _statusBarSelectionText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelection));
+            if (hadSelection != HasSelection) RefreshQuickAccessIdlePlaceholder(animate: true);
+        }
     }
 
     public string StatusBarDocumentText
@@ -5822,7 +5831,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string StatusBarDiagnosticsText
     {
         get => _statusBarDiagnosticsText;
-        private set { if (_statusBarDiagnosticsText == value) return; _statusBarDiagnosticsText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasDiagnostics)); }
+        private set
+        {
+            if (_statusBarDiagnosticsText == value) return;
+            _statusBarDiagnosticsText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasDiagnostics));
+            RefreshQuickAccessIdlePlaceholder(animate: true);
+        }
     }
 
     public string StatusBarDiagnosticsTooltip
@@ -5937,6 +5953,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         RefreshPaneTabSelection();
         RaiseMany(nameof(HasOpenEditors), nameof(HasMultipleOpenEditors), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(IsHomeOrEditorPageVisible), nameof(HasDocumentOpen), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor));
+        RefreshQuickAccessIdlePlaceholder();
         Dispatcher.UIThread.Post(() =>
         {
             SaveSettings();
@@ -6420,6 +6437,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Title = BuildWindowTitle();
         RaiseMany(EditorStateRefreshProperties);
         UpdateDiscordPresence();
+        RefreshQuickAccessIdlePlaceholder();
     }
 
     private void QueueRefreshState(bool fullRefresh = false)
@@ -7624,6 +7642,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (!string.IsNullOrWhiteSpace(savingPath))
                 _ = RefreshLspWorkspaceDiagnosticsAfterSaveAsync(savingPath, originalFilePath, savingTab, shouldPromptForPath);
 
+            if (allowPromptForPath)
+                NotifyQuickAccessMessage("Saved");
+
             RefreshState(fullRefresh: true);
             return true;
         }
@@ -8442,6 +8463,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var originalActivePane = _activeEditorPane;
         var originalActiveTab = ActiveEditorTab;
         SaveCurrentEditorStateIntoTab();
+        var unsavedBefore = OpenTabs.Count(tab => tab.IsDirty);
+        var failed = 0;
 
         try
         {
@@ -8471,7 +8494,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
                     if (IsTabDiskStateChanged(tab))
                     {
-                        ExtensionsStatusText = $"Save failed: \"{Path.GetFileName(tab.Path)}\" changed on disk and was left untouched.";
+                        NotifyQuickAccessMessage($"Save failed: \"{Path.GetFileName(tab.Path)}\" changed on disk and was left untouched.");
+                        failed++;
                         await ShowWarningDialogAsync("File save", new IOException($"\"{tab.Path}\" changed on disk since it was opened. Kodo did not overwrite it."));
                         continue;
                     }
@@ -8529,6 +8553,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     }
                     catch (Exception ex)
                     {
+                        failed++;
                         await ShowWarningDialogAsync("File save", ex);
                     }
                 }
@@ -8536,6 +8561,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         finally
         {
+            var savedCount = unsavedBefore - OpenTabs.Count(tab => tab.IsDirty);
+            if (savedCount > 0 || failed > 0)
+                NotifyQuickAccessMessage(SaveAllSummaryMessage(savedCount, failed));
             if (!ReferenceEquals(_activeEditorPane, originalActivePane))
                 ActivateEditorPane(originalActivePane, focusEditor: false);
 
@@ -8547,6 +8575,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             RefreshState(fullRefresh: true);
         }
+    }
+
+    private static string SaveAllSummaryMessage(int saved, int failed)
+    {
+        var savedText = saved == 1 ? "1 file saved." : $"{saved} files saved.";
+        if (failed <= 0) return savedText;
+        var failedText = failed == 1 ? "1 file failed to save." : $"{failed} files failed to save.";
+        return saved > 0 ? $"{savedText} {failedText}" : failedText;
     }
 
     private void NewFileButton_OnClick(object? sender, RoutedEventArgs e)
