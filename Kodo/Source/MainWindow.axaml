@@ -7146,41 +7146,56 @@
                 </Border>
 
                 <Border IsVisible="{Binding IsAppUpdateAvailable}"
-                        Background="{Binding AccentBrush}"
-                        Padding="18,8">
+                        Background="{Binding TopBarBrush}"
+                        BorderBrush="{Binding SurfaceBorderBrush}"
+                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
+                        Padding="0,8">
                     <Grid ColumnDefinitions="*,Auto,Auto">
-                        <StackPanel Orientation="Horizontal"
+                        <StackPanel Grid.Column="0"
+                                    Orientation="Horizontal"
                                     Spacing="10"
+                                    Margin="16,0,0,0"
                                     VerticalAlignment="Center">
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                       Foreground="{Binding AccentForegroundBrush}"
-                                       VerticalAlignment="Center"
-                                       Text="A new version of Kodo is available -" />
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{Binding AccentForegroundBrush}"
-                                       VerticalAlignment="Center"
-                                       Text="{Binding LatestReleaseTag}" />
+                            <Border Classes="accentpill"
+                                    Background="{Binding AccentBrush}"
+                                    Height="14"
+                                    VerticalAlignment="Center" />
+                            <TextBlock VerticalAlignment="Center"
+                                       TextWrapping="Wrap">
+                                <Run FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{Binding PrimaryTextBrush}"
+                                     Text="A new version of Kodo is available - " />
+                                <Run FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                     Foreground="{Binding PrimaryTextBrush}"
+                                     Text="{Binding LatestReleaseTag}" />
+                            </TextBlock>
                         </StackPanel>
                         <Button Grid.Column="1"
-                                Classes="chrome"
+                                Classes="chrome newsactionbtn"
+                                Background="{Binding ButtonBrush}"
+                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                Foreground="{Binding PrimaryTextBrush}"
                                 Click="DownloadUpdateButton_OnClick"
                                 VerticalAlignment="Center"
-                                Margin="0,0,8,0"
+                                Focusable="False"
                                 ToolTip.Tip="Download the latest version of Kodo"
                                 AutomationProperties.Name="Download the latest version of Kodo"
                                 Content="Download Update" />
                         <Button Grid.Column="2"
                                 Background="Transparent"
                                 BorderThickness="0"
-                                Foreground="{Binding AccentForegroundBrush}"
-                                Padding="6,4"
+                                Foreground="{Binding MutedTextBrush}"
+                                Padding="8,6"
+                                Margin="4,0,10,0"
                                 VerticalAlignment="Center"
                                 Click="DismissUpdateBanner_OnClick"
-                                ToolTip.Tip="Dismiss this update notification">
+                                Focusable="False"
+                                ToolTip.Tip="Dismiss this update notification"
+                                AutomationProperties.Name="Dismiss this update notification">
                             <Viewbox Width="11" Height="11">
                                 <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
                                           Source="{x:Static kodo:KodoIcons.XMark}" />
                                 </Canvas>
                             </Viewbox>
@@ -7189,32 +7204,51 @@
                 </Border>
 
                 <Border IsVisible="{Binding IsExtensionUpdateBannerVisible}"
-                        Background="{Binding AccentBrush}"
-                        Padding="18,8">
+                        Background="{Binding TopBarBrush}"
+                        BorderBrush="{Binding SurfaceBorderBrush}"
+                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
+                        Padding="0,8">
                     <Grid ColumnDefinitions="*,Auto,Auto">
-                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                   Foreground="{Binding AccentForegroundBrush}"
-                                   VerticalAlignment="Center"
-                                   Text="{Binding ExtensionUpdatesBannerText}" />
+                        <StackPanel Grid.Column="0"
+                                    Orientation="Horizontal"
+                                    Spacing="10"
+                                    Margin="16,0,0,0"
+                                    VerticalAlignment="Center">
+                            <Border Classes="accentpill"
+                                    Background="{Binding AccentBrush}"
+                                    Height="14"
+                                    VerticalAlignment="Center" />
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                       Foreground="{Binding PrimaryTextBrush}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Text="{Binding ExtensionUpdatesBannerText}" />
+                        </StackPanel>
                         <Button Grid.Column="1"
-                                Classes="chrome"
+                                Classes="chrome newsactionbtn"
+                                Background="{Binding ButtonBrush}"
+                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                Foreground="{Binding PrimaryTextBrush}"
                                 Click="OpenMarketplaceFromBannerButton_OnClick"
                                 VerticalAlignment="Center"
-                                Margin="0,0,8,0"
+                                Focusable="False"
                                 ToolTip.Tip="Go to the Extensions Marketplace"
                                 AutomationProperties.Name="Go to the Extensions Marketplace"
                                 Content="Open Marketplace" />
                         <Button Grid.Column="2"
                                 Background="Transparent"
                                 BorderThickness="0"
-                                Foreground="{Binding AccentForegroundBrush}"
-                                Padding="6,4"
+                                Foreground="{Binding MutedTextBrush}"
+                                Padding="8,6"
+                                Margin="4,0,10,0"
                                 VerticalAlignment="Center"
                                 Click="DismissExtensionUpdateBanner_OnClick"
-                                ToolTip.Tip="Dismiss this extension update notification">
+                                Focusable="False"
+                                ToolTip.Tip="Dismiss this extension update notification"
+                                AutomationProperties.Name="Dismiss this extension update notification">
                             <Viewbox Width="11" Height="11">
                                 <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
                                           Source="{x:Static kodo:KodoIcons.XMark}" />
                                 </Canvas>
                             </Viewbox>
@@ -7335,7 +7369,7 @@
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0"
-                        IsVisible="{Binding !IsHomePageVisible}"
+                        IsVisible="{Binding IsHomeOrEditorPageVisible}"
                         Background="{Binding TopBarBrush}"
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
@@ -7481,6 +7515,17 @@
                                          GotFocus="QuickAccessSearchBox_OnGotFocus"
                                          LostFocus="QuickAccessSearchBox_OnLostFocus"
                                          KeyDown="CommandPaletteSearch_OnKeyDown" />
+                                <TextBlock x:Name="QuickAccessWelcomeText"
+                                           Grid.Column="1"
+                                           Margin="2,0"
+                                           VerticalAlignment="Center"
+                                           IsHitTestVisible="False"
+                                           IsVisible="False"
+                                           Foreground="{Binding PrimaryTextBrush}"
+                                           Opacity="0.6"
+                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}">
+                                    <TextBlock.Inlines><Run Text="Welcome to "/><Run Text="Kodo" Foreground="{Binding AccentBrush}"/><Run Text="!"/></TextBlock.Inlines>
+                                </TextBlock>
                                 <TextBlock x:Name="QuickAccessRarePreviewText"
                                            Grid.Column="1"
                                            Margin="2,0"
@@ -9837,6 +9882,7 @@ ToolTip.Tip="{Binding Path}" />
                                 <MultiBinding Converter="{x:Static BoolConverters.And}">
                                     <Binding Path="IsAppLoadingVisible" />
                                     <Binding Path="IsEditorPageVisible" />
+                                    <Binding Path="!HasStatusBarMessage" />
                                 </MultiBinding>
                             </StackPanel.IsVisible>
                             <TextBlock Text="{Binding AppLoadingLabel}"
@@ -9845,13 +9891,6 @@ ToolTip.Tip="{Binding Path}" />
                                        TextTrimming="CharacterEllipsis"
                                        MaxWidth="320"
                                        VerticalAlignment="Center" />
-                            <ProgressBar Width="54"
-                                         Height="3"
-                                         Minimum="0"
-                                         Maximum="1"
-                                         Value="{Binding AppLoadingProgress}"
-                                         IsIndeterminate="{Binding AppLoadingIsIndeterminate}"
-                                         VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2"

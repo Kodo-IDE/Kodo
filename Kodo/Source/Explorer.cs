@@ -789,7 +789,7 @@ public partial class MainWindow
     {
         if (_closedEditorTabs.Count == 0)
         {
-            ShowStatusBarMessage("No recently closed files.");
+            NotifyQuickAccessMessage("No recently closed files.");
             return;
         }
 
@@ -801,7 +801,7 @@ public partial class MainWindow
         _closedEditorTabs.RemoveAt(index);
         if (!File.Exists(entry.Path))
         {
-            ShowStatusBarMessage($"{Path.GetFileName(entry.Path)} no longer exists.");
+            NotifyQuickAccessMessage($"{Path.GetFileName(entry.Path)} no longer exists.");
             return;
         }
 

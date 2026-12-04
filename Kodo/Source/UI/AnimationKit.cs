@@ -94,6 +94,26 @@ internal static class AnimationKit
 
     public static void Pulse(Visual target, double dip = 0.5, int durationMs = 240)
         => PulseCore(target, dip, durationMs);
+
+    public static void PulseSwap(Visual target, Action swap, double dip = 0.15, int durationMs = 280)
+    {
+        if (target is null) return;
+        if (ReduceMotion)
+        {
+            swap();
+            return;
+        }
+        EnsureOpacityTransition(target, TimeSpan.FromMilliseconds(130));
+        target.Opacity = dip;
+        var swapTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(durationMs / 2) };
+        swapTimer.Tick += (_, _) =>
+        {
+            swapTimer.Stop();
+            swap();
+            target.Opacity = 1d;
+        };
+        swapTimer.Start();
+    }
     public static void PulseAccent(Visual target, int durationMs = 260)
         => PulseCore(target, 0.4, durationMs);
 
