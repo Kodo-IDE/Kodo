@@ -300,8 +300,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isMinimapVisible = true;
     private bool _isInsightEnabled = true;
     private bool _isInsightCodeSuggestionsEnabled = true;
-    private bool _isInsightDeadCodeEnabled = true;
-    private bool _isInsightErrorDetectionEnabled = true;
+    private bool _isInsightDeadCodeEnabled = false;
+    private bool _isInsightErrorDetectionEnabled = false;
     private string _insightBlacklistExtensions = ".txt,.md";
     private HashSet<string> _insightBlacklistSet = new(StringComparer.OrdinalIgnoreCase) { ".txt", ".md" };
     private string _insightErrorDeadCodeBlacklistExtensions = string.Empty;
