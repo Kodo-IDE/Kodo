@@ -1066,19 +1066,19 @@ public partial class MainWindow
         using var doc = JsonDocument.Parse(json, jsonOptions);
 
         JsonElement? extensionsElement = null;
-        var triedProperties = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        do
+        if (doc.RootElement.ValueKind == JsonValueKind.Object)
         {
-            if (triedProperties.Add(rootPropertyName) &&
-                doc.RootElement.TryGetProperty(rootPropertyName, out var element) &&
-                element.ValueKind == JsonValueKind.Array)
+            var fallbackPropertyName = rootPropertyName.Equals("extensions", StringComparison.OrdinalIgnoreCase) ? "plugins" : "extensions";
+            foreach (var propertyName in new[] { rootPropertyName, fallbackPropertyName })
             {
-                extensionsElement = element;
-                break;
+                if (doc.RootElement.TryGetProperty(propertyName, out var element) &&
+                    element.ValueKind == JsonValueKind.Array)
+                {
+                    extensionsElement = element;
+                    break;
+                }
             }
-            rootPropertyName = rootPropertyName == "extensions" ? "plugins" : "extensions";
-        } while (true);
+        }
 
         if (extensionsElement is null)
             return;
@@ -1088,7 +1088,8 @@ public partial class MainWindow
             try
             {
                 var entry = ParseMarketplaceExtension(item);
-                if (string.IsNullOrWhiteSpace(entry.Id) || marketplaceExtensions.Any(e => e.Id == entry.Id))
+                if (string.IsNullOrWhiteSpace(entry.Id) ||
+                    marketplaceExtensions.Any(e => string.Equals(e.Id, entry.Id, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 marketplaceExtensions.Add(entry);
             }
@@ -1308,8 +1309,29 @@ public partial class MainWindow
         }
 
         RaiseMany(nameof(AvailableExtensionUpdatesCount), nameof(IsExtensionUpdateBannerVisible), nameof(ExtensionUpdatesBannerText), nameof(AutoUpdateExtensionsStatusText));
+        AnnounceExtensionUpdatesAvailable();
         NotifyExtensionActionStateChanged();
         NotifyExtensionFiltersChanged();
+    }
+
+    private int _announcedExtensionUpdateCount;
+    private bool _offlineNoticeShown;
+
+    private void AnnounceExtensionUpdatesAvailable()
+    {
+        if (IsAutoUpdateExtensionsEnabled || IsUpdatingAllExtensions || _isAutoUpdatingExtensions) return;
+        var count = AvailableExtensionUpdatesCount;
+        if (count <= 0)
+        {
+            _announcedExtensionUpdateCount = 0;
+            return;
+        }
+        if (count == _announcedExtensionUpdateCount)
+            return;
+        _announcedExtensionUpdateCount = count;
+        NotifyAppNotice(count == 1
+            ? "1 extension has updates available."
+            : $"{count} extensions have updates available.");
     }
 
     private MarketplaceExtension? _selectedMarketplaceExtension;
@@ -1730,7 +1752,7 @@ public partial class MainWindow
             return false;
 
         var segments = uri.AbsolutePath.TrimStart('/').Split('/');
-        if (segments.Length < 6 ||
+        if (segments.Length < 5 ||
             !segments[0].Equals("repos", StringComparison.OrdinalIgnoreCase) ||
             !segments[3].Equals("contents", StringComparison.OrdinalIgnoreCase))
         {
@@ -1759,12 +1781,12 @@ public partial class MainWindow
             return false;
 
         var segments = uri.AbsolutePath.TrimStart('/').Split('/');
-        if (segments.Length < 3)
+        if (segments.Length < 4)
             return false;
 
         owner = segments[0];
         repo = segments[1];
-        path = string.Join("/", segments, 2, segments.Length - 2);
+        path = string.Join("/", segments, 3, segments.Length - 3);
         return true;
     }
 
@@ -2119,6 +2141,7 @@ public partial class MainWindow
         if (pendingUpdateIds.Count == 0)
         {
             ExtensionsStatusText = "All extensions are up to date.";
+            NotifyAppNotice(ExtensionsStatusText);
             return;
         }
 
@@ -2156,6 +2179,7 @@ public partial class MainWindow
             ExtensionsStatusText = failedUpdates == 0
                 ? $"Updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}."
                 : $"Updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}. {failedUpdates} couldn't be updated.";
+            NotifyAppNotice(ExtensionsStatusText);
         }
         finally
         {
@@ -2242,11 +2266,14 @@ public partial class MainWindow
                     failedUpdates++;
             }
 
-            if ((successfulUpdates > 0 || failedUpdates > 0) && !IsAutoUpdateExtensionsInBackgroundEnabled)
+            if (successfulUpdates > 0 || failedUpdates > 0)
             {
-                ExtensionsStatusText = failedUpdates == 0
+                var summary = failedUpdates == 0
                     ? $"Automatically updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}."
                     : $"Automatically updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}. {failedUpdates} couldn't be updated.";
+                if (!IsAutoUpdateExtensionsInBackgroundEnabled)
+                    ExtensionsStatusText = summary;
+                NotifyAppNotice(summary);
             }
         }
         finally
@@ -2307,6 +2334,18 @@ public partial class MainWindow
         MarketplaceConnectivityMessage = message;
         MarketplaceConnectivityCause = cause;
         IsMarketplaceConnectivityWarningVisible = !string.IsNullOrWhiteSpace(message);
+
+        var isOffline = cause == "offline";
+        if (isOffline && !_offlineNoticeShown)
+        {
+            _offlineNoticeShown = true;
+            NotifyAppNotice("You're offline. Marketplace and update checks are paused.");
+        }
+        else if (!isOffline && hasInternetConnection && _offlineNoticeShown)
+        {
+            _offlineNoticeShown = false;
+            NotifyAppNotice("Back online.");
+        }
     }
 
 }

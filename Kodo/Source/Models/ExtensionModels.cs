@@ -181,7 +181,7 @@ public sealed class LspConfiguration
             foreach (var suf in new[] { ".cmd", ".bat", ".exe" })
                 if (cmd.EndsWith(suf, StringComparison.OrdinalIgnoreCase))
                     cmd = cmd[..^suf.Length];
-            cmd = Path.GetFileNameWithoutExtension(cmd);
+            cmd = Path.GetFileName(cmd);
             if (string.IsNullOrWhiteSpace(cmd)) cmd = Command;
             return cmd.ToLowerInvariant();
         }

@@ -38,13 +38,19 @@ public partial class MainWindow
     private void ActivateSettingsSection(string section)
     {
         if (string.Equals(section, "keyboard", StringComparison.OrdinalIgnoreCase))
+        {
+            InitializeKeyboardShortcuts();
             IsKeyboardShortcutsExpanded = true;
+        }
+        if (string.Equals(section, "insight", StringComparison.OrdinalIgnoreCase))
+            IsInsightDashboardExpanded = true;
 
         SetActiveSettingsNavigation(section);
         var targetName = section.ToLowerInvariant() switch
         {
             "appearance" => "SectionHeaderAppearance",
             "editor" => "SectionHeaderEditor",
+            "insight" => "SectionHeaderInsight",
             "keyboard" => "SectionHeaderKeyboard",
             "lsp" => "SectionHeaderLsp",
             "general" => "SectionHeaderGeneral",
@@ -60,8 +66,8 @@ public partial class MainWindow
             _ => null,
         };
         if (targetName is null ||
-            this.FindControl<Control>(targetName) is not { } target ||
-            this.FindControl<ScrollViewer>("SettingsScrollViewer") is not { } scrollViewer)
+            FindSettingsControl<Control>(targetName) is not { } target ||
+            FindSettingsControl<ScrollViewer>("SettingsScrollViewer") is not { } scrollViewer)
             return;
 
         if (!target.IsVisible && !string.IsNullOrWhiteSpace(SettingsSearchText))
@@ -102,6 +108,7 @@ public partial class MainWindow
             ("appearance", "SectionHeaderAppearance"),
             ("editor", "SectionHeaderEditor"),
             ("keyboard", "SectionHeaderKeyboard"),
+            ("insight", "SectionHeaderInsight"),
             ("lsp", "SectionHeaderLsp"),
             ("general", "SectionHeaderGeneral"),
             ("terminal", "SectionHeaderTerminal"),
@@ -115,7 +122,7 @@ public partial class MainWindow
             ("helpabout", "SectionHeaderHelpAbout")
         };
         var activeSection = settingsSections
-            .Select(section => (section.Key, Header: this.FindControl<Control>(section.Header)))
+            .Select(section => (section.Key, Header: FindSettingsControl<Control>(section.Header)))
             .Where(section => section.Header is { IsVisible: true })
             .Select(section => (section.Key, Position: section.Header!.TranslatePoint(new Point(0, 0), scrollViewer)?.Y ?? double.MaxValue))
             .Where(section => section.Position <= 160)
@@ -124,7 +131,7 @@ public partial class MainWindow
         if (scrollableHeight > 0 && scrollViewer.Offset.Y >= scrollableHeight - 4)
         {
             var lastVisible = settingsSections
-                .LastOrDefault(section => this.FindControl<Control>(section.Header) is { IsVisible: true });
+                .LastOrDefault(section => FindSettingsControl<Control>(section.Header) is { IsVisible: true });
             if (!string.IsNullOrEmpty(lastVisible.Key))
                 activeSection = (lastVisible.Key, 0.0);
         }
@@ -142,13 +149,13 @@ public partial class MainWindow
         if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Button button &&
             button.Classes.Contains("settingsnav"))
         {
-            SettingsPageGrid.Focus();
+            _settingsPageRoot?.Focus();
         }
     }
 
     private void SetActiveSettingsNavigation(string section)
     {
-        foreach (var button in SettingsPageGrid.GetVisualDescendants().OfType<Button>()
+        foreach (var button in (_settingsPageRoot?.GetVisualDescendants() ?? Enumerable.Empty<Visual>()).OfType<Button>()
                      .Where(button => button.Classes.Contains("settingsnav")))
         {
             if (string.Equals(button.Tag as string, section, StringComparison.OrdinalIgnoreCase))
@@ -173,8 +180,9 @@ public partial class MainWindow
 
     private void ApplyThemeToEditor()
     {
-        EditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush);
-        SecondaryEditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush);
+        ApplyStickyScrollTheme();
+        EditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);
+        SecondaryEditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);
         if (TerminalHostControl is not null)
         {
             TerminalHostControl.ApplyKodoTheme(
@@ -237,6 +245,7 @@ public partial class MainWindow
         editor.Background = EditorBackgroundBrush;
         editor.Foreground = PrimaryTextBrush;
         editor.LineNumbersForeground = MutedTextBrush;
+        RefreshBookmarkMarginForeground(editor);
         editor.TextArea.SelectionBrush = AccentBrush.ToImmutable() is ISolidColorBrush solid
             ? new SolidColorBrush(solid.Color, 0.3)
             : new SolidColorBrush(Color.Parse(KodoAccentHex), 0.3);
@@ -448,6 +457,7 @@ public partial class MainWindow
         try { AccentBrush = GetCachedBrush(resolvedAccent); } catch { AccentBrush = GetCachedBrush(KodoAccentHex); }
         AccentForegroundBrush = GetAccentForeground(AccentBrush);
         SyncSystemAccentResources(AccentBrush);
+        RefreshAccentDepthResources();
     }
 
     private void ApplyThemeBrushes(string themeName) { SetThemeBrushesCore(themeName); RefreshSystemThemePreview(); }
@@ -472,6 +482,7 @@ public partial class MainWindow
             SyncSystemAccentResources(AccentBrush);
             OnPropertyChanged(nameof(AccentBrush));
             OnPropertyChanged(nameof(AccentForegroundBrush));
+            RefreshAccentDepthResources();
             ApplyThemeToEditor();
             return;
         }
@@ -489,6 +500,7 @@ public partial class MainWindow
         SyncSystemAccentResources(AccentBrush);
         OnPropertyChanged(nameof(AccentBrush));
         OnPropertyChanged(nameof(AccentForegroundBrush));
+        RefreshAccentDepthResources();
         ApplyThemeToEditor();
     }
 
@@ -642,12 +654,15 @@ public partial class MainWindow
             Width = 110,
         };
 
+        var syncingHexFromPicker = false;
         void UpdateAll()
         {
             HsvToRgb(hue, sat, val, out var r2, out var g2, out var b2);
             var c = Color.FromRgb(r2, g2, b2);
             previewBorder.Background = new SolidColorBrush(c);
-            hexInput.Text = $"#{r2:X2}{g2:X2}{b2:X2}";
+            syncingHexFromPicker = true;
+            try { hexInput.Text = $"#{r2:X2}{g2:X2}{b2:X2}"; }
+            finally { syncingHexFromPicker = false; }
             Canvas.SetLeft(hueCursor, hue / 360.0 * 296);
             Canvas.SetLeft(svCursor, sat * svSize - 6);
             Canvas.SetTop(svCursor, (1 - val) * svHeight - 6);
@@ -689,6 +704,7 @@ public partial class MainWindow
 
         hexInput.TextChanged += (_, _) =>
         {
+            if (syncingHexFromPicker) return;
             try
             {
                 var t = hexInput.Text?.Trim() ?? "";
@@ -715,13 +731,7 @@ public partial class MainWindow
 
         var headerDivider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
-        var footerDivider = new Border
-        {
-            Height = 1,
-            Background = SurfaceBorderBrush,
-            Opacity = 0.9,
-            Margin = new Thickness(0, 4)
-        };
+        var footerDivider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
         var inner = new StackPanel
         {
@@ -796,8 +806,8 @@ public partial class MainWindow
             _customAccentHex = hex;
             CustomAccentHex = hex;
             AccentColorMode = "custom";
+            SaveSettings(immediate: true, synchronous: true);
             ApplyAccentOverride();
-            SaveSettings();
         }
         catch { }
     }
@@ -840,22 +850,22 @@ public partial class MainWindow
     private void AccentKodoButton_OnClick(object? sender, RoutedEventArgs e)
     {
         AccentColorMode = "kodo";
+        SaveSettings(immediate: true, synchronous: true);
         ApplyAccentOverride();
-        SaveSettings();
     }
 
     private void AccentThemeButton_OnClick(object? sender, RoutedEventArgs e)
     {
         AccentColorMode = "theme";
+        SaveSettings(immediate: true, synchronous: true);
         ApplyAccentOverride();
-        SaveSettings();
     }
 
     private void AccentWindowsButton_OnClick(object? sender, RoutedEventArgs e)
     {
         AccentColorMode = "windows";
+        SaveSettings(immediate: true, synchronous: true);
         ApplyAccentOverride();
-        SaveSettings();
     }
 
     private int _systemAccentProbeInFlight;

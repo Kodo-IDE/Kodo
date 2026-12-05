@@ -903,11 +903,17 @@ public partial class MainWindow
             Description = manifest.TryGetProperty("description", out var desc) ? desc.GetString() ?? "" : "",
             EnableSemanticDiagnostics = manifest.TryGetProperty("enableSemanticDiagnostics", out var semantic) &&
                 semantic.ValueKind == JsonValueKind.True,
-            Extensions = manifest.TryGetProperty("extensions", out var exts)
-                ? exts.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+            Extensions = manifest.TryGetProperty("extensions", out var exts) && exts.ValueKind == JsonValueKind.Array
+                ? exts.EnumerateArray()
+                    .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() ?? string.Empty : string.Empty)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToArray()
                 : [],
-            Dependencies = manifest.TryGetProperty("dependencies", out var deps)
-                ? deps.EnumerateArray().Select(e => e.GetString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)).ToArray()
+            Dependencies = manifest.TryGetProperty("dependencies", out var deps) && deps.ValueKind == JsonValueKind.Array
+                ? deps.EnumerateArray()
+                    .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() ?? string.Empty : string.Empty)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToArray()
                 : [],
             LangRulesOptions = ReadStringDictionary(manifest, "langRulesOptions"),
             PluginAssemblyFileName = manifest.TryGetProperty("plugin", out var plugin) ? plugin.GetString() : null,
@@ -1183,6 +1189,11 @@ public partial class MainWindow
             ext.SyntaxProfiles.Add(profile);
     }
 
+    private static string? ReadCommentMarker(JsonElement lang, string name) =>
+        lang.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? NormalizeSyntaxToken(value.GetString()) ?? string.Empty
+            : null;
+
     private static LanguageSyntaxProfile ParseLanguageProfile(JsonElement lang)
     {
         var profile = new LanguageSyntaxProfile
@@ -1198,9 +1209,9 @@ public partial class MainWindow
             Blacklist = ReadStringArray(lang, "blacklist"),
             DeadCodeIgnore = ReadStringArray(lang, "deadCodeIgnore"),
             DeadCodeEntryPoints = ReadStringArray(lang, "deadCodeEntryPoints"),
-            CommentLine = lang.TryGetProperty("commentLine", out var cl) ? NormalizeSyntaxToken(cl.GetString()) : null,
-            CommentBlockStart = lang.TryGetProperty("commentBlockStart", out var cbs) ? NormalizeSyntaxToken(cbs.GetString()) : null,
-            CommentBlockEnd = lang.TryGetProperty("commentBlockEnd", out var cbe) ? NormalizeSyntaxToken(cbe.GetString()) : null,
+            CommentLine = ReadCommentMarker(lang, "commentLine"),
+            CommentBlockStart = ReadCommentMarker(lang, "commentBlockStart"),
+            CommentBlockEnd = ReadCommentMarker(lang, "commentBlockEnd"),
             StringDelimiters = lang.TryGetProperty("stringDelimiters", out var sd) ? ReadStringArray(sd) : null,
             MultiLineStringDelimiters = lang.TryGetProperty("multiLineStringDelimiters", out var msd) ? ReadStringArray(msd) : null,
             DisableSingleQuoteStrings = lang.TryGetProperty("disableSingleQuoteStrings", out var dsqs) && dsqs.ValueKind is JsonValueKind.True or JsonValueKind.False
@@ -1289,9 +1300,14 @@ public partial class MainWindow
 
         if (extension is null)
         {
-            if (!_contentSniffCache.TryGetValue(filePath, out var sniffed))
+            lock (ContentSniffCacheLock)
             {
-                sniffed = TryDetectLanguageFromContent(filePath);
+                if (_contentSniffCache.TryGetValue(filePath, out var cachedSniffed)) return cachedSniffed;
+            }
+            var sniffed = TryDetectLanguageFromContent(filePath);
+            lock (ContentSniffCacheLock)
+            {
+                if (_contentSniffCache.Count >= 512) _contentSniffCache.Clear();
                 _contentSniffCache[filePath] = sniffed;
             }
             return sniffed;
@@ -1598,7 +1614,7 @@ public partial class MainWindow
     {
         yield return ExtensionsFolderPath;
 
-        if (OperatingSystem.IsLinux())
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
             var legacy = Path.Combine(KodoPaths.LegacyDataRoot, "Extensions");
             if (!FileSystemPaths.Equals(legacy, ExtensionsFolderPath) && Directory.Exists(legacy))
@@ -1830,10 +1846,14 @@ public partial class MainWindow
 
         var syntaxWatch = System.Diagnostics.Stopwatch.StartNew();
         var syntaxProfile = ResolveCompiledSyntaxProfile(ext);
-        if (!_highlightingCache.TryGetValue(ext, out var definition))
+        KodoHighlightingDefinition definition;
+        lock (HighlightingCacheLock)
         {
-            definition = new KodoHighlightingDefinition(ext, syntaxProfile);
-            _highlightingCache[ext] = definition;
+            if (!_highlightingCache.TryGetValue(ext, out definition!))
+            {
+                definition = new KodoHighlightingDefinition(ext, syntaxProfile);
+                _highlightingCache[ext] = definition;
+            }
         }
         syntaxWatch.Stop();
         KodoDiagnostics.ReportSlowStage("syntax profile compile", syntaxWatch.ElapsedMilliseconds, 500, $"ext={ext.Id}");
@@ -1883,14 +1903,20 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(filePath)) return null;
         var extension = GetLanguageExtension(filePath);
         if (extension is null) return null;
-        if (_highlightingCache.TryGetValue(extension, out var definition)) return definition;
-        definition = new KodoHighlightingDefinition(extension, ResolveCompiledSyntaxProfile(extension));
-        _highlightingCache[extension] = definition;
-        return definition;
+        lock (HighlightingCacheLock)
+        {
+            if (_highlightingCache.TryGetValue(extension, out var cached)) return cached;
+            var created = new KodoHighlightingDefinition(extension, ResolveCompiledSyntaxProfile(extension));
+            if (_highlightingCache.Count >= 256) _highlightingCache.Clear();
+            _highlightingCache[extension] = created;
+            return created;
+        }
     }
 
     private CompiledSyntaxProfile ResolveCompiledSyntaxProfile(LoadedExtension extension)
     {
+        if (_compiledSyntaxProfileCache.Count > 256)
+            _compiledSyntaxProfileCache.Clear();
         var profile = _compiledSyntaxProfileCache.GetOrAdd(
             extension,
             static item => new Lazy<CompiledSyntaxProfile>(

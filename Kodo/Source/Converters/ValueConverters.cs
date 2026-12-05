@@ -198,12 +198,45 @@ public sealed class PreviewHighlightConverter : IMultiValueConverter
         return inlines;
     }
 }
+public sealed class DepthBrushConverter : IValueConverter
+{
+    public static readonly DepthBrushConverter Instance = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        new SolidColorBrush(DialogHeader.DepthColor(value as IBrush));
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+public sealed class DepthShadowConverter : IValueConverter
+{
+    public static readonly DepthShadowConverter Instance = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(value as IBrush))}, 0 4 12 0 #70000000");
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public sealed class BrushColorConverter : IValueConverter
 {
     public static readonly BrushColorConverter Instance = new();
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is ISolidColorBrush brush ? brush.Color : Colors.Transparent;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+public sealed class StringNotEmptyConverter : IValueConverter
+{
+    public static readonly StringNotEmptyConverter Instance = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        !string.IsNullOrWhiteSpace(value as string);
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

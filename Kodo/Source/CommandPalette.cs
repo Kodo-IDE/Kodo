@@ -6,27 +6,24 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Platform;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
 using GitSourceControl;
 using Kodo.Editor;
+using Kodo.Insight;
 using Kodo.Models;
+using Kodo.QuickActions;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using DiscordAssetsModel = DiscordRPC.Assets;
-using DiscordRichPresenceModel = DiscordRPC.RichPresence;
-using DiscordRpcClient = DiscordRPC.DiscordRpcClient;
 
 namespace Kodo;
 
@@ -45,15 +42,28 @@ public partial class MainWindow
         string Section = "",
         string Badge = "",
         bool KeepOpen = false,
+        string Id = "",
         IReadOnlyList<int>? TitleMatches = null,
-        IReadOnlyList<int>? DetailMatches = null);
+        IReadOnlyList<int>? DetailMatches = null,
+        Func<string>? Confirm = null);
 
     private sealed record QuickAccessFile(string Path, string FileName, string Relative, string Directory);
+
+    private sealed record QuickAccessActionHint(string RuleId, string Text);
 
     private const int PaletteMaxResults = 80;
     private const int PaletteMaxFuzzyGap = 20;
     private const int PaletteMaxRecentCommands = 5;
-    private static readonly bool ShowRareCommandPalettePreviewThisSession = Random.Shared.Next(1_000_000) == 0;
+    private const double RarePreviewSeconds = 15;
+    private const string DefaultQuickAccessPlaceholder = "Search files (> commands, : line, @ symbol)";
+    private const string InsightShortcutHintId = "insight-shortcut";
+    private static readonly TimeSpan QuickAccessInsightHintWindow = TimeSpan.FromMinutes(5);
+    private const double QuickAccessWelcomeSeconds = 7;
+    private const double QuickAccessPageSeconds = 3;
+    private const double QuickAccessTextSlack = 10;
+    private const double QuickAccessMessageSeconds = 5;
+    private const double QuickAccessHintSeconds = 6;
+    private static readonly bool RarePreviewEnabledThisSession = Random.Shared.Next(1_000_000) == 0;
     private static readonly TimeSpan QuickAccessIndexLifetime = TimeSpan.FromSeconds(15);
     private static readonly Regex PaletteFileLineSuffix = new(@"^(?<query>.*?):(?<line>\d+)(?::(?<column>\d+))?$", RegexOptions.CultureInvariant);
     private static readonly Regex PaletteLineSpec = new(@"^(?<line>\d+)(?:[:,\s]+(?<column>\d+))?$", RegexOptions.CultureInvariant);
@@ -68,9 +78,44 @@ public partial class MainWindow
     private Border? _commandPaletteCard;
     private ScrollViewer? _commandPaletteScroll;
     private StackPanel? _commandPaletteList;
+    private StackPanel? _commandPaletteListHost;
+    private readonly Dictionary<PaletteMode, PaletteRowCache> _paletteRowCache = [];
     private TextBlock? _commandPaletteStatus;
     private TextBlock? _commandPalettePreviewText;
+    private TextBlock? _quickAccessRarePreviewText;
+    private DispatcherTimer? _rarePreviewTimer;
+    private bool _rarePreviewExpired;
+    private string _quickAccessIdleText = string.Empty;
+    private readonly Dictionary<TextBox, int> _quickAccessPlaceholderVersions = [];
+    private string? _quickAccessActiveHintId;
+    private string _quickAccessActiveHintText = string.Empty;
+    private DispatcherTimer? _quickAccessHintTimer;
+    private HashSet<string> _quickAccessRuleHot = new(StringComparer.Ordinal);
+    private string? _quickAccessPendingShortcutId;
+    private string _quickAccessPendingShortcutKind = string.Empty;
+    private DateTime _quickAccessPendingShortcutAtUtc = DateTime.MinValue;
+    private bool _quickAccessHintsPrimed;
+    private bool _quickAccessInitialized;
+    private TextBlock? _quickAccessWelcomeText;
+    private DispatcherTimer? _quickAccessWelcomeTimer;
+    private bool _quickAccessWelcomeShown;
+    private List<string> _quickAccessPages = [];
+    private int _quickAccessPageIndex;
+    private DispatcherTimer? _quickAccessPageTimer;
+    private string? _quickAccessMessage;
+    private DispatcherTimer? _quickAccessMessageTimer;
+    private string? _quickAccessActionHintKey;
+    private QuickAccessActionHint? _quickAccessActionHint;
+    private Grid? _paletteCachedOverlay;
+    private bool _paletteCachedUsesOverlaySearchBox;
+    private Border? _commandPaletteCachedCard;
+    private ScrollViewer? _commandPaletteCachedScroll;
+    private StackPanel? _commandPaletteCachedList;
+    private TextBlock? _commandPaletteCachedStatus;
+    private TextBlock? _commandPaletteModeLabel;
+    private TextBlock? _commandPaletteCachedPreview;
     private TextBox? _commandPaletteSearchBox;
+    private TextBox? _commandPaletteCachedSearchBox;
     private TextBox? _quickAccessSearchBox;
     private bool _commandPaletteUsesOverlaySearchBox;
     private List<PaletteCommand> _commandPaletteCommands = [];
@@ -78,10 +123,11 @@ public partial class MainWindow
     private readonly List<(Button Row, Border Accent)> _paletteRows = [];
     private readonly List<string> _recentPaletteCommands = [];
     private int _paletteSelectedIndex = -1;
-    private int _palettePressedIndex = -1;
+    private Button? _palettePressedRow;
+    private bool _palettePointerActivated;
     private bool _paletteShortcutIsCommands;
     private bool _suppressQuickAccessTextChanged;
-    private bool _isCommandPaletteRarePreviewVisible = ShowRareCommandPalettePreviewThisSession;
+    private bool _isCommandPaletteRarePreviewVisible = RarePreviewEnabledThisSession;
 
     internal const double MinCommandPaletteWidth = 320;
     internal const double MaxCommandPaletteWidth = 760;
@@ -169,14 +215,18 @@ public partial class MainWindow
     private void InitializeQuickAccessPlaceholder()
     {
         _quickAccessSearchBox = this.FindControl<TextBox>("QuickAccessSearchBox");
-        if (_quickAccessSearchBox is not null)
+        if (_quickAccessSearchBox is { } searchBox)
         {
-            _quickAccessSearchBox.PlaceholderText = ShowRareCommandPalettePreviewThisSession
-                ? string.Empty
-                : "Search files (> commands, : line, @ symbol)";
+            searchBox.SizeChanged -= QuickAccessSearchBox_OnSizeChanged;
+            searchBox.SizeChanged += QuickAccessSearchBox_OnSizeChanged;
         }
+        _quickAccessRarePreviewText = this.FindControl<TextBlock>("QuickAccessRarePreviewText");
+        RefreshQuickAccessIdlePlaceholder();
+        _quickAccessInitialized = true;
+        Dispatcher.UIThread.Post(ShowQuickAccessWelcome, DispatcherPriority.Loaded);
 
         OnPropertyChanged(nameof(IsCommandPaletteRarePreviewVisible));
+        StartRarePreviewTimerWhenVisible();
     }
     private string? _quickAccessIndexedFolder;
     private bool _quickAccessIndexing;
@@ -211,10 +261,41 @@ public partial class MainWindow
         return normalized.Equals("Codefaststaylight", StringComparison.OrdinalIgnoreCase);
     }
 
+    private System.Diagnostics.Stopwatch? _paletteTraceWatch;
+
+    private void PaletteTrace(string stage)
+    {
+        if (_paletteTraceWatch is null) return;
+        StartupTrace.Interaction("palette", _paletteTraceWatch.ElapsedMilliseconds, stage);
+    }
+
+    private static bool PaletteEntriesMatch(List<PaletteCommand> previous, List<PaletteCommand> current)
+    {
+        if (previous.Count != current.Count) return false;
+        for (var i = 0; i < current.Count; i++)
+        {
+            var a = previous[i];
+            var b = current[i];
+            if (!string.Equals(a.Id, b.Id, StringComparison.Ordinal) ||
+                !string.Equals(a.Title, b.Title, StringComparison.Ordinal) ||
+                !string.Equals(a.Detail, b.Detail, StringComparison.Ordinal) ||
+                !string.Equals(a.Section, b.Section, StringComparison.Ordinal) ||
+                !string.Equals(a.Badge, b.Badge, StringComparison.Ordinal) ||
+                !string.Equals(a.ShortcutId, b.ShortcutId, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
     private void ShowCommandPalette(bool commandsOnly = false, string? prefix = null)
     {
+        HideQuickAccessWelcome();
+        StopQuickAccessPageTimer();
+        _quickAccessPendingShortcutId = null;
+        _paletteTraceWatch = StartupTrace.IsUiTraceEnabled ? System.Diagnostics.Stopwatch.StartNew() : null;
+        PaletteTrace("begin");
         _quickAccessSearchBox ??= this.FindControl<TextBox>("QuickAccessSearchBox");
-        var useOverlaySearchBox = !IsEditorPageVisible || _quickAccessSearchBox?.IsVisible != true;
+        var useOverlaySearchBox = !IsHomeOrEditorPageVisible || _quickAccessSearchBox is not { IsEffectivelyVisible: true };
         var paletteSearchBox = useOverlaySearchBox
             ? new TextBox
             {
@@ -244,7 +325,49 @@ public partial class MainWindow
         if (Content is not Grid root)
             return;
 
+        if (_paletteCachedOverlay is { } cachedOverlay &&
+            ReferenceEquals(cachedOverlay.Parent, root) &&
+            _paletteCachedUsesOverlaySearchBox == useOverlaySearchBox &&
+            (!useOverlaySearchBox || _commandPaletteCachedSearchBox is not null) &&
+            _commandPaletteCachedList is { } cachedList)
+        {
+            if (useOverlaySearchBox && _commandPaletteCachedSearchBox is { } cachedSearchBox)
+                paletteSearchBox = cachedSearchBox;
+            _commandPaletteOverlay = cachedOverlay;
+            _commandPaletteCard = _commandPaletteCachedCard;
+            _commandPaletteScroll = _commandPaletteCachedScroll;
+            _commandPaletteListHost = cachedList;
+            _commandPaletteList = null;
+            _commandPaletteStatus = _commandPaletteCachedStatus;
+            _commandPalettePreviewText = _commandPaletteCachedPreview;
+            _commandPaletteSearchBox = paletteSearchBox;
+            _commandPaletteUsesOverlaySearchBox = useOverlaySearchBox;
+            if (useOverlaySearchBox)
+            {
+                paletteSearchBox.TextChanged += CommandPalettePopupSearchBox_OnTextChanged;
+                paletteSearchBox.KeyDown += CommandPaletteSearch_OnKeyDown;
+            }
+            cachedOverlay.IsVisible = true;
+            AddHandler(InputElement.PointerPressedEvent, PaletteWindowPointerPressed, RoutingStrategies.Tunnel);
+            IsCommandPaletteRarePreviewVisible = IsRarePreviewAvailable;
+            var reuseText = commandsOnly ? ">" : prefix ?? string.Empty;
+            _suppressQuickAccessTextChanged = true;
+            try
+            {
+                paletteSearchBox.Text = reuseText;
+                paletteSearchBox.CaretIndex = reuseText.Length;
+            }
+            finally { _suppressQuickAccessTextChanged = false; }
+            _commandPaletteSyncLayout?.Invoke();
+            RefreshCommandPaletteResults();
+            PaletteTrace("reused cached overlay");
+            Dispatcher.UIThread.Post(() => _commandPaletteSearchBox?.Focus(), DispatcherPriority.Input);
+            _paletteTraceWatch = null;
+            return;
+        }
+
         _commandPaletteCommands = BuildCommandPaletteCommands();
+        PaletteTrace("commands built");
         _paletteSymbols = null;
         _paletteSymbolsLoading = false;
         _paletteSymbolsVersion++;
@@ -252,12 +375,14 @@ public partial class MainWindow
         _paletteGitBranchesLoading = false;
         _paletteGitBranchesVersion++;
         RebuildQuickAccessExtras();
+        PaletteTrace("quick access extras rebuilt");
         StartQuickAccessFileIndex();
+        PaletteTrace("file index started");
 
-        var list = new StackPanel { Orientation = Orientation.Vertical };
+        var listHost = new StackPanel { Orientation = Orientation.Vertical };
         var scroll = new ScrollViewer
         {
-            Content = list,
+            Content = listHost,
             MaxHeight = 460,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
@@ -272,21 +397,26 @@ public partial class MainWindow
         };
         var body = new Grid
         {
-            RowDefinitions = useOverlaySearchBox ? new RowDefinitions("Auto,*,Auto") : new RowDefinitions("*,Auto")
+            RowDefinitions = useOverlaySearchBox ? new RowDefinitions("Auto,Auto,*,Auto") : new RowDefinitions("*,Auto")
         };
+        _commandPaletteModeLabel = null;
         if (useOverlaySearchBox)
         {
+            var modeHeader = CreatePaletteModeHeader(out var modeLabel);
+            body.Children.Add(modeHeader);
+            Grid.SetRow(modeHeader, 0);
+            _commandPaletteModeLabel = modeLabel;
             var searchRow = new Grid();
             searchRow.Children.Add(paletteSearchBox);
             _commandPalettePreviewText = CreateRareCommandPalettePreviewText();
             searchRow.Children.Add(_commandPalettePreviewText);
             body.Children.Add(searchRow);
-            Grid.SetRow(searchRow, 0);
+            Grid.SetRow(searchRow, 1);
         }
         body.Children.Add(scroll);
         body.Children.Add(status);
-        Grid.SetRow(scroll, useOverlaySearchBox ? 1 : 0);
-        Grid.SetRow(status, useOverlaySearchBox ? 2 : 1);
+        Grid.SetRow(scroll, useOverlaySearchBox ? 2 : 0);
+        Grid.SetRow(status, useOverlaySearchBox ? 3 : 1);
 
         var card = new Border
         {
@@ -298,6 +428,7 @@ public partial class MainWindow
             BoxShadow = new BoxShadows(new BoxShadow { Blur = 14, Spread = 0, Color = Color.FromArgb(55, 0, 0, 0) }),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
+            ClipToBounds = true,
             Opacity = AnimationKit.ReduceMotion ? 1d : 0d,
             RenderTransform = AnimationKit.ReduceMotion ? null : AnimationKit.PresetLift(18),
         };
@@ -313,7 +444,7 @@ public partial class MainWindow
         };
         overlay.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)),
+            Background = Brushes.Transparent,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
         });
@@ -322,7 +453,7 @@ public partial class MainWindow
         void SyncLayout()
         {
             var frame = useOverlaySearchBox ? null : this.FindControl<Border>("QuickAccessSearchFrame");
-            if (frame is { IsVisible: false })
+            if (frame is not { IsEffectivelyVisible: true })
                 frame = null;
             var frameWidth = frame is null ? CommandPaletteWidth : GetEffectiveCommandPaletteWidth();
             var available = overlay.Bounds.Width > 0 ? Math.Max(1, overlay.Bounds.Width - 16) : frameWidth;
@@ -354,6 +485,8 @@ public partial class MainWindow
                     card.Margin = new Thickness(Math.Max(8, (overlay.Bounds.Width - card.Width) / 2), resultsTop, 0, 0);
                 }
             }
+            if (overlay.Bounds.Height > 0)
+                card.MaxHeight = Math.Max(180, overlay.Bounds.Height - resultsTop - 30);
             scroll.MaxHeight = overlay.Bounds.Height > 0 ? Math.Clamp(overlay.Bounds.Height - resultsTop - 30, 120, 460) : 460;
         }
         _commandPaletteSyncLayout = SyncLayout;
@@ -361,20 +494,49 @@ public partial class MainWindow
         Grid.SetRow(overlay, 1);
         Grid.SetColumnSpan(overlay, Math.Max(1, root.ColumnDefinitions.Count));
         root.Children.Add(overlay);
+        PaletteTrace("overlay tree attached");
         overlay.ZIndex = int.MaxValue;
         SyncLayout();
+        PaletteTrace("layout synced");
         overlay.SizeChanged += (_, _) => SyncLayout();
 
-        card.AddHandler(InputElement.PointerPressedEvent, (_, _) => _commandPaletteSearchBox?.Focus(), RoutingStrategies.Bubble);
+        card.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
+        {
+            _palettePointerActivated = false;
+            _palettePressedRow = FindPaletteRow(e.Source as Visual);
+            _commandPaletteSearchBox?.Focus();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+
+        card.AddHandler(InputElement.PointerReleasedEvent, async (_, e) =>
+        {
+            var pressedRow = _palettePressedRow;
+            _palettePressedRow = null;
+            if (pressedRow is null || e.InitialPressMouseButton != MouseButton.Left) return;
+            if (_commandPaletteOverlay is not { IsVisible: true }) return;
+
+            var releasePoint = e.GetPosition(pressedRow);
+            if (releasePoint.X < 0 || releasePoint.Y < 0 ||
+                releasePoint.X > pressedRow.Bounds.Width || releasePoint.Y > pressedRow.Bounds.Height)
+                return;
+
+            var index = _paletteRows.FindIndex(entry => ReferenceEquals(entry.Row, pressedRow));
+            if (index < 0) return;
+            _palettePointerActivated = true;
+            await ActivatePaletteRowAsync(index);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         AddHandler(InputElement.PointerPressedEvent, PaletteWindowPointerPressed, RoutingStrategies.Tunnel);
 
         _commandPaletteOverlay = overlay;
         _commandPaletteCard = card;
         _commandPaletteScroll = scroll;
-        _commandPaletteList = list;
+        _commandPaletteListHost = listHost;
+        _commandPaletteList = null;
+        _paletteRowCache.Clear();
+        _paletteRows.Clear();
         _commandPaletteStatus = status;
         _commandPaletteSearchBox = paletteSearchBox;
+        _commandPaletteCachedSearchBox = useOverlaySearchBox ? paletteSearchBox : null;
         _commandPaletteUsesOverlaySearchBox = useOverlaySearchBox;
         Dispatcher.UIThread.Post(() => AnimationKit.FadeIn(card, 170, 18), DispatcherPriority.Loaded);
         if (useOverlaySearchBox)
@@ -394,7 +556,26 @@ public partial class MainWindow
             finally { _suppressQuickAccessTextChanged = false; }
         }
         RefreshCommandPaletteResults();
+        PaletteTrace("results populated");
+        _paletteCachedOverlay = overlay;
+        _paletteCachedUsesOverlaySearchBox = useOverlaySearchBox;
+        _commandPaletteCachedCard = card;
+        _commandPaletteCachedScroll = scroll;
+        _commandPaletteCachedList = listHost;
+        _commandPaletteCachedStatus = status;
+        _commandPaletteCachedPreview = _commandPalettePreviewText;
         Dispatcher.UIThread.Post(() => _commandPaletteSearchBox?.Focus(), DispatcherPriority.Input);
+        _paletteTraceWatch = null;
+    }
+
+    private void ReopenCommandPaletteForLayout()
+    {
+        var text = _commandPaletteSearchBox?.Text ?? string.Empty;
+        Dispatcher.UIThread.Post(() =>
+        {
+            DismissCommandPalette(restoreFocus: false);
+            ShowCommandPalette(prefix: text);
+        }, DispatcherPriority.Background);
     }
 
     private TextBlock CreateRareCommandPalettePreviewText()
@@ -409,13 +590,626 @@ public partial class MainWindow
         {
             FontSize = 13,
             Margin = new Thickness(2, 0),
-            Foreground = MutedTextBrush,
+            Foreground = PrimaryTextBrush,
+            Opacity = 0.6,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
             IsVisible = IsCommandPaletteRarePreviewVisible,
             Inlines = inlines,
         };
     }
+
+    private bool IsRarePreviewAvailable => RarePreviewEnabledThisSession && !_rarePreviewExpired;
+
+    private static string PlaceholderForMode(PaletteMode mode) => mode switch
+    {
+        PaletteMode.Commands => "Show and Run Commands",
+        PaletteMode.Symbols => "Go to Symbol in File",
+        PaletteMode.Line => "Go to Line",
+        _ => "Search files by name (: line, @ symbol, > commands)",
+    };
+
+    private void StartRarePreviewTimerWhenVisible()
+    {
+        if (!IsRarePreviewAvailable || _rarePreviewTimer is not null || _quickAccessSearchBox is not { } box)
+            return;
+        if (box.IsEffectivelyVisible)
+        {
+            StartRarePreviewTimer();
+            return;
+        }
+
+        void OnLayout(object? sender, EventArgs e)
+        {
+            if (_rarePreviewTimer is not null || _rarePreviewExpired)
+            {
+                LayoutUpdated -= OnLayout;
+                return;
+            }
+            if (!box.IsEffectivelyVisible)
+                return;
+            LayoutUpdated -= OnLayout;
+            StartRarePreviewTimer();
+        }
+
+        LayoutUpdated += OnLayout;
+    }
+
+    private void StartRarePreviewTimer()
+    {
+        if (_rarePreviewTimer is not null || _rarePreviewExpired)
+            return;
+        _rarePreviewTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(RarePreviewSeconds) };
+        _rarePreviewTimer.Tick += (_, _) => ExpireRarePreview();
+        _rarePreviewTimer.Start();
+    }
+
+    private void ExpireRarePreview()
+    {
+        if (_rarePreviewExpired)
+            return;
+        _rarePreviewExpired = true;
+        _rarePreviewTimer?.Stop();
+        _rarePreviewTimer = null;
+        if (_commandPalettePreviewText is { IsVisible: true } preview)
+            AnimationKit.Pulse(preview, 0.25, 200);
+        if (_quickAccessRarePreviewText is { IsVisible: true } quickAccessPreview)
+            AnimationKit.Pulse(quickAccessPreview, 0.25, 200);
+        var restoreTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(210) };
+        restoreTimer.Tick += (_, _) =>
+        {
+            restoreTimer.Stop();
+            RestorePalettePlaceholder();
+        };
+        restoreTimer.Start();
+    }
+
+    private void RestorePalettePlaceholder()
+    {
+        IsCommandPaletteRarePreviewVisible = false;
+        if (_quickAccessRarePreviewText is { } quickAccessPreview)
+            quickAccessPreview.Opacity = 1d;
+        if (_commandPalettePreviewText is { } preview)
+        {
+            preview.IsVisible = false;
+            preview.Opacity = 1d;
+        }
+        RefreshQuickAccessIdlePlaceholder();
+        if (_commandPaletteSearchBox is { } paletteSearchBox && !ReferenceEquals(paletteSearchBox, _quickAccessSearchBox))
+            ShowQuickAccessPage(paletteSearchBox, PlaceholderForMode(GetPaletteMode(paletteSearchBox.Text ?? string.Empty, out _)));
+    }
+
+    private void RefreshQuickAccessIdlePlaceholder()
+    {
+        if (_quickAccessSearchBox is not { } box) return;
+        if (IsRarePreviewAvailable)
+        {
+            SetQuickAccessIdlePlaceholder(box, string.Empty);
+            return;
+        }
+        if (_commandPaletteOverlay is { IsVisible: true })
+            return;
+
+        if (_quickAccessWelcomeText is { IsVisible: true })
+        {
+            SetQuickAccessIdlePlaceholder(box, string.Empty);
+            return;
+        }
+
+        if (_quickAccessMessage is not null)
+        {
+            SetQuickAccessIdlePlaceholder(box, _quickAccessMessage);
+            return;
+        }
+
+        if (_quickAccessActiveHintId is { } activeHintId)
+        {
+            if (!IsQuickAccessHintSticky(activeHintId) || IsQuickAccessHintValid(activeHintId))
+            {
+                SetQuickAccessIdlePlaceholder(box, _quickAccessActiveHintText);
+                return;
+            }
+            ClearQuickAccessHint();
+        }
+
+        if (!_quickAccessInitialized)
+        {
+            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
+            return;
+        }
+
+        if (!_quickAccessHintsPrimed)
+        {
+            _quickAccessHintsPrimed = true;
+            TakeQuickAccessHint(primeOnly: true);
+            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
+            return;
+        }
+
+        if (TakeQuickAccessHint() is { } hint)
+        {
+            ShowQuickAccessHint(box, hint.Id, hint.Text);
+            return;
+        }
+
+        SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
+    }
+
+    private void ShowQuickAccessHint(TextBox box, string id, string text)
+    {
+        _quickAccessActiveHintId = id;
+        _quickAccessActiveHintText = text;
+        if (id == InsightShortcutHintId) _quickAccessPendingShortcutId = null;
+        SetQuickAccessIdlePlaceholder(box, text);
+        if (IsQuickAccessHintSticky(id))
+            StopQuickAccessHintTimer();
+        else
+            StartQuickAccessHintTimer();
+    }
+
+    private void StartQuickAccessHintTimer()
+    {
+        StopQuickAccessHintTimer();
+        var seconds = Math.Max(QuickAccessHintSeconds, _quickAccessPages.Count * QuickAccessPageSeconds + 1);
+        _quickAccessHintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+        _quickAccessHintTimer.Tick += (_, _) =>
+        {
+            StopQuickAccessHintTimer();
+            ClearQuickAccessHint();
+            RefreshQuickAccessIdlePlaceholder();
+        };
+        _quickAccessHintTimer.Start();
+    }
+
+    private void StopQuickAccessHintTimer()
+    {
+        _quickAccessHintTimer?.Stop();
+        _quickAccessHintTimer = null;
+    }
+
+    private static bool IsQuickAccessHintSticky(string id) =>
+        id is "selection" or "unsaved" || id.StartsWith("problems:", StringComparison.Ordinal);
+
+    private bool IsQuickAccessHintValid(string id) => id switch
+    {
+        "selection" => IsTextEditorVisible && HasSelection,
+        "unsaved" => IsTextEditorVisible && CountDirtyTabs() == 1,
+        var problemsId when problemsId.StartsWith("problems:", StringComparison.Ordinal) =>
+            IsTextEditorVisible && string.Equals(problemsId, $"problems:{StatusBarDiagnosticsText}", StringComparison.Ordinal),
+        _ => false,
+    };
+
+    private (string Id, string Text)? TakeQuickAccessHint(bool primeOnly = false)
+    {
+        var hot = new HashSet<string>(StringComparer.Ordinal);
+        (string Id, string Text)? taken = null;
+
+        void Consider(string id, bool active, Func<string?> text)
+        {
+            if (!active) return;
+            hot.Add(id);
+            if (primeOnly || taken is not null || _quickAccessRuleHot.Contains(id)) return;
+            var message = text();
+            if (!string.IsNullOrEmpty(message)) taken = (id, message);
+        }
+
+        Consider(InsightShortcutHintId, _quickAccessPendingShortcutId is not null &&
+                                         DateTime.UtcNow - _quickAccessPendingShortcutAtUtc < QuickAccessInsightHintWindow,
+            BuildQuickAccessInsightHint);
+        Consider($"problems:{StatusBarDiagnosticsText}", IsTextEditorVisible && HasDiagnostics,
+            () => QuickAccessShortcutHint("NextProblem", "{0} goes to the next problem"));
+        Consider("selection", IsTextEditorVisible && HasSelection,
+            () => QuickAccessShortcutHint("ChangeAllOccurrences", "{0} renames every match"));
+        Consider("unsaved", IsTextEditorVisible && CountDirtyTabs() == 1,
+            () => QuickAccessShortcutHint("Save", "{0} saves this file"));
+        var insightActionHint = ResolveQuickAccessActionHint();
+        Consider(insightActionHint?.RuleId ?? "insight-action", insightActionHint is not null,
+            () => insightActionHint?.Text);
+        Consider($"folder:{WorkspaceFolderPath}", IsFolderOpen,
+            () => QuickAccessShortcutHint("FindInProject", "{0} searches this folder"));
+        Consider("symbols", IsTextEditorVisible,
+            () => "@ finds a symbol in this file");
+        Consider($"terminal:{IsTerminalVisible}", IsTerminalSupported,
+            () => IsTerminalVisible
+                ? QuickAccessShortcutHint("ToggleTerminal", "{0} hides the terminal")
+                : QuickAccessShortcutHint("ToggleTerminal", "{0} opens a terminal"));
+
+        _quickAccessRuleHot = hot;
+        return taken;
+    }
+
+    private void ShowQuickAccessWelcome()
+    {
+        if (_quickAccessWelcomeShown || IsRarePreviewAvailable) return;
+        if (_commandPaletteOverlay is { IsVisible: true }) return;
+        if (_quickAccessMessage is not null) return;
+        _quickAccessWelcomeShown = true;
+        _quickAccessWelcomeText ??= this.FindControl<TextBlock>("QuickAccessWelcomeText");
+        if (_quickAccessWelcomeText is not { } welcome || _quickAccessSearchBox is not { } box) return;
+        if (!string.IsNullOrEmpty(box.Text)) return;
+        welcome.IsVisible = true;
+        StopQuickAccessPageTimer();
+        NextQuickAccessPlaceholderVersion(box);
+        _quickAccessIdleText = string.Empty;
+        _quickAccessPages = [];
+        _quickAccessPageIndex = 0;
+        box.Opacity = 1d;
+        box.PlaceholderText = string.Empty;
+        _quickAccessWelcomeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessWelcomeSeconds) };
+        _quickAccessWelcomeTimer.Tick += (_, _) => HideQuickAccessWelcome();
+        _quickAccessWelcomeTimer.Start();
+    }
+
+    private void DismissQuickAccessWelcome()
+    {
+        _quickAccessWelcomeTimer?.Stop();
+        _quickAccessWelcomeTimer = null;
+        if (_quickAccessWelcomeText is { } welcome)
+            welcome.IsVisible = false;
+    }
+
+    private void HideQuickAccessWelcome()
+    {
+        if (_quickAccessWelcomeText is not { IsVisible: true }) return;
+        DismissQuickAccessWelcome();
+        RefreshQuickAccessIdlePlaceholder();
+    }
+
+    private void ClearQuickAccessHint()
+    {
+        StopQuickAccessHintTimer();
+        _quickAccessActiveHintId = null;
+        _quickAccessActiveHintText = string.Empty;
+    }
+
+    private int CountDirtyTabs()
+    {
+        var count = 0;
+        foreach (var tab in OpenTabs)
+        {
+            if (tab.IsDirty) count++;
+        }
+        return count;
+    }
+
+    private string? QuickAccessShortcutHint(string keybindId, string template)
+    {
+        var shortcut = ShortcutText(keybindId);
+        return shortcut.Length == 0 ? null : string.Format(template, shortcut);
+    }
+
+    private string? BuildQuickAccessInsightHint()
+    {
+        if (_quickAccessPendingShortcutId is not { } id) return null;
+        var command = _commandPaletteCommands.FirstOrDefault(item => string.Equals(item.Id, id, StringComparison.Ordinal));
+        if (command is null) return null;
+        var shortcut = ShortcutText(command.ShortcutId);
+        if (shortcut.Length == 0) return null;
+        var title = command.Title.Length > 28 ? $"{command.Title[..27].TrimEnd()}…" : command.Title;
+        return _quickAccessPendingShortcutKind == "frequent"
+            ? $"Often used: {shortcut} for {title}"
+            : $"Next time: {shortcut} for {title}";
+    }
+
+    private QuickAccessActionHint? ResolveQuickAccessActionHint()
+    {
+        if (!IsQuickActionsEnabled || !UserInsight.IsQuickActionsLearningEnabled) return null;
+        var filePath = _currentFilePath ?? string.Empty;
+        if (filePath.Length == 0 && !IsFolderOpen) return null;
+        var contextKey = $"{filePath}|{IsFolderOpen}|{IsTerminalSupported}";
+        var cacheKey = $"{contextKey}|{QuickActions.Count}|{QuickActions.FirstOrDefault()?.Id}";
+        if (string.Equals(cacheKey, _quickAccessActionHintKey, StringComparison.Ordinal)) return _quickAccessActionHint;
+        _quickAccessActionHintKey = cacheKey;
+        _quickAccessActionHint = SelectQuickAccessActionHint(contextKey);
+        return _quickAccessActionHint;
+    }
+
+    private QuickAccessActionHint? SelectQuickAccessActionHint(string contextKey)
+    {
+        var shortcut = ShortcutText("QuickActions");
+        if (shortcut.Length == 0) return null;
+        var extension = Path.GetExtension(_currentFilePath ?? string.Empty);
+        var preferences = UserInsight.GetSnapshot(DateTime.UtcNow).QuickActions;
+        foreach (var tier in new[] { 2, 1, 0 })
+        {
+            foreach (var entry in preferences
+                         .Where(item => QuickAccessContextTier(item.ContextKey, contextKey, extension) == tier)
+                         .OrderByDescending(item => item.Strength))
+            {
+                if (QuickAccessActionHintFor(entry.ActionId, shortcut, tier, extension) is { } hint)
+                    return hint;
+            }
+        }
+        foreach (var action in QuickActions)
+        {
+            if (QuickAccessActionHintFor(action.Id, shortcut, 3, extension) is { } hint)
+                return hint;
+        }
+        return null;
+    }
+
+    private QuickAccessActionHint? QuickAccessActionHintFor(string actionId, string shortcut, int tier, string extension)
+    {
+        var action = ResolveObservedQuickAction(actionId) ?? QuickActions.FirstOrDefault(item => item.Id == actionId);
+        if (action is null || action.Title.Length == 0) return null;
+        var title = action.Title.Length > 28 ? $"{action.Title[..27].TrimEnd()}…" : action.Title;
+        var token = tier switch { 2 => "exact", 1 => extension, 3 => "top", _ => "any" };
+        var text = tier == 1
+            ? $"In {extension} files: {shortcut} runs {title}"
+            : $"{shortcut} runs {title}";
+        return new QuickAccessActionHint($"insight-action:{token}:{action.Id}", text);
+    }
+
+    internal static int QuickAccessContextTier(string candidateContext, string currentContext, string extension)
+    {
+        if (string.Equals(candidateContext, currentContext, StringComparison.Ordinal))
+            return 2;
+        var candidateParts = candidateContext.Split('|');
+        var currentParts = currentContext.Split('|');
+        if (candidateParts.Length != 3 || currentParts.Length != 3)
+            return -1;
+        if (!string.Equals(candidateParts[1], currentParts[1], StringComparison.Ordinal) ||
+            !string.Equals(candidateParts[2], currentParts[2], StringComparison.Ordinal))
+            return -1;
+        if (extension.Length > 0 && candidateParts[0].Length > 0 &&
+            string.Equals(Path.GetExtension(candidateParts[0]), extension, StringComparison.OrdinalIgnoreCase))
+            return 1;
+        return candidateParts[0].Length == 0 ? 0 : -1;
+    }
+
+    private void RememberQuickAccessQueryHint(string? query)
+    {
+        if (!UserInsight.IsPaletteLearningEnabled) return;
+        if (InsightUserIntelligence.NormalizeQuery(query) is not { } normalized) return;
+        var snapshot = UserInsight.GetSnapshot(DateTime.UtcNow);
+        var best = snapshot.QueryAssociations
+            .Where(entry => string.Equals(entry.Query, normalized, StringComparison.Ordinal))
+            .OrderByDescending(entry => entry.Strength)
+            .FirstOrDefault();
+        if (best is null) return;
+        var command = _commandPaletteCommands.FirstOrDefault(item => string.Equals(item.Id, best.CommandId, StringComparison.Ordinal));
+        if (command is null || ShortcutText(command.ShortcutId).Length == 0) return;
+        _quickAccessPendingShortcutId = command.Id;
+        _quickAccessPendingShortcutKind = "query";
+        _quickAccessPendingShortcutAtUtc = DateTime.UtcNow;
+        RefreshQuickAccessIdlePlaceholder();
+    }
+
+    private void RememberQuickAccessShortcutHint(PaletteCommand command)
+    {
+        _quickAccessPendingShortcutId = null;
+        _quickAccessPendingShortcutKind = string.Empty;
+        if (!UserInsight.IsPaletteLearningEnabled) return;
+        if (command.ShortcutId.Length == 0 || ShortcutText(command.ShortcutId).Length == 0) return;
+        _quickAccessPendingShortcutId = command.Id;
+        _quickAccessPendingShortcutAtUtc = DateTime.UtcNow;
+        _quickAccessPendingShortcutKind = UserInsight.GetPaletteCommandAdjustment(command.Id, DateTime.UtcNow) > 0
+            ? "frequent"
+            : "recent";
+        RefreshQuickAccessIdlePlaceholder();
+    }
+
+    private void SetQuickAccessIdlePlaceholder(TextBox box, string text)
+    {
+        var changed = !string.Equals(_quickAccessIdleText, text, StringComparison.Ordinal);
+        _quickAccessIdleText = text;
+        if (changed || _quickAccessPages.Count == 0)
+        {
+            _quickAccessPages = BuildQuickAccessPages(box, text);
+            _quickAccessPageIndex = 0;
+            StartQuickAccessPageTimer();
+        }
+        ShowQuickAccessPage(box, CurrentQuickAccessPage(text));
+    }
+
+    private void ShowQuickAccessPage(TextBox box, string page)
+    {
+        if (string.Equals(box.PlaceholderText, page, StringComparison.Ordinal))
+            return;
+        if (!string.IsNullOrEmpty(box.Text))
+        {
+            NextQuickAccessPlaceholderVersion(box);
+            box.Opacity = 1d;
+            box.PlaceholderText = page;
+            return;
+        }
+        var version = NextQuickAccessPlaceholderVersion(box);
+        AnimationKit.PulseSwap(box, () =>
+        {
+            if (_quickAccessPlaceholderVersions.TryGetValue(box, out var latest) && latest != version) return;
+            box.PlaceholderText = page;
+        });
+    }
+
+    private int NextQuickAccessPlaceholderVersion(TextBox box)
+    {
+        if (_quickAccessPlaceholderVersions.Count > 8)
+            _quickAccessPlaceholderVersions.Clear();
+        var version = _quickAccessPlaceholderVersions.TryGetValue(box, out var current) ? current + 1 : 1;
+        _quickAccessPlaceholderVersions[box] = version;
+        return version;
+    }
+
+    private string CurrentQuickAccessPage(string text)
+    {
+        if (_quickAccessPages.Count == 0) return text;
+        _quickAccessPageIndex = Math.Clamp(_quickAccessPageIndex, 0, _quickAccessPages.Count - 1);
+        return _quickAccessPages[_quickAccessPageIndex];
+    }
+
+    private void StartQuickAccessPageTimer()
+    {
+        StopQuickAccessPageTimer();
+        SyncQuickAccessMessageDuration();
+        if (_quickAccessPages.Count < 2 || _quickAccessSearchBox is not { } box) return;
+        _quickAccessPageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessPageSeconds) };
+        _quickAccessPageTimer.Tick += (_, _) => AdvanceQuickAccessPage(box);
+        _quickAccessPageTimer.Start();
+    }
+
+    private void AdvanceQuickAccessPage(TextBox box)
+    {
+        if (_quickAccessPages.Count < 2)
+        {
+            StopQuickAccessPageTimer();
+            return;
+        }
+        if (_quickAccessWelcomeText is { IsVisible: true }) return;
+        if (_commandPaletteOverlay is { IsVisible: true }) return;
+        _quickAccessPageIndex = (_quickAccessPageIndex + 1) % _quickAccessPages.Count;
+        ShowQuickAccessPage(box, _quickAccessPages[_quickAccessPageIndex]);
+    }
+
+    private void StopQuickAccessPageTimer()
+    {
+        _quickAccessPageTimer?.Stop();
+        _quickAccessPageTimer = null;
+    }
+
+    private void SyncQuickAccessMessageDuration()
+    {
+        if (_quickAccessMessageTimer is null || _quickAccessPages.Count < 2) return;
+        var seconds = Math.Max(QuickAccessMessageSeconds, _quickAccessPages.Count * QuickAccessPageSeconds + 1);
+        _quickAccessMessageTimer.Interval = TimeSpan.FromSeconds(seconds);
+    }
+
+    internal void NotifyQuickAccessMessage(string message)
+    {
+        var text = message?.Trim() ?? string.Empty;
+        if (text.Length == 0) return;
+        DismissQuickAccessWelcome();
+        _quickAccessMessage = text;
+        _quickAccessMessageTimer?.Stop();
+        _quickAccessMessageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessMessageSeconds) };
+        _quickAccessMessageTimer.Tick += (_, _) =>
+        {
+            _quickAccessMessageTimer?.Stop();
+            _quickAccessMessageTimer = null;
+            _quickAccessMessage = null;
+            RefreshQuickAccessIdlePlaceholder();
+        };
+        _quickAccessMessageTimer.Start();
+        RefreshQuickAccessIdlePlaceholder();
+    }
+
+    private void QuickAccessSearchBox_OnSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (sender is not TextBox box) return;
+        if (_quickAccessIdleText.Length == 0) return;
+        if (_quickAccessWelcomeText is { IsVisible: true }) return;
+        if (_commandPaletteOverlay is { IsVisible: true }) return;
+        _quickAccessPages = BuildQuickAccessPages(box, _quickAccessIdleText);
+        _quickAccessPageIndex = 0;
+        StartQuickAccessPageTimer();
+        ShowQuickAccessPage(box, CurrentQuickAccessPage(_quickAccessIdleText));
+    }
+
+    private List<string> BuildQuickAccessPages(TextBox box, string text)
+    {
+        var pages = new List<string>();
+        if (text.Length == 0) return pages;
+        var available = QuickAccessAvailableWidth(box);
+        if (available <= 0 || QuickAccessTextWidth(box, text) <= available)
+        {
+            pages.Add(text);
+            return pages;
+        }
+
+        var sentences = new List<string>();
+        foreach (var piece in SplitQuickAccessSentences(text))
+        {
+            if (sentences.Count > 0 && (sentences[^1].Length < 8 || piece.Length < 8))
+            {
+                var merged = $"{sentences[^1]} {piece}";
+                if (QuickAccessTextWidth(box, merged) <= available)
+                {
+                    sentences[^1] = merged;
+                    continue;
+                }
+            }
+            sentences.Add(piece);
+        }
+
+        foreach (var sentence in sentences)
+        {
+            if (QuickAccessTextWidth(box, sentence) <= available)
+                pages.Add(sentence);
+            else
+                pages.AddRange(SplitQuickAccessWords(box, sentence, available));
+        }
+        return pages;
+    }
+
+    private static double QuickAccessAvailableWidth(TextBox box)
+    {
+        var width = box.Bounds.Width - box.Padding.Left - box.Padding.Right - QuickAccessTextSlack;
+        return width > 40 ? width : 0;
+    }
+
+    private static double QuickAccessTextWidth(TextBox box, string text)
+    {
+        var layout = new TextLayout(
+            text,
+            new Typeface(box.FontFamily, box.FontStyle, box.FontWeight),
+            box.FontSize,
+            null,
+            TextAlignment.Left,
+            TextWrapping.NoWrap,
+            TextTrimming.None);
+        return layout.Width;
+    }
+
+    private static IEnumerable<string> SplitQuickAccessSentences(string text)
+    {
+        var start = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] is not ('.' or '!' or '?')) continue;
+            if (i + 1 < text.Length && !char.IsWhiteSpace(text[i + 1])) continue;
+            var piece = text[start..(i + 1)].Trim();
+            if (piece.Length > 0) yield return piece;
+            start = i + 1;
+        }
+        var tail = text[start..].Trim();
+        if (tail.Length > 0) yield return tail;
+    }
+
+    private static List<string> SplitQuickAccessWords(TextBox box, string text, double available)
+    {
+        var pages = new List<string>();
+        var current = new System.Text.StringBuilder();
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (QuickAccessTextWidth(box, word) > available)
+            {
+                if (current.Length > 0)
+                {
+                    pages.Add(current.ToString());
+                    current.Clear();
+                }
+                pages.Add(FitQuickAccessWord(box, word, available));
+                continue;
+            }
+            var candidate = current.Length == 0 ? word : $"{current} {word}";
+            if (current.Length > 0 && QuickAccessTextWidth(box, candidate) > available)
+            {
+                pages.Add(current.ToString());
+                current.Clear();
+            }
+            if (current.Length > 0) current.Append(' ');
+            current.Append(word);
+        }
+        if (current.Length > 0) pages.Add(current.ToString());
+        return pages;
+    }
+
+    private static string FitQuickAccessWord(TextBox box, string word, double available)
+    {
+        var end = word.Length;
+        while (end > 1 && QuickAccessTextWidth(box, $"{word[..end]}…") > available) end--;
+        return end >= word.Length ? word : $"{word[..end]}…";
+    }
+
 
     private void CommandPalettePopupSearchBox_OnTextChanged(object? sender, TextChangedEventArgs e)
     {
@@ -446,6 +1240,7 @@ public partial class MainWindow
 
     private void DismissCommandPalette(bool restoreFocus = true)
     {
+        var paletteQuery = (_commandPaletteSearchBox ?? _quickAccessSearchBox)?.Text;
         var overlay = _commandPaletteOverlay;
         var paletteSearchBox = _commandPaletteSearchBox;
         if (_commandPaletteUsesOverlaySearchBox && paletteSearchBox is not null)
@@ -460,20 +1255,20 @@ public partial class MainWindow
         _commandPaletteList = null;
         _commandPaletteStatus = null;
         _commandPalettePreviewText = null;
-        _commandPaletteSyncLayout = null;
-        _paletteRows.Clear();
-        _filteredPaletteCommands = [];
         _paletteSelectedIndex = -1;
-        _palettePressedIndex = -1;
+        _palettePressedRow = null;
+        _palettePointerActivated = false;
         _paletteSymbols = null;
         _paletteSymbolsLoading = false;
         _paletteSymbolsVersion++;
         _paletteGitBranches = null;
         _paletteGitBranchesLoading = false;
         _paletteGitBranchesVersion++;
-        IsCommandPaletteRarePreviewVisible = ShowRareCommandPalettePreviewThisSession;
+        IsCommandPaletteRarePreviewVisible = IsRarePreviewAvailable;
         RemoveHandler(InputElement.PointerPressedEvent, PaletteWindowPointerPressed);
-        if (overlay is not null && Content is Grid root)
+        if (overlay is not null && ReferenceEquals(overlay, _paletteCachedOverlay))
+            overlay.IsVisible = false;
+        else if (overlay is not null && Content is Grid root)
             root.Children.Remove(overlay);
 
         _suppressQuickAccessTextChanged = true;
@@ -482,17 +1277,17 @@ public partial class MainWindow
             if (_quickAccessSearchBox is not null)
             {
                 _quickAccessSearchBox.Text = string.Empty;
-                _quickAccessSearchBox.PlaceholderText = ShowRareCommandPalettePreviewThisSession
-                    ? string.Empty
-                    : "Search files (> commands, : line, @ symbol)";
+                RefreshQuickAccessIdlePlaceholder();
             }
         }
         finally { _suppressQuickAccessTextChanged = false; }
         _commandPaletteSearchBox = _quickAccessSearchBox;
         _commandPaletteUsesOverlaySearchBox = false;
         UpdatePaletteShortcutText();
+        RememberQuickAccessQueryHint(paletteQuery);
         if (restoreFocus)
             ReleasePaletteFocus();
+        Dispatcher.UIThread.Post(() => RefreshQuickAccessIdlePlaceholder(), DispatcherPriority.Input);
     }
 
     private void ReleasePaletteFocus()
@@ -531,6 +1326,7 @@ public partial class MainWindow
     {
         if (_suppressQuickAccessTextChanged)
             return;
+        HideQuickAccessWelcome();
         UpdatePaletteShortcutText();
         if (_commandPaletteOverlay is { IsVisible: true })
             RefreshCommandPaletteResults();
@@ -541,12 +1337,14 @@ public partial class MainWindow
     private void QuickAccessSearchBox_OnGotFocus(object? sender, RoutedEventArgs e)
     {
         IsQuickAccessSearchFocused = true;
+        HideQuickAccessWelcome();
         ShowCommandPalette();
     }
 
     private void QuickAccessSearchBox_OnLostFocus(object? sender, RoutedEventArgs e)
     {
         IsQuickAccessSearchFocused = false;
+        RefreshQuickAccessIdlePlaceholder();
         if (_commandPaletteOverlay is not { IsVisible: true } || !IsActive)
             return;
 
@@ -554,7 +1352,8 @@ public partial class MainWindow
         {
             if (_commandPaletteOverlay is { IsVisible: true } && IsActive &&
                 !_isResizingCommandPalette && !_isResizingQuickAccessSearch &&
-                _commandPaletteSearchBox?.IsKeyboardFocusWithin != true)
+                _commandPaletteSearchBox?.IsKeyboardFocusWithin != true &&
+                _commandPaletteCard?.IsKeyboardFocusWithin != true)
                 DismissCommandPalette(restoreFocus: false);
         }, DispatcherPriority.Input);
     }
@@ -957,6 +1756,9 @@ public partial class MainWindow
         await OpenFolderFromPathAsync(path);
     }
 
+    private string IndentationConfirmation() =>
+        $"Indentation: {(InsertSpaces ? $"{TabSize} spaces" : $"tabs, size {TabSize}")}.";
+
     private async Task ApplyPaletteFileEncodingAsync(System.Text.Encoding encoding)
     {
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
@@ -1089,16 +1891,18 @@ public partial class MainWindow
 
     private List<PaletteCommand> BuildCommandPaletteCommands()
     {
-        var hasLsp = ResolveLspExtensionForFile(_currentFilePath) is { HasLsp: true };
+        var lspPath = _currentFilePath;
+        bool LspSupports(string method) => LspEnabled && !string.IsNullOrWhiteSpace(lspPath) &&
+            GetLspClientForFile(lspPath, method) is { IsInitialized: true };
         var rules = CurrentLanguageExtension?.LangRules;
-        var hasDefinitionProvider = rules?.HasDefinitionProvider == true || hasLsp;
-        var hasFormatter = rules?.HasFormatter == true || hasLsp;
-        var hasReferences = rules?.HasReferenceProvider == true || hasLsp;
-        var hasCodeActions = rules?.HasCodeActionProvider == true || hasLsp;
+        var hasDefinitionProvider = rules?.HasDefinitionProvider == true || LspSupports("textDocument/definition");
+        var hasFormatter = rules?.HasFormatter == true || LspSupports("textDocument/formatting");
+        var hasReferences = rules?.HasReferenceProvider == true || LspSupports("textDocument/references");
+        var hasCodeActions = rules?.HasCodeActionProvider == true || LspSupports("textDocument/codeAction");
         var hasWritableTextFile = HasFileOpen && IsTextEditorVisible && ActiveEditorTab is { IsUntitled: false, Path.Length: > 0 };
 
         bool HasDocument() => IsTextEditorVisible && EditorTextBox?.Document is not null;
-        bool HasLspDocument() => HasDocument() && hasLsp;
+        bool HasLspDocument(string method) => HasDocument() && LspSupports(method);
         Task WithEditor(Action<AvaloniaEdit.Document.TextDocument, AvaloniaEdit.Editing.TextArea> action)
         {
             if (EditorTextBox?.Document is { } doc && EditorTextBox.TextArea is { } area)
@@ -1171,154 +1975,159 @@ public partial class MainWindow
         {
             if (ActiveEditorTab is not { IsUntitled: false, Path: { } path }) return;
             var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory))
-                CreateTerminalSession(workingDirectoryOverride: directory);
+            if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory) &&
+                CreateTerminalSession(workingDirectoryOverride: directory))
+                RecordObservedAction("cmd.open-active-file-folder-in-terminal");
         }
 
         var commands = new List<PaletteCommand>
         {
-            new("Go to Home", "Navigation", "GoHome", () => { NavigateTo(AppPage.Home); return Task.CompletedTask; }, Keywords: "welcome start"),
-            new("Go to Editor", "Navigation", "GoEditor", () => { NavigateTo(AppPage.Editor); FocusEditor(); return Task.CompletedTask; }, Keywords: "code workspace"),
-            new("Open Settings", "Preferences", "OpenSettings", () => { NavigateTo(AppPage.Settings); return Task.CompletedTask; }, Keywords: "preferences options"),
+            new("Go to Home", "Navigation", "GoHome", () => { NavigateTo(AppPage.Home); return Task.CompletedTask; }, Keywords: "welcome start", Id: "cmd.go-to-home"),
+            new("Go to Editor", "Navigation", "GoEditor", () => { NavigateTo(AppPage.Editor); FocusEditor(); return Task.CompletedTask; }, Keywords: "code workspace", Id: "cmd.go-to-editor"),
+            new("Open Settings", "Preferences", "OpenSettings", () => { NavigateTo(AppPage.Settings); return Task.CompletedTask; }, Keywords: "preferences options", Id: "cmd.open-settings"),
             new("Search Settings…", "Preferences", "", () =>
             {
                 NavigateTo(AppPage.Settings);
-                Dispatcher.UIThread.Post(() => this.FindControl<TextBox>("SettingsSearchTextBox")?.Focus(), DispatcherPriority.Input);
+                Dispatcher.UIThread.Post(() => FindSettingsControl<TextBox>("SettingsSearchTextBox")?.Focus(), DispatcherPriority.Input);
                 return Task.CompletedTask;
-            }, Keywords: "preferences find setting configuration"),
-            new("Open Marketplace", "Extensions", "OpenExtensions", () => { NavigateTo(AppPage.Extensions); RefreshMarketplaceConnectivityState(); _ = RefreshExtensionsDataAsync(); return Task.CompletedTask; }, Keywords: "plugins extensions themes"),
-            new("Keyboard Shortcuts", "Preferences", "", ShowKeyboardShortcutsAsync, Keywords: "keybind hotkey dialog window"),
-            new("Open Tutorial", "Help", "", () => { NavigateTo(AppPage.Tutorial); return Task.CompletedTask; }, Keywords: "getting started help guide"),
-            new("Open What's New", "Help", "", () => { NavigateTo(AppPage.WhatsNew); return Task.CompletedTask; }, Keywords: "release notes updates changelog"),
+            }, Keywords: "preferences find setting configuration", Id: "cmd.search-settings"),
+            new("Open Marketplace", "Extensions", "OpenExtensions", () => { NavigateTo(AppPage.Extensions); RefreshMarketplaceConnectivityState(); _ = RefreshExtensionsDataAsync(); return Task.CompletedTask; }, Keywords: "plugins extensions themes", Id: "cmd.open-marketplace"),
+            new("Keyboard Shortcuts", "Preferences", "", ShowKeyboardShortcutsAsync, Keywords: "keybind hotkey dialog window", Id: "cmd.keyboard-shortcuts"),
+            new("Open Tutorial", "Help", "", () => { NavigateTo(AppPage.Tutorial); return Task.CompletedTask; }, Keywords: "getting started help guide", Id: "cmd.open-tutorial"),
+            new("Open What's New", "Help", "", () => { NavigateTo(AppPage.WhatsNew); return Task.CompletedTask; }, Keywords: "release notes updates changelog", Id: "cmd.open-what-s-new"),
             new(IsSplitScreenVisible ? "Close Split Editor" : "Split Editor Right", "View", "ToggleSplitEditor", () => { if (IsSplitScreenVisible) CloseSplitEditor(); else ShowSplitEditor(); return Task.CompletedTask; }, () => CanToggleSplitEditor, "side by side pane group"),
-            new("Focus First Editor Group", "View", "FocusFirstEditorGroup", () => { FocusEditorPane(_editorPane); return Task.CompletedTask; }, () => IsSplitScreenVisible, "pane group left"),
-            new("Focus Second Editor Group", "View", "FocusSecondEditorGroup", () => { FocusEditorPane(_secondaryEditorPane); return Task.CompletedTask; }, () => IsSplitScreenVisible, "pane group right"),
-            new("Focus Other Editor Pane", "View", "FocusOtherEditor", () => { FocusOtherEditorPaneButton_OnClick(null, new RoutedEventArgs()); return Task.CompletedTask; }, () => IsSplitScreenVisible && (_editorPane.ActiveTab is not null || _secondaryEditorPane.ActiveTab is not null), "switch group editor"),
-            new("Open Active File to the Side", "View", "OpenActiveFileToSide", () => { if (ActiveEditorTab is { } tab) OpenEditorTabToSide(tab, moveFromSourcePane: true); return Task.CompletedTask; }, () => ActiveEditorTab is not null && IsTextEditorVisible, "split move beside"),
+            new("Focus First Editor Group", "View", "FocusFirstEditorGroup", () => { FocusEditorPane(_editorPane); return Task.CompletedTask; }, () => IsSplitScreenVisible, "pane group left", Id: "cmd.focus-first-editor-group"),
+            new("Focus Second Editor Group", "View", "FocusSecondEditorGroup", () => { FocusEditorPane(_secondaryEditorPane); return Task.CompletedTask; }, () => IsSplitScreenVisible, "pane group right", Id: "cmd.focus-second-editor-group"),
+            new("Focus Other Editor Pane", "View", "FocusOtherEditor", () => { FocusOtherEditorPaneButton_OnClick(null, new RoutedEventArgs()); return Task.CompletedTask; }, () => IsSplitScreenVisible && (_editorPane.ActiveTab is not null || _secondaryEditorPane.ActiveTab is not null), "switch group editor", Id: "cmd.focus-other-editor-pane"),
+            new("Open Active File to the Side", "View", "OpenActiveFileToSide", () => { if (ActiveEditorTab is { } tab) OpenEditorTabToSide(tab, moveFromSourcePane: true); return Task.CompletedTask; }, () => ActiveEditorTab is not null && IsTextEditorVisible, "split move beside", Id: "cmd.open-active-file-to-the-side"),
 
-            new("Search Files by Name…", "Navigation", "QuickAccess", () => { SetPaletteText(string.Empty); return Task.CompletedTask; }, Keywords: "quick open file path", KeepOpen: true),
-            new("Go to Line…", "Navigation", "GoToLine", () => { SetPaletteText(":"); return Task.CompletedTask; }, HasDocument, "jump line number", KeepOpen: true, Badge: ":"),
-            new("Select Current Line", "Editor", "SelectCurrentLine", () => WithEditor((doc, area) => EditorSelectCurrentLine(doc, area)), HasDocument, "select line"),
-            new("Go to Symbol in File…", "Navigation", "", () => { SetPaletteText("@"); return Task.CompletedTask; }, HasDocument, "outline function method class member", KeepOpen: true, Badge: "@"),
-            new("Next Tab", "Navigation", "", () => { ActivateAdjacentTab(1); return Task.CompletedTask; }, () => _activeEditorPane.Tabs.Count > 1 || OpenTabs.Count > 1, "editor file cycle"),
-            new("Previous Tab", "Navigation", "", () => { ActivateAdjacentTab(-1); return Task.CompletedTask; }, () => _activeEditorPane.Tabs.Count > 1 || OpenTabs.Count > 1, "editor file cycle"),
+            new("Go to Line…", "Navigation", "GoToLine", () => { SetPaletteText(":"); return Task.CompletedTask; }, HasDocument, "jump line number", KeepOpen: true, Badge: ":", Id: "cmd.go-to-line"),
+            new("Select Current Line", "Editor", "SelectCurrentLine", () => WithEditor((doc, area) => EditorSelectCurrentLine(doc, area)), HasDocument, "select line", Id: "cmd.select-current-line"),
+            new("Go to Symbol in File…", "Navigation", "", () => { SetPaletteText("@"); return Task.CompletedTask; }, HasDocument, "outline function method class member", KeepOpen: true, Badge: "@", Id: "cmd.go-to-symbol-in-file"),
+            new("Next Tab", "Navigation", "", () => { ActivateAdjacentTab(1); return Task.CompletedTask; }, () => _activeEditorPane.Tabs.Count > 1 || OpenTabs.Count > 1, "editor file cycle", Id: "cmd.next-tab"),
+            new("Previous Tab", "Navigation", "", () => { ActivateAdjacentTab(-1); return Task.CompletedTask; }, () => _activeEditorPane.Tabs.Count > 1 || OpenTabs.Count > 1, "editor file cycle", Id: "cmd.previous-tab"),
 
-            new("New File", "File", "NewFile", () => { NewFile(); return Task.CompletedTask; }, Keywords: "create"),
-            new("Open File…", "File", "OpenFile", async () => await OpenFileAsync(), Keywords: "browse picker dialog"),
-            new("Open Folder…", "File", "OpenFolder", async () => await OpenFolderAsync(), Keywords: "workspace project picker dialog"),
-            new("Close Folder", "File", "CloseFolder", () => { if (IsFolderOpen) CloseFolder(); return Task.CompletedTask; }, () => IsFolderOpen, "workspace project"),
-            new("Save", "File", "Save", async () => { await SaveAsync(); }, () => ActiveEditorTab is not null, "file picker dialog"),
-            new("Save As…", "File", "SaveAs", async () => { await SaveAsAsync(); }, () => ActiveEditorTab is not null, "file picker dialog"),
-            new("Save All", "File", "", async () => await SaveAllAsync(), () => OpenTabs.Any(tab => tab.IsDirty), "dialog file"),
-            new("Change File Encoding…", "File", "", () => { SetPaletteText("> Encoding:"); return Task.CompletedTask; }, () => hasWritableTextFile, "charset utf8 bom utf16 codepage", KeepOpen: true),
-            new("Encoding: UTF-8", "File", "", () => ApplyPaletteFileEncodingAsync(new System.Text.UTF8Encoding(false)), () => hasWritableTextFile, "charset no bom"),
-            new("Encoding: UTF-8 with BOM", "File", "", () => ApplyPaletteFileEncodingAsync(new System.Text.UTF8Encoding(true)), () => hasWritableTextFile, "charset signature"),
-            new("Encoding: UTF-16 LE", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.Unicode), () => hasWritableTextFile, "charset little endian unicode"),
-            new("Encoding: UTF-16 BE", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.BigEndianUnicode), () => hasWritableTextFile, "charset big endian unicode"),
-            new("Encoding: UTF-32", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.UTF32), () => hasWritableTextFile, "charset unicode"),
-            new("Encoding: Windows-1252", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.GetEncoding(1252)), () => hasWritableTextFile, "charset ansi"),
-            new("Encoding: ASCII", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.ASCII), () => hasWritableTextFile, "charset"),
-            new("Change Line Ending…", "File", "", () => { SetPaletteText("> Line Ending:"); return Task.CompletedTask; }, () => hasWritableTextFile, "eol newline crlf lf cr", KeepOpen: true),
-            new("Line Ending: LF", "File", "", () => ApplyPaletteLineEndingAsync(Kodo.Models.LineEnding.LF), () => hasWritableTextFile, "eol unix macos newline"),
-            new("Line Ending: CRLF", "File", "", () => ApplyPaletteLineEndingAsync(Kodo.Models.LineEnding.CRLF), () => hasWritableTextFile, "eol windows newline"),
-            new("Line Ending: CR", "File", "", () => ApplyPaletteLineEndingAsync(Kodo.Models.LineEnding.CR), () => hasWritableTextFile, "eol classic mac newline"),
-            new("Change Indentation…", "Editor", "", () => { SetPaletteText("> Indentation:"); return Task.CompletedTask; }, () => HasDocument(), "spaces tabs tab size indent", KeepOpen: true),
-            new("Indentation: Spaces 2", "Editor", "", () => { InsertSpaces = true; TabSize = 2; return Task.CompletedTask; }, () => HasDocument(), "indent tab width"),
-            new("Indentation: Spaces 4", "Editor", "", () => { InsertSpaces = true; TabSize = 4; return Task.CompletedTask; }, () => HasDocument(), "indent tab width"),
-            new("Indentation: Spaces 8", "Editor", "", () => { InsertSpaces = true; TabSize = 8; return Task.CompletedTask; }, () => HasDocument(), "indent tab width"),
-            new("Indentation: Tabs, size 2", "Editor", "", () => { InsertSpaces = false; TabSize = 2; return Task.CompletedTask; }, () => HasDocument(), "indent tab width"),
-            new("Indentation: Tabs, size 4", "Editor", "", () => { InsertSpaces = false; TabSize = 4; return Task.CompletedTask; }, () => HasDocument(), "indent tab width"),
-            new("Indentation: Tabs, size 8", "Editor", "", () => { InsertSpaces = false; TabSize = 8; return Task.CompletedTask; }, () => HasDocument(), "indent tab width"),
-            new("Close Active Tab", "File", "CloseTab", async () => { if (ActiveEditorTab is not null) await RequestCloseTabAsync(ActiveEditorTab); }, () => ActiveEditorTab is not null),
-            new("Close Other Tabs", "File", "", CloseOtherTabsAsync, () => OpenTabs.Count > 1, "close tabs documents"),
-            new("Close Tabs to the Right", "File", "", CloseTabsToRightAsync, () => ActiveEditorTab is not null && OpenTabs.IndexOf(ActiveEditorTab) < OpenTabs.Count - 1, "close tabs below after"),
-            new("Close All Tabs", "File", "", CloseAllTabsAsync, () => OpenTabs.Count > 0, "close documents"),
+            new("New File", "File", "NewFile", () => { NewFile(); return Task.CompletedTask; }, Keywords: "create", Id: "cmd.new-file"),
+            new("Open File…", "File", "OpenFile", async () => await OpenFileAsync(), Keywords: "browse picker dialog", Id: "cmd.open-file"),
+            new("Open Folder…", "File", "OpenFolder", async () => await OpenFolderAsync(), Keywords: "workspace project picker dialog", Id: "cmd.open-folder"),
+            new("Close Folder", "File", "CloseFolder", () => { if (IsFolderOpen) CloseFolder(); return Task.CompletedTask; }, () => IsFolderOpen, "workspace project", Id: "cmd.close-folder"),
+            new("Save", "File", "Save", async () => { await SaveAsync(); }, () => ActiveEditorTab is not null, "file picker dialog", Id: "cmd.save"),
+            new("Save As…", "File", "SaveAs", async () => { await SaveAsAsync(); }, () => ActiveEditorTab is not null, "file picker dialog", Id: "cmd.save-as"),
+            new("Save All", "File", "", async () => await SaveAllAsync(), () => OpenTabs.Any(tab => tab.IsDirty), "dialog file", Id: "cmd.save-all"),
+            new("Toggle Bookmark", "Navigation", "", () => { ToggleBookmarkAtCaret(); return Task.CompletedTask; }, HasDocument, "bookmark line", Id: "cmd.toggle-bookmark"),
+            new("Next Bookmark", "Navigation", "", () => { NextBookmark(); return Task.CompletedTask; }, () => HasDocument() && IsFolderOpen, "bookmark forward", Id: "cmd.next-bookmark"),
+            new("Previous Bookmark", "Navigation", "", () => { PreviousBookmark(); return Task.CompletedTask; }, () => HasDocument() && IsFolderOpen, "bookmark backward", Id: "cmd.previous-bookmark"),
+            new("Clear File Bookmarks", "Navigation", "", () => { ClearFileBookmarks(); return Task.CompletedTask; }, () => HasDocument() && IsFolderOpen, "remove bookmarks file", Id: "cmd.clear-file-bookmarks"),
+            new("Clear All Bookmarks", "Navigation", "", async () => await ClearAllBookmarksAsync(), () => IsFolderOpen && HasBookmarks, "remove bookmarks workspace", Id: "cmd.clear-all-bookmarks"),
+            new("Show Bookmarks", "View", "", () => { ShowBookmarks(); return Task.CompletedTask; }, () => IsFolderOpen, "bookmark list panel", Id: "cmd.show-bookmarks"),
+            new("Encoding: UTF-8", "File", "", () => ApplyPaletteFileEncodingAsync(new System.Text.UTF8Encoding(false)), () => hasWritableTextFile, "charset no bom", Id: "cmd.encoding-utf-8", Confirm: () => "File encoding: UTF-8."),
+            new("Encoding: UTF-8 with BOM", "File", "", () => ApplyPaletteFileEncodingAsync(new System.Text.UTF8Encoding(true)), () => hasWritableTextFile, "charset signature", Id: "cmd.encoding-utf-8-with-bom", Confirm: () => "File encoding: UTF-8 with BOM."),
+            new("Encoding: UTF-16 LE", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.Unicode), () => hasWritableTextFile, "charset little endian unicode", Id: "cmd.encoding-utf-16-le", Confirm: () => "File encoding: UTF-16 LE."),
+            new("Encoding: UTF-16 BE", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.BigEndianUnicode), () => hasWritableTextFile, "charset big endian unicode", Id: "cmd.encoding-utf-16-be", Confirm: () => "File encoding: UTF-16 BE."),
+            new("Encoding: UTF-32", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.UTF32), () => hasWritableTextFile, "charset unicode", Id: "cmd.encoding-utf-32", Confirm: () => "File encoding: UTF-32."),
+            new("Encoding: Windows-1252", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.GetEncoding(1252)), () => hasWritableTextFile, "charset ansi", Id: "cmd.encoding-windows-1252", Confirm: () => "File encoding: Windows-1252."),
+            new("Encoding: ASCII", "File", "", () => ApplyPaletteFileEncodingAsync(System.Text.Encoding.ASCII), () => hasWritableTextFile, "charset", Id: "cmd.encoding-ascii", Confirm: () => "File encoding: ASCII."),
+            new("Line Ending: LF", "File", "", () => ApplyPaletteLineEndingAsync(Kodo.Models.LineEnding.LF), () => hasWritableTextFile, "eol unix macos newline", Id: "cmd.line-ending-lf", Confirm: () => "Line endings: LF."),
+            new("Line Ending: CRLF", "File", "", () => ApplyPaletteLineEndingAsync(Kodo.Models.LineEnding.CRLF), () => hasWritableTextFile, "eol windows newline", Id: "cmd.line-ending-crlf", Confirm: () => "Line endings: CRLF."),
+            new("Line Ending: CR", "File", "", () => ApplyPaletteLineEndingAsync(Kodo.Models.LineEnding.CR), () => hasWritableTextFile, "eol classic mac newline", Id: "cmd.line-ending-cr", Confirm: () => "Line endings: CR."),
+            new("Indentation: Spaces 2", "Editor", "", () => { InsertSpaces = true; TabSize = 2; return Task.CompletedTask; }, () => HasDocument(), "indent tab width", Id: "cmd.indentation-spaces-2", Confirm: () => IndentationConfirmation()),
+            new("Indentation: Spaces 4", "Editor", "", () => { InsertSpaces = true; TabSize = 4; return Task.CompletedTask; }, () => HasDocument(), "indent tab width", Id: "cmd.indentation-spaces-4", Confirm: () => IndentationConfirmation()),
+            new("Indentation: Spaces 8", "Editor", "", () => { InsertSpaces = true; TabSize = 8; return Task.CompletedTask; }, () => HasDocument(), "indent tab width", Id: "cmd.indentation-spaces-8", Confirm: () => IndentationConfirmation()),
+            new("Indentation: Tabs, size 2", "Editor", "", () => { InsertSpaces = false; TabSize = 2; return Task.CompletedTask; }, () => HasDocument(), "indent tab width", Id: "cmd.indentation-tabs-size-2", Confirm: () => IndentationConfirmation()),
+            new("Indentation: Tabs, size 4", "Editor", "", () => { InsertSpaces = false; TabSize = 4; return Task.CompletedTask; }, () => HasDocument(), "indent tab width", Id: "cmd.indentation-tabs-size-4", Confirm: () => IndentationConfirmation()),
+            new("Indentation: Tabs, size 8", "Editor", "", () => { InsertSpaces = false; TabSize = 8; return Task.CompletedTask; }, () => HasDocument(), "indent tab width", Id: "cmd.indentation-tabs-size-8", Confirm: () => IndentationConfirmation()),
+            new("Close Active Tab", "File", "CloseTab", async () => { if (ActiveEditorTab is not null) await RequestCloseTabAsync(ActiveEditorTab); }, () => ActiveEditorTab is not null, Id: "cmd.close-active-tab"),
+            new("Close Other Tabs", "File", "", CloseOtherTabsAsync, () => OpenTabs.Count > 1, "close tabs documents", Id: "cmd.close-other-tabs"),
+            new("Close Tabs to the Right", "File", "", CloseTabsToRightAsync, () => ActiveEditorTab is not null && OpenTabs.IndexOf(ActiveEditorTab) < OpenTabs.Count - 1, "close tabs below after", Id: "cmd.close-tabs-to-the-right"),
+            new("Close All Tabs", "File", "", CloseAllTabsAsync, () => OpenTabs.Count > 0, "close documents", Id: "cmd.close-all-tabs"),
             new("Copy Active File Path", "File", "", async () =>
             {
                 if (ActiveEditorTab is { IsUntitled: false } tab && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
                     await clipboard.SetTextAsync(tab.Path);
-            }, () => ActiveEditorTab is { IsUntitled: false }, "copy location directory"),
-            new("Copy Active File Relative Path", "File", "", () => CopyActiveFilePathAsync(relative: true), () => ActiveEditorTab is { IsUntitled: false }, "copy location workspace"),
+            }, () => ActiveEditorTab is { IsUntitled: false }, "copy location directory", Id: "cmd.copy-active-file-path"),
+            new("Copy Active File Relative Path", "File", "", () => CopyActiveFilePathAsync(relative: true), () => ActiveEditorTab is { IsUntitled: false }, "copy location workspace", Id: "cmd.copy-active-file-relative-path"),
             new("Copy Active File Name", "File", "", async () =>
             {
                 if (ActiveEditorTab is { IsUntitled: false, Path: { } path } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
                     await clipboard.SetTextAsync(Path.GetFileName(path));
-            }, () => ActiveEditorTab is { IsUntitled: false }, "copy basename"),
-            new("Reveal Active File in File Manager", "File", "", RevealActiveFileAsync, () => ActiveEditorTab is { IsUntitled: false }, "show explorer folder finder"),
-            new("Open Active File Folder in Terminal", "Terminal", "", () => { OpenActiveFileInTerminal(); return Task.CompletedTask; }, () => ActiveEditorTab is { IsUntitled: false }, "integrated shell directory"),
+            }, () => ActiveEditorTab is { IsUntitled: false }, "copy basename", Id: "cmd.copy-active-file-name"),
+            new("Reveal Active File in File Manager", "File", "", RevealActiveFileAsync, () => ActiveEditorTab is { IsUntitled: false }, "show explorer folder finder", Id: "cmd.reveal-active-file-in-file-manager"),
+            new("Open Active File Folder in Terminal", "Terminal", "", () => { OpenActiveFileInTerminal(); return Task.CompletedTask; }, () => ActiveEditorTab is { IsUntitled: false }, "integrated shell directory", Id: "cmd.open-active-file-folder-in-terminal"),
+            new("Open Workspace in Integrated Terminal", "Terminal", "", () => { TryOpenWorkspaceInIntegratedTerminal(); return Task.CompletedTask; }, () => IsFolderOpen && IsTerminalSupported, "integrated shell workspace project directory", Id: "cmd.open-workspace-in-terminal"),
 
-            new("Find in File", "Search", "FindInFile", () => { OpenSearchPanel(SearchMode.FindInFile); return Task.CompletedTask; }, () => ActiveEditorTab is not null),
-            new("Find in Project", "Search", "FindInProject", () => { OpenSearchPanel(SearchMode.ProjectSearch); return Task.CompletedTask; }, () => IsFolderOpen, "search text files"),
-            new("Search in Current Folder", "Search", "", () => { OpenSearchPanel(SearchMode.ProjectSearch); return Task.CompletedTask; }, () => IsFolderOpen, "search in directory workspace"),
-            new("Find Next", "Search", "", () => RunMenuHandler((_, _) => FindInEditor(forward: true)), () => IsSearchPanelActive && IsTextEditorVisible && !string.IsNullOrEmpty(FindText), "next match"),
-            new("Find Previous", "Search", "", () => RunMenuHandler((_, _) => FindInEditor(forward: false)), () => IsSearchPanelActive && IsTextEditorVisible && !string.IsNullOrEmpty(FindText), "previous match"),
-            new("Toggle Match Case", "Search", "", () => { IsSearchMatchCaseEnabled = !IsSearchMatchCaseEnabled; return Task.CompletedTask; }, () => IsSearchPanelActive, "search case sensitive"),
-            new("Toggle Whole Word", "Search", "", () => { IsSearchWholeWordEnabled = !IsSearchWholeWordEnabled; return Task.CompletedTask; }, () => IsSearchPanelActive, "search exact word"),
-            new("Toggle Regular Expression Search", "Search", "", () => { IsSearchRegexEnabled = !IsSearchRegexEnabled; return Task.CompletedTask; }, () => IsSearchPanelActive, "search regex pattern"),
+            new("Find in File", "Search", "FindInFile", () => { OpenSearchPanel(SearchMode.FindInFile); return Task.CompletedTask; }, () => ActiveEditorTab is not null, Id: "cmd.find-in-file"),
+            new("Find in Project", "Search", "FindInProject", () => { OpenSearchPanel(SearchMode.ProjectSearch); return Task.CompletedTask; }, () => IsFolderOpen, "search text files", Id: "cmd.find-in-project"),
+            new("Find Next", "Search", "", () => RunMenuHandler((_, _) => FindInEditor(forward: true)), () => IsSearchPanelActive && IsTextEditorVisible && !string.IsNullOrEmpty(FindText), "next match", Id: "cmd.find-next"),
+            new("Find Previous", "Search", "", () => RunMenuHandler((_, _) => FindInEditor(forward: false)), () => IsSearchPanelActive && IsTextEditorVisible && !string.IsNullOrEmpty(FindText), "previous match", Id: "cmd.find-previous"),
+            new("Toggle Match Case", "Search", "", () => { IsSearchMatchCaseEnabled = !IsSearchMatchCaseEnabled; return Task.CompletedTask; }, () => IsSearchPanelActive, "search case sensitive", Id: "cmd.toggle-match-case"),
+            new("Toggle Whole Word", "Search", "", () => { IsSearchWholeWordEnabled = !IsSearchWholeWordEnabled; return Task.CompletedTask; }, () => IsSearchPanelActive, "search exact word", Id: "cmd.toggle-whole-word"),
+            new("Toggle Regular Expression Search", "Search", "", () => { IsSearchRegexEnabled = !IsSearchRegexEnabled; return Task.CompletedTask; }, () => IsSearchPanelActive, "search regex pattern", Id: "cmd.toggle-regular-expression-search"),
 
-            new("Go to Definition", "Editor", "GoToDefinition", () => { GoToDefinitionAtCaret(); return Task.CompletedTask; }, () => HasDocument() && hasDefinitionProvider, "language server navigation"),
-            new("Go Back", "Navigation", "EditorGoBack", () => NavigateEditorHistoryAsync(true), HasDocument, "previous location history"),
-            new("Go Forward", "Navigation", "EditorGoForward", () => NavigateEditorHistoryAsync(false), HasDocument, "next location history"),
-            new("Next Problem", "Editor", "NextProblem", () => { NavigateEditorDiagnostic(1); return Task.CompletedTask; }, () => HasDocument() && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0), "diagnostic error warning"),
-            new("Previous Problem", "Editor", "PreviousProblem", () => { NavigateEditorDiagnostic(-1); return Task.CompletedTask; }, () => HasDocument() && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0), "diagnostic error warning"),
-            new("Go to Type Definition", "Editor", "", () => RunMenuHandler(EditorTypeDefinitionMenuItem_OnClick), HasLspDocument, "language server"),
-            new("Go to Implementation", "Editor", "", () => RunMenuHandler(EditorImplementationMenuItem_OnClick), HasLspDocument, "language server"),
-            new("Find All References", "Editor", "", () => RunMenuHandler(EditorFindReferencesMenuItem_OnClick), () => HasDocument() && hasReferences, "usages"),
-            new("Rename Symbol…", "Editor", "", () => RunMenuHandler(EditorRenameSymbolMenuItem_OnClick), HasLspDocument, "refactor dialog rename input"),
-            new("Show Document Symbols", "Editor", "", () => RunMenuHandler(EditorDocumentSymbolsMenuItem_OnClick), HasLspDocument, "outline language server"),
-            new("Show Signature Help", "Editor", "", () => RunMenuHandler(EditorSignatureHelpMenuItem_OnClick), HasLspDocument, "parameters"),
-            new("Quick Fix…", "Editor", "", () => RunMenuHandler(EditorQuickFixMenuItem_OnClick), () => HasDocument() && hasCodeActions, "code action"),
-            new("Format Document", "Editor", "", () => RunMenuHandler(EditorFormatDocumentMenuItem_OnClick), () => HasDocument() && hasFormatter, "prettify indent"),
-            new("Change All Occurrences", "Editor", "ChangeAllOccurrences", () => RunMenuHandler(EditorChangeAllOccurrencesMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "multi cursor replace"),
-            new("Undo", "Editor", "", () => WithEditor((doc, _) => { if (doc.UndoStack.CanUndo) doc.UndoStack.Undo(); }), HasDocument, "edit revert"),
-            new("Redo", "Editor", "", () => WithEditor((doc, _) => { if (doc.UndoStack.CanRedo) doc.UndoStack.Redo(); }), HasDocument, "edit repeat"),
-            new("Select All Text", "Editor", "", () => { EditorTextBox?.SelectAll(); return Task.CompletedTask; }, HasDocument, "highlight document contents"),
-            new("Cut", "Editor", "Cut", () => RunMenuHandler(EditorCutMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "clipboard remove"),
-            new("Copy", "Editor", "Copy", () => RunMenuHandler(EditorCopyMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "clipboard"),
-            new("Paste", "Editor", "Paste", () => RunMenuHandler(EditorPasteMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea is not null, "clipboard insert"),
-            new("Scroll Editor Left", "Editor", "ScrollEditorLeft", () => { ScrollEditorHorizontally(-EditorHorizontalScrollStep); return Task.CompletedTask; }, HasDocument, "horizontal view"),
-            new("Scroll Editor Right", "Editor", "ScrollEditorRight", () => { ScrollEditorHorizontally(EditorHorizontalScrollStep); return Task.CompletedTask; }, HasDocument, "horizontal view"),
-            new("Scroll Editor Left by Page", "Editor", "ScrollEditorPageLeft", () => { ScrollEditorHorizontallyByPage(-1); return Task.CompletedTask; }, HasDocument, "horizontal view"),
-            new("Scroll Editor Right by Page", "Editor", "ScrollEditorPageRight", () => { ScrollEditorHorizontallyByPage(1); return Task.CompletedTask; }, HasDocument, "horizontal view"),
-            new("Run Current File", "Run", "", () => RunCompilerCommandAsync(isBuild: false), () => IsRunButtonEnabled, "execute start launch"),
-            new("Build Current File", "Build", "", () => RunCompilerCommandAsync(isBuild: true), () => IsBuildButtonEnabled, "compile project"),
-            new("Toggle Line Comment", "Editor", "ToggleLineComment", () => WithEditor((doc, area) => ToggleLineComment(doc, area, area.Selection, area.Caret)), () => HasDocument() && IsSmartSyntaxEnabled(), "comment uncomment"),
-            new("Move Line Up", "Editor", "MoveLineUp", () => WithEditor((doc, area) => EditorMoveLines(doc, area, -1)), HasDocument),
-            new("Move Line Down", "Editor", "MoveLineDown", () => WithEditor((doc, area) => EditorMoveLines(doc, area, 1)), HasDocument),
-            new("Duplicate Line Up", "Editor", "DuplicateLineUp", () => WithEditor((doc, area) => EditorDuplicateLines(doc, area, -1)), HasDocument, "copy"),
-            new("Duplicate Line Down", "Editor", "DuplicateLineDown", () => WithEditor((doc, area) => EditorDuplicateLines(doc, area, 1)), HasDocument, "copy"),
-            new("Delete Line", "Editor", "DeleteLine", () => WithEditor((doc, area) => EditorDeleteLines(doc, area)), HasDocument, "remove"),
-            new("Insert Line Above", "Editor", "InsertLineAbove", () => WithEditor((doc, area) => EditorInsertLine(doc, area, false)), HasDocument),
-            new("Insert Line Below", "Editor", "InsertLineBelow", () => WithEditor((doc, area) => EditorInsertLine(doc, area, true)), HasDocument),
-            new("Toggle Current Line Highlight", "Editor", "ToggleHighlightCurrentLine", () => { EditorToggleHighlightCurrentLine(); return Task.CompletedTask; }, HasDocument),
-            new(IsWordWrapEnabled ? "Disable Word Wrap" : "Enable Word Wrap", "Editor", "", () => { IsWordWrapEnabled = !IsWordWrapEnabled; return Task.CompletedTask; }, Keywords: "toggle wrap lines"),
-            new(IsInsightEnabled ? "Disable Insight" : "Enable Insight", "Editor", "", () => { IsInsightEnabled = !IsInsightEnabled; return Task.CompletedTask; }, Keywords: "toggle language intelligence completion errors"),
-            new(LspDiagnosticsEnabled ? "Disable Language Server Diagnostics" : "Enable Language Server Diagnostics", "Editor", "", () => { LspDiagnosticsEnabled = !LspDiagnosticsEnabled; return Task.CompletedTask; }, Keywords: "toggle lsp errors warnings"),
+            new("Go to Definition", "Editor", "GoToDefinition", () => { GoToDefinitionAtCaret(); return Task.CompletedTask; }, () => HasDocument() && hasDefinitionProvider, "language server navigation", Id: "cmd.go-to-definition"),
+            new("Go Back", "Navigation", "EditorGoBack", () => NavigateEditorHistoryAsync(true), HasDocument, "previous location history", Id: "cmd.go-back"),
+            new("Go Forward", "Navigation", "EditorGoForward", () => NavigateEditorHistoryAsync(false), HasDocument, "next location history", Id: "cmd.go-forward"),
+            new("Next Problem", "Editor", "NextProblem", () => { NavigateEditorDiagnostic(1); return Task.CompletedTask; }, () => HasDocument() && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0), "diagnostic error warning", Id: "cmd.next-problem"),
+            new("Previous Problem", "Editor", "PreviousProblem", () => { NavigateEditorDiagnostic(-1); return Task.CompletedTask; }, () => HasDocument() && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0), "diagnostic error warning", Id: "cmd.previous-problem"),
+            new("Go to Type Definition", "Editor", "", () => RunMenuHandler(EditorTypeDefinitionMenuItem_OnClick), () => HasLspDocument("textDocument/typeDefinition"), "language server", Id: "cmd.go-to-type-definition"),
+            new("Go to Implementation", "Editor", "", () => RunMenuHandler(EditorImplementationMenuItem_OnClick), () => HasLspDocument("textDocument/implementation"), "language server", Id: "cmd.go-to-implementation"),
+            new("Find All References", "Editor", "", () => RunMenuHandler(EditorFindReferencesMenuItem_OnClick), () => HasDocument() && hasReferences, "usages", Id: "cmd.find-all-references"),
+            new("Rename Symbol…", "Editor", "", () => RunMenuHandler(EditorRenameSymbolMenuItem_OnClick), () => HasLspDocument("textDocument/rename"), "refactor dialog rename input", Id: "cmd.rename-symbol"),
+            new("Show Document Symbols", "Editor", "", () => RunMenuHandler(EditorDocumentSymbolsMenuItem_OnClick), () => HasLspDocument("textDocument/documentSymbol"), "outline language server", Id: "cmd.show-document-symbols"),
+            new("Show Signature Help", "Editor", "", () => RunMenuHandler(EditorSignatureHelpMenuItem_OnClick), () => HasLspDocument("textDocument/signatureHelp"), "parameters", Id: "cmd.show-signature-help"),
+            new("Quick Fix…", "Editor", "", () => RunMenuHandler(EditorQuickFixMenuItem_OnClick), () => HasDocument() && hasCodeActions, "code action", Id: "cmd.quick-fix"),
+            new("Format Document", "Editor", "", () => RunMenuHandler(EditorFormatDocumentMenuItem_OnClick), () => HasDocument() && hasFormatter, "prettify indent", Id: "cmd.format-document"),
+            new("Change All Occurrences", "Editor", "ChangeAllOccurrences", () => RunMenuHandler(EditorChangeAllOccurrencesMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "multi cursor replace", Id: "cmd.change-all-occurrences"),
+            new("Undo", "Editor", "", () => WithEditor((doc, _) => { if (doc.UndoStack.CanUndo) doc.UndoStack.Undo(); }), HasDocument, "edit revert", Id: "cmd.undo"),
+            new("Redo", "Editor", "", () => WithEditor((doc, _) => { if (doc.UndoStack.CanRedo) doc.UndoStack.Redo(); }), HasDocument, "edit repeat", Id: "cmd.redo"),
+            new("Select All Text", "Editor", "", () => { EditorTextBox?.SelectAll(); return Task.CompletedTask; }, HasDocument, "highlight document contents", Id: "cmd.select-all-text"),
+            new("Cut", "Editor", "Cut", () => RunMenuHandler(EditorCutMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "clipboard remove", Id: "cmd.cut"),
+            new("Copy", "Editor", "Copy", () => RunMenuHandler(EditorCopyMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "clipboard", Id: "cmd.copy"),
+            new("Paste", "Editor", "Paste", () => RunMenuHandler(EditorPasteMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea is not null, "clipboard insert", Id: "cmd.paste"),
+            new("Scroll Editor Left", "Editor", "ScrollEditorLeft", () => { ScrollEditorHorizontally(-EditorHorizontalScrollStep); return Task.CompletedTask; }, HasDocument, "horizontal view", Id: "cmd.scroll-editor-left"),
+            new("Scroll Editor Right", "Editor", "ScrollEditorRight", () => { ScrollEditorHorizontally(EditorHorizontalScrollStep); return Task.CompletedTask; }, HasDocument, "horizontal view", Id: "cmd.scroll-editor-right"),
+            new("Scroll Editor Left by Page", "Editor", "ScrollEditorPageLeft", () => { ScrollEditorHorizontallyByPage(-1); return Task.CompletedTask; }, HasDocument, "horizontal view", Id: "cmd.scroll-editor-left-by-page"),
+            new("Scroll Editor Right by Page", "Editor", "ScrollEditorPageRight", () => { ScrollEditorHorizontallyByPage(1); return Task.CompletedTask; }, HasDocument, "horizontal view", Id: "cmd.scroll-editor-right-by-page"),
+            new("Run Current File", "Run", "", () => RunCompilerCommandAsync(isBuild: false), () => IsRunButtonEnabled, "execute start launch", Id: "cmd.run-current-file"),
+            new("Build Current File", "Build", "", () => RunCompilerCommandAsync(isBuild: true), () => IsBuildButtonEnabled, "compile project", Id: "cmd.build-current-file"),
+            new("Toggle Line Comment", "Editor", "ToggleLineComment", () => WithEditor((doc, area) => ToggleLineComment(doc, area, area.Selection, area.Caret)), () => HasDocument() && IsSmartSyntaxEnabled(), "comment uncomment", Id: "cmd.toggle-line-comment"),
+            new("Move Line Up", "Editor", "MoveLineUp", () => WithEditor((doc, area) => EditorMoveLines(doc, area, -1)), HasDocument, Id: "cmd.move-line-up"),
+            new("Move Line Down", "Editor", "MoveLineDown", () => WithEditor((doc, area) => EditorMoveLines(doc, area, 1)), HasDocument, Id: "cmd.move-line-down"),
+            new("Duplicate Line Up", "Editor", "DuplicateLineUp", () => WithEditor((doc, area) => EditorDuplicateLines(doc, area, -1)), HasDocument, "copy", Id: "cmd.duplicate-line-up"),
+            new("Duplicate Line Down", "Editor", "DuplicateLineDown", () => WithEditor((doc, area) => EditorDuplicateLines(doc, area, 1)), HasDocument, "copy", Id: "cmd.duplicate-line-down"),
+            new("Delete Line", "Editor", "DeleteLine", () => WithEditor((doc, area) => EditorDeleteLines(doc, area)), HasDocument, "remove", Id: "cmd.delete-line"),
+            new("Insert Line Above", "Editor", "InsertLineAbove", () => WithEditor((doc, area) => EditorInsertLine(doc, area, false)), HasDocument, Id: "cmd.insert-line-above"),
+            new("Insert Line Below", "Editor", "InsertLineBelow", () => WithEditor((doc, area) => EditorInsertLine(doc, area, true)), HasDocument, Id: "cmd.insert-line-below"),
+            new("Toggle Current Line Highlight", "Editor", "ToggleHighlightCurrentLine", () => { EditorToggleHighlightCurrentLine(); return Task.CompletedTask; }, HasDocument, Id: "cmd.toggle-current-line-highlight"),
+            new(IsWordWrapEnabled ? "Disable Word Wrap" : "Enable Word Wrap", "Editor", "", () => { IsWordWrapEnabled = !IsWordWrapEnabled; return Task.CompletedTask; }, Keywords: "toggle wrap lines", Confirm: () => IsWordWrapEnabled ? "Word wrap enabled." : "Word wrap disabled."),
+            new(IsInsightEnabled ? "Disable Insight" : "Enable Insight", "Editor", "", () => { IsInsightEnabled = !IsInsightEnabled; return Task.CompletedTask; }, Keywords: "toggle language intelligence completion errors", Confirm: () => IsInsightEnabled ? "Insight enabled." : "Insight disabled."),
+            new(LspDiagnosticsEnabled ? "Disable Language Server Diagnostics" : "Enable Language Server Diagnostics", "Editor", "", () => { LspDiagnosticsEnabled = !LspDiagnosticsEnabled; return Task.CompletedTask; }, Keywords: "toggle lsp errors warnings", Confirm: () => LspDiagnosticsEnabled ? "Language server diagnostics enabled." : "Language server diagnostics disabled."),
 
-            new("Toggle File Explorer", "View", "ToggleFileExplorer", () => { IsFileExplorerVisible = !IsFileExplorerVisible; return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "sidebar"),
-            new("New File in Workspace", "File", "", async () => { if (IsFolderOpen) await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "new-file", ".txt", true); }, () => IsFolderOpen, "create explorer"),
-            new("New Folder in Workspace", "File", "", async () => { if (IsFolderOpen) await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "New Folder", null, false); }, () => IsFolderOpen, "create directory explorer"),
-            new("Refresh File Explorer", "View", "", async () => await RefreshExplorerTreeAsync(), () => IsFolderOpen, "reload refresh project tree"),
+            new("Toggle File Explorer", "View", "ToggleFileExplorer", () => { IsFileExplorerVisible = !IsFileExplorerVisible; return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "sidebar", Id: "cmd.toggle-file-explorer"),
+            new("New File in Workspace", "File", "", async () => { if (IsFolderOpen) await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "new-file", ".txt", true); }, () => IsFolderOpen, "create explorer", Id: "cmd.new-file-in-workspace"),
+            new("New Folder in Workspace", "File", "", async () => { if (IsFolderOpen) await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "New Folder", null, false); }, () => IsFolderOpen, "create directory explorer", Id: "cmd.new-folder-in-workspace"),
+            new("Refresh File Explorer", "View", "", async () => await RefreshExplorerTreeAsync(), () => IsFolderOpen, "reload refresh project tree", Id: "cmd.refresh-file-explorer"),
             new(_isFileTreeExpanded ? "Collapse All Folders" : "Expand All Folders", "View", "", ToggleExplorerExpansionAsync, () => IsFolderOpen, "explorer tree directories"),
-            new("Toggle Terminal", "View", "ToggleTerminal", () => { ToggleTerminalPanel(); return Task.CompletedTask; }, Keywords: "panel console"),
-            new(IsMinimapVisible ? "Hide Minimap" : "Show Minimap", "View", "", () => { IsMinimapVisible = !IsMinimapVisible; return Task.CompletedTask; }, Keywords: "toggle overview code map"),
-            new("Focus Terminal", "Terminal", "", () => { ToggleTerminalPanel(ensureVisible: true); FocusActiveTerminal(); return Task.CompletedTask; }, () => IsTerminalSupported, "activate switch panel"),
-            new("Zoom In", "View", "ZoomIn", () => { ZoomImageIn(); return Task.CompletedTask; }, () => HasImagePreview, "image"),
-            new("Zoom Out", "View", "ZoomOut", () => { ZoomImageOut(); return Task.CompletedTask; }, () => HasImagePreview, "image"),
-            new("Reset Zoom", "View", "ZoomReset", () => { ZoomImageReset(); return Task.CompletedTask; }, () => HasImagePreview, "image"),
-            new("New Terminal", "Terminal", "NewTerminalSession", () => { CreateTerminalSession(); return Task.CompletedTask; }, () => IsTerminalSupported, "shell console"),
-            new("Clear Terminal", "Terminal", "", () => { ClearActiveTerminal(); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "erase terminal output"),
-            new("Restart Terminal", "Terminal", "", () => { RestartActiveTerminal(); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "shell relaunch"),
-            new("Close Terminal Session", "Terminal", "", () => { if (ActiveTerminalSession is { } session) CloseTerminalSession(session); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "remove shell"),
-            new("Close All Terminal Sessions", "Terminal", "", () => { CloseAllTerminalSessions(); return Task.CompletedTask; }, () => IsTerminalSupported && TerminalSessions.Count > 0, "remove shells"),
-            new(IsAutoSaveEnabled ? "Disable Auto Save" : "Enable Auto Save", "File", "", () => { IsAutoSaveEnabled = !IsAutoSaveEnabled; return Task.CompletedTask; }, Keywords: "toggle automatic save"),
-            new(IsPerformanceModeEnabled ? "Disable Performance Mode" : "Enable Performance Mode", "Preferences", "", () => { IsPerformanceModeEnabled = !IsPerformanceModeEnabled; return Task.CompletedTask; }, Keywords: "toggle speed lag lightweight"),
-            new(IsStatusBarFilePathVisible ? "Show Short File Names in Status Bar" : "Show Full File Paths in Status Bar", "View", "", () => { IsStatusBarFilePathVisible = !IsStatusBarFilePathVisible; return Task.CompletedTask; }, Keywords: "toggle status path location"),
-            new("Use Dark Theme", "Appearance", "", () => { ApplyTheme("Dark"); return Task.CompletedTask; }, () => !IsDarkThemeActive, "appearance"),
-            new("Use Light Theme", "Appearance", "", () => { ApplyTheme("Light"); return Task.CompletedTask; }, () => !IsLightThemeActive, "appearance"),
-            new("Use System Theme", "Appearance", "", () => { ApplyTheme("System"); return Task.CompletedTask; }, () => !IsSystemThemeActive, "appearance operating system"),
+            new("Toggle Terminal", "View", "ToggleTerminal", () => { ToggleTerminalPanel(); return Task.CompletedTask; }, Keywords: "panel console", Id: "cmd.toggle-terminal"),
+            new(IsMinimapVisible ? "Hide Minimap" : "Show Minimap", "View", "", () => { IsMinimapVisible = !IsMinimapVisible; return Task.CompletedTask; }, Keywords: "toggle overview code map", Confirm: () => IsMinimapVisible ? "Minimap shown." : "Minimap hidden."),
+        new(IsStickyScrollEnabled ? "Hide Sticky Scroll" : "Show Sticky Scroll", "View", "", () => { IsStickyScrollEnabled = !IsStickyScrollEnabled; return Task.CompletedTask; }, Keywords: "toggle sticky scroll scope context header", Confirm: () => IsStickyScrollEnabled ? "Sticky scroll shown." : "Sticky scroll hidden."),
+            new("Focus Terminal", "Terminal", "", () => { ToggleTerminalPanel(ensureVisible: true); FocusActiveTerminal(); return Task.CompletedTask; }, () => IsTerminalSupported, "activate switch panel", Id: "cmd.focus-terminal"),
+            new("Zoom In", "View", "ZoomIn", () => { ZoomImageIn(); return Task.CompletedTask; }, () => HasImagePreview, "image", Id: "cmd.zoom-in"),
+            new("Zoom Out", "View", "ZoomOut", () => { ZoomImageOut(); return Task.CompletedTask; }, () => HasImagePreview, "image", Id: "cmd.zoom-out"),
+            new("Reset Zoom", "View", "ZoomReset", () => { ZoomImageReset(); return Task.CompletedTask; }, () => HasImagePreview, "image", Id: "cmd.reset-zoom"),
+            new("New Terminal", "Terminal", "NewTerminalSession", () => { if (CreateTerminalSession()) RecordObservedAction("cmd.new-terminal"); return Task.CompletedTask; }, () => IsTerminalSupported, "shell console", Id: "cmd.new-terminal"),
+            new("Clear Terminal", "Terminal", "", () => { ClearActiveTerminal(); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "erase terminal output", Id: "cmd.clear-terminal"),
+            new("Restart Terminal", "Terminal", "", () => { RestartActiveTerminal(); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "shell relaunch", Id: "cmd.restart-terminal"),
+            new("Restart Language Server", "Editor", "", () => RestartLanguageServersAsync(), () => LspEnabled, "lsp relaunch language intelligence", Id: "cmd.restart-language-server"),
+            new("Close Terminal Session", "Terminal", "", () => { if (ActiveTerminalSession is { } session) CloseTerminalSession(session); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "remove shell", Id: "cmd.close-terminal-session"),
+            new("Close All Terminal Sessions", "Terminal", "", () => { CloseAllTerminalSessions(); return Task.CompletedTask; }, () => IsTerminalSupported && TerminalSessions.Count > 0, "remove shells", Id: "cmd.close-all-terminal-sessions"),
+            new(IsAutoSaveEnabled ? "Disable Auto Save" : "Enable Auto Save", "File", "", () => { IsAutoSaveEnabled = !IsAutoSaveEnabled; return Task.CompletedTask; }, Keywords: "toggle automatic save", Confirm: () => IsAutoSaveEnabled ? "Auto save enabled." : "Auto save disabled."),
+            new(IsPerformanceModeEnabled ? "Disable Performance Mode" : "Enable Performance Mode", "Preferences", "", () => { IsPerformanceModeEnabled = !IsPerformanceModeEnabled; return Task.CompletedTask; }, Keywords: "toggle speed lag lightweight", Confirm: () => IsPerformanceModeEnabled ? "Performance mode enabled." : "Performance mode disabled."),
+            new(IsStatusBarFilePathVisible ? "Show Short File Names in Status Bar" : "Show Full File Paths in Status Bar", "View", "", () => { IsStatusBarFilePathVisible = !IsStatusBarFilePathVisible; return Task.CompletedTask; }, Keywords: "toggle status path location", Confirm: () => IsStatusBarFilePathVisible ? "Status bar shows full file paths." : "Status bar shows short file names."),
+            new("Use Dark Theme", "Appearance", "", () => { ApplyTheme("Dark"); return Task.CompletedTask; }, () => !IsDarkThemeActive, "appearance", Id: "cmd.use-dark-theme", Confirm: () => "Theme: Dark."),
+            new("Use Light Theme", "Appearance", "", () => { ApplyTheme("Light"); return Task.CompletedTask; }, () => !IsLightThemeActive, "appearance", Id: "cmd.use-light-theme", Confirm: () => "Theme: Light."),
+            new("Use System Theme", "Appearance", "", () => { ApplyTheme("System"); return Task.CompletedTask; }, () => !IsSystemThemeActive, "appearance operating system", Id: "cmd.use-system-theme", Confirm: () => "Theme: System."),
 
-            new("Check for Updates", "Help", "", async () => await CheckForUpdatesManuallyAsync(), Keywords: "update version"),
+            new("Check for Updates", "Help", "", async () => await CheckForUpdatesManuallyAsync(), Keywords: "update version", Id: "cmd.check-for-updates"),
         };
 
         void AddSettingToggle(string name, Func<bool> getValue, Action<bool> setValue, string keywords = "", Func<bool>? isAvailable = null)
@@ -1330,7 +2139,8 @@ public partial class MainWindow
                 string.Empty,
                 () => { setValue(!getValue()); return Task.CompletedTask; },
                 IsAvailable: isAvailable,
-                Keywords: $"settings preferences toggle {keywords}"));
+                Keywords: $"settings preferences toggle {keywords}",
+                Confirm: () => $"{name} {(getValue() ? "enabled" : "disabled")}."));
         }
 
         AddSettingToggle("Code Suggestions", () => IsInsightCodeSuggestionsEnabled, value => IsInsightCodeSuggestionsEnabled = value, "insight completion autocomplete");
@@ -1352,25 +2162,18 @@ public partial class MainWindow
 
         commands.Add(new PaletteCommand("Increase Editor Font Size", "Settings", string.Empty,
             () => { EditorFontSize = Math.Min(32, EditorFontSize + 1); return Task.CompletedTask; },
-            () => EditorFontSize < 32, "font zoom text"));
+            () => EditorFontSize < 32, "font zoom text", Confirm: () => $"Editor font size: {EditorFontSize}."));
         commands.Add(new PaletteCommand("Decrease Editor Font Size", "Settings", string.Empty,
             () => { EditorFontSize = Math.Max(8, EditorFontSize - 1); return Task.CompletedTask; },
-            () => EditorFontSize > 8, "font zoom text"));
-        commands.Add(new PaletteCommand("Use 2 Spaces for Indentation", "Settings", string.Empty,
-            () => { TabSizeIndex = 0; return Task.CompletedTask; }, () => InsertSpaces && TabSize != 2, "indent tab size"));
-        commands.Add(new PaletteCommand("Use 4 Spaces for Indentation", "Settings", string.Empty,
-            () => { TabSizeIndex = 1; return Task.CompletedTask; }, () => InsertSpaces && TabSize != 4, "indent tab size"));
-        commands.Add(new PaletteCommand("Use 8 Spaces for Indentation", "Settings", string.Empty,
-            () => { TabSizeIndex = 2; return Task.CompletedTask; }, () => InsertSpaces && TabSize != 8, "indent tab size"));
-        commands.Add(new PaletteCommand("Use Tabs for Indentation", "Settings", string.Empty,
-            () => { TabSizeIndex = 3; return Task.CompletedTask; }, () => InsertSpaces, "indent tab size"));
+            () => EditorFontSize > 8, "font zoom text", Confirm: () => $"Editor font size: {EditorFontSize}."));
         foreach (var fontFamily in EditorFontChoices)
         {
             var selectedFontFamily = fontFamily;
             commands.Add(new PaletteCommand($"Use {selectedFontFamily} Editor Font", "Settings", string.Empty,
                 () => { EditorFontFamily = selectedFontFamily; return Task.CompletedTask; },
                 () => !string.Equals(EditorFontFamily, selectedFontFamily, StringComparison.OrdinalIgnoreCase),
-                "editor typography font family"));
+                "editor typography font family",
+                Confirm: () => $"Editor font: {EditorFontFamily}."));
         }
 
         foreach (var (ownerName, command) in _pluginPaletteCommands.Values
@@ -1388,7 +2191,8 @@ public partial class MainWindow
                 command.Detail,
                 ownerName,
                 command.Shortcut,
-                command.KeepPaletteOpen));
+                command.KeepPaletteOpen,
+                Id: command.Id));
         }
 
         commands.AddRange(BuildGitBranchCommands());
@@ -1407,40 +2211,68 @@ public partial class MainWindow
         return commands;
     }
 
-    private List<PaletteCommand> BuildCommandModeEntries(string query, out int totalMatches)
+    private List<PaletteCommand> BuildCommandModeEntries(string query, out int totalMatches, out int shownMatches)
     {
         var available = _commandPaletteCommands.Where(command => command.IsAvailable?.Invoke() != false).ToList();
         var terms = SplitPaletteTerms(query);
         if (terms.Length == 0)
         {
             totalMatches = available.Count;
-            var recentTitles = _recentPaletteCommands;
-            var recent = recentTitles
-                .Select(title => available.FirstOrDefault(command => command.Title == title))
-                .Where(command => command is not null)
-                .Select(command => command! with { Section = "Recently Used" })
-                .ToList();
-            var recentSet = new HashSet<string>(recent.Select(command => command.Title), StringComparer.Ordinal);
-            var others = available
-                .Where(command => !recentSet.Contains(command.Title))
-                .Select(command => recent.Count > 0 ? command with { Section = "Commands" } : command);
-            return recent.Concat(others).ToList();
+            var recentIds = new HashSet<string>(_recentPaletteCommands, StringComparer.Ordinal);
+            var recent = new List<PaletteCommand>();
+            var rest = new List<(PaletteCommand Command, double Score, int Index)>();
+            for (var i = 0; i < available.Count; i++)
+            {
+                var command = available[i];
+                var key = command.Id.Length > 0 ? command.Id : command.Title;
+                if (recentIds.Contains(key))
+                {
+                    recent.Add(command with { Section = "Recently Used" });
+                    continue;
+                }
+                rest.Add((command, GetPaletteCommandAdjustment(command.Id), i));
+            }
+            var recentRank = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < _recentPaletteCommands.Count; i++) recentRank.TryAdd(_recentPaletteCommands[i], i);
+            recent.Sort((x, y) =>
+            {
+                var xKey = x.Id.Length > 0 ? x.Id : x.Title;
+                var yKey = y.Id.Length > 0 ? y.Id : y.Title;
+                var xRank = recentRank.TryGetValue(xKey, out var xr) ? xr : int.MaxValue;
+                var yRank = recentRank.TryGetValue(yKey, out var yr) ? yr : int.MaxValue;
+                return xRank.CompareTo(yRank);
+            });
+            rest.Sort((x, y) =>
+            {
+                var byScore = y.Score.CompareTo(x.Score);
+                return byScore != 0 ? byScore : x.Index.CompareTo(y.Index);
+            });
+            var others = rest.Select(entry => entry.Command with { Section = recent.Count > 0 ? "Commands" : "" });
+            var result = recent.Concat(others).ToList();
+            shownMatches = result.Count;
+            return result;
         }
 
-        var scored = new List<(PaletteCommand Command, int Score, List<int> Matches)>();
-        foreach (var command in available)
+        var normalizedQuery = InsightUserIntelligence.NormalizeQuery(query);
+        var scored = new List<(PaletteCommand Command, double Score, int Index, List<int> Matches)>();
+        for (var i = 0; i < available.Count; i++)
         {
+            var command = available[i];
             var matches = new List<int>();
             var score = ScorePaletteCommand(command, terms, matches);
             if (score != int.MinValue)
-                scored.Add((command, score, matches));
+                scored.Add((command, UserInsight.ScorePaletteCommand(
+                    score, command.Id, normalizedQuery, DateTime.UtcNow), i, matches));
         }
         totalMatches = scored.Count;
-        return scored
+        var limited = scored
             .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Index)
             .Take(PaletteMaxResults)
             .Select(item => item.Command with { TitleMatches = item.Matches })
             .ToList();
+        shownMatches = limited.Count;
+        return limited;
     }
 
     private PaletteCommand CreateQuickAccessFileEntry(QuickAccessFile file, string section, IReadOnlyList<int>? nameMatches, IReadOnlyList<int>? directoryMatches, int line = 0, int column = 1) =>
@@ -1464,7 +2296,7 @@ public partial class MainWindow
         return entries.Where(entry => entry.IsAvailable?.Invoke() != false).ToList();
     }
 
-    private List<PaletteCommand> BuildQuickAccessFileCommands(string query, out int totalMatches)
+    private List<PaletteCommand> BuildQuickAccessFileCommands(string query, out int totalMatches, out int shownMatches)
     {
         var line = 0;
         var column = 1;
@@ -1496,10 +2328,12 @@ public partial class MainWindow
                 if (shown.Add(file.Path))
                     entries.Add(CreateQuickAccessFileEntry(file, "Recent", null, null, line, column));
             }
-            var recentCommands = _recentPaletteCommands
-                .Select(title => BuildCommandPaletteCommands().FirstOrDefault(command => command.Title == title))
-                .Where(command => command is not null && command.IsAvailable?.Invoke() != false)
-                .Select(command => command! with { Section = "Recently Used" })
+            var recentCommands = BuildCommandPaletteCommands()
+                .Where(command => command.IsAvailable?.Invoke() != false)
+                .Select(command => (Command: command, Key: command.Id.Length > 0 ? command.Id : command.Title))
+                .Where(entry => _recentPaletteCommands.Contains(entry.Key, StringComparer.Ordinal))
+                .OrderBy(entry => _recentPaletteCommands.IndexOf(entry.Key))
+                .Select(entry => entry.Command with { Section = "Recently Used" })
                 .ToList();
             entries.AddRange(recentCommands);
             entries.AddRange(BuildQuickAccessHintEntries());
@@ -1515,13 +2349,17 @@ public partial class MainWindow
                 filesShown++;
             }
             totalMatches = _quickAccessWorkspaceEntries.Count + _quickAccessExtraEntries.Count;
+            shownMatches = filesShown;
             return entries;
         }
 
         var queue = new PriorityQueue<(QuickAccessFile File, int Score), long>();
         var matched = 0;
+        var considered = new HashSet<string>(FileSystemPaths.Comparer);
         void Consider(QuickAccessFile file)
         {
+            if (!considered.Add(file.Path))
+                return;
             var score = ScoreQuickAccessFile(file, terms, null, null);
             if (score == int.MinValue)
                 return;
@@ -1555,6 +2393,7 @@ public partial class MainWindow
             ScoreQuickAccessFile(file, terms, nameMatches, directoryMatches);
             results.Add(CreateQuickAccessFileEntry(file, string.Empty, nameMatches, directoryMatches, line, column));
         }
+        shownMatches = results.Count;
         return results;
     }
 
@@ -1602,7 +2441,7 @@ public partial class MainWindow
         var revision = EditorSession.Revision;
         var revisionToken = EditorSession.RevisionCancellationToken;
         var snapshot = EditorTextSnapshotStore.GetSnapshot(document);
-        var encoding = hasLsp ? GetLspClientForFile(filePath!)?.PositionEncoding ?? "utf-16" : "utf-16";
+        var encoding = hasLsp ? GetLspClientForFile(filePath!, "textDocument/documentSymbol")?.PositionEncoding ?? "utf-16" : "utf-16";
         _ = LoadPaletteSymbolsAsync(document, snapshot, revision, revisionToken, filePath, languageRules, hasLsp, encoding, _paletteSymbolsVersion);
     }
 
@@ -1799,10 +2638,11 @@ public partial class MainWindow
         });
     }
 
-    private List<PaletteCommand> BuildSymbolCommands(string query, out string? message, out int totalMatches)
+    private List<PaletteCommand> BuildSymbolCommands(string query, out string? message, out int totalMatches, out int shownMatches)
     {
         message = null;
         totalMatches = 0;
+        shownMatches = 0;
         if (!IsTextEditorVisible || ActiveEditorTab is null || EditorTextBox?.Document is not { } doc)
         {
             message = "Open a text file to go to a symbol.";
@@ -1849,29 +2689,130 @@ public partial class MainWindow
 
         totalMatches = scored.Count;
         var ordered = terms.Length == 0 ? scored : scored.OrderByDescending(item => item.Score).ToList();
-        return ordered.Take(PaletteMaxResults * 2).Select(item => item.Command).ToList();
+        var shown = ordered.Take(PaletteMaxResults * 2).Select(item => item.Command).ToList();
+        shownMatches = shown.Count;
+        return shown;
+    }
+
+    private sealed class PaletteRowCache
+    {
+        public PaletteRowCache(List<PaletteCommand> entries, StackPanel panel, List<(Button Row, Border Accent)> rows)
+        {
+            Entries = entries;
+            Panel = panel;
+            Rows = rows;
+        }
+
+        public List<PaletteCommand> Entries { get; }
+        public StackPanel Panel { get; }
+        public List<(Button Row, Border Accent)> Rows { get; }
+    }
+
+    private void ShowPaletteRows(PaletteMode mode, List<PaletteCommand> entries)
+    {
+        if (!_paletteRowCache.TryGetValue(mode, out var cache))
+        {
+            cache = new PaletteRowCache([], new StackPanel { Orientation = Orientation.Vertical }, []);
+            _paletteRowCache[mode] = cache;
+            _commandPaletteListHost?.Children.Add(cache.Panel);
+        }
+        else if (cache.Rows.Count == entries.Count &&
+                 entries.Count > 0 &&
+                 PaletteEntriesMatch(cache.Entries, entries))
+        {
+            ActivatePaletteRowSet(cache);
+            PaletteTrace($"rows swapped count={cache.Rows.Count}");
+            return;
+        }
+
+        var splitTrace = _paletteTraceWatch is not null;
+        long clearTicks = 0, createTicks = 0, attachTicks = 0, headerTicks = 0;
+        var clearStart = splitTrace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        cache.Panel.Children.Clear();
+        cache.Rows.Clear();
+        if (splitTrace)
+            clearTicks = System.Diagnostics.Stopwatch.GetTimestamp() - clearStart;
+
+        var lastSection = string.Empty;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var command = entries[i];
+            if (command.Section.Length > 0 && !string.Equals(command.Section, lastSection, StringComparison.Ordinal))
+            {
+                lastSection = command.Section;
+                var headerStart = splitTrace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                cache.Panel.Children.Add(CreatePaletteSectionHeader(command.Section, cache.Panel.Children.Count == 0));
+                if (splitTrace)
+                    headerTicks += System.Diagnostics.Stopwatch.GetTimestamp() - headerStart;
+            }
+
+            var createStart = splitTrace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            var (row, accent) = CreatePaletteCommandRow(command, mode);
+            if (splitTrace)
+                createTicks += System.Diagnostics.Stopwatch.GetTimestamp() - createStart;
+            var index = cache.Rows.Count;
+            row.PointerMoved += (_, _) =>
+            {
+                if (_paletteSelectedIndex != index)
+                    SetPaletteSelection(index, scrollIntoView: false);
+            };
+            row.Click += async (_, _) =>
+            {
+                if (_palettePointerActivated)
+                {
+                    _palettePointerActivated = false;
+                    return;
+                }
+                await ActivatePaletteRowAsync(index);
+            };
+            var attachStart = splitTrace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            cache.Panel.Children.Add(row);
+            if (splitTrace)
+                attachTicks += System.Diagnostics.Stopwatch.GetTimestamp() - attachStart;
+            cache.Rows.Add((row, accent));
+        }
+
+        cache.Entries.Clear();
+        cache.Entries.AddRange(entries);
+        ActivatePaletteRowSet(cache);
+        PaletteTrace($"rows created count={cache.Rows.Count}");
+        if (splitTrace)
+        {
+            var frequency = (double)System.Diagnostics.Stopwatch.Frequency;
+            PaletteTrace($"rows split create={createTicks * 1000.0 / frequency:F1}ms attach={attachTicks * 1000.0 / frequency:F1}ms header={headerTicks * 1000.0 / frequency:F1}ms clear={clearTicks * 1000.0 / frequency:F1}ms");
+        }
+    }
+
+    private void ActivatePaletteRowSet(PaletteRowCache cache)
+    {
+        foreach (var other in _paletteRowCache.Values)
+            other.Panel.IsVisible = ReferenceEquals(other, cache);
+        _commandPaletteList = cache.Panel;
+        _paletteRows.Clear();
+        _paletteRows.AddRange(cache.Rows);
     }
 
     private void RefreshCommandPaletteResults()
     {
-        if (_commandPaletteList is null || _commandPaletteSearchBox is null) return;
+        if (_commandPaletteListHost is null || _commandPaletteSearchBox is null) return;
+        if (_commandPaletteOverlay is not { IsVisible: true }) return;
 
         var mode = GetPaletteMode(_commandPaletteSearchBox.Text, out var query);
+        UpdatePaletteModeLabel(mode);
         UpdatePaletteShortcutText();
-        var showRarePreview = ShowRareCommandPalettePreviewThisSession && string.IsNullOrEmpty(_commandPaletteSearchBox.Text);
+        var showRarePreview = IsRarePreviewAvailable && string.IsNullOrEmpty(_commandPaletteSearchBox.Text);
         IsCommandPaletteRarePreviewVisible = showRarePreview;
         if (_commandPalettePreviewText is not null)
             _commandPalettePreviewText.IsVisible = showRarePreview;
-        _commandPaletteSearchBox.PlaceholderText = showRarePreview ? string.Empty : mode switch
-        {
-            PaletteMode.Commands => "Show and Run Commands",
-            PaletteMode.Symbols => "Go to Symbol in File",
-            PaletteMode.Line => "Go to Line",
-            _ => "Search files by name (: line, @ symbol, > commands)",
-        };
+        if (showRarePreview)
+            StartRarePreviewTimer();
+        var palettePlaceholder = showRarePreview ? string.Empty : PlaceholderForMode(mode);
+        if (string.IsNullOrEmpty(_commandPaletteSearchBox.Text))
+            ShowQuickAccessPage(_commandPaletteSearchBox, palettePlaceholder);
 
         string? message = null;
         var totalMatches = 0;
+        var shownMatches = 0;
         List<PaletteCommand> entries;
         if (IsKodoTaglineQuery(_commandPaletteSearchBox.Text))
         {
@@ -1883,66 +2824,31 @@ public partial class MainWindow
             {
                 case PaletteMode.Commands:
                     _commandPaletteCommands = BuildCommandPaletteCommands();
-                    entries = BuildCommandModeEntries(query, out totalMatches);
+                    entries = BuildCommandModeEntries(query, out totalMatches, out shownMatches);
                     break;
                 case PaletteMode.Symbols:
-                    entries = BuildSymbolCommands(query, out message, out totalMatches);
+                    entries = BuildSymbolCommands(query, out message, out totalMatches, out shownMatches);
                     break;
                 case PaletteMode.Line:
                     entries = BuildLineCommands(query, out message);
                     break;
                 default:
-                    entries = BuildQuickAccessFileCommands(query, out totalMatches);
+                    entries = BuildQuickAccessFileCommands(query, out totalMatches, out shownMatches);
                     break;
             }
         _filteredPaletteCommands = entries;
+        PaletteTrace($"entries built mode={mode} count={entries.Count}");
 
-        var list = _commandPaletteList;
-        list.Children.Clear();
-        _paletteRows.Clear();
-        _palettePressedIndex = -1;
-        var lastSection = string.Empty;
-        for (var i = 0; i < _filteredPaletteCommands.Count; i++)
-        {
-            var command = _filteredPaletteCommands[i];
-            if (command.Section.Length > 0 && !string.Equals(command.Section, lastSection, StringComparison.Ordinal))
-            {
-                lastSection = command.Section;
-                list.Children.Add(CreatePaletteSectionHeader(command.Section, list.Children.Count == 0));
-            }
-
-            var (row, accent) = CreatePaletteCommandRow(command, mode);
-            var index = _paletteRows.Count;
-            row.PointerMoved += (_, _) =>
-            {
-                if (_paletteSelectedIndex != index)
-                    SetPaletteSelection(index, scrollIntoView: false);
-            };
-            row.PointerPressed += (_, e) =>
-            {
-                if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed)
-                {
-                    _palettePressedIndex = index;
-                    SetPaletteSelection(index, scrollIntoView: false);
-                }
-            };
-            row.PointerReleased += (_, e) =>
-            {
-                if (e.InitialPressMouseButton != MouseButton.Left || _palettePressedIndex != index)
-                    return;
-                _palettePressedIndex = -1;
-                SetPaletteSelection(index, scrollIntoView: false);
-            };
-            row.Click += async (_, _) =>
-            {
-                if (_paletteSelectedIndex != index)
-                    SetPaletteSelection(index, scrollIntoView: false);
-                await ExecuteSelectedPaletteCommandAsync();
-            };
-            list.Children.Add(row);
-            _paletteRows.Add((row, accent));
-        }
-
+        var reuseRows = _paletteRowCache.TryGetValue(mode, out var activeRows) &&
+                        ReferenceEquals(_commandPaletteList, activeRows.Panel) &&
+                        activeRows.Rows.Count == entries.Count &&
+                        entries.Count > 0 &&
+                        PaletteEntriesMatch(activeRows.Entries, entries);
+        if (!reuseRows)
+            ShowPaletteRows(mode, entries);
+        _palettePressedRow = null;
+        if (reuseRows)
+            PaletteTrace($"rows reused count={_paletteRows.Count}");
         if (_paletteRows.Count == 0)
         {
             var text = message ?? mode switch
@@ -1953,7 +2859,7 @@ public partial class MainWindow
                 PaletteMode.Files => _quickAccessIndexing ? "Indexing files…" : "No matching files",
                 _ => "No results",
             };
-            list.Children.Add(new TextBlock { Text = text, Foreground = MutedTextBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 14) });
+            _commandPaletteList!.Children.Add(new TextBlock { Text = text, Foreground = MutedTextBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 14) });
         }
 
         _paletteSelectedIndex = -1;
@@ -1964,13 +2870,55 @@ public partial class MainWindow
         string? statusText = null;
         if (mode == PaletteMode.Files && _quickAccessIndexing)
             statusText = "Indexing workspace files…";
-        else if (_paletteRows.Count > 0 && totalMatches > _filteredPaletteCommands.Count(entry => entry.Section is "" or "Files"))
-            statusText = $"Showing the first {PaletteMaxResults:N0} of {totalMatches:N0} results. Keep typing to narrow it down.";
+        else if (query.Length > 0 && totalMatches > shownMatches)
+            statusText = $"Showing the first {shownMatches:N0} of {totalMatches:N0} results. Keep typing to narrow it down.";
         if (_commandPaletteStatus is not null)
         {
             _commandPaletteStatus.Text = statusText ?? string.Empty;
             _commandPaletteStatus.IsVisible = statusText is not null;
         }
+    }
+
+    private Control CreatePaletteModeHeader(out TextBlock label)
+    {
+        var bar = new Border
+        {
+            Width = KodoDesignTokens.AccentPillWidth,
+            Height = 14,
+            CornerRadius = new CornerRadius(2),
+            Background = AccentBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        label = new TextBlock
+        {
+            FontSize = KodoDesignTokens.SmallFontSize,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = MutedTextBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(4, 3, 4, 6),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Children = { bar, label },
+        };
+    }
+
+    private void UpdatePaletteModeLabel(PaletteMode mode)
+    {
+        if (_commandPaletteModeLabel is null)
+            return;
+        _commandPaletteModeLabel.Text = mode switch
+        {
+            PaletteMode.Commands => "COMMAND PALETTE",
+            PaletteMode.Symbols => "GO TO SYMBOL",
+            PaletteMode.Line => "GO TO LINE",
+            _ => "QUICK OPEN",
+        };
     }
 
     private Control CreatePaletteSectionHeader(string section, bool first) =>
@@ -2228,6 +3176,16 @@ public partial class MainWindow
         return false;
     }
 
+    private static Button? FindPaletteRow(Visual? source) =>
+        source?.GetSelfAndVisualAncestors().OfType<Button>().FirstOrDefault(button => button.Tag is PaletteCommand);
+
+    private async Task ActivatePaletteRowAsync(int index)
+    {
+        if (_paletteSelectedIndex != index)
+            SetPaletteSelection(index, scrollIntoView: false);
+        await ExecuteSelectedPaletteCommandAsync();
+    }
+
     private async Task ExecuteSelectedPaletteCommandAsync()
     {
         if (_commandPaletteOverlay is null || _paletteSelectedIndex < 0 || _paletteSelectedIndex >= _filteredPaletteCommands.Count)
@@ -2239,20 +3197,23 @@ public partial class MainWindow
             RefreshCommandPaletteResults();
             return;
         }
-        var mode = GetPaletteMode(_commandPaletteSearchBox?.Text, out _);
+        var mode = GetPaletteMode(_commandPaletteSearchBox?.Text, out var paletteQuery);
+        var learnableId = mode == PaletteMode.Commands && command.Id.Length > 0 && !command.KeepOpen ? command.Id : null;
         try
         {
             if (command.KeepOpen)
             {
                 await command.Execute();
                 RefreshCommandPaletteResults();
+                _commandPaletteSearchBox?.Focus();
                 return;
             }
 
             if (mode == PaletteMode.Commands)
             {
-                _recentPaletteCommands.Remove(command.Title);
-                _recentPaletteCommands.Insert(0, command.Title);
+                var key = command.Id.Length > 0 ? command.Id : command.Title;
+                _recentPaletteCommands.Remove(key);
+                _recentPaletteCommands.Insert(0, key);
                 if (_recentPaletteCommands.Count > PaletteMaxRecentCommands)
                     _recentPaletteCommands.RemoveRange(PaletteMaxRecentCommands, _recentPaletteCommands.Count - PaletteMaxRecentCommands);
             }
@@ -2260,6 +3221,20 @@ public partial class MainWindow
             DismissCommandPalette(restoreFocus: false);
             ReleasePaletteFocus();
             await command.Execute();
+            if (command.Confirm is { } confirm)
+            {
+                var confirmation = confirm();
+                if (!string.IsNullOrWhiteSpace(confirmation))
+                    NotifyQuickAccessMessage(confirmation);
+            }
+            if (learnableId is not null)
+            {
+                RecordPaletteCommandSelection(learnableId);
+                RecordPaletteQuerySelection(paletteQuery, learnableId);
+                RememberQuickAccessShortcutHint(command);
+            }
+            if (mode == PaletteMode.Commands && command.Id.Length > 0 && !QuickActionIdentity.IsObservedByExecution(command.Id))
+                RecordObservedAction(command.Id);
             ReleasePaletteFocus();
             Dispatcher.UIThread.Post(ReleasePaletteFocus, Avalonia.Threading.DispatcherPriority.Background);
         }

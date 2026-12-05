@@ -14,6 +14,7 @@ internal sealed class AppSettings
     public const double DefaultCommandPaletteWidth = 520;
 
     public string ThemeName { get; set; } = "Dark";
+    public bool Fluent2ThemeEnabled { get; set; }
     public bool AutoSaveEnabled { get; set; }
     public bool DiscordRichPresenceEnabled { get; set; }
     public bool GitSourceControlEnabled { get; set; }
@@ -25,6 +26,12 @@ internal sealed class AppSettings
     public bool StatusBarFilePathVisible { get; set; } = true;
     public bool WordWrapEnabled { get; set; }
     public bool MinimapVisible { get; set; } = true;
+    public bool QuickActionsEnabled { get; set; } = true;
+    public bool QuickActionsLearningEnabled { get; set; } = true;
+    public bool PaletteLearningEnabled { get; set; } = true;
+    public bool InsightLearningEnabled { get; set; } = true;
+    public bool StickyScrollEnabled { get; set; } = true;
+    public int StickyScrollMaxLines { get; set; } = 5;
     public bool InsightEnabled { get; set; } = true;
     public bool InsightCodeSuggestionsEnabled { get; set; } = true;
     public bool InsightDeadCodeEnabled { get; set; } = true;
@@ -51,7 +58,6 @@ internal sealed class AppSettings
     public bool AutoUpdateAppEnabled { get; set; } = true;
     public bool AutoUpdateAppInBackgroundEnabled { get; set; }
     public string? PreferredTerminalShellId { get; set; }
-    public bool PSReadLinePredictionEnabled { get; set; }
     public bool TerminalVisible { get; set; }
     public double TerminalPanelHeight { get; set; } = DefaultTerminalPanelHeight;
     public double TerminalSidebarWidth { get; set; } = DefaultTerminalSidebarWidth;
@@ -244,7 +250,8 @@ internal enum AppPage
     Settings,
     Extensions,
     Tutorial,
-    WhatsNew
+    WhatsNew,
+    Atlas
 }
 
 internal sealed record TutorialStep(

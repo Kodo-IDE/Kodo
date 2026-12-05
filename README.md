@@ -24,9 +24,9 @@
 
 Kodo is built by [KerbalMissile](https://github.com/KerbalMissile) and [SS-YYC](https://github.com/SS-YYC) around a few simple ideas: your editor should stay out of your way. Quick setup, syntax highlighting via extensions, and zero friction from launch to coding. We want to make coding human again; no bloat, while still giving a good user experience.
 
-**Kodo v2.3.0** redesigns the UI around a shared token system, rebuilds the terminal around an always-visible, resizable sidebar, adds project-aware file icons, ships a much more capable engine for extensions, and introduces KodoIcons - our custom-drawn SVG icon set. Announcement banners can now appear right above the editor for real-time posts from Kodo devs.
+**Kodo v2.4.0** adds Sticky Scroll, bookmarks with their own panel, Quick Actions in the Activity Bar, Signature Help, and a personalization layer built on local, on-device learning. The Command Palette and Quick Open now reuse their overlay and keep result rows between modes, making them **3.5× faster** than v2.3.0, and workspace search reads each file once for a **38% faster** scan.
 
-A fresh Kodo install is **15.4%** of VS Code's initial size (i.e. **84.6%** less disk). In ratio terms, a fresh install of VS Code is **6.48x** bigger. 
+A fresh Kodo install is **14.9%** of VS Code's installed size (i.e. **85.1%** less disk). In ratio terms, a fresh install of VS Code is **6.7×** bigger.
 
 Released under the [GPL-v3.0 license](https://github.com/Kodo-IDE/Kodo/blob/main/LICENSE).
 
@@ -41,17 +41,15 @@ Released under the [GPL-v3.0 license](https://github.com/Kodo-IDE/Kodo/blob/main
 
 ---
 
-## What's New in v2.3.0
+## What's New in v2.4.0
 
-* **Smart File Icons** - project-aware Explorer icons: .NET, Rust, Go, Node, Python, CMake and other project markers get their own labels, as do Git files, licenses, READMEs, changelogs, lockfiles, and folder roles (source, tests, docs, CI, dependencies). Extensions can declare their own labels via `fileIcon` and `fileIcons`.
-* **Extensions, supercharged** - an expanded `ILangRulesProvider` with asynchronous analysis, cancellation, document and workspace context (up to 128 open documents), diagnostic codes, tags, related locations, and diagnostic-aware code actions. Analysis runs in Kodo's isolated Insight worker, and a conformance tool in Kodo-Extension-Template validates your provider before you publish.
-* **UI overhaul** - a unified token system across all of Kodo's surfaces and dialogs, micro-animations (toggleable in Accessibility Settings), a reworked editor toolbar with a Refresh Open Editors button, and settings reorganized into subsections you can find by Search.
-* **Terminal** - redesigned UI: tabs replaced by a sidebar, making the terminal host itself bigger; the sidebar is resizable, including auto-resize on double-click.
-* **The Editor** - the Explorer pane now splits vertically to show the File Explorer and Git Source Control at the same time; the Keyboard Shortcuts dialog is now part of Settings.
-* **Smart build/run** - compiler dialogs reworked to pick up exit codes and adjust the UI accordingly.
-* **Announcement Banners** - real-time banners from Kodo devs above the editor, with optional action buttons; critical banners stay until the announcement is removed.
-* **KodoIcons** - our custom-drawn, standalone SVG icon set now powers the app's UI.
-* **Removals** - the Encoding, Line Ending, and Tab Size dialogs are gone; those actions now live in the command palette.
+* **Sticky Scroll** - the class or structure you're working inside stays pinned to the top of the editor while you scroll, and clicking it takes you back to it.
+* **Bookmarks** - mark the lines you want to return to, label them, and jump between them across files.
+* **Quick Actions** - a short list of actions that fit what you're doing right now, run with `Ctrl + .`.
+* **Insight** - Kodo understands the code you're working in well enough to navigate it, flag problems and offer fixes.
+* **Learning that stays on your device** - Kodo learns from the actions you actually complete and adapts Quick Actions and search ordering to match. That learning lives in a local file, and you can review, disable or reset it in Settings at any time.
+* **A faster, smoother editor** - the Command Palette, project search and startup are noticeably quicker, and the interface has been polished throughout.
+* **Fluent 2 preview** - try Avalonia's next-generation theme engine from Appearance Settings.
 
 ---
 
@@ -60,13 +58,16 @@ Released under the [GPL-v3.0 license](https://github.com/Kodo-IDE/Kodo/blob/main
 | Feature                             | Description                                                                                             |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | 🧩 **Extension Marketplace**        | Install languages, themes, and **plugins** via `.kox` files and **compilers** via standalone installers |
-| 🔍 **Insight**                      | Code completion, error detection, and dead-code highlighting - configurable per file type               |
+| 🔍 **Insight**                      | Code completion, error detection and dead-code highlighting, plus on-device learning for Quick Actions and Command Palette ordering, reviewable in Settings → Insight - configurable per file type |
 | 🔨 **Build / Run**                  | Compile and run projects from within Kodo with custom commands                                          |
 | 🧑‍💻 **Integrated Terminal**       | Run code from within Kodo, no extra terminal needed                                                     |
 | 🎨 **Themes**                       | Built-in Dark, Light, and System Default modes + custom extension themes                                |
 | 🗂️ **Smart File Icons**          | Project markers, repo files, READMEs and folder roles get their own Explorer labels; extensions can declare theirs too |
 | 📁 **Folder Support**               | Browse, auto-refresh, and resize the file explorer; rename inline; split vertically with Git Source Control           |
 | 🔎 **Search**                       | Find in file, file-name search, and project-wide search (`Ctrl+Shift+F`)                                |
+| 📌 **Bookmarks**                    | Bookmark lines, label them, jump across files, and track them on the minimap                            |
+| 🧷 **Sticky Scroll**                | Nested classes and structures stay pinned at the top while you scroll                                    |
+| ⚡ **Quick Actions**                 | Context-aware actions in the Activity Bar - run the top one with `Ctrl + .`                              |
 | ⌘ **Command Palette**                | Open files, run commands, navigate to lines and symbols, and run plugin commands                        |
 | ↔ **Split Editor**                   | Edit two files side by side with independent editor groups                                                |
 | 🌿 **Git Source Control**            | Review repository changes and use Git tools from the native Integrations UI                              |
@@ -87,13 +88,15 @@ Released under the [GPL-v3.0 license](https://github.com/Kodo-IDE/Kodo/blob/main
 
 ## Benchmarks
 
-| Benchmark | Kodo Result | VS Code Result | Kodo's Advantage |
-|---|---:|---:|---|
-| Private Memory (Welcome Idle) | **241 MB** | 2,213 MB | ~89% less private memory |
-| Large Project Memory (2,501 files / 51 MB) | **~292 MB WS** | ~2.2 GB WS | ~87% less working-set memory |
-| Idle CPU | **1.9–2.1%** | 16.5% | ~8× lower measured CPU usage |
+Measured on the same Windows machine with clean profiles and the same project, 26 November 2026. Kodo numbers come from the v2.4.0 release build.
 
-These results were gathered from the same machine, opening the same project during our benchmarks.
+| Benchmark | Kodo v2.4.0 | VS Code | Result |
+|---|---:|---:|---|
+| Fresh install on disk | **176 MB** | 1,186 MB | **6.7× smaller** |
+| Private memory, welcome screen | **223 MB** | 1,035 MB | **78% less** |
+| Working set, 12,000-file project | **314 MB** | 1,127 MB | **72% less** |
+
+Memory figures are medians of 3 trials, with the welcome screen open and with the 12,000-file project loaded. Install sizes exclude runtime caches created on first launch.
 
 ---
 

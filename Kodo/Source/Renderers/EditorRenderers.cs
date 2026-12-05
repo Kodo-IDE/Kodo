@@ -491,7 +491,7 @@ internal sealed class DeadCodeHighlightRenderer : IBackgroundRenderer
         foreach (var index in _candidates)
         {
             var span = _spans[index];
-            if (offset >= span.StartOffset && offset <= span.StartOffset + span.Length)
+            if (offset >= span.StartOffset && offset < span.StartOffset + span.Length)
                 return span.Reason;
         }
         return null;

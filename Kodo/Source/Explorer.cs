@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -277,6 +276,11 @@ public partial class MainWindow
             SavePaneViewState(_activeEditorPane, EditorTextBox);
             return;
         }
+        if (!ReferenceEquals(tab.Document, document))
+        {
+            SavePaneViewState(_activeEditorPane, EditorTextBox);
+            return;
+        }
         var viewState = tab.GetViewState(_activeEditorPane.Id);
         tab.Document = document;
         tab.Content = string.Empty;
@@ -308,6 +312,8 @@ public partial class MainWindow
         CancelInactiveTabDiagnosticScan(tab);
         if (IsSplitScreenVisible && !CanDisplayInEditorPane(tab))
             CloseSplitEditor();
+        if (preserveCurrentState)
+            SaveCurrentEditorStateIntoTab();
         MoveTabToActivePane(tab, preserveOtherPaneMembership);
         AddTabToPane(_activeEditorPane, tab);
         var activateWatch = System.Diagnostics.Stopwatch.StartNew();
@@ -321,6 +327,7 @@ public partial class MainWindow
 
         if (ReferenceEquals(ActiveEditorTab, tab))
         {
+            EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
             if (scheduleContentLoad && !IsImagePreviewFile(tab.Path) &&
                 (tab.Document is null || !ReferenceEquals(EditorTextBox.Document, tab.Document) ||
                  tab.Document.TextLength == 0))
@@ -343,8 +350,6 @@ public partial class MainWindow
 
         CloseCompletionWindow();
         ClosePendingAutoCloseUndoGroup();
-        if (preserveCurrentState)
-            SaveCurrentEditorStateIntoTab();
         ActiveEditorTab = tab;
         ImageZoomLevel = tab.GetViewState(_activeEditorPane.Id).ImageZoomLevel;
         _activeTabVersion++;
@@ -420,6 +425,7 @@ public partial class MainWindow
         }
         finally
         {
+            RecoverBlankActiveTabContent(tab, activationVersion, activationPane);
             KodoDiagnostics.ReportSlowStage(
                 "tab content activation total",
                 (long)System.Diagnostics.Stopwatch.GetElapsedTime(activationStartedAt).TotalMilliseconds,
@@ -428,17 +434,30 @@ public partial class MainWindow
         }
     }
 
+    private void RecoverBlankActiveTabContent(EditorTab tab, int activationVersion, EditorPaneState activationPane)
+    {
+        if (tab.IsUntitled || tab.IsDirty || _corruptedTabs.Contains(tab) || IsImagePreviewFile(tab.Path)) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsTabActivationCurrent(tab, activationVersion, activationPane)) return;
+            if (GetEditorForPane(activationPane).Document is not { TextLength: 0 }) return;
+            if (TryGetFileLength(tab.Path) <= 0) return;
+            KodoDiagnostics.LogDebug($"Recovering blank active editor for '{tab.Path}'");
+            _ = EnsurePaneDocumentHasContentAsync(activationPane, tab);
+        }, DispatcherPriority.Background);
+    }
+
     private async Task SetEditorTabContentAsync(EditorTab tab, int activationVersion, EditorPaneState activationPane)
     {
         if (!IsTabActivationCurrent(tab, activationVersion, activationPane)) return;
         await ClearLspFoldingsAsync();
         if (!IsTabActivationCurrent(tab, activationVersion, activationPane)) return;
 
-        var tabDocument = IsImagePreviewFile(_currentFilePath) ? null : tab.Document;
+        var tabDocument = IsImagePreviewFile(tab.Path) ? null : tab.Document;
         if (tabDocument is not null)
             SetEditorContent(tabDocument, preserveUndoHistory: true);
         else
-            await SetEditorContentAsync(IsImagePreviewFile(_currentFilePath) ? string.Empty : tab.Content, activationVersion, activationPane, tab);
+            await SetEditorContentAsync(IsImagePreviewFile(tab.Path) ? string.Empty : tab.Content, activationVersion, activationPane, tab);
         if (!IsTabActivationCurrent(tab, activationVersion, activationPane)) return;
         if (!tab.IsUntitled && !IsImagePreviewFile(tab.Path))
             await EnsurePaneDocumentHasContentAsync(activationPane, tab);
@@ -460,7 +479,7 @@ public partial class MainWindow
                 !ReferenceEquals(EditorTextBox.Document, activeDocument) || !ReferenceEquals(activeDocument.Version, documentVersion)) return;
             tab.IndentationDetectionVersion = documentVersion;
         }
-        if (!tab.IsUntitled && !IsImagePreviewFile(_currentFilePath))
+        if (!tab.IsUntitled && !IsImagePreviewFile(tab.Path))
             ApplyIndentationForContent(tab.DetectedIndentation);
         var viewState = tab.GetViewState(_activeEditorPane.Id);
         EditorTextBox.TextArea.Caret.Offset = Math.Clamp(viewState.CaretOffset, 0, EditorTextBox.Document.TextLength);
@@ -531,12 +550,6 @@ public partial class MainWindow
 
         if (!closingActiveTab)
         {
-            if (tabIsInHiddenSecondaryPane)
-            {
-                var nextIndex = Math.Min(Math.Max(0, otherPaneTabIndex), _secondaryEditorPane.Tabs.Count - 1);
-                var replacementTab = _secondaryEditorPane.Tabs.Count > 0 ? _secondaryEditorPane.Tabs[nextIndex] : null;
-                SetOtherPaneTab(_secondaryEditorPane, replacementTab);
-            }
             RefreshState(fullRefresh: true);
             return;
         }
@@ -620,47 +633,49 @@ public partial class MainWindow
 
         if (pane.ActiveTab is { } currentActive && ReferenceEquals(editor.Document, currentActive.Document))
             SavePaneViewState(pane, editor);
-        var otherPane = ReferenceEquals(pane, _editorPane) ? _secondaryEditorPane : _editorPane;
-        if (pane.ActiveTab is { } previous && !ReferenceEquals(previous, otherPane.ActiveTab))
-            previous.IsSelected = false;
-        pane.ActiveTab = tab;
-        if (tab is not null)
+        if (tab is not null && !pane.Tabs.Contains(tab))
             AddTabToPane(pane, tab);
+        pane.ActiveTab = tab;
         RefreshPanePreviewState(pane);
         RestorePaneImageScrollOffset(pane, tab);
         RefreshPaneTabSelection();
-        if (tab is not null)
+
+        if (tab is null)
         {
-            if (IsSplitScreenVisible || !ReferenceEquals(pane, _secondaryEditorPane))
-                tab.IsSelected = true;
-            if ((IsSplitScreenVisible || !ReferenceEquals(pane, _secondaryEditorPane)) && tab.Document is null)
-            {
-                tab.Document = new AvaloniaEdit.Document.TextDocument(tab.Content);
-                tab.Content = string.Empty;
-            }
+            AssignPaneDocumentWithoutDirtyTracking(editor, new AvaloniaEdit.Document.TextDocument(string.Empty));
+            ApplyPaneSyntaxHighlighting(pane, editor, null);
+            OnPropertyChanged(nameof(PrimaryPaneBreadcrumbText));
+            OnPropertyChanged(nameof(SecondaryPaneBreadcrumbText));
+            OnPropertyChanged(nameof(SecondaryPaneSelectedTab));
+            QueueLspPresentationRefresh();
+            return;
         }
 
-        AssignPaneDocumentWithoutDirtyTracking(editor, IsSplitScreenVisible || !ReferenceEquals(pane, _secondaryEditorPane)
-            ? tab?.Document ?? new AvaloniaEdit.Document.TextDocument(string.Empty)
-            : new AvaloniaEdit.Document.TextDocument(string.Empty));
-        if (IsSplitScreenVisible && !ReferenceEquals(pane, _activeEditorPane) && tab is { IsUntitled: false } &&
+        EnsurePaneTabDocument(tab);
+        AssignPaneDocumentWithoutDirtyTracking(editor, tab.Document ?? new AvaloniaEdit.Document.TextDocument(string.Empty));
+        if (IsSplitScreenVisible && !ReferenceEquals(pane, _activeEditorPane) && !tab.IsUntitled &&
             !IsImagePreviewFile(tab.Path) && (tab.Document is null || tab.Document.TextLength == 0) &&
             TryGetFileLength(tab.Path) > 0)
             _ = RestoreInactivePaneDocumentAsync(pane, editor, tab);
         ApplyPaneSyntaxHighlighting(pane, editor, tab);
-        if (tab is not null)
-        {
-            var viewState = tab.GetViewState(pane.Id);
-            editor.TextArea.Caret.Offset = Math.Clamp(viewState.CaretOffset, 0, editor.Document.TextLength);
-            editor.ScrollToLine(Math.Clamp(viewState.TopLineNumber, 1, editor.Document.LineCount));
-            RestorePaneScrollOffset(pane, tab, editor);
-        }
+        SyncPaneCaretAndScroll(pane, editor, tab);
+        RestorePaneScrollOffset(pane, tab, editor);
+        if (!tab.IsUntitled && !tab.IsDirty && !_corruptedTabs.Contains(tab) && !IsImagePreviewFile(tab.Path) &&
+            IsEffectivelyEmptyRestoredDocument(editor.Document))
+            _ = EnsurePaneDocumentHasContentAsync(pane, tab);
         OnPropertyChanged(nameof(PrimaryPaneBreadcrumbText));
         OnPropertyChanged(nameof(SecondaryPaneBreadcrumbText));
         OnPropertyChanged(nameof(SecondaryPaneSelectedTab));
         QueueLspPresentationRefresh();
-        if (tab is { IsUntitled: false } && !string.IsNullOrWhiteSpace(tab.Path) && !ReferenceEquals(tab, ActiveEditorTab))
+        if (!tab.IsUntitled && !string.IsNullOrWhiteSpace(tab.Path) && !ReferenceEquals(tab, ActiveEditorTab))
             UpdateInactiveTabDiagnosticsForFile(tab.Path);
+    }
+
+    private static EditorTab? NearestPaneTab(EditorPaneState pane, int index)
+    {
+        if (pane.Tabs.Count == 0)
+            return null;
+        return pane.Tabs[Math.Clamp(index, 0, pane.Tabs.Count - 1)];
     }
 
     private async Task RestoreInactivePaneDocumentAsync(EditorPaneState pane, AvaloniaEdit.TextEditor editor, EditorTab tab)
@@ -746,8 +761,51 @@ public partial class MainWindow
             }
         }
 
+        RecordClosedTab(tab);
         CloseTab(tab);
         return true;
+    }
+
+    private readonly List<ClosedEditorTabEntry> _closedEditorTabs = new();
+
+    private sealed class ClosedEditorTabEntry
+    {
+        public string Path { get; init; } = string.Empty;
+        public EditorPaneState Pane { get; init; } = null!;
+    }
+
+    private void RecordClosedTab(EditorTab tab)
+    {
+        if (tab.IsUntitled || string.IsNullOrWhiteSpace(tab.Path)) return;
+        var pane = IsSplitScreenVisible && ReferenceEquals(_secondaryEditorPane.ActiveTab, tab)
+            ? _secondaryEditorPane
+            : _editorPane;
+        _closedEditorTabs.RemoveAll(entry => FileSystemPaths.Equals(entry.Path, tab.Path));
+        _closedEditorTabs.Add(new ClosedEditorTabEntry { Path = tab.Path, Pane = pane });
+        if (_closedEditorTabs.Count > 12) _closedEditorTabs.RemoveAt(0);
+    }
+
+    private async void ReopenClosedTabMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_closedEditorTabs.Count == 0)
+        {
+            NotifyQuickAccessMessage("No recently closed files.");
+            return;
+        }
+
+        var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
+        var index = _closedEditorTabs.FindLastIndex(entry => ReferenceEquals(entry.Pane, pane));
+        if (index < 0) index = _closedEditorTabs.Count - 1;
+
+        var entry = _closedEditorTabs[index];
+        _closedEditorTabs.RemoveAt(index);
+        if (!File.Exists(entry.Path))
+        {
+            NotifyQuickAccessMessage($"{Path.GetFileName(entry.Path)} no longer exists.");
+            return;
+        }
+
+        await OpenFileFromPathAsync(entry.Path, entry.Pane);
     }
 
     private void RestoreAfterClosePrompt(EditorPaneState savePane, EditorPaneState originalPane, EditorTab? originalTab, EditorTab closingTab)
@@ -795,15 +853,24 @@ public partial class MainWindow
             AddRecentFile(path);
             NavigateTo(AppPage.Editor);
             destinationPane = ResolveEditorPaneForOpen(destinationPane);
+            if (!_editorPane.Tabs.Contains(existingTab) && !_secondaryEditorPane.Tabs.Contains(existingTab))
+                AddTabToPane(destinationPane, existingTab);
             if (!ReferenceEquals(_activeEditorPane, destinationPane))
                 ActivateEditorPane(destinationPane, focusEditor: false);
             if (!ReferenceEquals(destinationPane.ActiveTab, existingTab))
                 ActivateTab(existingTab, scheduleContentLoad: false, preserveOtherPaneMembership: preserveExistingPaneMembership);
+            else
+                EnsurePaneEditorShowsActiveTab(destinationPane, GetEditorForPane(destinationPane));
             var activationVersion = _activeTabVersion;
             var targetEditor = GetEditorForPane(destinationPane);
-            if (!IsImagePreviewFile(path) &&
-                (existingTab.Document is null || !ReferenceEquals(targetEditor.Document, existingTab.Document)))
+            var needsContentReload = !IsImagePreviewFile(path) &&
+                (existingTab.Document is null ||
+                 !ReferenceEquals(targetEditor.Document, existingTab.Document) ||
+                 (existingTab.Document.TextLength == 0 && TryGetFileLength(path) > 0));
+            if (needsContentReload)
                 await SetEditorTabContentSafelyAsync(existingTab, activationVersion, destinationPane);
+            else
+                RedrawPaneEditor(targetEditor);
             return;
         }
 
@@ -858,6 +925,8 @@ public partial class MainWindow
             AddRecentFile(path);
             NavigateTo(AppPage.Editor);
             destinationPane = ResolveEditorPaneForOpen(destinationPane);
+            if (!_editorPane.Tabs.Contains(loadedExistingTab) && !_secondaryEditorPane.Tabs.Contains(loadedExistingTab))
+                AddTabToPane(destinationPane, loadedExistingTab);
             if (!ReferenceEquals(_activeEditorPane, destinationPane))
                 ActivateEditorPane(destinationPane, focusEditor: false);
             ActivateTab(loadedExistingTab, preserveOtherPaneMembership: preserveExistingPaneMembership);
@@ -1183,18 +1252,7 @@ public partial class MainWindow
         _suppressExplorerWidthRefresh = true;
         try
         {
-            FileTreeItems.CollectionChanged -= FileTreeItems_CollectionChanged;
-            try
-            {
-                FileTreeItems.Clear();
-                foreach (var item in items)
-                    FileTreeItems.Add(item);
-            }
-            finally
-            {
-                FileTreeItems.CollectionChanged += FileTreeItems_CollectionChanged;
-            }
-            FileTreeItems_CollectionChanged(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+            MergeFileTreeItems(items);
             OnPropertyChanged(nameof(FileTreeItems));
         }
         finally
@@ -1203,6 +1261,68 @@ public partial class MainWindow
             OnPropertyChanged(nameof(ExplorerPanelWidth));
         }
         UpdateFileTreeErrorCountsForOpenTabs();
+    }
+
+    private void MergeFileTreeItems(IReadOnlyList<FileTreeItem> items)
+    {
+        var existing = new Dictionary<string, FileTreeItem>(FileSystemPaths.Comparer);
+        foreach (var item in FileTreeItems)
+            existing[item.FullPath] = item;
+
+        var desired = new FileTreeItem[items.Count];
+        var retained = new HashSet<FileTreeItem>();
+        var reused = 0;
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            var incoming = items[i];
+            if (existing.TryGetValue(incoming.FullPath, out var current) &&
+                current.IsDirectory == incoming.IsDirectory &&
+                current.Depth == incoming.Depth)
+            {
+                current.Name = incoming.Name;
+                current.IconText = incoming.IconText;
+                if (current.IsExpanded != incoming.IsExpanded)
+                    current.IsExpanded = incoming.IsExpanded;
+                desired[i] = current;
+                reused++;
+            }
+            else
+            {
+                desired[i] = incoming;
+            }
+
+            retained.Add(desired[i]);
+        }
+
+        if (reused == 0)
+        {
+            FileTreeItems.Clear();
+            foreach (var item in desired)
+                FileTreeItems.Add(item);
+            return;
+        }
+
+        for (var i = FileTreeItems.Count - 1; i >= 0; i--)
+        {
+            if (!retained.Contains(FileTreeItems[i]))
+                FileTreeItems.RemoveAt(i);
+        }
+
+        for (var i = 0; i < desired.Length; i++)
+        {
+            if (i < FileTreeItems.Count && ReferenceEquals(FileTreeItems[i], desired[i]))
+                continue;
+
+            var index = FileTreeItems.IndexOf(desired[i]);
+            if (index >= 0)
+                FileTreeItems.Move(index, i);
+            else
+                FileTreeItems.Insert(i, desired[i]);
+        }
+
+        while (FileTreeItems.Count > desired.Length)
+            FileTreeItems.RemoveAt(FileTreeItems.Count - 1);
     }
 
     private void UpdateFileTreeErrorCount(string? filePath, int errors)
@@ -1779,9 +1899,14 @@ public partial class MainWindow
             }
 
             var fallbackDir = Directory.Exists(path) ? path : Path.GetDirectoryName(path) ?? path;
-            if (OperatingSystem.IsLinux())
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             {
-                Process.Start(new ProcessStartInfo { FileName = "xdg-open", Arguments = $"\"{fallbackDir}\"", UseShellExecute = false });
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = OperatingSystem.IsMacOS() ? "open" : "xdg-open",
+                    Arguments = $"\"{fallbackDir}\"",
+                    UseShellExecute = false
+                });
                 return;
             }
 
@@ -1940,7 +2065,8 @@ public partial class MainWindow
         var directory = Path.GetDirectoryName(tab.Path);
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return;
 
-        CreateTerminalSession(workingDirectoryOverride: directory);
+        if (CreateTerminalSession(workingDirectoryOverride: directory))
+            RecordObservedAction("cmd.open-active-file-folder-in-terminal");
     }
 
     private async Task CreateExplorerEntryAsync(string directory, string baseName, string? ext, bool isFile)
@@ -2043,7 +2169,8 @@ public partial class MainWindow
         var directory = item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath);
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return;
 
-        CreateTerminalSession(workingDirectoryOverride: directory);
+        if (CreateTerminalSession(workingDirectoryOverride: directory))
+            RecordObservedAction("cmd.open-active-file-folder-in-terminal");
     }
 
     private void CopyFileNameMenuItem_OnClick(object? sender, RoutedEventArgs e)

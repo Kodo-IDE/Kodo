@@ -113,12 +113,14 @@ public partial class MainWindow
 
     private void NotifySettingsSearchChanged()
     {
-        var cards = SettingsCardsPanel.Children
+        if (FindSettingsControl<StackPanel>("SettingsCardsPanel") is not { } settingsCards)
+            return;
+        var cards = settingsCards.Children
             .OfType<Control>()
             .Where(c => c.Name != "SettingsSearchEmptyPlaceholder" &&
                         (c.Name is null || !c.Name.StartsWith("SectionHeader", StringComparison.Ordinal)))
             .ToList();
-        var headers = SettingsCardsPanel.Children
+        var headers = settingsCards.Children
             .OfType<Control>()
             .Where(c => c.Name?.StartsWith("SectionHeader", StringComparison.Ordinal) == true)
             .ToList();
@@ -422,6 +424,7 @@ public partial class MainWindow
 
     private async void OpenSearchResult(SearchResultItem result)
     {
+        StartupTrace.Interaction("search", 0, $"result opening path={Path.GetFileName(result.Path)}");
         var targetPane = _activeEditorPane;
         var query = FindText;
         await OpenFileFromPathAsync(result.Path, targetPane);
@@ -434,9 +437,21 @@ public partial class MainWindow
             var lineNumber = Math.Clamp(result.LineNumber, 1, doc.LineCount);
             var line = doc.GetLineByNumber(lineNumber);
             var documentVersion = doc.Version;
-            var matchOffset = string.IsNullOrEmpty(query)
-                ? -1
-                : doc.GetText(line.Offset, line.Length).IndexOf(query, StringComparison.OrdinalIgnoreCase);
+            var lineText = doc.GetText(line.Offset, line.Length);
+            (int Offset, int Length) match = (-1, 0);
+            if (!string.IsNullOrEmpty(query))
+            {
+                match = SearchEngine.FindNextMatch(
+                    lineText,
+                    query,
+                    0,
+                    true,
+                    IsSearchMatchCaseEnabled ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase,
+                    IsSearchWholeWordEnabled,
+                    BuildFindRegex());
+            }
+            var matchOffset = match.Offset;
+            match.Length = match.Offset >= 0 ? match.Length : 0;
 
             Dispatcher.UIThread.Post(() =>
             {
@@ -446,10 +461,10 @@ public partial class MainWindow
                     return;
                 var caretOffset = matchOffset >= 0 ? line.Offset + matchOffset : line.Offset;
                 destinationEditor.TextArea.Caret.Offset = caretOffset;
-                if (matchOffset >= 0 && !string.IsNullOrEmpty(query))
+                if (matchOffset >= 0 && match.Length > 0)
                 {
                     destinationEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(
-                        destinationEditor.TextArea, caretOffset, caretOffset + query.Length);
+                        destinationEditor.TextArea, caretOffset, caretOffset + match.Length);
                 }
                 else
                 {
@@ -485,8 +500,10 @@ public partial class MainWindow
         await OpenPathInSystemExplorer(result.Path, selectItem: true);
     }
 
-    private void OpenSearchPanel(SearchMode mode)
+    private void OpenSearchPanel(SearchMode mode, bool recordObservation = true)
     {
+        _searchPanelOpenedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        StartupTrace.Interaction("search", 0, $"open requested mode={mode} allowed={CanShowSearchPanelForMode(mode)}");
         if (!CanShowSearchPanelForMode(mode))
             return;
 
@@ -507,8 +524,13 @@ public partial class MainWindow
         if (mode == SearchMode.FindInFile)
             UpdateFindHighlights();
         else
+        {
+            SearchTraceStage("panel ready");
             _ = RunActiveSearchAsync();
+        }
         FocusSearchInput();
+        if (recordObservation)
+            RecordObservedAction(mode == SearchMode.FindInFile ? "FindInFile" : "ProjectSearch");
     }
 
     private void ToggleSearchPanel(SearchMode mode)
@@ -672,11 +694,11 @@ public partial class MainWindow
         if (_historyIndex < 0)
         {
             _savedFindText = FindText ?? string.Empty;
-            _historyIndex = direction < 0 ? 0 : history.Count - 1;
+            _historyIndex = 0;
         }
         else
         {
-            _historyIndex += direction;
+            _historyIndex -= direction;
         }
 
         if (_historyIndex < 0)
@@ -834,6 +856,11 @@ public partial class MainWindow
         var includeFilter = IsProjectSearchMode ? SearchIncludeFilter : null;
         var excludeFilter = IsProjectSearchMode ? SearchExcludeFilter : null;
         var sw = Stopwatch.StartNew();
+        var cacheSw = new Stopwatch();
+        var scanSw = new Stopwatch();
+        long cacheDoneTicks = 0, scanDoneTicks = 0;
+        long rulesMs = -1, enumMs = -1;
+        var scannedFiles = 0;
 
         List<SearchResultItem> results;
         bool truncated = false;
@@ -843,18 +870,38 @@ public partial class MainWindow
             {
                 results = await Task.Run(() =>
                 {
+                    cacheSw.Restart();
                     var cache = GetOrBuildSearchCache(folderPath, includeFilter, excludeFilter);
-                    return SearchEngine.SearchFilesByName(FindText, folderPath, matchCase, useRegex, cache.Files, token,
+                    cacheSw.Stop();
+                    cacheDoneTicks = Stopwatch.GetTimestamp();
+                    rulesMs = cache.RulesMs;
+                    enumMs = cache.EnumMs;
+                    scannedFiles = cache.Files.Count;
+                    scanSw.Restart();
+                    var found = SearchEngine.SearchFilesByName(FindText, folderPath, matchCase, useRegex, cache.Files, token,
                         progress => loading.Report(progress));
+                    scanSw.Stop();
+                    scanDoneTicks = Stopwatch.GetTimestamp();
+                    return found;
                 }, token);
             }
             else
             {
                 var (projectResults, wasTruncated) = await Task.Run(() =>
                 {
+                    cacheSw.Restart();
                     var cache = GetOrBuildSearchCache(folderPath, includeFilter, excludeFilter);
-                    return SearchProjectForText(FindText, folderPath, matchCase, wholeWord, useRegex, cache.Files, token,
+                    cacheSw.Stop();
+                    cacheDoneTicks = Stopwatch.GetTimestamp();
+                    rulesMs = cache.RulesMs;
+                    enumMs = cache.EnumMs;
+                    scannedFiles = cache.Files.Count;
+                    scanSw.Restart();
+                    var found = SearchProjectForText(FindText, folderPath, matchCase, wholeWord, useRegex, cache.Files, token,
                         progress => loading.Report(progress));
+                    scanSw.Stop();
+                    scanDoneTicks = Stopwatch.GetTimestamp();
+                    return found;
                 }, token);
                 results = projectResults;
                 truncated = wasTruncated;
@@ -877,8 +924,15 @@ public partial class MainWindow
         foreach (var item in results)
             _searchResults.Add(item);
         RebuildDisplayItems();
+        SearchTraceStage($"cache built cache={cacheSw.ElapsedMilliseconds}ms rules={rulesMs}ms enum={enumMs}ms files={scannedFiles}", cacheDoneTicks);
+        SearchTraceStage($"scan done scan={scanSw.ElapsedMilliseconds}ms", scanDoneTicks);
+        SearchTraceStage("display built");
         AddToHistory(FindText);
         SearchStatusText = BuildSearchStatusText(results.Count, truncated, sw.Elapsed);
+        var sinceOpenMs = _searchPanelOpenedTimestamp == 0
+            ? -1L
+            : (long)((System.Diagnostics.Stopwatch.GetTimestamp() - _searchPanelOpenedTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+        StartupTrace.Interaction("search", sinceOpenMs, $"results ready count={results.Count} truncated={truncated} query={FindText}");
         IsSearchBusy = false;
     }
 
@@ -902,7 +956,7 @@ public partial class MainWindow
         return text;
     }
 
-    private (List<string> Files, SearchIgnoreRules Rules) GetOrBuildSearchCache(string root, string? includeFilter = null, string? excludeFilter = null)
+    private (List<string> Files, SearchIgnoreRules Rules, long RulesMs, long EnumMs) GetOrBuildSearchCache(string root, string? includeFilter = null, string? excludeFilter = null)
     {
         var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
         if (_searchFileCache is { } cached &&
@@ -910,17 +964,29 @@ public partial class MainWindow
             string.Equals(cached.Rules.IncludeFilterSnapshot, includeFilter ?? "", StringComparison.Ordinal) &&
             string.Equals(cached.Rules.ExcludeFilterSnapshot, excludeFilter ?? "", StringComparison.Ordinal))
         {
-            return cached;
+            return (cached.Files, cached.Rules, 0, 0);
         }
 
+        var rulesSw = Stopwatch.StartNew();
         var rules = SearchIgnoreRules.Load(root, includeFilter, excludeFilter);
+        rulesSw.Stop();
         rules.RootSnapshot = normalizedRoot;
         rules.IncludeFilterSnapshot = includeFilter ?? "";
         rules.ExcludeFilterSnapshot = excludeFilter ?? "";
         var files = new List<string>();
+        var enumSw = Stopwatch.StartNew();
         SearchEngine.EnumerateProjectFiles(root, files, rules);
+        enumSw.Stop();
         _searchFileCache = (files, rules);
-        return _searchFileCache.Value;
+        return (files, rules, rulesSw.ElapsedMilliseconds, enumSw.ElapsedMilliseconds);
+    }
+
+    private void SearchTraceStage(string stage, long atTimestamp = 0)
+    {
+        var sinceOpenMs = _searchPanelOpenedTimestamp == 0
+            ? -1L
+            : (long)(((atTimestamp > 0 ? atTimestamp : System.Diagnostics.Stopwatch.GetTimestamp()) - _searchPanelOpenedTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+        StartupTrace.Interaction("search", sinceOpenMs, stage);
     }
 
     private static (List<SearchResultItem> Results, bool Truncated) SearchProjectForText(string query, string root, bool matchCase, bool wholeWord, bool useRegex, List<string> files, CancellationToken token, Action<double>? reportProgress = null)
@@ -944,25 +1010,36 @@ public partial class MainWindow
 
         var results = new List<SearchResultItem>();
         var truncated = false;
+        Span<byte> sample = stackalloc byte[8192];
         for (var fileIndex = 0; fileIndex < files.Count; fileIndex++)
         {
             token.ThrowIfCancellationRequested();
             if (fileIndex % 16 == 0)
                 reportProgress?.Invoke((double)fileIndex / Math.Max(1, files.Count));
             var file = files[fileIndex];
-            if (IsImagePreviewFile(file) || IsBinaryContent(file)) continue;
-            try
-            {
-                var fi = new FileInfo(file);
-                if (fi.Length > maxFileBytes) continue;
-                if (fi.Length == 0) continue;
-            }
-            catch { continue; }
+            if (IsImagePreviewFile(file)) continue;
 
             try
             {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024);
+                var length = stream.Length;
+                if (length > maxFileBytes) continue;
+                if (length == 0) continue;
+
+                var sampleRead = stream.Read(sample);
+                var binary = false;
+                for (var i = 0; i < sampleRead; i++)
+                {
+                    if (sample[i] != 0x00) continue;
+                    binary = true;
+                    break;
+                }
+                if (binary) continue;
+                stream.Position = 0;
+
                 var lineNumber = 0;
-                foreach (var line in File.ReadLines(file))
+                using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                while (reader.ReadLine() is { } line)
                 {
                     lineNumber++;
                     if (line.Length > 5000) continue;
@@ -1429,4 +1506,53 @@ public partial class MainWindow
             SearchStatusText = $"{_currentFindMatchIndex + 1} of {total}";
     }
 
+    private async void BookmarkAllSearchResultsMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen || string.IsNullOrWhiteSpace(_currentFolderPath))
+        {
+            ShowStatusBarMessage("Open a folder to bookmark search results.");
+            return;
+        }
+
+        var groups = _searchResults
+            .Where(result => !string.IsNullOrWhiteSpace(result.Path) && result.LineNumber > 0)
+            .GroupBy(result => result.Path, FileSystemPaths.Comparer)
+            .ToList();
+        if (groups.Count == 0)
+        {
+            ShowStatusBarMessage("There are no search results to bookmark.");
+            return;
+        }
+
+        var added = 0;
+        foreach (var group in groups)
+        {
+            var relative = BookmarkService.TryMakeRelativePath(group.Key, _currentFolderPath);
+            if (relative is null) continue;
+
+            string[] lines;
+            try
+            {
+                if (!File.Exists(group.Key) || new FileInfo(group.Key).Length > MaxFileSizeForFullLoad) continue;
+                lines = await File.ReadAllLinesAsync(group.Key);
+            }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogDebug($"Search results could not be read for bookmarks: '{group.Key}'", ex);
+                continue;
+            }
+
+            foreach (var line in group.Select(result => result.LineNumber).Distinct().OrderBy(number => number))
+            {
+                if (line < 1 || line > lines.Length) continue;
+                if (BookmarkService.ToggleBookmark(relative, line, lines[line - 1])) added++;
+            }
+        }
+
+        InvalidateBookmarkMargins();
+        RefreshBookmarksList();
+        ShowStatusBarMessage(added == 0
+            ? "Search results were already bookmarked."
+            : $"Added {added} bookmark{(added == 1 ? string.Empty : "s")} from search results.");
+    }
 }

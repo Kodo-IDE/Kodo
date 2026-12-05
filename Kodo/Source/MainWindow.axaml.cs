@@ -1,14 +1,18 @@
 // Licensed under the GNU GPL-v3.0
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
+using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
@@ -117,9 +121,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private System.Text.Encoding _currentFileEncoding = Kodo.Models.EditorTab.DefaultEncoding;
     private Kodo.Models.LineEnding _currentLineEnding = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
     private string? _currentFolderPath;
+    private string? _statusBarMessage;
     private DiscordRpcClient? _discordRpcClient;
     private readonly DispatcherTimer _autoSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private readonly DispatcherTimer _autoSaveStatusTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly DispatcherTimer _statusBarMessageTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _discordReconnectTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly DispatcherTimer _editorStateRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly DispatcherTimer _wordCountRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
@@ -252,6 +258,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isSplitScreenVisible;
     private int _nextUntitledTabNumber = 1;
     private string? _autoSaveStatusMessage;
+    private bool _autoSaveFailureNoticeShown;
     private bool _isAutoSaveEnabled;
     private bool _isDirty;
     private bool _isSaving;
@@ -275,19 +282,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isRefreshingLatestRelease;
     private bool _isSettingsPageVisible;
     private bool _isExtensionsPageVisible;
+    private bool _isAtlasPageVisible;
     private bool _isTutorialPageVisible;
     private bool _tutorialOpenedFromSettings;
     private bool _isWhatsNewPageVisible;
     private bool _isWhatsNewExpanded;
     private bool _isKeyboardShortcutsExpanded;
-    private bool _isUpdateSplashVisible;
-    private bool _openingSplashShowsReleaseNotes;
+    private bool _isUpdateSplashVisible; private bool _openingSplashShowsReleaseNotes;
     private string _lastSeenVersion = string.Empty;
     private bool _isHomePageVisible;
     private bool _isFileExplorerVisible;
     private bool _isFileTreeExpanded;
     private bool _isStatusBarFilePathVisible = true;
     private bool _isWordWrapEnabled;
+    private bool _isFluent2ThemeEnabled;
+    private Styles? _fluent2CompatStyles;
     private bool _isMinimapVisible = true;
     private bool _isInsightEnabled = true;
     private bool _isInsightCodeSuggestionsEnabled = true;
@@ -336,7 +345,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string _statusBarDiagnosticsText = "No problems";
     private string _statusBarDiagnosticsTooltip = "No problems detected";
     private bool _pendingFullStateRefresh = true;
-    private (string?, string?, int, bool, bool, bool, bool, bool) _lastDiscordPresenceKey;
+    private (string?, string?, int, bool, bool, bool, bool, bool, bool) _lastDiscordPresenceKey;
     private bool _hasDiscordPresenceKey;
     private readonly DateTime _sessionStart = DateTime.UtcNow;
     private bool _isFirstLaunch;
@@ -523,6 +532,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string _userTimezoneOffset = string.Empty;
     private string _userName = string.Empty;
     private bool _isSearchPanelVisible;
+    private long _searchPanelOpenedTimestamp;
     private SearchMode _searchMode = SearchMode.FindInFile;
     private readonly ObservableCollection<SearchResultItem> _searchResults = new();
     private ObservableCollection<SearchDisplayItem> _searchDisplayItems = new();
@@ -564,8 +574,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private EventHandler<TerminalProcessHandle>? _activeSessionExitedHandler;
     private TerminalShellOption? _selectedTerminalShell;
     private bool _isTerminalVisible;
-    private bool _isTerminalSupported = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
-    private bool _isPSReadLinePredictionEnabled;
+    private bool _isTerminalSupported = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
     private double _terminalPanelHeight = AppSettings.DefaultTerminalPanelHeight;
     private bool _isResizingTerminalPanel;
     private double _terminalPanelDragStartPointerY;
@@ -583,6 +592,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string? _deferredPreferredShellId;
     private static readonly IBrush SharedLinkTextBrush = KodoDesignTokens.LinkBrush;
 
+    private readonly object HighlightingCacheLock = new();
+    private static readonly object ContentSniffCacheLock = new();
     private readonly Dictionary<LoadedExtension, KodoHighlightingDefinition> _highlightingCache =
         new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<LoadedExtension, Lazy<CompiledSyntaxProfile>> _compiledSyntaxProfileCache =
@@ -892,20 +903,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
 
             ClearLspSignatureHelpTooltip();
-            var previousTab = _activeEditorPane.ActiveTab;
-            var otherPane = ReferenceEquals(_activeEditorPane, _editorPane)
-                ? _secondaryEditorPane
-                : _editorPane;
-            if (previousTab is not null && !ReferenceEquals(previousTab, otherPane.ActiveTab))
-                previousTab.IsSelected = false;
-
             _activeEditorPane.ActiveTab = value;
             RefreshPanePreviewState(_activeEditorPane);
             RestorePaneImageScrollOffset(_activeEditorPane, value);
             ImageZoomLevel = value?.GetViewState(_activeEditorPane.Id).ImageZoomLevel ?? 1.0;
-
-            if (_activeEditorPane.ActiveTab is not null)
-                _activeEditorPane.ActiveTab.IsSelected = true;
 
             RefreshPaneTabSelection();
             ClearDeadCodeHighlighting();
@@ -942,6 +943,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             : null;
         _activeEditorPane = _editorPane;
         InitializeComponent();
+        StartupTrace.Mark("xaml loaded");
+        RefreshAccentDepthResources();
+        InitializeQuickAccessPlaceholder();
         PrimaryEditorPane.AddHandler(
             InputElement.PointerPressedEvent,
             PrimaryEditorPane_OnPointerPressed,
@@ -952,6 +956,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             SecondaryEditorPane_OnPointerPressed,
             RoutingStrategies.Bubble,
             handledEventsToo: true);
+        SuppressNativeSearchPanel(PrimaryEditorTextBox);
+        SuppressNativeSearchPanel(SecondaryEditorTextBox);
         _editorSession = new EditorDocumentSession(EditorTextBox.Document);
         PrimaryEditorTextBox.DocumentChanged += (_, e) => HandleEditorPaneDocumentChanged(_editorPane, PrimaryEditorTextBox, e.NewDocument);
         SecondaryEditorTextBox.DocumentChanged += (_, e) => HandleEditorPaneDocumentChanged(_secondaryEditorPane, SecondaryEditorTextBox, e.NewDocument);
@@ -989,6 +995,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         EditorTextBox.LineNumbersMargin = new Thickness(8, 0, 8, 0);
         EditorTextBox.FontFamily = KodoFonts.MonoFamily;
         EditorTextBox.TextArea.TextView.Options.AllowScrollBelowDocument = false;
+        EnsureBookmarkMargin(EditorTextBox);
         EditorTextBox.TextArea.TextView.BackgroundRenderers.Add(_indentGuideRenderer);
         EditorTextBox.TextArea.TextView.BackgroundRenderers.Add(_deadCodeHighlightRenderer);
         EditorTextBox.TextArea.TextView.BackgroundRenderers.Add(_errorHighlightRenderer);
@@ -1021,6 +1028,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             UpdateEditorMinimapViewport(PrimaryEditorTextBox, EditorMinimapView);
             QueueLspViewportRefresh();
+            UpdateStickyScrollForPane(GetStickyScrollPane(PrimaryEditorTextBox));
         }, RoutingStrategies.Bubble);
         OpenTabs.CollectionChanged += OpenTabs_CollectionChanged;
         TerminalSessions.CollectionChanged += TerminalSessions_CollectionChanged;
@@ -1036,6 +1044,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ScheduleEditorMinimapRefresh();
         PrimaryEditorTextBox.TextArea.Caret.PositionChanged += (_, _) => EditorCaretPositionChanged(PrimaryEditorTextBox);
         ConfigureSecondaryEditorView();
+        PrimaryEditorTextBox.DocumentChanged += (_, _) => InvalidateStickyScopes();
+        SecondaryEditorTextBox.DocumentChanged += (_, _) => InvalidateStickyScopes();
+        SetupStickyScrollPanes();
+        InvalidateStickyScopes();
         PrimaryEditorTextBox.GotFocus += (_, _) => ActivateEditorPane(_editorPane, focusEditor: false);
         SecondaryEditorTextBox.GotFocus += (_, _) => ActivateEditorPane(_secondaryEditorPane, focusEditor: false);
         PrimaryEditorTextBox.SizeChanged += EditorPaneSizeChanged;
@@ -1073,8 +1085,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SecondaryImageScrollViewer.ScrollChanged += ImageScrollViewer_OnScrollChanged;
         _isFirstLaunch = !File.Exists(SettingsFilePath);
         var settings = LoadSettings();
+        StartupTrace.Mark("settings loaded", $"firstLaunch={_isFirstLaunch}");
         InitializeKeybinds(settings);
-        InitializeKeyboardShortcuts();
+        StartupTrace.Mark("keybinds initialized");
         _requestedThemeName = string.IsNullOrWhiteSpace(settings.ThemeName) ? "Dark" : settings.ThemeName;
         _isAutoSaveEnabled = settings.AutoSaveEnabled;
         _isDiscordRichPresenceEnabled = settings.DiscordRichPresenceEnabled;
@@ -1091,7 +1104,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         KodoDiagnostics.VerboseLoggingEnabled = _isVerboseLoggingEnabled;
         _isStatusBarFilePathVisible = settings.StatusBarFilePathVisible;
         _isWordWrapEnabled = settings.WordWrapEnabled;
+        _isFluent2ThemeEnabled = settings.Fluent2ThemeEnabled;
+        ApplyFluent2CompatStyles(_isFluent2ThemeEnabled);
         _isMinimapVisible = settings.MinimapVisible;
+        _isQuickActionsEnabled = settings.QuickActionsEnabled;
+        InitializeInsightLearning(settings);
+        _isStickyScrollEnabled = settings.StickyScrollEnabled;
+        _stickyScrollMaxLines = Math.Clamp(settings.StickyScrollMaxLines, 1, 5);
         _isInsightEnabled = settings.InsightEnabled;
         _isInsightCodeSuggestionsEnabled = settings.InsightCodeSuggestionsEnabled;
         _isInsightDeadCodeEnabled = settings.InsightDeadCodeEnabled;
@@ -1178,7 +1197,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ? settings.LastOpenedFolderPath
             : null;
         LoadRecentFiles(settings.RecentFiles);
-        _isPSReadLinePredictionEnabled = settings.PSReadLinePredictionEnabled;
         foreach (var pair in settings.CustomRunCommands ?? new Dictionary<string, string>())
             _customRunCommands[pair.Key] = pair.Value;
         foreach (var pair in settings.CustomBuildCommands ?? new Dictionary<string, string>())
@@ -1190,6 +1208,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _deferredPreferredShellId = settings.PreferredTerminalShellId;
         _autoSaveTimer.Tick += AutoSaveTimer_OnTick;
         _autoSaveStatusTimer.Tick += AutoSaveStatusTimer_OnTick;
+        _statusBarMessageTimer.Tick += StatusBarMessageTimer_OnTick;
         _discordReconnectTimer.Tick += DiscordReconnectTimer_OnTick;
         _editorStateRefreshTimer.Tick += EditorStateRefreshTimer_OnTick;
         _wordCountRefreshTimer.Tick += WordCountRefreshTimer_OnTick;
@@ -1209,34 +1228,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _marketplaceRefreshTimer.Tick += MarketplaceRefreshTimer_OnTick;
 
         EnsureExtensionsFolder();
+        StartupTrace.Mark("extensions folder ensured");
         LoadOrScanStartupThemes();
+        StartupTrace.Mark("startup themes loaded");
         ApplyThemeBrushes(_requestedThemeName);
-
-        var extensionStartupLoading = BeginAppLoading("Loading extensions");
-        _initialExtensionScanTask = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(50);
-                var scan = await Task.Run(() => ScanInstalledExtensions()).ConfigureAwait(false);
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    ApplyLoadedExtensionsResult(scan);
-                    RefreshCurrentFileSyntaxHighlighting();
-                }, DispatcherPriority.Background);
-            }
-            catch (Exception ex) { KodoDiagnostics.LogDebug("Deferred LoadExtensions failed", ex); }
-            finally { extensionStartupLoading.Dispose(); }
-        });
+        StartupTrace.Mark("theme brushes applied");
 
         Closed += (_, _) =>
         {
             _lspRefreshDebounceTimer.Stop();
             _findHighlightDebounceTimer.Stop();
         };
-
-        if (_accentColorMode == "kodo" && _hasThemeAccent)
-            _accentColorMode = "theme";
 
         DataContext = this;
         InitializeQuickAccessPlaceholder();
@@ -1249,7 +1251,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Activated += (_, _) => _stallWatchdog.Reset();
         Closing += MainWindow_OnClosing;
         Closed += MainWindow_OnClosed;
+        StartupTrace.Mark("settings applied");
         RefreshState(fullRefresh: true);
+        StartupTrace.Mark("ctor complete");
         KodoDiagnostics.LogDebug($"Startup ctor fast-path: {_startupStopwatch.ElapsedMilliseconds}ms (extensions deferred)");
     }
 
@@ -1312,7 +1316,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _isRefreshingLatestRelease = false;
             RaiseMany(nameof(IsRefreshingLatestRelease), nameof(IsWhatsNewRefreshEnabled), nameof(RefreshLatestReleaseButtonText));
+            AnnounceAppUpdateIfAvailable();
         }
+    }
+
+    private void AnnounceAppUpdateIfAvailable()
+    {
+        if (!IsNewerVersionAvailable) return;
+        var tag = LatestReleaseTag;
+        if (string.IsNullOrWhiteSpace(tag) || string.Equals(tag, _announcedAppUpdateTag, StringComparison.OrdinalIgnoreCase))
+            return;
+        _announcedAppUpdateTag = tag;
+        NotifyAppNotice($"Kodo {tag} is available.");
+    }
+
+    private void NotifyAppNotice(string message)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            NotifyQuickAccessMessage(message);
+            return;
+        }
+        Dispatcher.UIThread.Post(() => NotifyQuickAccessMessage(message));
     }
 
     private async Task FetchAnnouncementsAsync(bool forceNetwork)
@@ -2038,20 +2063,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             const int sampleSize = 8192;
             Span<byte> buffer = stackalloc byte[sampleSize];
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var read = fs.Read(buffer);
-            for (var i = 0; i < read; i++)
+            ReadOnlySpan<byte> sample = buffer[..read];
+            if (StartsWithTextByteOrderMark(sample))
+                return false;
+            foreach (var value in sample)
             {
-                if (buffer[i] == 0x00)
+                if (value == 0x00)
                     return true;
             }
             return false;
         }
         catch
         {
-            return true;
+            return false;
         }
     }
+
+    private static bool StartsWithTextByteOrderMark(ReadOnlySpan<byte> sample) =>
+        sample.Length >= 3 && sample[0] == 0xEF && sample[1] == 0xBB && sample[2] == 0xBF ||
+        sample.Length >= 2 && (sample[0] == 0xFF && sample[1] == 0xFE || sample[0] == 0xFE && sample[1] == 0xFF) ||
+        sample.Length >= 4 && sample[0] == 0x00 && sample[1] == 0x00 && sample[2] == 0xFE && sample[3] == 0xFF;
 
     private static Bitmap? TryLoadImagePreview(string? filePath)
     {
@@ -2344,7 +2377,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_isFileCorrupted == corrupted) return;
         _isFileCorrupted = corrupted;
-        RaiseMany(nameof(IsCorruptedFileViewVisible), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor), nameof(CanShowFindInFile), nameof(CanShowSearchPanel), nameof(IsSearchPanelActive), nameof(CanShowSaveActions), nameof(IsLineEndingVisible), nameof(LineEndingDisplayText), nameof(IsIndentationVisible), nameof(IndentationDisplayText));
+        RaiseMany(nameof(IsCorruptedFileViewVisible), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor), nameof(CanShowFindInFile), nameof(CanShowSearchPanel), nameof(IsSearchPanelActive), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(IsLineEndingVisible), nameof(LineEndingDisplayText), nameof(IsIndentationVisible), nameof(IndentationDisplayText));
     }
 
     private void ConfigureInterpolatedStrings(CompiledSyntaxProfile? syntaxProfile)
@@ -2374,6 +2407,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _isSettingsPageVisible = value;
             OnPropertyChanged();
             RaiseMany(EditorPageVisibilityDependents);
+            if (value) RefreshInsightDashboard();
         }
     }
 
@@ -2384,6 +2418,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             if (_isExtensionsPageVisible == value) return;
             _isExtensionsPageVisible = value;
+            OnPropertyChanged();
+            RaiseMany(EditorPageVisibilityDependents);
+        }
+    }
+
+    public bool IsAtlasPageVisible
+    {
+        get => _isAtlasPageVisible;
+        set
+        {
+            if (_isAtlasPageVisible == value) return;
+            _isAtlasPageVisible = value;
             OnPropertyChanged();
             RaiseMany(EditorPageVisibilityDependents);
         }
@@ -2428,7 +2474,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isHomePageVisible == value) return;
             _isHomePageVisible = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(FileSummaryText), nameof(FilePathText), nameof(LanguageDisplayText), nameof(CanShowSaveActions),
+            RaiseMany(nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(FileSummaryText), nameof(FilePathText), nameof(LanguageDisplayText), nameof(CanShowSaveActions), nameof(CanUseClipboardActions),
                       nameof(IsProjectFileContext),
                       nameof(IsCompilerIconVisible), nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled));
         }
@@ -2607,10 +2653,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame)
             return;
         var (width, delta) = GetFrameGeometry();
+        var wasVisible = frame.IsVisible;
         frame.MinWidth = Math.Min(140, width);
         frame.Width = width;
         frame.IsVisible = width >= 140;
         frame.RenderTransform = new TranslateTransform(delta, 0);
+        if (wasVisible != frame.IsVisible &&
+            _commandPaletteOverlay is { IsVisible: true } &&
+            _commandPaletteUsesOverlaySearchBox != (!IsHomeOrEditorPageVisible || !frame.IsVisible))
+            ReopenCommandPaletteForLayout();
     }
 
     internal void SyncSidebarSplitLayout()
@@ -2619,18 +2670,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         var explorerOn = IsFileExplorerVisible;
         var gitOn = IsGitSourceControlPanelOpen;
-        if (split.RowDefinitions is not { Count: >= 3 } rows)
-            return;
-        var star = new GridLength(1, GridUnitType.Star);
-        var zero = new GridLength(0);
-        var splitOn = explorerOn && gitOn;
-        rows[0].Height = explorerOn ? star : zero;
-        rows[1].Height = splitOn ? GridLength.Auto : zero;
-        rows[2].Height = gitOn ? star : zero;
-        if (split.FindControl<GridSplitter>("SidebarSplitter") is { } splitter)
-            splitter.IsVisible = splitOn;
-        if (split.FindControl<ContentControl>("GitSourcePanelHost") is { } host)
-            host.IsVisible = gitOn;
+        var bookmarksOn = IsBookmarksPanelOpen;
+
+        if (split.FindControl<Border>("BookmarksPanel") is { } bookmarksPanel)
+            Grid.SetRow(bookmarksPanel, bookmarksOn && !gitOn ? 2 : 4);
+
+        if (split.RowDefinitions is { Count: >= 5 } rows)
+        {
+            var star = new GridLength(1, GridUnitType.Star);
+            var zero = new GridLength(0);
+            var auto = GridLength.Auto;
+            var topSplitOn = explorerOn && (gitOn || bookmarksOn);
+            var bottomSplitOn = gitOn && bookmarksOn;
+
+            rows[0].Height = explorerOn ? star : zero;
+            rows[1].Height = topSplitOn ? auto : zero;
+            rows[2].Height = gitOn || (bookmarksOn && !gitOn) ? star : zero;
+            rows[3].Height = bottomSplitOn ? auto : zero;
+            rows[4].Height = bookmarksOn && gitOn ? star : zero;
+
+            if (split.FindControl<GridSplitter>("SidebarSplitter") is { } splitter)
+                splitter.IsVisible = topSplitOn;
+            if (split.FindControl<GridSplitter>("BookmarksSplitter") is { } bookmarksSplitter)
+                bookmarksSplitter.IsVisible = bottomSplitOn;
+            if (split.FindControl<ContentControl>("GitSourcePanelHost") is { } host)
+                host.IsVisible = gitOn;
+        }
+
+        OnPropertyChanged(nameof(IsSidebarPanelVisible));
     }
 
     private void QueueCenterQuickAccessSearchFrame()
@@ -2645,7 +2712,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }, DispatcherPriority.Background);
     }
 
-    public bool IsEditorPageVisible => !IsHomePageVisible && !IsSettingsPageVisible && !IsExtensionsPageVisible && !IsTutorialPageVisible && !IsWhatsNewPageVisible;
+    public bool IsEditorPageVisible => !IsHomePageVisible && !IsSettingsPageVisible && !IsExtensionsPageVisible && !IsAtlasPageVisible && !IsTutorialPageVisible && !IsWhatsNewPageVisible;
 
     public bool IsHomeOrEditorPageVisible => IsHomePageVisible || IsEditorPageVisible;
 
@@ -2840,10 +2907,32 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _extensionsStatusText;
         private set
         {
+            ShowStatusBarMessage(value);
             if (_extensionsStatusText == value) return;
             _extensionsStatusText = value;
             OnPropertyChanged();
         }
+    }
+
+    public string? StatusBarMessage => _statusBarMessage;
+    public bool HasStatusBarMessage => !string.IsNullOrWhiteSpace(_statusBarMessage);
+
+    private void ShowStatusBarMessage(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        _statusBarMessage = message;
+        OnPropertyChanged(nameof(StatusBarMessage));
+        OnPropertyChanged(nameof(HasStatusBarMessage));
+        _statusBarMessageTimer.Stop();
+        _statusBarMessageTimer.Start();
+    }
+
+    private void StatusBarMessageTimer_OnTick(object? sender, EventArgs e)
+    {
+        _statusBarMessageTimer.Stop();
+        _statusBarMessage = null;
+        OnPropertyChanged(nameof(StatusBarMessage));
+        OnPropertyChanged(nameof(HasStatusBarMessage));
     }
 
     public string LatestReleaseStatusText
@@ -2875,6 +2964,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool _updateBannerDismissed;
     private bool _extensionUpdateBannerDismissed;
+    private string? _announcedAppUpdateTag;
 
     private static bool IsDevBuild => UpdateService.IsDevelopmentBuild;
 
@@ -3364,7 +3454,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             SaveSettings();
             UpdateDiscordRichPresenceLifecycle();
-            OnPropertyChanged(nameof(DiscordRichPresenceStatusText));
         }
     }
 
@@ -3435,7 +3524,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var setting = _isScreenReaderAnnouncementsEnabled
             ? Avalonia.Automation.AutomationLiveSetting.Polite
             : Avalonia.Automation.AutomationLiveSetting.Off;
-        foreach (var name in new[] { "FileSummaryLiveRegion", "StatusBarCaretLiveRegion", "AutoSaveStatusLiveRegion" })
+        foreach (var name in new[] { "StatusBarCaretLiveRegion", "AutoSaveStatusLiveRegion" })
         {
             if (this.FindControl<Control>(name) is { } control)
                 Avalonia.Automation.AutomationProperties.SetLiveSetting(control, setting);
@@ -3450,6 +3539,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         IsGitSourceControlPanelOpen = isOpen;
         OnPropertyChanged(nameof(IsGitSourceControlPanelOpen));
     }
+
+    public bool IsSidebarPanelVisible =>
+        IsFileExplorerVisible || IsGitSourceControlPanelOpen || IsBookmarksPanelOpen;
 
     private void GitSourceControlActivityButton_OnClick(object? sender, RoutedEventArgs e) =>
         _gitSourceControlIntegration?.ToggleSourcePanelFromHost();
@@ -3599,7 +3691,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isStatusBarFilePathVisible == value) return;
             _isStatusBarFilePathVisible = value;
             OnPropertyChanged();
-            RaiseMany(nameof(FilePathText), nameof(LanguageDisplayText), nameof(StatusBarFilePathVisibilityText), nameof(ActiveTerminalWorkingDirectory), nameof(ActiveTerminalFooterText), nameof(PrimaryPaneBreadcrumbText), nameof(SecondaryPaneBreadcrumbText));
+            RaiseMany(nameof(FilePathText), nameof(LanguageDisplayText), nameof(ActiveTerminalWorkingDirectory), nameof(ActiveTerminalFooterText), nameof(PrimaryPaneBreadcrumbText), nameof(SecondaryPaneBreadcrumbText));
             SaveSettings();
         }
     }
@@ -3612,7 +3704,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isWordWrapEnabled == value) return;
             _isWordWrapEnabled = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(EditorBehaviorStatusText));
             ApplyEditorSettings();
             SaveSettings();
         }
@@ -3638,6 +3729,127 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    public bool IsFluent2ThemeEnabled
+    {
+        get => _isFluent2ThemeEnabled;
+        set
+        {
+            if (_isFluent2ThemeEnabled == value)
+                return;
+
+            _isFluent2ThemeEnabled = value;
+            RaiseMany(nameof(IsFluent2ThemeEnabled), nameof(IsFluentThemeEngineActive), nameof(IsFluent2ThemeEngineActive));
+            SaveSettings();
+        }
+    }
+
+    public bool IsFluentThemeEngineActive => !IsFluent2ThemeEnabled;
+
+    public bool IsFluent2ThemeEngineActive => IsFluent2ThemeEnabled;
+
+    private void ApplyFluent2CompatStyles(bool enabled)
+    {
+        if (enabled)
+        {
+            _fluent2CompatStyles ??= (Styles)AvaloniaXamlLoader.Load(new Uri("avares://Kodo/Fluent2Compat.axaml"));
+            if (!Styles.Contains(_fluent2CompatStyles))
+                Styles.Add(_fluent2CompatStyles);
+            return;
+        }
+
+        if (_fluent2CompatStyles is not null)
+            Styles.Remove(_fluent2CompatStyles);
+    }
+
+    private static void SuppressNativeSearchPanel(TextEditor editor)
+    {
+        editor.TemplateApplied += (_, _) =>
+        {
+            if (editor.SearchPanel is not { } panel)
+                return;
+
+            panel.Close();
+            panel.Uninstall();
+        };
+    }
+
+    private async void ThemeEngineButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string engine })
+            return;
+
+        var useFluent2 = string.Equals(engine, "Fluent2", StringComparison.OrdinalIgnoreCase);
+        if (useFluent2 == IsFluent2ThemeEnabled)
+            return;
+
+        var confirmed = await ShowConfirmationDialogAsync(
+            "Restart required",
+            $"Kodo needs to restart to switch to the {engine} theme engine. Save your work before restarting.",
+            confirmLabel: "Restart");
+
+        if (!confirmed)
+            return;
+
+        IsFluent2ThemeEnabled = useFluent2;
+        SaveSettings(immediate: true, synchronous: true);
+
+        _isConfirmedClose = true;
+        _suppressSettingsSave = true;
+        _settingsSaveDebounceTimer.Stop();
+
+        var exeFileName = OperatingSystem.IsWindows() ? "Kodo.exe" : "Kodo";
+        var exePath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+            exePath = Path.Combine(AppContext.BaseDirectory, exeFileName);
+
+        if (File.Exists(exePath))
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = "--relaunch",
+                    UseShellExecute = true,
+                });
+                Environment.Exit(0);
+            }
+            catch { }
+        }
+
+        _isConfirmedClose = false;
+        _suppressSettingsSave = false;
+        ShowStatusBarMessage("Kodo could not restart itself. Restart it manually to apply the theme engine.");
+    }
+
+    public bool IsStickyScrollEnabled
+    {
+        get => _isStickyScrollEnabled;
+        set
+        {
+            if (_isStickyScrollEnabled == value) return;
+            _isStickyScrollEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            InvalidateStickyScopes();
+        }
+    }
+
+    public int StickyScrollMaxLinesIndex
+    {
+        get => Math.Clamp(_stickyScrollMaxLines - 1, 0, 4);
+        set
+        {
+            var next = Math.Clamp(value + 1, 1, 5);
+            if (_stickyScrollMaxLines == next) return;
+            _stickyScrollMaxLines = next;
+            OnPropertyChanged();
+            SaveSettings();
+            UpdateStickyScrollForPane(_primaryStickyPane);
+            UpdateStickyScrollForPane(_secondaryStickyPane);
+        }
+    }
+
     private void ScheduleEditorMinimapRefresh()
     {
         _editorMinimapRefreshTimer.Stop();
@@ -3657,6 +3869,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         EditorMinimapView?.SetDocument(PrimaryEditorTextBox?.Document);
         SecondaryEditorMinimapView?.SetDocument(IsSplitScreenVisible ? SecondaryEditorTextBox?.Document : null);
+        RefreshBookmarkMinimaps();
         UpdateEditorMinimapViewport(PrimaryEditorTextBox, EditorMinimapView);
         if (IsSplitScreenVisible)
             UpdateEditorMinimapViewport(SecondaryEditorTextBox, SecondaryEditorMinimapView);
@@ -3679,6 +3892,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _editorPaneSizeRefreshPending = false;
             UpdateEditorMinimapViewport();
+            UpdateStickyScrollForPane(_primaryStickyPane);
+            UpdateStickyScrollForPane(_secondaryStickyPane);
             if (IsSplitScreenVisible)
                 QueueLspViewportRefresh();
         }, DispatcherPriority.Background);
@@ -3710,10 +3925,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!IsMinimapVisible || editor?.Document is not { } document || editor.TextArea?.TextView is not { } textView || minimap is null)
             return;
 
+        var lineHeight = textView.DefaultLineHeight;
+        var visibleLines = lineHeight > 0 && textView.Bounds.Height > 0
+            ? Math.Max(1, (int)Math.Floor(textView.Bounds.Height / lineHeight))
+            : 0;
+        SetMinimapScrollability(editor, visibleLines == 0 || document.LineCount > visibleLines);
+
         if (TryGetEditorVisibleLines(editor) is { } range)
         {
             minimap?.SetViewport(range.StartLine, Math.Max(range.StartLine, range.EndLine));
-            SetMinimapScrollability(editor, range.EndLine - range.StartLine + 1 < document.LineCount);
             return;
         }
 
@@ -3721,13 +3941,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             var topPosition = textView.GetPositionFloor(new Point(textView.ScrollOffset.X, textView.ScrollOffset.Y));
             var topLine = Math.Clamp(topPosition?.Line ?? 1, 1, document.LineCount);
-            var visibleLines = Math.Max(1, (int)Math.Ceiling(textView.Bounds.Height / Math.Max(1, textView.DefaultLineHeight)));
-            minimap?.SetViewport(topLine, Math.Min(document.LineCount, topLine + visibleLines));
-            SetMinimapScrollability(editor, document.LineCount > visibleLines);
+            minimap?.SetViewport(topLine, Math.Min(document.LineCount, topLine + Math.Max(1, visibleLines)));
         }
         catch
         {
-            SetMinimapScrollability(editor, document.LineCount > 1);
         }
     }
 
@@ -4187,19 +4404,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         QueueInsightRefresh();
     }
 
-    public bool IsPSReadLinePredictionEnabled
-    {
-        get => _isPSReadLinePredictionEnabled;
-        set
-        {
-            if (_isPSReadLinePredictionEnabled == value) return;
-            _isPSReadLinePredictionEnabled = value;
-            OnPropertyChanged();
-            RefreshAvailableTerminalShells(SelectedTerminalShell?.Id);
-            SaveSettings();
-        }
-    }
-
     public int TabSize
     {
         get => _tabSize;
@@ -4211,7 +4415,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _tabSize = normalizedValue;
             OnPropertyChanged();
             OnPropertyChanged(nameof(TabSizeIndex));
-            OnPropertyChanged(nameof(EditorBehaviorStatusText));
             OnPropertyChanged(nameof(IndentationDisplayText));
             ApplyEditorSettings();
             SaveSettings();
@@ -4229,7 +4432,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(TabSizeIndex));
             OnPropertyChanged(nameof(IndentationDisplayText));
-            OnPropertyChanged(nameof(EditorBehaviorStatusText));
             ApplyEditorSettings();
             SaveSettings();
         }
@@ -4398,14 +4600,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void SettingsPage_OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        var box = this.FindControl<TextBox>("SettingsSearchTextBox");
+        var box = FindSettingsControl<TextBox>("SettingsSearchTextBox");
         if (box is null) return;
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
         if (!ReferenceEquals(focused, box)) return;
         if (e.Source is Visual v && (v == box || v.GetVisualAncestors().Contains(box)))
             return;
-        var grid = this.FindControl<Grid>("SettingsPageGrid");
-        if (grid is not null)
+        if (FindSettingsControl<Control>("SettingsPageGrid") is { } grid)
         {
             grid.Focusable = true;
             grid.Focus();
@@ -4837,6 +5038,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _isTerminalVisible = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTerminalPanelVisible));
+            RefreshQuickAccessIdlePlaceholder();
             RefreshTerminalStatusBindings();
             SaveSettings();
             if (_isTerminalVisible)
@@ -5125,8 +5327,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isConfirmBeforeClosingUnsavedTabsEnabled == value) return;
             _isConfirmBeforeClosingUnsavedTabsEnabled = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(TabRestoreStatusText));
-            OnPropertyChanged(nameof(ConfirmBeforeClosingStatusText));
             SaveSettings();
         }
     }
@@ -5139,8 +5339,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isRestoreOpenTabsOnLaunchEnabled == value) return;
             _isRestoreOpenTabsOnLaunchEnabled = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(TabRestoreStatusText));
-            OnPropertyChanged(nameof(ConfirmBeforeClosingStatusText));
             SaveSettings();
         }
     }
@@ -5170,11 +5368,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsTerminalPanelVisible => IsTerminalVisible && IsTerminalSupported;
 
-    public bool IsPSReadLineRelevant => OperatingSystem.IsWindows();
     public bool HasActiveTerminal => ActiveTerminalSession is not null;
     public bool HasTerminalSessions => TerminalSessions.Count > 0;
     public int TerminalSessionCount => TerminalSessions.Count;
-    public string ActiveTerminalStatusText => ActiveTerminalSession?.StatusText ?? (IsTerminalSupported ? "No active terminal" : "Windows and Linux only");
+    public string ActiveTerminalStatusText => ActiveTerminalSession?.StatusText ?? (IsTerminalSupported ? "No active terminal" : "Windows, Linux, and macOS only");
     public string ActiveTerminalWorkingDirectory
     {
         get
@@ -5188,7 +5385,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string ActiveTerminalShellDisplayName => ActiveTerminalSession?.ShellDisplayName ?? SelectedTerminalShell?.DisplayName ?? "Terminal";
     public string ActiveTerminalFooterText => HasActiveTerminal
         ? $"{ActiveTerminalWorkingDirectory}  |  {ActiveTerminalStatusText}"
-        : IsTerminalSupported ? "Choose a shell and open a terminal session." : "Embedded terminal is currently supported on Windows and Linux.";
+        : IsTerminalSupported ? "Choose a shell and open a terminal session." : "Embedded terminal is currently supported on Windows, Linux, and macOS.";
     public string TerminalStatusBarText => IsTerminalVisible
         ? $"Terminal ({TerminalSessionCount})"
         : TerminalSessionCount > 0 ? $"Show terminal ({TerminalSessionCount})" : "Terminal";
@@ -5260,7 +5457,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             RaiseWelcomeMessageChanged();
             UpdateLocalizedSpelling();
-            RaiseMany(nameof(IsAmericanEnglish), nameof(LabelAccentColour), nameof(LabelAccentSystem), nameof(TooltipSystemTheme), nameof(RevealInFileManagerText), nameof(TerminalShellDescriptionText), nameof(RecheckLanguageServersLabel), nameof(TooltipAccentTheme), nameof(TooltipAccentWindows), nameof(TooltipAccentCustom), nameof(LabelPersonalization), nameof(LabelPersonalizationHeader), nameof(LabelPersonalizationDescription), nameof(PersonalizationExportTooltip), nameof(TutorialSpotlightTitle), nameof(TutorialBody), nameof(TutorialHighlightOne), nameof(TutorialHighlightThree), nameof(DeadCodeTooltip), nameof(CancelledSpelling), nameof(CustomizeWorkspaceText), nameof(SyntaxColorsDescriptionText));
+            RaiseMany(nameof(IsAmericanEnglish), nameof(LabelAccentColour), nameof(LabelAccentSystem), nameof(TooltipSystemTheme), nameof(RevealInFileManagerText), nameof(TerminalShellDescriptionText), nameof(RecheckLanguageServersLabel), nameof(TooltipAccentTheme), nameof(TooltipAccentWindows), nameof(TooltipAccentCustom), nameof(LabelPersonalization), nameof(LabelPersonalizationHeader), nameof(LabelPersonalizationDescription), nameof(PersonalizationExportTooltip), nameof(TutorialSpotlightTitle), nameof(TutorialBody), nameof(TutorialHighlightOne), nameof(TutorialHighlightThree), nameof(DeadCodeTooltip), nameof(CancelledSpelling), nameof(CustomizeWorkspaceText));
             SaveSettings();
         }
     }
@@ -5282,7 +5479,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsAmericanEnglish => RegionalSpelling.IsAmericanEnglish;
     public string CancelledSpelling => RegionalSpelling.Cancelled;
     public string CustomizeWorkspaceText => $"{char.ToUpperInvariant(RegionalSpelling.Customize[0])}{RegionalSpelling.Customize[1..]} your workspace";
-    public string SyntaxColorsDescriptionText => $"Adds extra syntax {RegionalSpelling.Color}s using language server information. This optional feature is off by default.";
     public string DeadCodeTooltip => $"{RegionalSpelling.Gray} out unused variables, unused functions, and unreachable code. Experimental; please double-check whether it is correct.";
 
     public string LabelAccentColour => $"Accent {char.ToUpperInvariant(RegionalSpelling.Color[0])}{RegionalSpelling.Color[1..]}";
@@ -5409,9 +5605,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public string TaglinePrefixText => WelcomeMessageBuilder.TaglinePrefix;
     public string TaglineAccentText => WelcomeMessageBuilder.TaglineAccentSuffix;
-
-    private readonly bool _isRareWordmarkVariant = Random.Shared.Next(1_000_000) == 0;
-    public string KodoWordmarkText => _isRareWordmarkVariant ? "KODE-O" : "KODO";
 
     private static readonly DateTime _kodoBirthDate = new(2026, 4, 18);
 
@@ -5549,59 +5742,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsLineEndingVisible => HasFileOpen && IsTextEditorVisible;
 
-    public string DiscordRichPresenceStatusText => !IsDiscordRichPresenceEnabled
-        ? "Discord Rich Presence is turned off."
-        : "Discord Rich Presence shows your current activity when the Discord desktop app is running.";
+    public string AutoSaveStatusText => IsAutoSaveEnabled && !HasFileOpen
+        ? "Autosave starts after you save the file once."
+        : string.Empty;
 
-    public string AutoSaveStatusText =>
-        !IsAutoSaveEnabled
-            ? "Autosave is turned off."
-            : HasFileOpen
-                ? "Changes are saved automatically a couple seconds after you stop typing."
-                : "Autosave will start working after the file has been saved once.";
+    public string AutoUpdateExtensionsStatusText => IsAutoUpdateExtensionsEnabled && AvailableExtensionUpdatesCount > 0
+        ? $"{AvailableExtensionUpdatesCount} extension update{(AvailableExtensionUpdatesCount == 1 ? string.Empty : "s")} pending."
+        : string.Empty;
 
-    public string AutoUpdateExtensionsStatusText =>
-        !IsAutoUpdateExtensionsEnabled
-            ? "Extensions only update when you click Update in the Marketplace."
-            : AvailableExtensionUpdatesCount > 0
-                ? $"Checking periodically and installing updates automatically. {AvailableExtensionUpdatesCount} update{(AvailableExtensionUpdatesCount == 1 ? string.Empty : "s")} pending."
-                : IsAutoUpdateExtensionsInBackgroundEnabled
-                    ? "Checking periodically and installing new extension updates automatically, without showing progress."
-                    : "Checking periodically and installing new extension updates automatically.";
+    public string AutoUpdateAppStatusText =>
+        !IsAutoUpdateAppSupported ? "Automatic updates are not available on this platform."
+        : IsAutoUpdateAppEnabled ? "Checked on launch and every few hours."
+        : string.Empty;
 
-    public string AutoUpdateAppStatusText
-    {
-        get
-        {
-            if (!IsAutoUpdateAppSupported)
-                return "Kodo does not ship automatic updates on this platform, so download a new version yourself.";
-            if (!IsAutoUpdateAppEnabled)
-                return "Kodo only updates when you download a new installer yourself.";
-            return IsAutoUpdateAppInBackgroundEnabled
-                ? "Checking for new Kodo versions on launch and every few hours, downloading them in the background, and prompting you to restart when it's ready."
-                : "Checking for new Kodo versions on launch and every few hours, and prompting to install them.";
-        }
-    }
-
-    public bool IsAutoUpdateAppSupported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
-
-    public string StatusBarFilePathVisibilityText => IsStatusBarFilePathVisible
-        ? "The status bar shows the full path for the current file or folder."
-        : "The status bar keeps a shorter label instead of the full file or folder path.";
-
-    public string EditorBehaviorStatusText => IsWordWrapEnabled
-        ? $"Word wrap is on, and indentation guides are spaced every {TabSize} columns."
-        : $"Word wrap is off, and indentation guides are spaced every {TabSize} columns.";
-
-    public string TabRestoreStatusText => IsRestoreOpenTabsOnLaunchEnabled
-        ? "File-backed tabs reopen on launch, and unsaved tabs ask for confirmation before closing."
-        : IsConfirmBeforeClosingUnsavedTabsEnabled
-            ? "Unsaved tabs ask for confirmation before closing."
-            : "Tabs close immediately, and launch starts with a fresh editor session.";
-
-    public string ConfirmBeforeClosingStatusText => IsConfirmBeforeClosingUnsavedTabsEnabled
-        ? "Shows Save, Discard and Cancel when you try to close a tab with unsaved changes."
-        : "Unsaved tabs close immediately without asking - any unsaved changes will be lost.";
+    public bool IsAutoUpdateAppSupported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
 
     public string EditorStatsText
     {
@@ -5664,7 +5818,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string StatusBarSelectionText
     {
         get => _statusBarSelectionText;
-        private set { if (_statusBarSelectionText == value) return; _statusBarSelectionText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSelection)); }
+        private set
+        {
+            if (_statusBarSelectionText == value) return;
+            var hadSelection = !string.IsNullOrWhiteSpace(_statusBarSelectionText);
+            _statusBarSelectionText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelection));
+            if (hadSelection != HasSelection) RefreshQuickAccessIdlePlaceholder();
+        }
     }
 
     public string StatusBarDocumentText
@@ -5675,10 +5837,31 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool HasSelection => !string.IsNullOrWhiteSpace(_statusBarSelectionText);
 
+    public bool HasClipboardSelection => EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
+
+    public bool CanUndoEdit => EditorTextBox?.Document?.UndoStack.CanUndo == true;
+
+    public bool CanRedoEdit => EditorTextBox?.Document?.UndoStack.CanRedo == true;
+
+    public bool CanUseClipboardActions => HasDocumentOpen && IsTextEditorVisible;
+
+    public string ClipboardPrimaryIcon => HasClipboardSelection ? KodoIcons.Cut : KodoIcons.Paste;
+
+    public string ClipboardPrimaryActionName => HasClipboardSelection ? "Cut" : "Paste";
+
+    public string ClipboardPrimaryTooltip => HasClipboardSelection ? "Cut (Ctrl+X)" : "Paste (Ctrl+V)";
+
     public string StatusBarDiagnosticsText
     {
         get => _statusBarDiagnosticsText;
-        private set { if (_statusBarDiagnosticsText == value) return; _statusBarDiagnosticsText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasDiagnostics)); }
+        private set
+        {
+            if (_statusBarDiagnosticsText == value) return;
+            _statusBarDiagnosticsText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasDiagnostics));
+            RefreshQuickAccessIdlePlaceholder();
+        }
     }
 
     public string StatusBarDiagnosticsTooltip
@@ -5708,6 +5891,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public IBrush WarningBorderBrush { get; } = new SolidColorBrush(KodoDesignTokens.WarningBorderColor);
 
     public IBrush AccentForegroundBrush { get; private set; } = Brushes.White;
+
+    private void RefreshAccentDepthResources()
+    {
+        var accentColor = (AccentBrush as ISolidColorBrush)?.Color ?? KodoDesignTokens.AccentColor;
+        var accentHex = DialogHeader.Hex(accentColor);
+        Resources["AccentDepthBrush"] = new SolidColorBrush(DialogHeader.DepthColor(AccentBrush));
+        Resources["ButtonDepthBrush"] = new SolidColorBrush(DialogHeader.DepthColor(ButtonBrush));
+        Resources["ButtonDepthShadows"] = BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(ButtonBrush))}, 0 4 12 0 #70000000");
+        Resources["AccentDepthShadows"] = BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(AccentBrush))}, 0 4 12 0 #70000000");
+        Resources["AccentUnderlineShadows"] = BoxShadows.Parse($"inset 0 -2 0 0 {accentHex}");
+        Resources["AccentInputShadows"] = BoxShadows.Parse($"inset 0 1 0 0 #22000000, inset 0 -2 0 0 {accentHex}, 0 1 3 0 #66000000");
+        Resources["AccentBadgeShadows"] = BoxShadows.Parse($"0 3 0 0 {DialogHeader.Hex(DialogHeader.DepthColor(AccentBrush))}, 0 6 12 0 #70000000");
+    }
 
     private static Color DarkenColor(Color c, double amount)
     {
@@ -5780,7 +5976,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         RefreshPaneTabSelection();
         RaiseMany(nameof(HasOpenEditors), nameof(HasMultipleOpenEditors), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(IsHomeOrEditorPageVisible), nameof(HasDocumentOpen), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor));
-        Dispatcher.UIThread.Post(() => SaveSettings(), DispatcherPriority.Background);
+        RefreshQuickAccessIdlePlaceholder();
+        Dispatcher.UIThread.Post(() =>
+        {
+            SaveSettings();
+            CollapseEmptyEditorPanes();
+        }, DispatcherPriority.Background);
     }
 
     private void TerminalSessions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -5822,6 +6023,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void RefreshState(bool fullRefresh = false)
     {
         RefreshCaretAndDocumentStats();
+        RaiseMany(nameof(CanUndoEdit), nameof(CanRedoEdit), nameof(CanUseClipboardActions), nameof(HasClipboardSelection),
+            nameof(ClipboardPrimaryIcon), nameof(ClipboardPrimaryActionName), nameof(ClipboardPrimaryTooltip));
 
         if (!fullRefresh)
             return;
@@ -5830,6 +6033,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _pendingFullStateRefresh = false;
         RefreshWordCount();
         RefreshNonCaretState();
+        RefreshQuickActions();
         watch.Stop();
         KodoDiagnostics.ReportSlowStage("editor state refresh", watch.ElapsedMilliseconds, 250);
     }
@@ -6239,13 +6443,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         nameof(IsPrimaryPaneImagePreviewVisible), nameof(IsSecondaryPaneImagePreviewVisible),
         nameof(IsPrimaryPaneCorruptedFileViewVisible), nameof(IsSecondaryPaneCorruptedFileViewVisible),
         nameof(IsPrimaryPaneTextEditorVisible), nameof(IsSecondaryPaneTextEditorVisible),
-        nameof(CanShowSaveActions), nameof(IsWordCountVisible), nameof(HasFileOpen), nameof(IsFolderOpen), nameof(IsProjectFileContext),
+        nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible),
+        nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(IsWordCountVisible), nameof(HasFileOpen), nameof(IsFolderOpen), nameof(IsProjectFileContext),
         nameof(IsCompilerIconVisible), nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled),
         nameof(HomeQuickSearchPlaceholderText), nameof(WorkspaceFolderPath), nameof(IsEmptyStateVisible), nameof(HasRecentFiles), nameof(FileSummaryText),
         nameof(FilePathText), nameof(StatusBarFileIconText), nameof(StatusBarFilePathTooltip), nameof(IsDocumentDirty),
         nameof(StatusBarCaretText), nameof(StatusBarSelectionText), nameof(StatusBarDocumentText), nameof(HasSelection),
         nameof(StatusBarDiagnosticsText), nameof(StatusBarDiagnosticsTooltip), nameof(HasDiagnostics), nameof(ExplorerHeaderText),
-        nameof(ExplorerHeaderTooltipText), nameof(ExplorerPanelMinWidth), nameof(DiscordRichPresenceStatusText), nameof(AutoSaveStatusText),
+        nameof(ExplorerHeaderTooltipText), nameof(ExplorerPanelMinWidth), nameof(AutoSaveStatusText),
         nameof(LanguageDisplayText), nameof(EncodingDisplayText), nameof(LineEndingDisplayText), nameof(IsLineEndingVisible),
         nameof(IndentationDisplayText), nameof(IsIndentationVisible), nameof(ActiveTerminalWorkingDirectory), nameof(ActiveTerminalFooterText),
         nameof(TerminalStatusBarText)
@@ -6256,6 +6461,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Title = BuildWindowTitle();
         RaiseMany(EditorStateRefreshProperties);
         UpdateDiscordPresence();
+        RefreshQuickAccessIdlePlaceholder();
     }
 
     private void QueueRefreshState(bool fullRefresh = false)
@@ -6361,10 +6567,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     private (string? filePath, string? folderPath, int tabCount,
-             bool untitled, bool imagePreview, bool settings, bool extensions, bool home) GetDiscordPresenceKey() =>
+             bool untitled, bool imagePreview, bool settings, bool extensions, bool home, bool atlas) GetDiscordPresenceKey() =>
         (_currentFilePath, _currentFolderPath, OpenTabs.Count,
          _hasUntitledDocument, HasImagePreview, _isSettingsPageVisible, _isExtensionsPageVisible,
-         _isHomePageVisible);
+         _isHomePageVisible, _isAtlasPageVisible);
 
     private string GetDiscordPresenceDetails()
     {
@@ -6378,6 +6584,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_isSettingsPageVisible) return "Tweaking settings";
         if (_isExtensionsPageVisible) return "Browsing extensions";
+        if (_isAtlasPageVisible) return "Exploring Atlas";
         if (_isHomePageVisible) return "On the home screen";
         if (_isTutorialPageVisible) return "Following the tutorial";
         if (_isWhatsNewPageVisible) return "Reading what's new";
@@ -6469,6 +6676,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new("FindInFile",         "Find in file",            new KeyGesture(Key.F, KeyModifiers.Control),                        "Editor"),
         new("FindInProject",      "Find in project",         new KeyGesture(Key.F, KeyModifiers.Control | KeyModifiers.Shift),  "Editor"),
         new("ToggleFileExplorer", "Toggle file explorer",    new KeyGesture(Key.B, KeyModifiers.Control),                        "Editor"),
+        new("QuickActions",       "Run Top Quick Action",     new KeyGesture(Key.OemPeriod, KeyModifiers.Control),               "Editor"),
         new("ToggleSplitEditor",  "Split editor / close split", new KeyGesture(Key.OemPipe, KeyModifiers.Control),               "Editor"),
         new("FocusFirstEditorGroup",  "Focus first editor group",  new KeyGesture(Key.D1, KeyModifiers.Control),                 "Editor"),
         new("FocusSecondEditorGroup", "Focus second editor group", new KeyGesture(Key.D2, KeyModifiers.Control),                 "Editor"),
@@ -6489,6 +6697,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new("GoToLine",           "Go to line",              new KeyGesture(Key.G, KeyModifiers.Control),                         "Editor"),
         new("SelectCurrentLine",  "Select current line",      new KeyGesture(Key.L, KeyModifiers.Control),                         "Editor"),
         new("ToggleHighlightCurrentLine", "Toggle current line highlight", new KeyGesture(Key.K, KeyModifiers.Control | KeyModifiers.Alt), "Editor"),
+        new("ToggleBookmark",     "Toggle bookmark",        new KeyGesture(Key.B, KeyModifiers.Control | KeyModifiers.Alt),     "Editor"),
+        new("ShowBookmarksPanel", "Open bookmarks panel",  new KeyGesture(Key.B, KeyModifiers.Control | KeyModifiers.Shift), "Editor"),
         new("ScrollEditorLeft",     "Scroll editor left",         new KeyGesture(Key.Left, KeyModifiers.Alt),                      "Editor"),
         new("ScrollEditorRight",    "Scroll editor right",        new KeyGesture(Key.Right, KeyModifiers.Alt),                     "Editor"),
         new("ScrollEditorPageLeft", "Scroll editor left (page)",  new KeyGesture(Key.PageUp, KeyModifiers.Alt),                     "Editor"),
@@ -6639,7 +6849,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             VerboseLoggingEnabled = IsVerboseLoggingEnabled,
             StatusBarFilePathVisible = IsStatusBarFilePathVisible,
             WordWrapEnabled = IsWordWrapEnabled,
+            Fluent2ThemeEnabled = IsFluent2ThemeEnabled,
             MinimapVisible = IsMinimapVisible,
+            QuickActionsEnabled = IsQuickActionsEnabled,
+            QuickActionsLearningEnabled = IsQuickActionsLearningEnabled,
+            PaletteLearningEnabled = IsPaletteLearningEnabled,
+            InsightLearningEnabled = IsInsightLearningEnabled,
+            StickyScrollEnabled = IsStickyScrollEnabled,
+            StickyScrollMaxLines = _stickyScrollMaxLines,
             InsightEnabled = IsInsightEnabled,
             InsightCodeSuggestionsEnabled = IsInsightCodeSuggestionsEnabled,
             InsightDeadCodeEnabled = IsInsightDeadCodeEnabled,
@@ -6664,7 +6881,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             WhatsNewDisabled = WhatsNewDisabled,
             DebouncedSearchEnabled = IsDebouncedSearchEnabled,
             PreferredTerminalShellId = SelectedTerminalShell?.Id,
-            PSReadLinePredictionEnabled = IsPSReadLinePredictionEnabled,
             TerminalVisible = IsTerminalVisible,
             TerminalPanelHeight = TerminalPanelHeight,
             TerminalSidebarWidth = TerminalSidebarWidth,
@@ -6747,10 +6963,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (synchronous)
         {
-            lock (_settingsWriteLock)
+            if (Monitor.TryEnter(_settingsWriteLock, TimeSpan.FromSeconds(2)))
+            {
+                try
+                {
+                    WriteToDisk(snapshot);
+                    _pendingSettingsSnapshot = null;
+                }
+                finally
+                {
+                    Monitor.Exit(_settingsWriteLock);
+                }
+            }
+            else
             {
                 WriteToDisk(snapshot);
-                _pendingSettingsSnapshot = null;
             }
             return;
         }
@@ -6805,6 +7032,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        var existingDocument = IsImagePreviewFile(_currentFilePath) ? null : EditorTextBox?.Document;
+        var ownerTab = existingDocument is null
+            ? null
+            : OpenTabs.FirstOrDefault(tab => ReferenceEquals(tab.Document, existingDocument));
+        if (ownerTab is not null)
+        {
+            var ownerPane = ResolveEditorPaneForOpen(_activeEditorPane);
+            AddTabToPane(ownerPane, ownerTab);
+            ActivateTab(ownerTab, focusEditor: false);
+            return;
+        }
+
         var displayName = _currentFilePath is not null
             ? Path.GetFileName(_currentFilePath)
             : $"untitled-{_nextUntitledTabNumber++}.txt";
@@ -6834,12 +7073,59 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     internal static TextDocument? CreateStartupRestoredDocument(string content, bool isCorrupted, bool isImagePreview) =>
         isCorrupted || isImagePreview ? null : CreateOffThreadDocument(content);
 
+    private bool _settingsPageBuilt;
+    private bool _extensionsPageBuilt;
+    private bool _tutorialPageBuilt;
+    private bool _atlasPageBuilt;
+    private Control? _settingsPageRoot;
+    private Control? _extensionsPageRoot;
+    private Control? _tutorialPageRoot;
+    private Control? _atlasPageRoot;
+
+    private readonly Dictionary<string, Control> _lazyPageControls = new(StringComparer.Ordinal);
+
+    private T? FindSettingsControl<T>(string name) where T : Control =>
+        this.FindControl<T>(name) ??
+        (_lazyPageControls.TryGetValue(name, out var control) ? control as T : null);
+
+    private void IndexLazyPage(Control page)
+    {
+        if (!string.IsNullOrEmpty(page.Name))
+            _lazyPageControls[page.Name] = page;
+        foreach (var descendant in page.GetLogicalDescendants().OfType<Control>())
+        {
+            if (!string.IsNullOrEmpty(descendant.Name))
+                _lazyPageControls[descendant.Name] = descendant;
+        }
+    }
+
+    private Control? BuildLazyPage(string hostName, string templateKey, ref bool built, ref Control? root)
+    {
+        if (root is not null) return root;
+        if (built) return null;
+        built = true;
+        if (this.FindControl<Panel>(hostName) is not { } host) return null;
+        if (!this.TryFindResource(templateKey, out var resource) || resource is not IDataTemplate template) return null;
+        if (template.Build(this) is not Control page) return null;
+        page.DataContext = this;
+        host.Children.Add(page);
+        root = page;
+        IndexLazyPage(page);
+        if (StartupTrace.IsEnabled)
+            StartupTrace.Mark($"lazy page built {templateKey}", $"controls={page.GetLogicalDescendants().Count()} named={_lazyPageControls.Count}");
+        return page;
+    }
+
     private async void MainWindow_OnOpened(object? sender, EventArgs e)
     {
         Opened -= MainWindow_OnOpened;
-        LoadWindowIcon();
+        StartupTrace.Mark("window opened");
+        Dispatcher.UIThread.Post(() => StartupTrace.Mark("first render pass"), DispatcherPriority.Render);
+        Dispatcher.UIThread.Post(LoadWindowIcon, DispatcherPriority.Background);
+        StartupTrace.Mark("window icon deferred");
 
         ApplyThemeToEditor();
+        StartupTrace.Mark("editor theme applied");
         var startupRestoreLoading = IsRestoreOpenTabsOnLaunchEnabled && _startupOpenTabPaths.Count > 0
             ? BeginAppLoading("Restoring startup session")
             : null;
@@ -7024,6 +7310,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void InitializeDeferredStartupWork()
     {
+        var extensionStartupLoading = BeginAppLoading("Loading extensions");
+        _initialExtensionScanTask = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(750);
+                var scan = await Task.Run(() => ScanInstalledExtensions()).ConfigureAwait(false);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    ApplyLoadedExtensionsResult(scan);
+                    RefreshCurrentFileSyntaxHighlighting();
+                }, DispatcherPriority.Background);
+            }
+            catch (Exception ex) { KodoDiagnostics.LogDebug("Deferred LoadExtensions failed", ex); }
+            finally { extensionStartupLoading.Dispose(); }
+        });
 
         _ = Task.Run(async () =>
         {
@@ -7070,7 +7372,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(3));
-                var shells = await Task.Run(() => TerminalShellSupport.DetectTerminalShells(_isPSReadLinePredictionEnabled).ToList());
+                var shells = await Task.Run(() => TerminalShellSupport.DetectTerminalShells().ToList());
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     var preferred = _deferredPreferredShellId;
@@ -7128,6 +7430,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InvalidateLspResolutionCaches();
         InvalidateDotnetProjectCache();
         AddRecentFolder(path);
+        BookmarkService.LoadForWorkspace(path);
+        RefreshBookmarksList();
+        InvalidateBookmarkMargins();
         if (deferFileTreePopulation)
             _ = PopulateFileTreeAsync(path);
         else
@@ -7146,10 +7451,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DisposeProjectFolderWatcher();
         SmartFileIcons.InvalidateWorkspace(_currentFolderPath);
         _currentFolderPath = null;
+        BookmarkService.LoadForWorkspace(null);
+        RefreshBookmarksList();
+        InvalidateBookmarkMargins();
         _searchFileCache = null;
         InvalidateLspResolutionCaches();
         InvalidateDotnetProjectCache();
         IsFileExplorerVisible = false;
+        SetBookmarksPanelOpen(false);
         FileTreeItems.Clear();
         RefreshState(fullRefresh: true);
         RefreshRunBuildState();
@@ -7357,6 +7666,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (!string.IsNullOrWhiteSpace(savingPath))
                 _ = RefreshLspWorkspaceDiagnosticsAfterSaveAsync(savingPath, originalFilePath, savingTab, shouldPromptForPath);
 
+            if (allowPromptForPath)
+                NotifyQuickAccessMessage("Saved");
+
+            _autoSaveFailureNoticeShown = false;
             RefreshState(fullRefresh: true);
             return true;
         }
@@ -7366,6 +7679,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _autoSaveStatusMessage = BuildAutoSaveFailureMessage(ex);
             OnPropertyChanged(nameof(FileSummaryText));
             OnPropertyChanged(nameof(AutoSaveStatusText));
+            if (!allowPromptForPath && IsAutoSaveEnabled && !_autoSaveFailureNoticeShown)
+            {
+                _autoSaveFailureNoticeShown = true;
+                NotifyAppNotice(_autoSaveStatusMessage);
+            }
             await ShowWarningDialogAsync("File save", ex);
             return false;
         }
@@ -7630,12 +7948,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void RestartAutoSaveTimerIfNeeded()
     {
-        if (IsAutoSaveEnabled && HasFileOpen && _isDirty)
-        {
-            _autoSaveTimer.Stop();
-            _autoSaveTimer.Start();
-        }
+        if (!IsAutoSaveEnabled || !HasAutoSaveWork())
+            return;
+
+        _autoSaveTimer.Stop();
+        _autoSaveTimer.Start();
     }
+
+    private bool HasAutoSaveWork() =>
+        (_isDirty && HasFileOpen) ||
+        OpenTabs.Any(tab => tab.IsDirty && !tab.IsUntitled && !tab.IsModifiedExternally && !_corruptedTabs.Contains(tab));
 
     private void ClearAutoSaveStatus()
     {
@@ -7661,6 +7983,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_isSettingsPageVisible) return "Settings";
         if (_isExtensionsPageVisible) return "Extensions";
+        if (_isAtlasPageVisible) return "Atlas";
         if (_isTutorialPageVisible) return "Tutorial";
         if (_isHomePageVisible) return $"Kodo{birthday}";
 
@@ -7777,7 +8100,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         AvailableTerminalShells.Clear();
 
-        foreach (var shell in TerminalShellSupport.DetectTerminalShells(_isPSReadLinePredictionEnabled))
+        foreach (var shell in TerminalShellSupport.DetectTerminalShells())
             AvailableTerminalShells.Add(shell);
 
         var platformDefaultId = TerminalShellSupport.GetDefaultShellId();
@@ -7840,14 +8163,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             FocusActiveTerminal();
     }
 
-    private void CreateTerminalSession(TerminalShellOption? shell = null, TerminalSession? replaceExisting = null, string? workingDirectoryOverride = null)
+    private bool CreateTerminalSession(TerminalShellOption? shell = null, TerminalSession? replaceExisting = null, string? workingDirectoryOverride = null)
     {
         if (!IsTerminalSupported)
-            return;
+            return false;
 
         try
         {
-            CreateTerminalSessionCore(shell, replaceExisting, workingDirectoryOverride);
+            return CreateTerminalSessionCore(shell, replaceExisting, workingDirectoryOverride);
         }
         catch (Exception ex)
         {
@@ -7855,14 +8178,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 operation: "Create terminal session");
             ExtensionsStatusText = $"Failed to create terminal: {ex.Message}";
             IsTerminalVisible = true;
+            return false;
         }
     }
 
-    private void CreateTerminalSessionCore(TerminalShellOption? shell, TerminalSession? replaceExisting, string? workingDirectoryOverride)
+    private bool CreateTerminalSessionCore(TerminalShellOption? shell, TerminalSession? replaceExisting, string? workingDirectoryOverride)
     {
         shell ??= GetSelectedTerminalShellOrFallback();
         if (shell is null)
-            return;
+            return false;
 
         var workingDirectory = workingDirectoryOverride is not null && Directory.Exists(workingDirectoryOverride)
             ? workingDirectoryOverride
@@ -7894,6 +8218,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ActiveTerminalSession = session;
         IsTerminalVisible = true;
         FocusActiveTerminal();
+        return true;
     }
 
     private void TerminalHostControl_OnWorkingDirectoryChanged(object? sender, string path)
@@ -8050,6 +8375,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }, DispatcherPriority.Background);
     }
 
+
     private void NavigateTo(AppPage page)
     {
         var newHome = page == AppPage.Home;
@@ -8058,21 +8384,40 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var newTutorial = page == AppPage.Tutorial;
         var newWhatsNew = page == AppPage.WhatsNew;
 
+        var newAtlas = page == AppPage.Atlas;
+
         if (_isHomePageVisible == newHome &&
             _isSettingsPageVisible == newSettings &&
             _isExtensionsPageVisible == newExtensions &&
             _isTutorialPageVisible == newTutorial &&
-            _isWhatsNewPageVisible == newWhatsNew)
+            _isWhatsNewPageVisible == newWhatsNew &&
+            _isAtlasPageVisible == newAtlas)
             return;
+
+        if (newSettings)
+        {
+            BuildLazyPage("SettingsPageHost", "SettingsPageTemplate", ref _settingsPageBuilt, ref _settingsPageRoot);
+            InitializeKeyboardShortcuts();
+        }
+        if (newExtensions)
+            BuildLazyPage("ExtensionsPageHost", "ExtensionsPageTemplate", ref _extensionsPageBuilt, ref _extensionsPageRoot);
+        if (newTutorial)
+            BuildLazyPage("TutorialPageHost", "TutorialPageTemplate", ref _tutorialPageBuilt, ref _tutorialPageRoot);
+        if (newAtlas)
+            BuildLazyPage("AtlasPageHost", "AtlasPageTemplate", ref _atlasPageBuilt, ref _atlasPageRoot);
 
         _isHomePageVisible = newHome;
         _isSettingsPageVisible = newSettings;
         _isExtensionsPageVisible = newExtensions;
         _isTutorialPageVisible = newTutorial;
         _isWhatsNewPageVisible = newWhatsNew;
+        _isAtlasPageVisible = newAtlas;
 
         if (newSettings)
+        {
             NotifySettingsSearchChanged();
+            RefreshInsightDashboard();
+        }
 
         if (_isUpdateSplashVisible)
             IsUpdateSplashVisible = false;
@@ -8081,11 +8426,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         HideDiagnosticPopup();
         IsSearchPanelVisible = false;
 
-        var shownPage = newSettings ? "SettingsPageGrid" : newExtensions ? "ExtensionsPageGrid" : newTutorial ? "TutorialPageGrid" : null;
+        var shownPage = newSettings ? "SettingsPageHost" : newExtensions ? "ExtensionsPageHost" : newAtlas ? "AtlasPageHost" : newTutorial ? "TutorialPageHost" : null;
         if (shownPage is not null && this.FindControl<Control>(shownPage) is { } pagePreset)
             AnimationKit.PresetFade(pagePreset, 10);
 
-        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(FileSummaryText), nameof(FilePathText));
+        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
 
         if (shownPage is not null)
@@ -8148,6 +8493,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var originalActivePane = _activeEditorPane;
         var originalActiveTab = ActiveEditorTab;
         SaveCurrentEditorStateIntoTab();
+        var unsavedBefore = OpenTabs.Count(tab => tab.IsDirty);
+        var failed = 0;
 
         try
         {
@@ -8177,7 +8524,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
                     if (IsTabDiskStateChanged(tab))
                     {
-                        ExtensionsStatusText = $"Save failed: \"{Path.GetFileName(tab.Path)}\" changed on disk and was left untouched.";
+                        NotifyQuickAccessMessage($"Save failed: \"{Path.GetFileName(tab.Path)}\" changed on disk and was left untouched.");
+                        failed++;
                         await ShowWarningDialogAsync("File save", new IOException($"\"{tab.Path}\" changed on disk since it was opened. Kodo did not overwrite it."));
                         continue;
                     }
@@ -8235,6 +8583,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     }
                     catch (Exception ex)
                     {
+                        failed++;
                         await ShowWarningDialogAsync("File save", ex);
                     }
                 }
@@ -8242,6 +8591,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         finally
         {
+            var savedCount = unsavedBefore - OpenTabs.Count(tab => tab.IsDirty);
+            if (savedCount > 0 || failed > 0)
+                NotifyQuickAccessMessage(SaveAllSummaryMessage(savedCount, failed));
             if (!ReferenceEquals(_activeEditorPane, originalActivePane))
                 ActivateEditorPane(originalActivePane, focusEditor: false);
 
@@ -8255,6 +8607,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private static string SaveAllSummaryMessage(int saved, int failed)
+    {
+        var savedText = saved == 1 ? "1 file saved." : $"{saved} files saved.";
+        if (failed <= 0) return savedText;
+        var failedText = failed == 1 ? "1 file failed to save." : $"{failed} files failed to save.";
+        return saved > 0 ? $"{savedText} {failedText}" : failedText;
+    }
+
     private void NewFileButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
@@ -8264,8 +8624,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void ToggleTerminalButton_OnClick(object? sender, RoutedEventArgs e) =>
         ToggleTerminalPanel();
 
-    private void NewTerminalButton_OnClick(object? sender, RoutedEventArgs e) =>
-        CreateTerminalSession();
+    private void NewTerminalButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (CreateTerminalSession()) RecordObservedAction("cmd.new-terminal");
+    }
 
     private void ClearTerminalButton_OnClick(object? sender, RoutedEventArgs e) =>
         ClearActiveTerminal();
@@ -8428,6 +8790,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void CloseFolderButton_OnClick(object? sender, RoutedEventArgs e) =>
         CloseFolder();
 
+    private void BookmarksButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (IsFirstRunTutorialActive) return;
+        ToggleBookmarksPanel();
+    }
+
+    private void AtlasButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (IsFirstRunTutorialActive) return;
+        NavigateTo(AppPage.Atlas);
+    }
+
     private void SettingsButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
@@ -8515,8 +8889,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         await RefreshLatestReleaseAsync(forceNetwork: true);
     }
 
-    private void ToggleKeyboardShortcutsExpandedButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void ToggleKeyboardShortcutsExpandedButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        InitializeKeyboardShortcuts();
         IsKeyboardShortcutsExpanded = !IsKeyboardShortcutsExpanded;
+    }
 
     private void ToggleWhatsNewExpandedButton_OnClick(object? sender, RoutedEventArgs e) =>
         IsWhatsNewExpanded = !IsWhatsNewExpanded;
@@ -8555,6 +8932,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (IsDevBuild)
         {
             CheckForUpdatesStatusText = "App updates are disabled for -DEV builds.";
+            NotifyAppNotice(CheckForUpdatesStatusText);
             return;
         }
         if (IsCheckingForUpdatesManually) return;
@@ -8565,14 +8943,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             var installInBackground = IsAutoUpdateAppInBackgroundEnabled;
+            string? updateFoundMessage = null;
             var update = await UpdateService.CheckAndHandleUpdateAsync(installInBackground, found =>
             {
-                CheckForUpdatesStatusText = UpdateService.IsBetaVersionTag(found.Version)
+                updateFoundMessage = UpdateService.IsBetaVersionTag(found.Version)
                     ? $"Optional unstable beta {found.Version} is available."
                     : installInBackground
                     ? $"Kodo {found.Version} found - installing in the background…"
                     : $"Kodo {found.Version} is available.";
+                CheckForUpdatesStatusText = updateFoundMessage;
             }, includeBeta: true);
+
+            if (updateFoundMessage is not null)
+                NotifyAppNotice(updateFoundMessage);
 
             if (update is null)
             {
@@ -8581,16 +8964,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     var installed = UpdateService.ResolveInstalledHotfix();
                     CheckForUpdatesStatusText = $"Kodo {HotfixVersion.Format(installed.BaseVersion, hotfix.HotfixLevel)} hotfix available.";
+                    NotifyAppNotice(CheckForUpdatesStatusText);
                     UpdateDialog.ShowForHotfix(hotfix);
                     return;
                 }
                 CheckForUpdatesStatusText = UpdateService.LastIncompatibleReason
                     ?? $"You're up to date - Kodo {KodoDiagnostics.AppVersion}.";
+                NotifyAppNotice(CheckForUpdatesStatusText);
             }
         }
         catch (Exception ex)
         {
             CheckForUpdatesStatusText = "Couldn't check for updates. Check your connection and try again.";
+            NotifyAppNotice(CheckForUpdatesStatusText);
             KodoDiagnostics.LogDebug("Manual check-for-updates failed", ex);
         }
         finally
@@ -8658,14 +9044,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Dispatcher.UIThread.Post(() => ActivateSettingsSection("keyboard"), DispatcherPriority.Loaded);
     }
 
+    private bool _keyboardShortcutsUiBuilt;
+
     private void InitializeKeyboardShortcuts()
     {
-        if (this.FindControl<StackPanel>("KeyboardShortcutsEditableHost") is not { } editableHost ||
-            this.FindControl<StackPanel>("KeyboardShortcutsOtherHost") is not { } otherHost ||
-            this.FindControl<TextBlock>("KeyboardShortcutsStatusText") is not { } statusText ||
-            this.FindControl<Border>("KeyboardShortcutsStatusBorder") is not { } statusBorder ||
-            this.FindControl<Border>("KeyboardShortcutsSettingsCard") is not { } card)
+        if (_keyboardShortcutsUiBuilt) return;
+        if (FindSettingsControl<StackPanel>("KeyboardShortcutsEditableHost") is not { } editableHost ||
+            FindSettingsControl<StackPanel>("KeyboardShortcutsOtherHost") is not { } otherHost ||
+            FindSettingsControl<TextBlock>("KeyboardShortcutsStatusText") is not { } statusText ||
+            FindSettingsControl<Border>("KeyboardShortcutsStatusBorder") is not { } statusBorder ||
+            FindSettingsControl<Border>("KeyboardShortcutsSettingsCard") is not { } card)
             return;
+
+        _keyboardShortcutsUiBuilt = true;
 
         var fixedShortcuts = new (string Gesture, string Description)[]
         {
@@ -9142,6 +9533,98 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private async void ExportSettingsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export settings",
+                SuggestedFileName = SettingsStore.FileName,
+                DefaultExtension = "json",
+                FileTypeChoices = [new FilePickerFileType("Kodo settings") { Patterns = ["*.json"] }],
+            });
+
+            if (file?.TryGetLocalPath() is not { } path) return;
+
+            await File.WriteAllTextAsync(path,
+                JsonSerializer.Serialize(BuildSettingsSnapshot(), new JsonSerializerOptions { WriteIndented = true }));
+            DeveloperOptionsStatusText = $"Settings exported to {Path.GetFileName(path)}.";
+        }
+        catch (Exception ex)
+        {
+            DeveloperOptionsStatusText = $"Could not export settings: {ex.Message}";
+            KodoDiagnostics.LogWarning("MainWindow.ExportSettingsButton", ex, "Settings export failed");
+        }
+    }
+
+    private async void ImportSettingsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var confirmed = await ShowConfirmationDialogAsync(
+            "Import settings?",
+            "This replaces your current settings with the selected file and relaunches Kodo. Your current settings are not backed up first. This can't be undone.",
+            confirmLabel: "Import",
+            isDestructive: true);
+
+        if (!confirmed) return;
+
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import settings",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("Kodo settings") { Patterns = ["*.json"] }],
+            });
+
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path || !File.Exists(path)) return;
+
+            var json = await File.ReadAllTextAsync(path);
+            if (JsonNode.Parse(json) is not JsonObject)
+                throw new InvalidDataException("The selected file is not a Kodo settings file.");
+
+            var settings = JsonSerializer.Deserialize<AppSettings>(json)
+                ?? throw new InvalidDataException("The selected file is not a Kodo settings file.");
+
+            SettingsStore.WriteToDisk(settings);
+            DeveloperOptionsStatusText = "Settings imported. Relaunching Kodo.";
+            RelaunchForSettingsChange();
+        }
+        catch (Exception ex)
+        {
+            DeveloperOptionsStatusText = $"Could not import settings: {ex.Message}";
+            KodoDiagnostics.LogWarning("MainWindow.ImportSettingsButton", ex, "Settings import failed");
+        }
+    }
+
+    private void RelaunchForSettingsChange()
+    {
+        var exeFileName = OperatingSystem.IsWindows() ? "Kodo.exe" : "Kodo";
+        var exePath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+            exePath = Path.Combine(AppContext.BaseDirectory, exeFileName);
+        if (!File.Exists(exePath)) return;
+
+        try
+        {
+            _isConfirmedClose = true;
+            _suppressSettingsSave = true;
+            _settingsSaveDebounceTimer.Stop();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = "--relaunch",
+                UseShellExecute = true,
+            });
+            Environment.Exit(0);
+        }
+        catch
+        {
+            _isConfirmedClose = false;
+            _suppressSettingsSave = false;
+        }
+    }
+
     private void BackupSettingsDataButton_OnClick(object? sender, RoutedEventArgs e)
     {
         try
@@ -9216,6 +9699,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = exePath,
+                    Arguments = "--relaunch",
                     UseShellExecute = true,
                 });
                 Environment.Exit(0);
@@ -9357,7 +9841,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = exePath,
-                    Arguments = "--reset-kodo",
+                    Arguments = "--reset-kodo --relaunch",
                     UseShellExecute = true,
                 });
                 Environment.Exit(0);
@@ -10115,6 +10599,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ActivateEditorPane(_editorPane, focusEditor: false);
 
         var hasSelection = EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
+        bool SupportsLsp(string method) => LspEnabled && !string.IsNullOrWhiteSpace(_currentFilePath) &&
+            GetLspClientForFile(_currentFilePath, method) is { IsInitialized: true };
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             var name = item.Name ?? string.Empty;
@@ -10141,29 +10627,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (name.EndsWith("GoToDefinitionMenuItem", StringComparison.Ordinal))
             {
                 var word = GetLanguageWordAtCaret();
-                var isVariable = word is not null && CurrentLanguageExtension?.LangRules is { HasDefinitionProvider: true };
-                item.IsEnabled = isVariable;
-                item.IsVisible = isVariable;
+                var isAvailable = word is not null &&
+                    (CurrentLanguageExtension?.LangRules is { HasDefinitionProvider: true } || SupportsLsp("textDocument/definition"));
+                item.IsEnabled = isAvailable;
+                item.IsVisible = isAvailable;
                 item.InputGesture = _keybinds.TryGetValue("GoToDefinition", out var definitionGesture) ? definitionGesture : null;
             }
             if (name.EndsWith("FindReferencesMenuItem", StringComparison.Ordinal))
-                item.IsEnabled = CurrentLanguageExtension?.LangRules?.HasReferenceProvider == true && GetLanguageWordAtCaret() is not null;
+                item.IsEnabled = GetLanguageWordAtCaret() is not null &&
+                    (CurrentLanguageExtension?.LangRules?.HasReferenceProvider == true || SupportsLsp("textDocument/references"));
             if (name.EndsWith("RenameSymbolMenuItem", StringComparison.Ordinal))
-                item.IsEnabled = ResolveLspExtensionForFile(_currentFilePath) is { HasLsp: true } && GetLanguageWordAtCaret() is not null;
-            if (name.EndsWith("TypeDefinitionMenuItem", StringComparison.Ordinal) || name.EndsWith("ImplementationMenuItem", StringComparison.Ordinal))
-                item.IsEnabled = ResolveLspExtensionForFile(_currentFilePath) is { HasLsp: true } && GetLanguageWordAtCaret() is not null;
+                item.IsEnabled = SupportsLsp("textDocument/rename") && GetLanguageWordAtCaret() is not null;
+            if (name.EndsWith("TypeDefinitionMenuItem", StringComparison.Ordinal))
+                item.IsEnabled = SupportsLsp("textDocument/typeDefinition") && GetLanguageWordAtCaret() is not null;
+            if (name.EndsWith("ImplementationMenuItem", StringComparison.Ordinal))
+                item.IsEnabled = SupportsLsp("textDocument/implementation") && GetLanguageWordAtCaret() is not null;
             if (name.EndsWith("DocumentSymbolsMenuItem", StringComparison.Ordinal))
-                item.IsEnabled = ResolveLspExtensionForFile(_currentFilePath) is { HasLsp: true };
+                item.IsEnabled = SupportsLsp("textDocument/documentSymbol");
             if (name.EndsWith("SignatureHelpMenuItem", StringComparison.Ordinal))
-                item.IsEnabled = ResolveLspExtensionForFile(_currentFilePath) is { HasLsp: true };
+                item.IsEnabled = SupportsLsp("textDocument/signatureHelp");
             if (name.EndsWith("FormatDocumentMenuItem", StringComparison.Ordinal))
                 item.IsEnabled = CurrentLanguageExtension?.LangRules?.HasFormatter == true ||
-                                 (ResolveLspExtensionForFile(_currentFilePath) is { HasLsp: true });
+                                 SupportsLsp("textDocument/formatting");
             if (name.EndsWith("QuickFixMenuItem", StringComparison.Ordinal))
             {
                 var hasDiagnostic = GetDiagnosticAtCaret() is not null;
                 var hasProvider = CurrentLanguageExtension?.LangRules?.HasCodeActionProvider == true ||
-                                  ResolveLspExtensionForFile(_currentFilePath) is { HasLsp: true };
+                                  SupportsLsp("textDocument/codeAction");
                 item.IsEnabled = hasDiagnostic || hasProvider;
                 item.Header = hasDiagnostic ? "Quick Fix for Diagnostic…" : "Quick Fix…";
             }
@@ -10230,7 +10720,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (string.IsNullOrEmpty(selectedText)) return;
 
         FindText = selectedText;
-        OpenSearchPanel(SearchMode.FindInFile);
+        OpenSearchPanel(SearchMode.FindInFile, recordObservation: false);
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -10239,9 +10729,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             replaceTextBox.Focus();
             replaceTextBox.SelectAll();
         }, DispatcherPriority.Background);
+        RecordObservedAction("ChangeOccurrences");
     }
 
     private async void EditorCutMenuItem_OnClick(object? sender, RoutedEventArgs e)
+        => await CutSelectionAsync();
+
+    private async Task CutSelectionAsync(Action? onSuccess = null)
     {
         var targetPane = _activeEditorPane;
         var targetEditor = EditorTextBox;
@@ -10257,19 +10751,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             !ReferenceEquals(targetEditor.Document, targetDocument) || !ReferenceEquals(targetEditor.TextArea.Selection, sel))
             return;
         sel.ReplaceSelectionWithText(string.Empty);
+        onSuccess?.Invoke();
     }
 
     private async void EditorCopyMenuItem_OnClick(object? sender, RoutedEventArgs e)
+        => await CopySelectionAsync();
+
+    private async Task CopySelectionAsync(Action? onSuccess = null)
     {
         if (EditorTextBox?.TextArea?.Selection is not { } sel) return;
         var text = sel.GetText();
         if (string.IsNullOrEmpty(text)) return;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is not null)
+        {
             await clipboard.SetTextAsync(text);
+            onSuccess?.Invoke();
+        }
     }
 
     private async void EditorPasteMenuItem_OnClick(object? sender, RoutedEventArgs e)
+        => await PasteFromClipboardAsync();
+
+    private async Task PasteFromClipboardAsync()
     {
         var targetPane = _activeEditorPane;
         var targetEditor = EditorTextBox;
@@ -10286,6 +10790,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             !ReferenceEquals(textArea?.Selection, selection))
             return;
         selection.ReplaceSelectionWithText(text);
+    }
+
+    private void ToolbarUndoButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (EditorTextBox?.Document is { UndoStack.CanUndo: true } document)
+            document.UndoStack.Undo();
+    }
+
+    private void ToolbarRedoButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (EditorTextBox?.Document is { UndoStack.CanRedo: true } document)
+            document.UndoStack.Redo();
+    }
+
+    private async void ToolbarClipboardPrimaryButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (HasClipboardSelection)
+            await CutSelectionAsync();
+        else
+            await PasteFromClipboardAsync();
     }
 
     private void IncreaseFontSizeButton_OnClick(object? sender, RoutedEventArgs e) =>
@@ -10755,10 +11279,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             RefreshStatusBarDiagnostics();
     }
 
-    private const double InsightRowHeight = 32d;
-    private const double InsightListVerticalPadding = 12d;
-    private const double InsightBorderThickness = 2d;
-    private const int InsightVisibleRows = 7;
 
     private static void SetCaretOffsetSafely(
         AvaloniaEdit.Editing.Caret caret,
@@ -10990,9 +11510,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void MainWindow_OnClosed(object? sender, EventArgs e)
     {
         StopGitSourceControl();
+        BookmarkService.Flush();
+        _insightSaveTimer.Stop();
+        try { UserInsight.Save(); }
+        catch (Exception ex) { KodoDiagnostics.LogWarning("Insight learning data could not be saved on close.", ex); }
         SaveSettings(immediate: true, synchronous: true);
         _autoSaveTimer.Stop();
         _autoSaveStatusTimer.Stop();
+        _statusBarMessageTimer.Stop();
         _discordReconnectTimer.Stop();
         _extensionsRefreshDebounceTimer.Stop();
         _searchFilterDebounceTimer.Stop();
@@ -11101,6 +11626,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ShowCommandPalette();
             return;
         }
+        else if (MatchesKeybind(e, "FindInProject"))
+        {
+            e.Handled = true;
+            OpenSearchPanel(SearchMode.ProjectSearch);
+            return;
+        }
+        else if (MatchesKeybind(e, "FindInFile"))
+        {
+            e.Handled = true;
+            OpenSearchPanel(SearchMode.FindInFile);
+            return;
+        }
 
         if (IsTerminalVisible && ActiveTerminalSession is not null)
         {
@@ -11131,7 +11668,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 SelectedMarketplaceExtension = null;
                 e.Handled = true;
             }
-            else if (IsSettingsPageVisible || IsExtensionsPageVisible || IsWhatsNewPageVisible)
+            else if (IsSettingsPageVisible || IsExtensionsPageVisible || IsWhatsNewPageVisible || IsAtlasPageVisible)
             {
                 NavigateTo(AppPage.Editor);
                 FocusEditor();
@@ -11200,6 +11737,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 IsFileExplorerVisible = !IsFileExplorerVisible;
             e.Handled = true;
         }
+        else if (MatchesKeybind(e, "ToggleBookmark"))
+        {
+            ToggleBookmarkAtCaret();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "ShowBookmarksPanel"))
+        {
+            ShowBookmarks();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "QuickActions"))
+        {
+            OpenQuickActions();
+            e.Handled = true;
+        }
         else if (MatchesKeybind(e, "ToggleTerminal") || MatchesKeybind(e, "ToggleTerminalAlt"))
         {
             ToggleTerminalPanel();
@@ -11207,7 +11759,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "NewTerminalSession"))
         {
-            CreateTerminalSession();
+            if (CreateTerminalSession()) RecordObservedAction("cmd.new-terminal");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "ToggleSplitEditor"))
@@ -11458,7 +12010,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(TabSize));
         OnPropertyChanged(nameof(TabSizeIndex));
         OnPropertyChanged(nameof(IndentationDisplayText));
-        OnPropertyChanged(nameof(EditorBehaviorStatusText));
         ApplyEditorSettings();
         if (saveSettings)
             SaveSettings();
@@ -11466,22 +12017,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private Border CreateDialogSurface(Control content, Thickness? padding = null, Thickness? margin = null)
     {
-        var surface = new Border
-        {
-            Background = CardBrush,
-            BorderBrush = SurfaceBorderBrush,
-            BorderThickness = new Thickness(1),
-            CornerRadius = KodoDesignTokens.CardRadius,
-            Padding = padding ?? new Thickness(20),
-            Margin = margin ?? new Thickness(16),
-            Child = content,
-        };
+        var surface = DialogHeader.CreateSurface(
+            content,
+            CardBrush,
+            SurfaceBorderBrush,
+            padding ?? KodoDesignTokens.DialogPadding,
+            margin ?? new Thickness(16));
         AnimationKit.PresetFade(surface, 14);
         surface.AttachedToVisualTree += (_, _) => AnimationKit.FadeIn(surface, 170, 14);
         return surface;
     }
 
-    private Button CreateDialogButton(
+    private Control CreateDialogButton(
         string text,
         IBrush background,
         IBrush borderBrush,
@@ -11503,7 +12050,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         button.Click += (_, _) => AnimationKit.Pulse(button, 0.42, 360);
         button.Click += (_, _) => clickAction();
-        return button;
+        return DialogHeader.WithDepth(button);
     }
 }
 

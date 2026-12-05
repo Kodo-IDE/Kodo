@@ -145,13 +145,7 @@ public partial class MainWindow
             "Save changes before closing?");
         var headerDivider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
-        var divider = new Border
-        {
-            Height = 1,
-            Background = SurfaceBorderBrush,
-            Opacity = 0.9,
-            Margin = new Thickness(0, 4)
-        };
+        var divider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
         var buttonRow = new StackPanel
         {
@@ -269,18 +263,15 @@ public partial class MainWindow
                 CornerRadius = KodoDesignTokens.ControlRadius,
             };
 
-            var buttonRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            buttonRow.Children.Add(removeButton);
-            Grid.SetColumn(dismissButton, 1);
-            buttonRow.Children.Add(dismissButton);
+            var removeDepth = DialogHeader.WithDepth(removeButton);
+            var dismissDepth = DialogHeader.WithDepth(dismissButton);
 
-            var divider = new Border
-            {
-                Height = 1,
-                Background = SurfaceBorderBrush,
-                Opacity = 0.9,
-                Margin = new Thickness(0, 4)
-            };
+            var buttonRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            buttonRow.Children.Add(removeDepth);
+            Grid.SetColumn(dismissDepth, 1);
+            buttonRow.Children.Add(dismissDepth);
+
+            var divider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
             var content = new StackPanel
             {
@@ -384,28 +375,25 @@ public partial class MainWindow
                 MinWidth = 100,
             };
 
+            var cancelDepth = DialogHeader.WithDepth(cancelButton);
+            var confirmDepth = DialogHeader.WithDepth(confirmButton);
+
             var buttonRow = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 Children =
                 {
-                    cancelButton,
+                    cancelDepth,
                     new Border { Width = 10 },
-                    confirmButton
+                    confirmDepth
                 }
             };
-            Grid.SetColumn(cancelButton, 0);
+            Grid.SetColumn(cancelDepth, 0);
             Grid.SetColumn(buttonRow.Children[1], 1);
-            Grid.SetColumn(confirmButton, 2);
+            Grid.SetColumn(confirmDepth, 2);
 
-            var divider = new Border
-            {
-                Height = 1,
-                Background = SurfaceBorderBrush,
-                Opacity = 0.9,
-                Margin = new Thickness(0, 4)
-            };
+            var divider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
             var content = new StackPanel
             {
@@ -511,13 +499,7 @@ public partial class MainWindow
             });
         }
 
-        var footerDivider = new Border
-        {
-            Height = 1,
-            Background = SurfaceBorderBrush,
-            Opacity = 0.9,
-            Margin = new Thickness(0, 4)
-        };
+        var footerDivider = DialogHeader.CreateDivider(SurfaceBorderBrush);
         var closeButtonBrush = failures.Count > 0 ? DangerBrush : AccentBrush;
         var closeButtonForeground = failures.Count > 0 ? DangerForegroundBrush : AccentForegroundBrush;
         var closeButton = new Button
@@ -532,14 +514,16 @@ public partial class MainWindow
             MaxWidth = 320,
             MinWidth = 100,
         };
+        var closeDepth = DialogHeader.WithDepth(closeButton);
+
         var buttonRow = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Children = { new Border(), new Border { Width = 10 }, closeButton }
+            Children = { new Border(), new Border { Width = 10 }, closeDepth }
         };
         Grid.SetColumn(buttonRow.Children[1], 1);
-        Grid.SetColumn(closeButton, 2);
+        Grid.SetColumn(closeDepth, 2);
 
         var content = new StackPanel
         {
@@ -632,13 +616,7 @@ public partial class MainWindow
                 Margin = new Thickness(0, 2, 0, 0),
             };
 
-            var headerDivider = new Border
-            {
-                Height = 1,
-                Background = SurfaceBorderBrush,
-                Opacity = 0.9,
-                Margin = new Thickness(0, 4)
-            };
+            var headerDivider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
             var criticalBanner = new Border
             {
@@ -769,21 +747,17 @@ public partial class MainWindow
             var leftButtons = new StackPanel
             {
                 Orientation = Avalonia.Layout.Orientation.Horizontal,
-                Children = { copyButton, reportButton },
+                Children = { DialogHeader.WithDepth(copyButton), DialogHeader.WithDepth(reportButton) },
             };
+
+            var dismissDepth = DialogHeader.WithDepth(dismissButton);
 
             var buttonRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             buttonRow.Children.Add(leftButtons);
-            Grid.SetColumn(dismissButton, 1);
-            buttonRow.Children.Add(dismissButton);
+            Grid.SetColumn(dismissDepth, 1);
+            buttonRow.Children.Add(dismissDepth);
 
-            var footerDivider = new Border
-            {
-                Height = 1,
-                Background = SurfaceBorderBrush,
-                Opacity = 0.9,
-                Margin = new Thickness(0, 4)
-            };
+            var footerDivider = DialogHeader.CreateDivider(SurfaceBorderBrush);
 
             var body = new StackPanel
             {

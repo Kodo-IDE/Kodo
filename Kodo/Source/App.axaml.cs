@@ -55,15 +55,20 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        StartupTrace.Mark("app initialize begin");
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_OnUnhandledException;
         TaskScheduler.UnobservedTaskException += TaskScheduler_OnUnobservedTaskException;
         Dispatcher.UIThread.UnhandledException += DispatcherUiThread_OnUnhandledException;
         AvaloniaXamlLoader.Load(this);
+        ThemeManager.Apply(SettingsStore.Current.Fluent2ThemeEnabled);
+        StartupTrace.Mark("app initialize end");
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
+        StartupTrace.Mark("framework init begin");
         AptabaseClient.Initialize();
+        StartupTrace.Mark("telemetry initialized");
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -76,6 +81,7 @@ public partial class App : Application
                 ? null
                 : desktop.Args?.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal));
             var mainWindow = new MainWindow(startupFilePath);
+            StartupTrace.Mark("main window constructed");
             desktop.MainWindow = mainWindow;
 
             SingleInstance.StartListening(handoffPath =>
@@ -103,7 +109,7 @@ public partial class App : Application
             DeferDesktopEntryRegistration();
         }
 #endif
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
         {
             DeferUpdateChecks();
         }
@@ -111,6 +117,7 @@ public partial class App : Application
         DeferHotfixConfirmation();
 
         base.OnFrameworkInitializationCompleted();
+        StartupTrace.Mark("framework init end");
     }
 
     private static void DeferHotfixConfirmation()
@@ -534,13 +541,7 @@ public partial class App : Application
             Margin = new Thickness(0, 4, 0, 0),
         };
 
-        var headerDivider = new Border
-        {
-            Height = 1,
-            Background = new SolidColorBrush(palette.Border),
-            Opacity = 0.9,
-            Margin = new Thickness(0, 6)
-        };
+        var headerDivider = DialogHeader.CreateDivider(new SolidColorBrush(palette.Border), new Thickness(0, 6));
 
         var terminatingBanner = new Border
         {
@@ -659,21 +660,17 @@ public partial class App : Application
         var leftButtons = new StackPanel
         {
             Orientation = Avalonia.Layout.Orientation.Horizontal,
-            Children = { copyButton, reportButton },
+            Children = { DialogHeader.WithDepth(copyButton), DialogHeader.WithDepth(reportButton) },
         };
+
+        var dismissDepth = DialogHeader.WithDepth(dismissButton);
 
         var buttonRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         buttonRow.Children.Add(leftButtons);
-        Grid.SetColumn(dismissButton, 1);
-        buttonRow.Children.Add(dismissButton);
+        Grid.SetColumn(dismissDepth, 1);
+        buttonRow.Children.Add(dismissDepth);
 
-        var footerDivider = new Border
-        {
-            Height = 1,
-            Background = new SolidColorBrush(palette.Border),
-            Opacity = 0.9,
-            Margin = new Thickness(0, 4)
-        };
+        var footerDivider = DialogHeader.CreateDivider(new SolidColorBrush(palette.Border));
 
         var content = new StackPanel
         {

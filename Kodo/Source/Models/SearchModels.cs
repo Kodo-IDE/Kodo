@@ -285,7 +285,7 @@ internal static class FuzzyMatch
 
             var exactScore = 1000 + (exactIndex == 0 ? 200 : 0);
             if (string.Compare(query, 0, value, exactIndex, query.Length, comparison) == 0
-                && query.Length == value.Substring(exactIndex, query.Length).Length)
+                && value.Length == query.Length)
                 exactScore += 100;
 
             return (exactScore, exactIndices);
@@ -300,7 +300,9 @@ internal static class FuzzyMatch
 
         while (qi < query.Length && vi < value.Length)
         {
-            if (char.ToUpperInvariant(query[qi]) == char.ToUpperInvariant(value[vi]))
+            if (matchCase
+                    ? query[qi] == value[vi]
+                    : char.ToUpperInvariant(query[qi]) == char.ToUpperInvariant(value[vi]))
             {
                 fuzzyIndices.Add(vi);
 
