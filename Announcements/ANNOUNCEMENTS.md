@@ -109,11 +109,16 @@ This update features a command palette, editor minimap, native Git Source Contro
 This patch features UI improvements, editor fixes, Marketplace refinements, and various bug fixes for a smoother Kodo experience.
 ---
 
-## v2.4.0 is coming tomorrow!
-> 2026-12-04
+## v2.4.0 is out now!
+> 2026-12-05
 ~Banner~
-#38205849258392058376#
-Join us TOMORROW, Saturday, December 5, for the release of v2.4.0! Sticky Scroll, Bookmarks, a smarter Insight, and lots more are just one sleep away!
+#92577603157127031347#
+Kodo v2.4.0 is out now with Sticky Scroll, Bookmarks, Quick Actions, Signature Help, and faster Command Palette and workspace search.
+---
+
+## v2.4.0 is here!
+> 2026-12-05
+This update features Sticky Scroll, bookmarks with their own panel, Quick Actions in the Activity Bar, Signature Help, and a personalization layer built on local, on-device learning. The Command Palette and Quick Open are 3.5x faster, and workspace search now reads each file once for a 38% faster scan.
 ---
 
 ## v2.3 is here!
