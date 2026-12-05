@@ -2649,6 +2649,11 @@ public partial class MainWindow
                 _autoSaveStatusMessage = BuildAutoSaveFailureMessage(ex);
                 OnPropertyChanged(nameof(FileSummaryText));
                 OnPropertyChanged(nameof(AutoSaveStatusText));
+                if (!_autoSaveFailureNoticeShown)
+                {
+                    _autoSaveFailureNoticeShown = true;
+                    NotifyAppNotice(_autoSaveStatusMessage);
+                }
                 KodoDiagnostics.LogDebug($"Auto-save failed for '{activeTab.Path}'", ex);
             }
         }
