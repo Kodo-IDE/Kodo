@@ -163,42 +163,12 @@ public partial class MainWindow
         }
     }
 
-    private double GetEffectiveCommandPaletteWidth() => GetFrameGeometry().Width;
-
-    private (double Width, double Delta) GetFrameGeometry()
+    private double GetEffectiveCommandPaletteWidth()
     {
         var frame = this.FindControl<Border>("QuickAccessSearchFrame");
-        if (frame?.Parent is not Panel host || host.Bounds.Width <= 0 ||
-            Content is not Grid root || root.Bounds.Width <= 0)
-            return (CommandPaletteWidth, 0);
-        if (host.TranslatePoint(new Point(0, 0), root) is not { } origin)
-            return (CommandPaletteWidth, 0);
-
-        var windowCenter = root.Bounds.Width / 2 - origin.X;
-        var brandRight = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarBrandPanel"));
-        var buttonsLeft = host.Bounds.Width - NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarRightToolbarStack"));
-
-        const double gap = 12;
-        var leftRoom = (windowCenter - brandRight - gap) * 2;
-        var rightRoom = (buttonsLeft - windowCenter - gap) * 2;
-        var width = Math.Max(0, Math.Min(CommandPaletteWidth, Math.Min(leftRoom, rightRoom)));
-        var delta = windowCenter - host.Bounds.Width / 2;
-        return (width, delta);
-    }
-
-    private static double NaturalHorizontalWidth(StackPanel? stack)
-    {
-        if (stack is null)
-            return 0;
-
-        double width = 0;
-        double spacingTotal = 0;
-        foreach (var child in stack.Children.OfType<Control>())
-        {
-            width += child.DesiredSize.Width;
-            spacingTotal += stack.Spacing;
-        }
-        return width + Math.Max(0, spacingTotal - stack.Spacing);
+        if (frame is { IsEffectivelyVisible: true } && frame.Bounds.Width > 0)
+            return frame.Bounds.Width;
+        return CommandPaletteWidth;
     }
 
     public bool IsCommandPaletteRarePreviewVisible
