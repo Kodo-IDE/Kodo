@@ -7955,26 +7955,45 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             KodoDiagnostics.LogDebug($"Atomic replace of '{targetPath}' was blocked by an open handle - falling back to an in-place write.");
         }
 
-        await using (var source = new FileStream(
-                         tempPath,
-                         FileMode.Open,
-                         FileAccess.Read,
-                         FileShare.Read,
-                         bufferSize: 128 * 1024,
-                         FileOptions.Asynchronous | FileOptions.SequentialScan))
-        await using (var destination = new FileStream(
-                         targetPath,
-                         FileMode.Create,
-                         FileAccess.Write,
-                         FileShare.Read,
-                         bufferSize: 128 * 1024,
-                         FileOptions.Asynchronous | FileOptions.SequentialScan))
+        var backupPath = tempPath + ".original";
+        File.Copy(targetPath, backupPath, overwrite: true);
+        try
         {
-            await source.CopyToAsync(destination, 128 * 1024);
-            await destination.FlushAsync();
-            destination.Flush(flushToDisk: true);
+            await using (var source = new FileStream(
+                             tempPath,
+                             FileMode.Open,
+                             FileAccess.Read,
+                             FileShare.Read,
+                             bufferSize: 128 * 1024,
+                             FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (var destination = new FileStream(
+                             targetPath,
+                             FileMode.Create,
+                             FileAccess.Write,
+                             FileShare.Read,
+                             bufferSize: 128 * 1024,
+                             FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await source.CopyToAsync(destination, 128 * 1024);
+                await destination.FlushAsync();
+                destination.Flush(flushToDisk: true);
+            }
         }
-        File.Delete(tempPath);
+        catch
+        {
+            try
+            {
+                File.Copy(backupPath, targetPath, overwrite: true);
+                File.Delete(backupPath);
+            }
+            catch (Exception restoreEx)
+            {
+                KodoDiagnostics.LogWarning("CommitTempFileAsync.Restore", restoreEx, operation: $"Failed to restore '{targetPath}' after a failed in-place save.");
+            }
+            throw;
+        }
+        try { File.Delete(tempPath); } catch { }
+        try { File.Delete(backupPath); } catch { }
     }
 
     private void ProjectFolderWatcher_OnError(object sender, ErrorEventArgs e) =>
