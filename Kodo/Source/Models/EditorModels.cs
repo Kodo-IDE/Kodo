@@ -122,6 +122,7 @@ public class EditorTab : INotifyPropertyChanged
     private string _content = string.Empty;
     private bool _isDirty;
     private bool _isSelected;
+    private bool _isPinned;
     private bool _isPrimaryPaneSelected;
     private bool _isSecondaryPaneSelected;
     private bool _isRenamingInPrimaryPane;
@@ -206,6 +207,21 @@ public class EditorTab : INotifyPropertyChanged
             }
 
             _isSelected = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned == value)
+            {
+                return;
+            }
+
+            _isPinned = value;
             OnPropertyChanged();
         }
     }

@@ -816,7 +816,7 @@ public partial class MainWindow
     private async void CloseAllPaneTabsMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
-        foreach (var tab in pane.Tabs.ToArray())
+        foreach (var tab in pane.Tabs.Where(candidate => !candidate.IsPinned).ToArray())
         {
             if (!await RequestClosePaneTabAsync(pane, tab))
                 break;

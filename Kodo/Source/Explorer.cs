@@ -2054,6 +2054,10 @@ public partial class MainWindow
                 case "Rename...":
                     item.IsVisible = !pivotTab.IsUntitled;
                     break;
+                case "Pin Tab":
+                case "Unpin Tab":
+                    item.Header = pivotTab.IsPinned ? "Unpin Tab" : "Pin Tab";
+                    break;
             }
         }
     }

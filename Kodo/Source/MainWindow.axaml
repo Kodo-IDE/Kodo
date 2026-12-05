@@ -6410,6 +6410,9 @@
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <MenuItem Header="Reopen Closed File"
                                                           Click="ReopenClosedTabMenuItem_OnClick" />
+                                                <MenuItem Header="Pin Tab"
+                                                          Tag="{Binding}"
+                                                          Click="TogglePinEditorTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close File"
                                                           Tag="{Binding}"
@@ -6454,12 +6457,25 @@
                                                                    Text="{Binding Icon}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}" />
                                                     </Viewbox>
-                                                    <TextBlock Grid.Column="1"
-                                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                               Text="{Binding DisplayName}"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1"
+                                                                Orientation="Horizontal"
+                                                                Spacing="5"
+                                                                VerticalAlignment="Center">
+                                                        <Viewbox Width="11" Height="11"
+                                                                 VerticalAlignment="Center"
+                                                                 IsVisible="{Binding IsPinned}"
+                                                                 ToolTip.Tip="Pinned">
+                                                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding #RootWindow.MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                                         Source="{x:Static kodo:KodoIcons.Pin}" />
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Text="{Binding DisplayName}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" />
+                                                    </StackPanel>
                                                     <Border Grid.Column="2"
                                                             Background="{Binding #RootWindow.ButtonBrush}"
                                                             BorderBrush="{Binding #RootWindow.DangerBrush}"
@@ -7745,6 +7761,9 @@
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <MenuItem Header="Reopen Closed File"
                                                           Click="ReopenClosedTabMenuItem_OnClick" />
+                                                <MenuItem Header="Pin Tab"
+                                                          Tag="{Binding}"
+                                                          Click="TogglePinEditorTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -7781,6 +7800,15 @@
                                                                    Text="{Binding Icon}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                    Opacity="{x:Static kodo:KodoDesignTokens.SecondaryOpacity}" />
+                                                    </Viewbox>
+                                                    <Viewbox Width="11" Height="11"
+                                                             VerticalAlignment="Center"
+                                                             IsVisible="{Binding IsPinned}"
+                                                             ToolTip.Tip="Pinned">
+                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding #RootWindow.MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                                     Source="{x:Static kodo:KodoIcons.Pin}" />
+                                                        </Canvas>
                                                     </Viewbox>
                                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                Classes="tablabel"
@@ -7900,6 +7928,9 @@
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <MenuItem Header="Reopen Closed File"
                                                           Click="ReopenClosedTabMenuItem_OnClick" />
+                                                <MenuItem Header="Pin Tab"
+                                                          Tag="{Binding}"
+                                                          Click="TogglePinEditorTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -7936,6 +7967,15 @@
                                                                    Text="{Binding Icon}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                    Opacity="{x:Static kodo:KodoDesignTokens.SecondaryOpacity}" />
+                                                    </Viewbox>
+                                                    <Viewbox Width="11" Height="11"
+                                                             VerticalAlignment="Center"
+                                                             IsVisible="{Binding IsPinned}"
+                                                             ToolTip.Tip="Pinned">
+                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding #RootWindow.MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                                     Source="{x:Static kodo:KodoIcons.Pin}" />
+                                                        </Canvas>
                                                     </Viewbox>
                                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                Classes="tablabel"
@@ -8317,6 +8357,9 @@
                                                           Click="DuplicateEditorTabInOtherPaneMenuItem_OnClick" />
                                                 <MenuItem Header="Reopen Closed File"
                                                           Click="ReopenClosedTabMenuItem_OnClick" />
+                                                <MenuItem Header="Pin Tab"
+                                                          Tag="{Binding}"
+                                                          Click="TogglePinEditorTabMenuItem_OnClick" />
                                                 <Separator />
                                                 <MenuItem Header="Close"
                                                           Tag="{Binding}"
@@ -8353,6 +8396,15 @@
                                                                    Text="{Binding Icon}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                    Opacity="{x:Static kodo:KodoDesignTokens.SecondaryOpacity}" />
+                                                    </Viewbox>
+                                                    <Viewbox Width="11" Height="11"
+                                                             VerticalAlignment="Center"
+                                                             IsVisible="{Binding IsPinned}"
+                                                             ToolTip.Tip="Pinned">
+                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding #RootWindow.MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                                     Source="{x:Static kodo:KodoIcons.Pin}" />
+                                                        </Canvas>
                                                     </Viewbox>
                                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                Classes="tablabel"
@@ -9578,6 +9630,8 @@ ToolTip.Tip="{Binding Path}" />
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="Rename" Tag="{Binding}" Click="RenameTerminalSessionMenuItem_OnClick" />
+                                                            <MenuItem Header="Pin" Tag="{Binding}" IsVisible="{Binding !IsPinned}" Click="TogglePinTerminalSessionMenuItem_OnClick" />
+                                                            <MenuItem Header="Unpin" Tag="{Binding}" IsVisible="{Binding IsPinned}" Click="TogglePinTerminalSessionMenuItem_OnClick" />
                                                             <Separator />
                                                             <MenuItem Header="Restart" Tag="{Binding}" Click="RestartTerminalSessionMenuItem_OnClick" />
                                                             <MenuItem Header="Duplicate" Tag="{Binding}" Click="DuplicateTerminalSessionMenuItem_OnClick" />
@@ -9605,27 +9659,39 @@ ToolTip.Tip="{Binding Path}" />
                                                                 Padding="7,5,30,5"
                                                                 HorizontalContentAlignment="Stretch">
                                                             <Grid ColumnDefinitions="*,Auto,Auto">
-                                                                <TextBlock Grid.Column="0"
-                                                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                                           Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                           Text="{Binding Title}"
-                                                                           TextTrimming="CharacterEllipsis"
-                                                                           IsVisible="{Binding !IsRenaming}"
-                                                                           VerticalAlignment="Center" />
-                                                                <TextBox Grid.Column="0"
-                                                                         IsVisible="{Binding IsRenaming}"
-                                                                         Text="{Binding RenameText, Mode=TwoWay}"
-                                                                         KeyDown="TerminalRenameTextBox_OnKeyDown"
-                                                                         LostFocus="TerminalRenameTextBox_OnLostFocus"
-                                                                         Background="{Binding #RootWindow.ButtonBrush}"
-                                                                         Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                         BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
-                                                                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                                                         Padding="4,1"
-                                                                         MinWidth="0"
-                                                                         MaxWidth="300"
-                                                                         FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                                         VerticalContentAlignment="Center" />
+                                                                <Grid Grid.Column="0" ColumnDefinitions="Auto,*">
+                                                                    <Viewbox Width="11" Height="11"
+                                                                             Margin="0,0,5,0"
+                                                                             VerticalAlignment="Center"
+                                                                             IsVisible="{Binding IsPinned}"
+                                                                             ToolTip.Tip="Pinned">
+                                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding #RootWindow.MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                                                     Source="{x:Static kodo:KodoIcons.Pin}" />
+                                                                        </Canvas>
+                                                                    </Viewbox>
+                                                                    <TextBlock Grid.Column="1"
+                                                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                               Text="{Binding Title}"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               IsVisible="{Binding !IsRenaming}"
+                                                                               VerticalAlignment="Center" />
+                                                                    <TextBox Grid.Column="1"
+                                                                             IsVisible="{Binding IsRenaming}"
+                                                                             Text="{Binding RenameText, Mode=TwoWay}"
+                                                                             KeyDown="TerminalRenameTextBox_OnKeyDown"
+                                                                             LostFocus="TerminalRenameTextBox_OnLostFocus"
+                                                                             Background="{Binding #RootWindow.ButtonBrush}"
+                                                                             Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                             BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                                             Padding="4,1"
+                                                                             MinWidth="0"
+                                                                             MaxWidth="300"
+                                                                             FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                                             VerticalContentAlignment="Center" />
+                                                                </Grid>
                                                                 <TextBlock Grid.Column="1"
                                                                            FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                                            Margin="6,0,0,0"

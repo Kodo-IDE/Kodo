@@ -8429,12 +8429,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void CloseAllTerminalSessions()
+    private void CloseAllTerminalSessions(bool includePinned = false)
     {
-        foreach (var session in TerminalSessions.ToList())
+        var active = ActiveTerminalSession;
+        foreach (var session in TerminalSessions.Where(candidate => includePinned || !candidate.IsPinned).ToList())
             CloseTerminalSession(session, activateReplacement: false);
 
-        ActiveTerminalSession = null;
+        ActiveTerminalSession = active is not null && TerminalSessions.Contains(active)
+            ? active
+            : TerminalSessions.LastOrDefault();
     }
 
     private void FocusEditor()
@@ -8724,7 +8727,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void CloseAllTerminalSessionsButton_OnClick(object? sender, RoutedEventArgs e)
     {
         CloseAllTerminalSessions();
-        IsTerminalVisible = false;
+        if (TerminalSessions.Count == 0)
+            IsTerminalVisible = false;
     }
 
     private void OpenTerminalSessionButton_OnClick(object? sender, RoutedEventArgs e)
@@ -10056,11 +10060,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var pane = GetPaneForContextMenu(sender);
         if (pane is not null)
         {
-            foreach (var tab in pane.Tabs.ToArray())
+            foreach (var tab in pane.Tabs.Where(candidate => !candidate.IsPinned).ToArray())
                 if (!await RequestClosePaneTabAsync(pane, tab)) break;
             return;
         }
-        var all = OpenTabs.ToList();
+        var all = OpenTabs.Where(candidate => !candidate.IsPinned).ToList();
         foreach (var tab in all)
         {
             if (!await RequestCloseTabAsync(tab))
@@ -11621,7 +11625,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _windowsThemePollTimer.Stop();
         NetworkChange.NetworkAvailabilityChanged -= NetworkChange_OnNetworkAvailabilityChanged;
         NetworkChange.NetworkAddressChanged -= NetworkChange_OnNetworkAddressChanged;
-        CloseAllTerminalSessions();
+        CloseAllTerminalSessions(includePinned: true);
         try { _lspManager.Dispose(); } catch { }
         DisposeExtensionFolderWatchers();
         DisposeProjectFolderWatcher();

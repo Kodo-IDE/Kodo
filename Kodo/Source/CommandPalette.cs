@@ -1931,7 +1931,7 @@ public partial class MainWindow
         }
         async Task CloseAllTabsAsync()
         {
-            foreach (var tab in OpenTabs.ToList())
+            foreach (var tab in OpenTabs.Where(candidate => !candidate.IsPinned).ToList())
             {
                 if (!await RequestCloseTabAsync(tab))
                     break;
@@ -2039,7 +2039,7 @@ public partial class MainWindow
             new("Close Active Tab", "File", "CloseTab", async () => { if (ActiveEditorTab is not null) await RequestCloseTabAsync(ActiveEditorTab); }, () => ActiveEditorTab is not null, Id: "cmd.close-active-tab"),
             new("Close Other Tabs", "File", "", CloseOtherTabsAsync, () => OpenTabs.Count > 1, "close tabs documents", Id: "cmd.close-other-tabs"),
             new("Close Tabs to the Right", "File", "", CloseTabsToRightAsync, () => ActiveEditorTab is not null && OpenTabs.IndexOf(ActiveEditorTab) < OpenTabs.Count - 1, "close tabs below after", Id: "cmd.close-tabs-to-the-right"),
-            new("Close All Tabs", "File", "", CloseAllTabsAsync, () => OpenTabs.Count > 0, "close documents", Id: "cmd.close-all-tabs"),
+            new("Close All Tabs", "File", "", CloseAllTabsAsync, () => OpenTabs.Any(tab => !tab.IsPinned), "close documents", Id: "cmd.close-all-tabs"),
             new("Copy Active File Path", "File", "", async () =>
             {
                 if (ActiveEditorTab is { IsUntitled: false } tab && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
@@ -2119,7 +2119,7 @@ public partial class MainWindow
             new("Restart Terminal", "Terminal", "", () => { RestartActiveTerminal(); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "shell relaunch", Id: "cmd.restart-terminal"),
             new("Restart Language Server", "Editor", "", () => RestartLanguageServersAsync(), () => LspEnabled, "lsp relaunch language intelligence", Id: "cmd.restart-language-server"),
             new("Close Terminal Session", "Terminal", "", () => { if (ActiveTerminalSession is { } session) CloseTerminalSession(session); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "remove shell", Id: "cmd.close-terminal-session"),
-            new("Close All Terminal Sessions", "Terminal", "", () => { CloseAllTerminalSessions(); return Task.CompletedTask; }, () => IsTerminalSupported && TerminalSessions.Count > 0, "remove shells", Id: "cmd.close-all-terminal-sessions"),
+            new("Close All Terminal Sessions", "Terminal", "", () => { CloseAllTerminalSessions(); return Task.CompletedTask; }, () => IsTerminalSupported && TerminalSessions.Any(session => !session.IsPinned), "remove shells", Id: "cmd.close-all-terminal-sessions"),
             new(IsAutoSaveEnabled ? "Disable Auto Save" : "Enable Auto Save", "File", "", () => { IsAutoSaveEnabled = !IsAutoSaveEnabled; return Task.CompletedTask; }, Keywords: "toggle automatic save", Confirm: () => IsAutoSaveEnabled ? "Auto save enabled." : "Auto save disabled."),
             new(IsPerformanceModeEnabled ? "Disable Performance Mode" : "Enable Performance Mode", "Preferences", "", () => { IsPerformanceModeEnabled = !IsPerformanceModeEnabled; return Task.CompletedTask; }, Keywords: "toggle speed lag lightweight", Confirm: () => IsPerformanceModeEnabled ? "Performance mode enabled." : "Performance mode disabled."),
             new(IsStatusBarFilePathVisible ? "Show Short File Names in Status Bar" : "Show Full File Paths in Status Bar", "View", "", () => { IsStatusBarFilePathVisible = !IsStatusBarFilePathVisible; return Task.CompletedTask; }, Keywords: "toggle status path location", Confirm: () => IsStatusBarFilePathVisible ? "Status bar shows full file paths." : "Status bar shows short file names."),
