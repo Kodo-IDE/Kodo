@@ -2648,16 +2648,56 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private const double TopBarCompactWidth = 1560;
+    private const double TopBarNarrowWidth = 1320;
+    private bool _isTopBarCompact;
+    private bool _isTopBarNarrow;
+
+    public bool IsTopBarCompact => _isTopBarCompact;
+    public bool IsTopBarNarrow => _isTopBarNarrow;
+
+    private bool UpdateTopBarDensity()
+    {
+        var width = Bounds.Width;
+        var editorTabs = IsEditorTabsVisible;
+        var compact = editorTabs && width > 0 && width < TopBarCompactWidth;
+        var narrow = editorTabs && width > 0 && width < TopBarNarrowWidth;
+        if (compact == _isTopBarCompact && narrow == _isTopBarNarrow)
+            return false;
+        _isTopBarCompact = compact;
+        _isTopBarNarrow = narrow;
+        OnPropertyChanged(nameof(IsTopBarCompact));
+        OnPropertyChanged(nameof(IsTopBarNarrow));
+        return true;
+    }
+
     private void CenterQuickAccessSearchFrame()
     {
+        if (UpdateTopBarDensity())
+            return;
         if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame)
             return;
-        var (width, delta) = GetFrameGeometry();
+        if (frame.Parent is not Grid host || host.Bounds.Width <= 0)
+            return;
+
+        var brandWidth = this.FindControl<StackPanel>("TopBarBrandPanel")?.Bounds.Width ?? 0;
+        var rightWidth = this.FindControl<StackPanel>("TopBarRightToolbarStack")?.Bounds.Width ?? 0;
+        var available = host.Bounds.Width - brandWidth - rightWidth - host.ColumnSpacing * 2;
+        var show = available >= MinCommandPaletteWidth;
         var wasVisible = frame.IsVisible;
-        frame.MinWidth = Math.Min(140, width);
-        frame.Width = width;
-        frame.IsVisible = width >= 140;
-        frame.RenderTransform = new TranslateTransform(delta, 0);
+        var sizeChanged = false;
+        frame.IsVisible = show;
+        if (show)
+        {
+            var width = Math.Clamp(CommandPaletteWidth, MinCommandPaletteWidth, Math.Min(MaxCommandPaletteWidth, available));
+            if (Math.Abs(frame.Width - width) > 0.5)
+            {
+                frame.Width = width;
+                sizeChanged = true;
+            }
+        }
+        if (sizeChanged || wasVisible != frame.IsVisible)
+            _commandPaletteSyncLayout?.Invoke();
         if (wasVisible != frame.IsVisible &&
             _commandPaletteOverlay is { IsVisible: true } &&
             _commandPaletteUsesOverlaySearchBox != (!IsHomeOrEditorPageVisible || !frame.IsVisible))

@@ -7109,9 +7109,8 @@
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         Padding="18,12">
-                    <Grid>
-                    <Panel>
-                        <StackPanel x:Name="TopBarBrandPanel" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <StackPanel x:Name="TopBarBrandPanel" Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Left">
                             <Border Width="28"
                                     Height="28"
                                     CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
@@ -7120,17 +7119,25 @@
                                        Stretch="UniformToFill" />
                             </Border>
 
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
+                            <TextBlock x:Name="TopBarWordmark"
+                                       FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
                                        FontWeight="SemiBold"
                                        Foreground="{Binding PrimaryTextBrush}"
                                        Text="Kodo"
-                                       VerticalAlignment="Center" />
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding !IsTopBarNarrow}" />
 
-                            <StackPanel Orientation="Horizontal"
+                            <StackPanel x:Name="TopBarEditActions"
+                                        Orientation="Horizontal"
                                         Spacing="6"
                                         Margin="8,0,0,0"
-                                        VerticalAlignment="Center"
-                                        IsVisible="{Binding IsEditorTabsVisible}">
+                                        VerticalAlignment="Center">
+                                <StackPanel.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="IsEditorTabsVisible" />
+                                        <Binding Path="!IsTopBarCompact" />
+                                    </MultiBinding>
+                                </StackPanel.IsVisible>
                                 <Button Classes="toolbarprimary toolbaricon"
                                         ToolTip.Tip="Undo (Ctrl+Z)"
                                         IsEnabled="{Binding CanUndoEdit}"
@@ -7208,8 +7215,9 @@
                         </StackPanel>
 
                         <Border x:Name="QuickAccessSearchFrame"
+                                Grid.Column="1"
                                 Classes="quickaccessframe"
-                                MinWidth="140"
+                                MinWidth="320"
                                 MaxWidth="760"
                                 Height="{x:Static kodo:KodoDesignTokens.LargeControlHeight}"
                                 HorizontalAlignment="Center"
@@ -7288,6 +7296,7 @@
                         </Border>
 
                         <StackPanel x:Name="TopBarRightToolbarStack"
+                                    Grid.Column="2"
                                     Orientation="Horizontal"
                                     Spacing="12"
                                     VerticalAlignment="Center"
@@ -7330,7 +7339,7 @@
                                 </Grid>
                             </Border>
 
-                            <Border Classes="depth">
+                            <Border Classes="depth" IsVisible="{Binding !IsTopBarCompact}">
                                 <Button Classes="toolbarprimary"
                                         ToolTip.Tip="Reload clean editor tabs from their files"
                                         IsEnabled="{Binding HasOpenEditors}"
@@ -7338,7 +7347,7 @@
                                         AutomationProperties.Name="Refresh Open Editors"
                                         Content="Refresh Open Editors" />
                             </Border>
-                            <Border Classes="depth">
+                            <Border Classes="depth" IsVisible="{Binding !IsTopBarNarrow}">
                                 <Button Classes="toolbarprimary"
                                         ToolTip.Tip="Show or close the side-by-side editor pane"
                                         IsEnabled="{Binding CanToggleSplitEditor}"
@@ -7421,7 +7430,6 @@
                             </Border>
                         </StackPanel>
                         </StackPanel>
-                    </Panel>
                     </Grid>
 
                 </Border>
