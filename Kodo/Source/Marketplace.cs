@@ -1309,8 +1309,29 @@ public partial class MainWindow
         }
 
         RaiseMany(nameof(AvailableExtensionUpdatesCount), nameof(IsExtensionUpdateBannerVisible), nameof(ExtensionUpdatesBannerText), nameof(AutoUpdateExtensionsStatusText));
+        AnnounceExtensionUpdatesAvailable();
         NotifyExtensionActionStateChanged();
         NotifyExtensionFiltersChanged();
+    }
+
+    private int _announcedExtensionUpdateCount;
+    private bool _offlineNoticeShown;
+
+    private void AnnounceExtensionUpdatesAvailable()
+    {
+        if (IsAutoUpdateExtensionsEnabled || IsUpdatingAllExtensions || _isAutoUpdatingExtensions) return;
+        var count = AvailableExtensionUpdatesCount;
+        if (count <= 0)
+        {
+            _announcedExtensionUpdateCount = 0;
+            return;
+        }
+        if (count == _announcedExtensionUpdateCount)
+            return;
+        _announcedExtensionUpdateCount = count;
+        NotifyAppNotice(count == 1
+            ? "1 extension has updates available."
+            : $"{count} extensions have updates available.");
     }
 
     private MarketplaceExtension? _selectedMarketplaceExtension;
@@ -2120,6 +2141,7 @@ public partial class MainWindow
         if (pendingUpdateIds.Count == 0)
         {
             ExtensionsStatusText = "All extensions are up to date.";
+            NotifyAppNotice(ExtensionsStatusText);
             return;
         }
 
@@ -2157,6 +2179,7 @@ public partial class MainWindow
             ExtensionsStatusText = failedUpdates == 0
                 ? $"Updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}."
                 : $"Updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}. {failedUpdates} couldn't be updated.";
+            NotifyAppNotice(ExtensionsStatusText);
         }
         finally
         {
@@ -2243,11 +2266,14 @@ public partial class MainWindow
                     failedUpdates++;
             }
 
-            if ((successfulUpdates > 0 || failedUpdates > 0) && !IsAutoUpdateExtensionsInBackgroundEnabled)
+            if (successfulUpdates > 0 || failedUpdates > 0)
             {
-                ExtensionsStatusText = failedUpdates == 0
+                var summary = failedUpdates == 0
                     ? $"Automatically updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}."
                     : $"Automatically updated {successfulUpdates} extension{(successfulUpdates == 1 ? string.Empty : "s")}. {failedUpdates} couldn't be updated.";
+                if (!IsAutoUpdateExtensionsInBackgroundEnabled)
+                    ExtensionsStatusText = summary;
+                NotifyAppNotice(summary);
             }
         }
         finally
@@ -2308,6 +2334,18 @@ public partial class MainWindow
         MarketplaceConnectivityMessage = message;
         MarketplaceConnectivityCause = cause;
         IsMarketplaceConnectivityWarningVisible = !string.IsNullOrWhiteSpace(message);
+
+        var isOffline = cause == "offline";
+        if (isOffline && !_offlineNoticeShown)
+        {
+            _offlineNoticeShown = true;
+            NotifyAppNotice("You're offline. Marketplace and update checks are paused.");
+        }
+        else if (!isOffline && hasInternetConnection && _offlineNoticeShown)
+        {
+            _offlineNoticeShown = false;
+            NotifyAppNotice("Back online.");
+        }
     }
 
 }

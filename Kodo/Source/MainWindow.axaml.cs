@@ -258,6 +258,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isSplitScreenVisible;
     private int _nextUntitledTabNumber = 1;
     private string? _autoSaveStatusMessage;
+    private bool _autoSaveFailureNoticeShown;
     private bool _isAutoSaveEnabled;
     private bool _isDirty;
     private bool _isSaving;
@@ -1315,7 +1316,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _isRefreshingLatestRelease = false;
             RaiseMany(nameof(IsRefreshingLatestRelease), nameof(IsWhatsNewRefreshEnabled), nameof(RefreshLatestReleaseButtonText));
+            AnnounceAppUpdateIfAvailable();
         }
+    }
+
+    private void AnnounceAppUpdateIfAvailable()
+    {
+        if (!IsNewerVersionAvailable) return;
+        var tag = LatestReleaseTag;
+        if (string.IsNullOrWhiteSpace(tag) || string.Equals(tag, _announcedAppUpdateTag, StringComparison.OrdinalIgnoreCase))
+            return;
+        _announcedAppUpdateTag = tag;
+        NotifyAppNotice($"Kodo {tag} is available.");
+    }
+
+    private void NotifyAppNotice(string message)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            NotifyQuickAccessMessage(message);
+            return;
+        }
+        Dispatcher.UIThread.Post(() => NotifyQuickAccessMessage(message));
     }
 
     private async Task FetchAnnouncementsAsync(bool forceNetwork)
@@ -2942,6 +2964,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool _updateBannerDismissed;
     private bool _extensionUpdateBannerDismissed;
+    private string? _announcedAppUpdateTag;
 
     private static bool IsDevBuild => UpdateService.IsDevelopmentBuild;
 
@@ -7645,6 +7668,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (allowPromptForPath)
                 NotifyQuickAccessMessage("Saved");
 
+            _autoSaveFailureNoticeShown = false;
             RefreshState(fullRefresh: true);
             return true;
         }
@@ -7654,6 +7678,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _autoSaveStatusMessage = BuildAutoSaveFailureMessage(ex);
             OnPropertyChanged(nameof(FileSummaryText));
             OnPropertyChanged(nameof(AutoSaveStatusText));
+            if (!allowPromptForPath && IsAutoSaveEnabled && !_autoSaveFailureNoticeShown)
+            {
+                _autoSaveFailureNoticeShown = true;
+                NotifyAppNotice(_autoSaveStatusMessage);
+            }
             await ShowWarningDialogAsync("File save", ex);
             return false;
         }
@@ -8902,6 +8931,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (IsDevBuild)
         {
             CheckForUpdatesStatusText = "App updates are disabled for -DEV builds.";
+            NotifyAppNotice(CheckForUpdatesStatusText);
             return;
         }
         if (IsCheckingForUpdatesManually) return;
@@ -8912,14 +8942,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             var installInBackground = IsAutoUpdateAppInBackgroundEnabled;
+            string? updateFoundMessage = null;
             var update = await UpdateService.CheckAndHandleUpdateAsync(installInBackground, found =>
             {
-                CheckForUpdatesStatusText = UpdateService.IsBetaVersionTag(found.Version)
+                updateFoundMessage = UpdateService.IsBetaVersionTag(found.Version)
                     ? $"Optional unstable beta {found.Version} is available."
                     : installInBackground
                     ? $"Kodo {found.Version} found - installing in the background…"
                     : $"Kodo {found.Version} is available.";
+                CheckForUpdatesStatusText = updateFoundMessage;
             }, includeBeta: true);
+
+            if (updateFoundMessage is not null)
+                NotifyAppNotice(updateFoundMessage);
 
             if (update is null)
             {
@@ -8928,16 +8963,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     var installed = UpdateService.ResolveInstalledHotfix();
                     CheckForUpdatesStatusText = $"Kodo {HotfixVersion.Format(installed.BaseVersion, hotfix.HotfixLevel)} hotfix available.";
+                    NotifyAppNotice(CheckForUpdatesStatusText);
                     UpdateDialog.ShowForHotfix(hotfix);
                     return;
                 }
                 CheckForUpdatesStatusText = UpdateService.LastIncompatibleReason
                     ?? $"You're up to date - Kodo {KodoDiagnostics.AppVersion}.";
+                NotifyAppNotice(CheckForUpdatesStatusText);
             }
         }
         catch (Exception ex)
         {
             CheckForUpdatesStatusText = "Couldn't check for updates. Check your connection and try again.";
+            NotifyAppNotice(CheckForUpdatesStatusText);
             KodoDiagnostics.LogDebug("Manual check-for-updates failed", ex);
         }
         finally
