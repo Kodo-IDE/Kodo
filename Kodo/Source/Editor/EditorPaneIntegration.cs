@@ -485,6 +485,8 @@ public partial class MainWindow
             CurrentLanguageExtension = null;
         }
 
+        RaiseMany(nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible));
+
         if (_lspFoldingManager is null)
         {
             var newManager = FoldingManager.Install(EditorTextBox.TextArea);
