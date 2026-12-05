@@ -109,6 +109,11 @@ This update features a command palette, editor minimap, native Git Source Contro
 This patch features UI improvements, editor fixes, Marketplace refinements, and various bug fixes for a smoother Kodo experience.
 ---
 
+## v2.3 is here!
+> 2026-11-17
+This update features a redesigned UI built on a shared token system, a redesigned terminal with a larger, resizable sidebar, project-aware file icons in the Explorer, a major extension-engine upgrade with LangRules now running asynchronously in an isolated Insight worker (workspace diagnostics and diagnostic-aware code actions), announcement banners above the editor, and KodoIcons throughout the app.
+---
+
 ## v2.4.0 is out now!
 > 2026-12-05
 ~Banner~
@@ -119,9 +124,4 @@ Kodo v2.4.0 is out now with Sticky Scroll, Bookmarks, Quick Actions, Signature H
 ## v2.4.0 is here!
 > 2026-12-05
 This update features Sticky Scroll, bookmarks with their own panel, Quick Actions in the Activity Bar, Signature Help, and a personalization layer built on local, on-device learning. The Command Palette and Quick Open are 3.5x faster, and workspace search now reads each file once for a 38% faster scan.
----
-
-## v2.3 is here!
-> 2026-11-17
-This update features a redesigned UI built on a shared token system, a redesigned terminal with a larger, resizable sidebar, project-aware file icons in the Explorer, a major extension-engine upgrade with LangRules now running asynchronously in an isolated Insight worker (workspace diagnostics and diagnostic-aware code actions), announcement banners above the editor, and KodoIcons throughout the app.
 ---
