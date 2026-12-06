@@ -300,8 +300,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isMinimapVisible = true;
     private bool _isInsightEnabled = true;
     private bool _isInsightCodeSuggestionsEnabled = true;
-    private bool _isInsightDeadCodeEnabled = true;
-    private bool _isInsightErrorDetectionEnabled = true;
+    private bool _isInsightDeadCodeEnabled = false;
+    private bool _isInsightErrorDetectionEnabled = false;
     private string _insightBlacklistExtensions = ".txt,.md";
     private HashSet<string> _insightBlacklistSet = new(StringComparer.OrdinalIgnoreCase) { ".txt", ".md" };
     private string _insightErrorDeadCodeBlacklistExtensions = string.Empty;
@@ -965,7 +965,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SecondaryEditorTextBox.TextChanged += EditorTextBox_OnPaneTextChanged;
         CenterQuickAccessSearchFrame();
         LayoutUpdated += (_, _) => CenterQuickAccessSearchFrame();
-        SizeChanged += (_, _) => QueueCenterQuickAccessSearchFrame();
+        SizeChanged += (_, _) =>
+        {
+            QueueCenterQuickAccessSearchFrame();
+            OnPropertyChanged(nameof(TerminalPanelMaxHeight));
+            OnPropertyChanged(nameof(TerminalSidebarMaxWidth));
+        };
         InsightWorkerGateway.Default.SetRegistryProvider(() =>
         {
             lock (LoadedExtensionsLock)
@@ -2643,15 +2648,45 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isFileExplorerVisible == value) return;
             _isFileExplorerVisible = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(TerminalSidebarMaxWidth));
             CenterQuickAccessSearchFrame();
             SyncSidebarSplitLayout();
         }
     }
 
+    private const double TopBarCompactWidth = 1360;
+    private const double TopBarNarrowWidth = 1080;
+    private bool _isTopBarCompact;
+    private bool _isTopBarNarrow;
+
+    public bool IsTopBarCompact => _isTopBarCompact;
+    public bool IsTopBarNarrow => _isTopBarNarrow;
+    public bool IsTopBarOverflowVisible => _isTopBarCompact || _isTopBarNarrow;
+
+    private bool UpdateTopBarDensity()
+    {
+        var width = this.FindControl<Grid>("TopBarGrid")?.Bounds.Width ?? 0;
+        if (width <= 0) width = Bounds.Width;
+        var editorTabs = IsEditorTabsVisible;
+        var compact = editorTabs && width > 0 && width < TopBarCompactWidth;
+        var narrow = editorTabs && width > 0 && width < TopBarNarrowWidth;
+        if (compact == _isTopBarCompact && narrow == _isTopBarNarrow)
+            return false;
+        _isTopBarCompact = compact;
+        _isTopBarNarrow = narrow;
+        OnPropertyChanged(nameof(IsTopBarCompact));
+        OnPropertyChanged(nameof(IsTopBarNarrow));
+        OnPropertyChanged(nameof(IsTopBarOverflowVisible));
+        return true;
+    }
+
     private void CenterQuickAccessSearchFrame()
     {
+        if (UpdateTopBarDensity())
+            return;
         if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame)
             return;
+
         var (width, delta) = GetFrameGeometry();
         var wasVisible = frame.IsVisible;
         frame.MinWidth = Math.Min(140, width);
@@ -5073,6 +5108,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             SaveSettings();
         }
     }
+
+    public double TerminalPanelMaxHeight => Math.Max(120, Bounds.Height - 260);
+
+    public double TerminalSidebarMaxWidth => Math.Clamp(
+        Bounds.Width - KodoDesignTokens.ActivityBarWidth - (IsFileExplorerVisible ? ExplorerPanelWidth : 0) - KodoDesignTokens.SplitterWidth - 260,
+        180,
+        800);
 
     private void TerminalSidebarSplitter_OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -7884,26 +7926,45 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             KodoDiagnostics.LogDebug($"Atomic replace of '{targetPath}' was blocked by an open handle - falling back to an in-place write.");
         }
 
-        await using (var source = new FileStream(
-                         tempPath,
-                         FileMode.Open,
-                         FileAccess.Read,
-                         FileShare.Read,
-                         bufferSize: 128 * 1024,
-                         FileOptions.Asynchronous | FileOptions.SequentialScan))
-        await using (var destination = new FileStream(
-                         targetPath,
-                         FileMode.Create,
-                         FileAccess.Write,
-                         FileShare.Read,
-                         bufferSize: 128 * 1024,
-                         FileOptions.Asynchronous | FileOptions.SequentialScan))
+        var backupPath = tempPath + ".original";
+        File.Copy(targetPath, backupPath, overwrite: true);
+        try
         {
-            await source.CopyToAsync(destination, 128 * 1024);
-            await destination.FlushAsync();
-            destination.Flush(flushToDisk: true);
+            await using (var source = new FileStream(
+                             tempPath,
+                             FileMode.Open,
+                             FileAccess.Read,
+                             FileShare.Read,
+                             bufferSize: 128 * 1024,
+                             FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (var destination = new FileStream(
+                             targetPath,
+                             FileMode.Create,
+                             FileAccess.Write,
+                             FileShare.Read,
+                             bufferSize: 128 * 1024,
+                             FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await source.CopyToAsync(destination, 128 * 1024);
+                await destination.FlushAsync();
+                destination.Flush(flushToDisk: true);
+            }
         }
-        File.Delete(tempPath);
+        catch
+        {
+            try
+            {
+                File.Copy(backupPath, targetPath, overwrite: true);
+                File.Delete(backupPath);
+            }
+            catch (Exception restoreEx)
+            {
+                KodoDiagnostics.LogWarning("CommitTempFileAsync.Restore", restoreEx, operation: $"Failed to restore '{targetPath}' after a failed in-place save.");
+            }
+            throw;
+        }
+        try { File.Delete(tempPath); } catch { }
+        try { File.Delete(backupPath); } catch { }
     }
 
     private void ProjectFolderWatcher_OnError(object sender, ErrorEventArgs e) =>

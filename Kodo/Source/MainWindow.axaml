@@ -1043,6 +1043,9 @@
 
         <Style Selector="TextBlock.tablabel">
             <Setter Property="Foreground" Value="{Binding #RootWindow.MutedTextBrush}" />
+            <Setter Property="MaxWidth" Value="260" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <Style Selector="TextBlock.tablabel.active">
             <Setter Property="Foreground" Value="{Binding #RootWindow.PrimaryTextBrush}" />
@@ -1343,78 +1346,82 @@
                         </Grid>
                     </Border>
 
-                    <Grid Grid.Row="1"
-                          IsVisible="{Binding IsTutorialWelcomeStep}">
-                        <StackPanel Spacing="0"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center">
+                    <ScrollViewer Grid.Row="1"
+                                  IsVisible="{Binding IsTutorialWelcomeStep}"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <Grid MinHeight="{Binding $parent[ScrollViewer].Bounds.Height}">
+                                <StackPanel Spacing="0"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
 
-                            <Border Width="72" Height="72"
-                                    CornerRadius="{x:Static kodo:KodoDesignTokens.HeroRadius}"
-                                    ClipToBounds="True"
-                                    HorizontalAlignment="Center"
-                                    Margin="0,0,0,28">
-                                <Image Source="avares://Kodo/Assets/kodo-logo.png"
-                                       Stretch="UniformToFill" />
-                            </Border>
+                                    <Border Width="72" Height="72"
+                                            CornerRadius="{x:Static kodo:KodoDesignTokens.HeroRadius}"
+                                            ClipToBounds="True"
+                                            HorizontalAlignment="Center"
+                                            Margin="0,0,0,28">
+                                        <Image Source="avares://Kodo/Assets/kodo-logo.png"
+                                               Stretch="UniformToFill" />
+                                    </Border>
 
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.DisplayHugeFontSize}"
-                                       FontWeight="Bold"
-                                       Foreground="{Binding PrimaryTextBrush}"
-                                       HorizontalAlignment="Center"
-                                       TextAlignment="Center"
-                                       TextWrapping="Wrap"
-                                       Text="Welcome to Kodo!" />
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.DisplayHugeFontSize}"
+                                               FontWeight="Bold"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               HorizontalAlignment="Center"
+                                               TextAlignment="Center"
+                                               TextWrapping="Wrap"
+                                               Text="Welcome to Kodo!" />
 
-                            <Border Height="3"
-                                    Width="64"
-                                    Background="{Binding AccentBrush}"
-                                    HorizontalAlignment="Center"
-                                    Margin="0,16,0,20" />
+                                    <Border Height="3"
+                                            Width="64"
+                                            Background="{Binding AccentBrush}"
+                                            HorizontalAlignment="Center"
+                                            Margin="0,16,0,20" />
 
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       HorizontalAlignment="Center"
-                                       TextAlignment="Center"
-                                       TextWrapping="Wrap"
-                                       MaxWidth="420"
-                                       LineHeight="26"
-                                       Text="A fast, focused code editor built to stay out of your way. Take five short steps to get oriented, then jump straight into your work." />
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               HorizontalAlignment="Center"
+                                               TextAlignment="Center"
+                                               TextWrapping="Wrap"
+                                               MaxWidth="420"
+                                               LineHeight="26"
+                                               Text="A fast, focused code editor built to stay out of your way. Take five short steps to get oriented, then jump straight into your work." />
 
-                            <Border Background="{Binding ButtonBrush}"
-                                    BorderBrush="{Binding SurfaceBorderBrush}"
-                                    BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                    CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
-                                    Padding="12,7"
-                                    HorizontalAlignment="Center"
-                                    Margin="0,28,0,0">
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           FontWeight="SemiBold"
-                                           Foreground="{Binding AccentBrush}"
-                                           Text="5 STEPS  ·  ABOUT A MINUTE  ·  REVISIT ANYTIME IN SETTINGS" />
-                            </Border>
+                                    <Border Background="{Binding ButtonBrush}"
+                                            BorderBrush="{Binding SurfaceBorderBrush}"
+                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                            CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                            Padding="12,7"
+                                            HorizontalAlignment="Center"
+                                            Margin="0,28,0,0">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding AccentBrush}"
+                                                   Text="5 STEPS  ·  ABOUT A MINUTE  ·  REVISIT ANYTIME IN SETTINGS" />
+                                    </Border>
 
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       HorizontalAlignment="Center"
-                                       Text="{Binding TutorialProgressDotsText}"
-                                       Margin="0,14,0,0" />
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               HorizontalAlignment="Center"
+                                               Text="{Binding TutorialProgressDotsText}"
+                                               Margin="0,14,0,0" />
 
-                            <StackPanel Orientation="Horizontal"
-                                        HorizontalAlignment="Center"
-                                        Spacing="10"
-                                        Margin="0,16,0,0">
-                                <Button Classes="chrome"
-                                        Click="SkipTutorialButton_OnClick"
-                                        Content="Skip Tutorial" />
-                                <Border Classes="depth" BoxShadow="{DynamicResource AccentDepthShadows}">
-                                    <Button Classes="marketaction"
-                                            Click="NextTutorialStepButton_OnClick"
-                                            Content="Get started" />
-                                </Border>
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
+                                    <StackPanel Orientation="Horizontal"
+                                                HorizontalAlignment="Center"
+                                                Spacing="10"
+                                                Margin="0,16,0,0">
+                                        <Button Classes="chrome"
+                                                Click="SkipTutorialButton_OnClick"
+                                                Content="Skip Tutorial" />
+                                        <Border Classes="depth" BoxShadow="{DynamicResource AccentDepthShadows}">
+                                            <Button Classes="marketaction"
+                                                    Click="NextTutorialStepButton_OnClick"
+                                                    Content="Get started" />
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
 
                     <Grid Grid.Row="1"
                           IsVisible="{Binding IsNotTutorialWelcomeStep}"
@@ -1733,7 +1740,7 @@
                                                                    VerticalAlignment="Center"
                                                                    Text="{Binding LabelAccentColour}" />
                                                     </StackPanel>
-                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                    <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10">
                                                         <Button Classes="chrome"
                                                                 Click="AccentThemeButton_OnClick"
                                                                 Width="120"
@@ -1814,7 +1821,7 @@
                                                                 </StackPanel>
                                                             </StackPanel>
                                                         </Button>
-                                                    </StackPanel>
+                                                    </WrapPanel>
                                                 </StackPanel>
 
                                             </StackPanel>
@@ -2091,7 +2098,7 @@
                             Padding="24,18">
                         <StackPanel Spacing="16">
                             <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
                                     <Border Classes="iconwelllarge badge3d"
                                             Background="{Binding AccentBrush}"
                                             VerticalAlignment="Center">
@@ -2103,7 +2110,7 @@
                                             </Canvas>
                                         </Viewbox>
                                     </Border>
-                                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
                                                    FontWeight="SemiBold"
                                                    Foreground="{Binding PrimaryTextBrush}"
@@ -2111,9 +2118,12 @@
                                                    Text="Marketplace" />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="2"
                                                    Text="Enhance Kodo with syntax highlighting, plugins, themes, and compilers" />
                                     </StackPanel>
-                                </StackPanel>
+                                </Grid>
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                                     <Button Classes="chrome"
@@ -2318,13 +2328,12 @@
                                                         </Panel>
                                                     </Border>
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                       Text="{Binding Name}"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                        </StackPanel>
+                                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Text="{Binding Name}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxLines="1" />
                                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                    Text="{Binding Description}"
@@ -2424,13 +2433,12 @@
                                                         </Panel>
                                                     </Border>
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                       Text="{Binding Name}"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                        </StackPanel>
+                                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Text="{Binding Name}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxLines="1" />
                                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                    Text="{Binding Description}"
@@ -2530,13 +2538,12 @@
                                                         </Panel>
                                                     </Border>
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                       Text="{Binding Name}"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                        </StackPanel>
+                                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Text="{Binding Name}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxLines="1" />
                                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                    Text="{Binding Description}"
@@ -2637,13 +2644,12 @@
                                                         </Panel>
                                                     </Border>
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                       Text="{Binding Name}"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                        </StackPanel>
+                                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Text="{Binding Name}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxLines="1" />
                                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                    Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                    Text="{Binding Description}"
@@ -3711,7 +3717,7 @@
                                                TextWrapping="Wrap"
                                                Text="Sets the colour used for buttons, highlights, and selection." />
 
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10">
                                         <Button Classes="chrome"
                                                 Click="AccentThemeButton_OnClick"
                                                 Width="120"
@@ -3792,7 +3798,7 @@
                                                 </StackPanel>
                                             </StackPanel>
                                         </Button>
-                                    </StackPanel>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
 
@@ -5654,7 +5660,7 @@
                                     <TextBlock Foreground="{Binding MutedTextBrush}"
                                                Text="{Binding CopyrightText}" />
 
-                                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
                                         <Button Classes="chrome"
                                                 Click="CheckForUpdatesButton_OnClick"
                                                 IsEnabled="{Binding !IsCheckingForUpdatesManually}"
@@ -5662,13 +5668,16 @@
                                                 ToolTip.Tip="Check GitHub for a newer version of Kodo right now"
                                                 AutomationProperties.Name="Check GitHub for a newer version of Kodo right now"
                                                 Content="{Binding CheckForUpdatesButtonText}" />
-                                        <TextBlock VerticalAlignment="Center"
+                                        <TextBlock Grid.Column="1"
+                                                   VerticalAlignment="Center"
                                                    FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="2"
                                                    IsVisible="{Binding HasCheckForUpdatesStatus}"
                                                    Text="{Binding CheckForUpdatesStatusText}" />
-                                    </StackPanel>
+                                    </Grid>
 
                                     <Border IsVisible="{Binding IsNewerVersionAvailable}"
                                             Background="{Binding AccentBrush}"
@@ -5707,14 +5716,13 @@
                                 <StackPanel Spacing="14">
                                     <Grid ColumnDefinitions="*,Auto"
                                           ColumnSpacing="16">
-                                        <StackPanel Orientation="Horizontal"
-                                                    Spacing="14">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                             <Border Classes="iconwellmedium"
                                                     VerticalAlignment="Center">
                                                 <Image Source="avares://Kodo/Assets/kodo-logo.png"
                                                        Stretch="UniformToFill" />
                                             </Border>
-                                            <StackPanel Spacing="2"
+                                            <StackPanel Grid.Column="1" Spacing="2"
                                                         VerticalAlignment="Center">
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
                                                            FontWeight="SemiBold"
@@ -5722,9 +5730,11 @@
                                                            Text="What's New" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           MaxLines="1"
                                                            Text="{Binding LatestReleaseDisplayName}" />
                                             </StackPanel>
-                                        </StackPanel>
+                                        </Grid>
 
                                         <Button Grid.Column="1"
                                                 Classes="chrome"
@@ -5759,14 +5769,17 @@
                                             <Grid ColumnDefinitions="*,Auto"
                                                   ColumnSpacing="16">
                                                 <StackPanel Spacing="4">
-                                                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
                                                         <Border Classes="accentpill" Height="26" Background="{Binding AccentBrush}" />
-                                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroFontSize}"
+                                                        <TextBlock Grid.Column="1"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.HeroFontSize}"
                                                                    FontWeight="SemiBold"
                                                                    Foreground="{Binding PrimaryTextBrush}"
                                                                    VerticalAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxLines="1"
                                                                    Text="{Binding LatestReleaseDisplayName}" />
-                                                    </StackPanel>
+                                                    </Grid>
                                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                Foreground="{Binding MutedTextBrush}"
                                                                Text="{Binding LatestReleaseTag}" />
@@ -5934,154 +5947,157 @@
                     </Button>
                 </StackPanel>
 
-                <StackPanel x:Name="ActivityBarPanel" Margin="0,10,0,0" Spacing="0" HorizontalAlignment="Stretch"
-                            IsHitTestVisible="{Binding AreSidebarButtonsEnabled}">
-                    <Button Classes="activity" Classes.active="{Binding IsHomePageVisible}" Click="HomeButton_OnClick" AutomationProperties.Name="{Binding HomeTooltip}"
-                            ToolTip.Tip="{Binding HomeTooltip}">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.Home}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity" Classes.active="{Binding IsEditorPageVisible}" Click="EditorButton_OnClick" AutomationProperties.Name="{Binding EditorTooltip}"
-                            ToolTip.Tip="{Binding EditorTooltip}">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.Pencil}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity" Classes.active="{Binding IsAtlasPageVisible}" Click="AtlasButton_OnClick" AutomationProperties.Name="Atlas (Experimental)"
-                            ToolTip.Tip="Atlas (Experimental)">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.Atlas}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity" Classes.active="{Binding IsBookmarksPanelOpen}" Click="BookmarksButton_OnClick" AutomationProperties.Name="Bookmarks (Ctrl+Alt+B)"
-                            ToolTip.Tip="Bookmarks (Ctrl+Alt+B)">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="22" Height="22" Stretch="Uniform" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.Pin}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity"
-                            Classes.active="{Binding IsGitSourceControlPanelOpen}"
-                            Click="GitSourceControlActivityButton_OnClick"
-                            AutomationProperties.Name="Source Control (Ctrl+Shift+G)"
-                            ToolTip.Tip="Source Control (Ctrl+Shift+G)"
-                            IsVisible="{Binding IsGitSourceControlEnabled}">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="22" Height="22" Canvas.Left="1" Canvas.Top="1"
-                                      Stretch="Uniform"
-                                      CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.GitHub}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Border Height="2"
-                            Width="28"
-                            CornerRadius="{x:Static kodo:KodoDesignTokens.SmallRadius}"
-                            Background="{Binding AccentBrush}"
-                            Opacity="{x:Static kodo:KodoDesignTokens.MutedForegroundOpacity}"
-                            HorizontalAlignment="Center"
-                            Margin="0,2,0,2" />
-                    <ItemsControl ItemsSource="{Binding QuickActions}"
-                                  IsVisible="{Binding HasQuickActions}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="kodoModels:QuickActionItem" x:CompileBindings="True">
-                                <Button Classes="activity quickaction"
-                                        AutomationProperties.Name="{Binding Title}"
-                                        ToolTip.Tip="{Binding Tooltip}"
-                                        Tag="{Binding Id}"
-                                        Click="QuickAction_OnClick">
-                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                            <svg:Svg Width="24" Height="24"
-                                                     CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                                     Source="{Binding Icon}" />
-                                        </Canvas>
-                                    </Viewbox>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Border Height="2"
-                            Width="28"
-                            CornerRadius="{x:Static kodo:KodoDesignTokens.SmallRadius}"
-                            Background="{Binding AccentBrush}"
-                            Opacity="{x:Static kodo:KodoDesignTokens.MutedForegroundOpacity}"
-                            HorizontalAlignment="Center"
-                            Margin="0,2,0,2"
-                            IsVisible="{Binding HasQuickActions}" />
-                    <Button Classes="activity" Click="NewFileButton_OnClick" AutomationProperties.Name="{Binding NewFileTooltip}"
-                            ToolTip.Tip="{Binding NewFileTooltip}">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.PagePlus}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity" Click="OpenFileButton_OnClick" AutomationProperties.Name="{Binding OpenFileTooltip}"
-                            ToolTip.Tip="{Binding OpenFileTooltip}">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.ArrowDownTray}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity"
-                            Click="OpenFolderButton_OnClick"
-                            AutomationProperties.Name="{Binding OpenFolderTooltip}"
-                            ToolTip.Tip="{Binding OpenFolderTooltip}"
-                            IsVisible="{Binding !IsFolderOpen}">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.FolderPlus}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity"
-                            Classes.active="{Binding IsFileExplorerVisible}"
-                            Click="CollapseExplorerButton_OnClick"
-                            AutomationProperties.Name="{Binding ToggleExplorerTooltip}"
-                            ToolTip.Tip="{Binding ToggleExplorerTooltip}"
-                            IsVisible="{Binding IsFolderOpen}">
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="ActivityBarPanel" Margin="0,10,0,0" Spacing="0" HorizontalAlignment="Stretch"
+                                IsHitTestVisible="{Binding AreSidebarButtonsEnabled}">
+                        <Button Classes="activity" Classes.active="{Binding IsHomePageVisible}" Click="HomeButton_OnClick" AutomationProperties.Name="{Binding HomeTooltip}"
+                                ToolTip.Tip="{Binding HomeTooltip}">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.Home}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity" Classes.active="{Binding IsEditorPageVisible}" Click="EditorButton_OnClick" AutomationProperties.Name="{Binding EditorTooltip}"
+                                ToolTip.Tip="{Binding EditorTooltip}">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.Pencil}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity" Classes.active="{Binding IsAtlasPageVisible}" Click="AtlasButton_OnClick" AutomationProperties.Name="Atlas (Experimental)"
+                                ToolTip.Tip="Atlas (Experimental)">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.Atlas}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity" Classes.active="{Binding IsBookmarksPanelOpen}" Click="BookmarksButton_OnClick" AutomationProperties.Name="Bookmarks (Ctrl+Alt+B)"
+                                ToolTip.Tip="Bookmarks (Ctrl+Alt+B)">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="22" Height="22" Stretch="Uniform" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.Pin}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity"
+                                Classes.active="{Binding IsGitSourceControlPanelOpen}"
+                                Click="GitSourceControlActivityButton_OnClick"
+                                AutomationProperties.Name="Source Control (Ctrl+Shift+G)"
+                                ToolTip.Tip="Source Control (Ctrl+Shift+G)"
+                                IsVisible="{Binding IsGitSourceControlEnabled}">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="22" Height="22" Canvas.Left="1" Canvas.Top="1"
+                                          Stretch="Uniform"
+                                          CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.GitHub}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Border Height="2"
+                                Width="28"
+                                CornerRadius="{x:Static kodo:KodoDesignTokens.SmallRadius}"
+                                Background="{Binding AccentBrush}"
+                                Opacity="{x:Static kodo:KodoDesignTokens.MutedForegroundOpacity}"
+                                HorizontalAlignment="Center"
+                                Margin="0,2,0,2" />
+                        <ItemsControl ItemsSource="{Binding QuickActions}"
+                                      IsVisible="{Binding HasQuickActions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="kodoModels:QuickActionItem" x:CompileBindings="True">
+                                    <Button Classes="activity quickaction"
+                                            AutomationProperties.Name="{Binding Title}"
+                                            ToolTip.Tip="{Binding Tooltip}"
+                                            Tag="{Binding Id}"
+                                            Click="QuickAction_OnClick">
+                                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                <svg:Svg Width="24" Height="24"
+                                                         CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                         Source="{Binding Icon}" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Height="2"
+                                Width="28"
+                                CornerRadius="{x:Static kodo:KodoDesignTokens.SmallRadius}"
+                                Background="{Binding AccentBrush}"
+                                Opacity="{x:Static kodo:KodoDesignTokens.MutedForegroundOpacity}"
+                                HorizontalAlignment="Center"
+                                Margin="0,2,0,2"
+                                IsVisible="{Binding HasQuickActions}" />
+                        <Button Classes="activity" Click="NewFileButton_OnClick" AutomationProperties.Name="{Binding NewFileTooltip}"
+                                ToolTip.Tip="{Binding NewFileTooltip}">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.PagePlus}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity" Click="OpenFileButton_OnClick" AutomationProperties.Name="{Binding OpenFileTooltip}"
+                                ToolTip.Tip="{Binding OpenFileTooltip}">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.ArrowDownTray}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity"
+                                Click="OpenFolderButton_OnClick"
+                                AutomationProperties.Name="{Binding OpenFolderTooltip}"
+                                ToolTip.Tip="{Binding OpenFolderTooltip}"
+                                IsVisible="{Binding !IsFolderOpen}">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.FolderPlus}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity"
+                                Classes.active="{Binding IsFileExplorerVisible}"
+                                Click="CollapseExplorerButton_OnClick"
+                                AutomationProperties.Name="{Binding ToggleExplorerTooltip}"
+                                ToolTip.Tip="{Binding ToggleExplorerTooltip}"
+                                IsVisible="{Binding IsFolderOpen}">
+                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
 
-                                <svg:Svg Width="24" Height="24" IsVisible="{Binding IsFileExplorerVisible}"
-                                      CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.FolderChevronLeft}" />
+                                    <svg:Svg Width="24" Height="24" IsVisible="{Binding IsFileExplorerVisible}"
+                                          CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.FolderChevronLeft}" />
 
-                                <svg:Svg Width="24" Height="24" IsVisible="{Binding !IsFileExplorerVisible}"
-                                      CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.FolderChevronRight}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                    <Button Classes="activity" Classes.active="{Binding IsExtensionsPageVisible}" Click="ExtensionsButton_OnClick" AutomationProperties.Name="{Binding OpenExtensionsTooltip}"
-                            ToolTip.Tip="{Binding OpenExtensionsTooltip}">
-                        <Viewbox Width="20" Height="20"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                      Source="{x:Static kodo:KodoIcons.PuzzlePiece}" />
-                            </Canvas>
-                        </Viewbox>
-                    </Button>
-                </StackPanel>
+                                    <svg:Svg Width="24" Height="24" IsVisible="{Binding !IsFileExplorerVisible}"
+                                          CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.FolderChevronRight}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button Classes="activity" Classes.active="{Binding IsExtensionsPageVisible}" Click="ExtensionsButton_OnClick" AutomationProperties.Name="{Binding OpenExtensionsTooltip}"
+                                ToolTip.Tip="{Binding OpenExtensionsTooltip}">
+                            <Viewbox Width="20" Height="20"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                          Source="{x:Static kodo:KodoIcons.PuzzlePiece}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
@@ -6886,17 +6902,20 @@
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         Padding="0,8">
                     <Grid ColumnDefinitions="*,Auto,Auto">
-                        <StackPanel Grid.Column="0"
-                                    Orientation="Horizontal"
-                                    Spacing="10"
-                                    Margin="16,0,0,0"
-                                    VerticalAlignment="Center">
+                        <Grid Grid.Column="0"
+                              ColumnDefinitions="Auto,*"
+                              ColumnSpacing="10"
+                              Margin="16,0,0,0"
+                              VerticalAlignment="Center">
                             <Border Classes="accentpill"
                                     Background="{Binding AccentBrush}"
                                     Height="14"
                                     VerticalAlignment="Center" />
-                            <TextBlock VerticalAlignment="Center"
-                                       TextWrapping="Wrap">
+                            <TextBlock Grid.Column="1"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxLines="2">
                                 <Run FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
                                      FontWeight="SemiBold"
                                      Foreground="{Binding PrimaryTextBrush}"
@@ -6905,7 +6924,7 @@
                                      Foreground="{Binding PrimaryTextBrush}"
                                      Text="{Binding LatestReleaseTag}" />
                             </TextBlock>
-                        </StackPanel>
+                        </Grid>
                         <Button Grid.Column="1"
                                 Classes="chrome newsactionbtn"
                                 Background="{Binding ButtonBrush}"
@@ -6944,21 +6963,24 @@
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         Padding="0,8">
                     <Grid ColumnDefinitions="*,Auto,Auto">
-                        <StackPanel Grid.Column="0"
-                                    Orientation="Horizontal"
-                                    Spacing="10"
-                                    Margin="16,0,0,0"
-                                    VerticalAlignment="Center">
+                        <Grid Grid.Column="0"
+                              ColumnDefinitions="Auto,*"
+                              ColumnSpacing="10"
+                              Margin="16,0,0,0"
+                              VerticalAlignment="Center">
                             <Border Classes="accentpill"
                                     Background="{Binding AccentBrush}"
                                     Height="14"
                                     VerticalAlignment="Center" />
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                            <TextBlock Grid.Column="1"
+                                       FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
                                        Foreground="{Binding PrimaryTextBrush}"
                                        VerticalAlignment="Center"
                                        TextWrapping="Wrap"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxLines="2"
                                        Text="{Binding ExtensionUpdatesBannerText}" />
-                        </StackPanel>
+                        </Grid>
                         <Button Grid.Column="1"
                                 Classes="chrome newsactionbtn"
                                 Background="{Binding ButtonBrush}"
@@ -7000,23 +7022,30 @@
                                     BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                                     Padding="0,8">
                                 <Grid ColumnDefinitions="*,Auto,Auto">
-                                    <StackPanel Grid.Column="0"
-                                                Orientation="Horizontal"
-                                                Spacing="10"
-                                                Margin="16,0,0,0"
-                                                VerticalAlignment="Center">
-                                        <Border Classes="accentpill"
-                                                Background="{Binding #RootWindow.AccentBrush}"
-                                                Height="14"
-                                                IsVisible="{Binding !IsCriticalBanner}"
-                                                VerticalAlignment="Center" />
-                                        <Border Classes="accentpill"
-                                                Background="{Binding #RootWindow.DangerBrush}"
-                                                Height="14"
-                                                IsVisible="{Binding IsCriticalBanner}"
-                                                VerticalAlignment="Center" />
-                                        <TextBlock VerticalAlignment="Center"
-                                                   TextWrapping="Wrap">
+                                    <Grid Grid.Column="0"
+                                          ColumnDefinitions="Auto,*"
+                                          ColumnSpacing="10"
+                                          Margin="16,0,0,0"
+                                          VerticalAlignment="Center">
+                                        <StackPanel Grid.Column="0"
+                                                    Orientation="Horizontal"
+                                                    VerticalAlignment="Center">
+                                            <Border Classes="accentpill"
+                                                    Background="{Binding #RootWindow.AccentBrush}"
+                                                    Height="14"
+                                                    IsVisible="{Binding !IsCriticalBanner}"
+                                                    VerticalAlignment="Center" />
+                                            <Border Classes="accentpill"
+                                                    Background="{Binding #RootWindow.DangerBrush}"
+                                                    Height="14"
+                                                    IsVisible="{Binding IsCriticalBanner}"
+                                                    VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="2">
                                             <Run FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
                                                  FontWeight="SemiBold"
                                                  Foreground="{Binding #RootWindow.PrimaryTextBrush}"
@@ -7025,7 +7054,7 @@
                                                  Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                  Text="{Binding Body}" />
                                         </TextBlock>
-                                    </StackPanel>
+                                    </Grid>
                                     <Button Grid.Column="1"
                                             Classes="chrome newsactionbtn"
                                             Classes.crit="{Binding IsCriticalBanner}"
@@ -7109,9 +7138,8 @@
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         Padding="18,12">
-                    <Grid>
-                    <Panel>
-                        <StackPanel x:Name="TopBarBrandPanel" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <Grid x:Name="TopBarGrid" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <StackPanel x:Name="TopBarBrandPanel" Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Left">
                             <Border Width="28"
                                     Height="28"
                                     CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
@@ -7120,13 +7148,15 @@
                                        Stretch="UniformToFill" />
                             </Border>
 
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
+                            <TextBlock x:Name="TopBarWordmark"
+                                       FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
                                        FontWeight="SemiBold"
                                        Foreground="{Binding PrimaryTextBrush}"
                                        Text="Kodo"
                                        VerticalAlignment="Center" />
 
-                            <StackPanel Orientation="Horizontal"
+                            <StackPanel x:Name="TopBarEditActions"
+                                        Orientation="Horizontal"
                                         Spacing="6"
                                         Margin="8,0,0,0"
                                         VerticalAlignment="Center"
@@ -7208,6 +7238,7 @@
                         </StackPanel>
 
                         <Border x:Name="QuickAccessSearchFrame"
+                                Grid.ColumnSpan="3"
                                 Classes="quickaccessframe"
                                 MinWidth="140"
                                 MaxWidth="760"
@@ -7288,6 +7319,7 @@
                         </Border>
 
                         <StackPanel x:Name="TopBarRightToolbarStack"
+                                    Grid.Column="2"
                                     Orientation="Horizontal"
                                     Spacing="12"
                                     VerticalAlignment="Center"
@@ -7330,7 +7362,7 @@
                                 </Grid>
                             </Border>
 
-                            <Border Classes="depth">
+                            <Border Classes="depth" IsVisible="{Binding !IsTopBarCompact}">
                                 <Button Classes="toolbarprimary"
                                         ToolTip.Tip="Reload clean editor tabs from their files"
                                         IsEnabled="{Binding HasOpenEditors}"
@@ -7338,13 +7370,40 @@
                                         AutomationProperties.Name="Refresh Open Editors"
                                         Content="Refresh Open Editors" />
                             </Border>
-                            <Border Classes="depth">
+                            <Border Classes="depth" IsVisible="{Binding !IsTopBarNarrow}">
                                 <Button Classes="toolbarprimary"
                                         ToolTip.Tip="Show or close the side-by-side editor pane"
                                         IsEnabled="{Binding CanToggleSplitEditor}"
                                         Click="ToggleSplitEditorButton_OnClick"
                                         AutomationProperties.Name="Show or close the side-by-side editor pane"
                                         Content="{Binding SplitEditorButtonText}" />
+                            </Border>
+                            <Border Classes="depth" IsVisible="{Binding IsTopBarOverflowVisible}">
+                                <Button Classes="toolbarprimary toolbaricon"
+                                        ToolTip.Tip="More editor actions"
+                                        AutomationProperties.Name="More editor actions">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="Bottom">
+                                            <MenuItem Header="Refresh Open Editors"
+                                                      IsVisible="{Binding IsTopBarCompact}"
+                                                      IsEnabled="{Binding HasOpenEditors}"
+                                                      Click="ToolbarRefreshOpenEditorsButton_OnClick"
+                                                      AutomationProperties.Name="Refresh Open Editors" />
+                                            <MenuItem Header="{Binding SplitEditorButtonText}"
+                                                      IsVisible="{Binding IsTopBarNarrow}"
+                                                      IsEnabled="{Binding CanToggleSplitEditor}"
+                                                      Click="ToggleSplitEditorButton_OnClick"
+                                                      AutomationProperties.Name="Show or close the side-by-side editor pane" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                    <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.EllipsisHorizontal}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Button>
                             </Border>
                         </StackPanel>
 
@@ -7421,7 +7480,6 @@
                             </Border>
                         </StackPanel>
                         </StackPanel>
-                    </Panel>
                     </Grid>
 
                 </Border>
@@ -8455,9 +8513,13 @@
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                 Margin="0,0,8,8"
                                                 Padding="12,7"
-                                                Content="{Binding DisplayName}"
                                                 AutomationProperties.Name="{Binding Path}"
-ToolTip.Tip="{Binding Path}" />
+ToolTip.Tip="{Binding Path}">
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       MaxWidth="240"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -8684,20 +8746,22 @@ ToolTip.Tip="{Binding Path}" />
                                                                     </Viewbox>
                                                                 </Grid>
 
-                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
                                                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                                FontWeight="SemiBold"
                                                                                Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                                Text="{Binding DisplayName}"
                                                                                VerticalAlignment="Center"
-                                                                               TextTrimming="CharacterEllipsis" />
-                                                                    <Border Classes="recentbadge"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               MaxLines="1" />
+                                                                    <Border Grid.Column="1"
+                                                                            Classes="recentbadge"
                                                                             IsVisible="{Binding IsPinned}"
                                                                             Background="{Binding #RootWindow.AccentBrush}">
                                                                         <TextBlock Text="{Binding PinnedBadgeText}"
                                                                                    Foreground="{Binding #RootWindow.AccentForegroundBrush}" />
                                                                     </Border>
-                                                                </StackPanel>
+                                                                </Grid>
 
                                                                 <TextBlock Grid.Column="2"
                                                                            FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
@@ -9161,12 +9225,13 @@ ToolTip.Tip="{Binding Path}" />
                         CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                         Margin="8,4,8,8"
                         MinHeight="120"
-                        MaxHeight="420"
+                        MaxHeight="{Binding TerminalPanelMaxHeight}"
                         ClipToBounds="True"
                         Height="{Binding TerminalPanelHeight}">
                     <Grid ColumnDefinitions="Auto,4,*,44">
                         <Border Grid.Column="0"
                                 Width="{Binding TerminalSidebarWidth}"
+                                MaxWidth="{Binding TerminalSidebarMaxWidth}"
                                 Background="{Binding SidebarBrush}"
                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderRightHairline}"
@@ -9498,11 +9563,12 @@ ToolTip.Tip="{Binding Path}" />
                         Classes="statusBarRoot"
                         Padding="{x:Static kodo:KodoDesignTokens.LeanPadding}"
                         Height="{x:Static kodo:KodoDesignTokens.StatusBarHeight}">
-                    <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Grid.Column="0"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
-                                    Spacing="6">
+                                    Spacing="6"
+                                    ClipToBounds="True">
                             <Ellipse Classes="dirtyDot"
                                      IsVisible="{Binding IsDocumentDirty}"
                                      ToolTip.Tip="Unsaved changes" />
@@ -9631,7 +9697,7 @@ ToolTip.Tip="{Binding Path}" />
                             </TextBlock>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2"
+                        <StackPanel Grid.Column="1"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
                                     Spacing="2">
@@ -9907,16 +9973,15 @@ ToolTip.Tip="{Binding Path}" />
 
                                             <Button IsVisible="{Binding IsGroupHeader}" Classes="chrome groupheader" Tag="{Binding Group}" HorizontalContentAlignment="Left" Padding="8,6" Margin="0" BorderThickness="0"
                                                     Click="SearchGroupHeader_OnClick">
-                                                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="0">
+                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0">
                                                     <TextBlock Grid.Column="0" Text="{Binding Group.ChevronGlyph}" FontSize="{x:Static kodo:KodoDesignTokens.MicroFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Group.FileName}" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" Foreground="{Binding #RootWindow.PrimaryTextBrush}" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Group.RelativePath}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                                    <TextBlock Grid.Column="3" />
-                                                    <TextBlock Grid.Column="4" Text="{Binding Group.MatchCount, StringFormat='{}{0} matches'}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding Group.MatchCount, StringFormat='{}{0} matches'}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                                 </Grid>
                                             </Button>
 
-                                            <Grid IsVisible="{Binding IsGroupHeader, Converter={x:Static kodoModels:BoolInverter.Instance}}" ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto" Margin="8,5" ClipToBounds="True" ToolTip.Tip="{Binding Result.Path}">
+                                            <Grid IsVisible="{Binding IsGroupHeader, Converter={x:Static kodoModels:BoolInverter.Instance}}" ColumnDefinitions="Auto,*,*" RowDefinitions="Auto,Auto" Margin="8,5" ClipToBounds="True" ToolTip.Tip="{Binding Result.Path}">
                                                 <Grid.ContextMenu>
                                                     <ContextMenu>
                                                         <MenuItem Header="Open"
@@ -9935,7 +10000,7 @@ ToolTip.Tip="{Binding Path}" />
                                                     </ContextMenu>
                                                 </Grid.ContextMenu>
                                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Result.Icon}" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace" Foreground="{Binding #RootWindow.MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Grid.Row="0" Grid.Column="1" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" Foreground="{Binding #RootWindow.PrimaryTextBrush}" VerticalAlignment="Center" TextWrapping="NoWrap"
+                                                <TextBlock Grid.Row="0" Grid.Column="1" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" Foreground="{Binding #RootWindow.PrimaryTextBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"
                                                            Text="{Binding Result.DisplayName}" />
                                                 <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding Result.RelativePath}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" Margin="8,0,0,0" />
                                                 <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding Result.HasPreview}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace" Foreground="{Binding #RootWindow.MutedTextBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0"
@@ -9962,123 +10027,129 @@ ToolTip.Tip="{Binding Path}" />
             <Grid IsVisible="{Binding IsUpdateSplashVisible}"
                   IsHitTestVisible="{Binding IsUpdateSplashVisible}"
                   Background="{x:Static kodo:KodoDesignTokens.BackdropBrush}">
-                <Border Background="{Binding CardBrush}"
-                        BorderBrush="{Binding SurfaceBorderBrush}"
-                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                        CornerRadius="{x:Static kodo:KodoDesignTokens.HeroRadius}"
-                        Padding="32"
-                        MaxWidth="560"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="20">
-                        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                            <Border Classes="iconwellmedium"
-                                    VerticalAlignment="Center">
-                                <Image Source="avares://Kodo/Assets/kodo-logo.png"
-                                       Stretch="UniformToFill" />
-                            </Border>
-                            <StackPanel Spacing="2" VerticalAlignment="Center">
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
-                                           FontWeight="Bold"
-                                           Foreground="{Binding PrimaryTextBrush}"
-                                           Text="{Binding OpeningSplashTitleText}" />
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           Foreground="{Binding MutedTextBrush}"
-                                           Text="{Binding OpeningSplashSubtitleText}" />
-                            </StackPanel>
-                        </StackPanel>
+                <Grid Margin="24">
+                    <Border Background="{Binding CardBrush}"
+                            BorderBrush="{Binding SurfaceBorderBrush}"
+                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                            CornerRadius="{x:Static kodo:KodoDesignTokens.HeroRadius}"
+                            Padding="32"
+                            MaxWidth="560"
+                            MaxHeight="{Binding $parent[Grid].Bounds.Height}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="20">
+                                <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                                    <Border Classes="iconwellmedium"
+                                            VerticalAlignment="Center">
+                                        <Image Source="avares://Kodo/Assets/kodo-logo.png"
+                                               Stretch="UniformToFill" />
+                                    </Border>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
+                                                   FontWeight="Bold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   Text="{Binding OpeningSplashTitleText}" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   Text="{Binding OpeningSplashSubtitleText}" />
+                                    </StackPanel>
+                                </StackPanel>
 
-                        <Border IsVisible="{Binding IsReleaseNotesSectionVisible}"
-                                Background="{Binding WindowBackgroundBrush}"
-                                BorderBrush="{Binding SurfaceBorderBrush}"
-                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
-                                Padding="16"
-                                MaxHeight="220">
-                            <ScrollViewer>
-                                <TextBlock Foreground="{Binding MutedTextBrush}"
-                                           TextWrapping="Wrap"
-                                           LineHeight="20"
-                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           Text="{Binding LatestReleaseNotes}" />
-                            </ScrollViewer>
-                        </Border>
-
-                        <Border IsVisible="{Binding IsPrivacyPolicyPromptVisible}"
-                                Background="{Binding ButtonBrush}"
-                                BorderBrush="{Binding SurfaceBorderBrush}"
-                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
-                                Padding="18">
-                            <StackPanel Spacing="10">
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
-                                           FontWeight="SemiBold"
-                                           Foreground="{Binding PrimaryTextBrush}"
-                                           Text="Privacy Policy" />
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           Foreground="{Binding MutedTextBrush}"
-                                           TextWrapping="Wrap"
-                                           Text="Please scroll to the end to enable Accept." />
-                                <Border Background="{Binding WindowBackgroundBrush}"
+                                <Border IsVisible="{Binding IsReleaseNotesSectionVisible}"
+                                        Background="{Binding WindowBackgroundBrush}"
                                         BorderBrush="{Binding SurfaceBorderBrush}"
                                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                        CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                        Padding="14"
-                                        MaxHeight="180">
-                                    <ScrollViewer x:Name="PrivacyPolicyScrollViewerSplash"
-                                                  ScrollChanged="PrivacyPolicyScrollViewer_OnScrollChanged">
+                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                        Padding="16"
+                                        MaxHeight="220">
+                                    <ScrollViewer>
                                         <TextBlock Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   LineHeight="18"
+                                                   LineHeight="20"
                                                    FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                   FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"
-                                                   Text="{Binding PrivacyPolicyText}" />
+                                                   Text="{Binding LatestReleaseNotes}" />
                                     </ScrollViewer>
                                 </Border>
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Button Classes="marketaction"
-                                            IsEnabled="{Binding IsPrivacyPolicyScrolledToBottom}"
-                                            Click="AcceptPrivacyPolicyButton_OnClick"
-                                            Content="Accept" />
-                                </StackPanel>
+
+                                <Border IsVisible="{Binding IsPrivacyPolicyPromptVisible}"
+                                        Background="{Binding ButtonBrush}"
+                                        BorderBrush="{Binding SurfaceBorderBrush}"
+                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                        Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   Text="Privacy Policy" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Please scroll to the end to enable Accept." />
+                                        <Border Background="{Binding WindowBackgroundBrush}"
+                                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                                Padding="14"
+                                                MaxHeight="180">
+                                            <ScrollViewer x:Name="PrivacyPolicyScrollViewerSplash"
+                                                          ScrollChanged="PrivacyPolicyScrollViewer_OnScrollChanged">
+                                                <TextBlock Foreground="{Binding MutedTextBrush}"
+                                                           TextWrapping="Wrap"
+                                                           LineHeight="18"
+                                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                           FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"
+                                                           Text="{Binding PrivacyPolicyText}" />
+                                            </ScrollViewer>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button Classes="marketaction"
+                                                    IsEnabled="{Binding IsPrivacyPolicyScrolledToBottom}"
+                                                    Click="AcceptPrivacyPolicyButton_OnClick"
+                                                    Content="Accept" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border IsVisible="{Binding IsDataTrackingPromptVisible}"
+                                        Background="{Binding ButtonBrush}"
+                                        BorderBrush="{Binding SurfaceBorderBrush}"
+                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                        Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   Text="Help improve Kodo" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="18"
+                                                   Text="Kodo can send anonymous usage data - like which features get used and crash reports - to help fix bugs and prioritize what to build next. Nothing personal, and no file contents or paths, ever. You can change this anytime in Settings." />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button Classes="chrome"
+                                                    Click="DeclineDataTrackingButton_OnClick"
+                                                    Content="Not now" />
+                                            <Button Classes="marketaction"
+                                                    Click="AcceptDataTrackingButton_OnClick"
+                                                    Content="Accept" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Button IsVisible="{Binding AreAllConsentPromptsResolved}"
+                                        Classes="marketaction"
+                                        Click="DismissUpdateSplashButton_OnClick"
+                                        HorizontalAlignment="Right"
+                                        Content="Got it" />
+
                             </StackPanel>
-                        </Border>
-
-                        <Border IsVisible="{Binding IsDataTrackingPromptVisible}"
-                                Background="{Binding ButtonBrush}"
-                                BorderBrush="{Binding SurfaceBorderBrush}"
-                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
-                                Padding="18">
-                            <StackPanel Spacing="10">
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
-                                           FontWeight="SemiBold"
-                                           Foreground="{Binding PrimaryTextBrush}"
-                                           Text="Help improve Kodo" />
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           Foreground="{Binding MutedTextBrush}"
-                                           TextWrapping="Wrap"
-                                           LineHeight="18"
-                                           Text="Kodo can send anonymous usage data - like which features get used and crash reports - to help fix bugs and prioritize what to build next. Nothing personal, and no file contents or paths, ever. You can change this anytime in Settings." />
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Button Classes="chrome"
-                                            Click="DeclineDataTrackingButton_OnClick"
-                                            Content="Not now" />
-                                    <Button Classes="marketaction"
-                                            Click="AcceptDataTrackingButton_OnClick"
-                                            Content="Accept" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <Button IsVisible="{Binding AreAllConsentPromptsResolved}"
-                                Classes="marketaction"
-                                Click="DismissUpdateSplashButton_OnClick"
-                                HorizontalAlignment="Right"
-                                Content="Got it" />
-
-                    </StackPanel>
-                </Border>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
             </Grid>
             </Panel>
         </Grid>

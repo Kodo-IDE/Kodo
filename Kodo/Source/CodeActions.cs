@@ -1849,11 +1849,21 @@ public partial class MainWindow
                 actionRows.Children.Add(actionButton);
             }
 
+            var paneWidth = textView.Bounds.Width;
+            var popupMinWidth = KodoDesignTokens.CodeActionPopupMinWidth;
+            var popupMaxWidth = KodoDesignTokens.EditorPopupMaxWidth;
+            if (paneWidth > 0)
+            {
+                var availableWidth = Math.Max(200, paneWidth - 32);
+                popupMaxWidth = Math.Min(KodoDesignTokens.EditorPopupMaxWidth, availableWidth);
+                popupMinWidth = Math.Min(KodoDesignTokens.CodeActionPopupMinWidth, popupMaxWidth);
+            }
+
             var actionList = new ScrollViewer
             {
                 Content = actionRows,
                 Background = Brushes.Transparent,
-                MinWidth = KodoDesignTokens.CodeActionPopupMinWidth,
+                MinWidth = popupMinWidth,
                 MaxHeight = KodoDesignTokens.CodeActionPopupMaxHeight,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
@@ -1873,8 +1883,8 @@ public partial class MainWindow
                         CornerRadius = KodoDesignTokens.CardRadius,
                         ClipToBounds = true,
                         Padding = KodoDesignTokens.EditorPopupPadding,
-                        MinWidth = KodoDesignTokens.CodeActionPopupMinWidth,
-                        MaxWidth = KodoDesignTokens.EditorPopupMaxWidth,
+                        MinWidth = popupMinWidth,
+                        MaxWidth = popupMaxWidth,
                         MaxHeight = KodoDesignTokens.CodeActionPopupMaxHeight,
                         Child = actionList
                     }

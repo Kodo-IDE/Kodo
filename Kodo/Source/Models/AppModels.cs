@@ -34,8 +34,8 @@ internal sealed class AppSettings
     public int StickyScrollMaxLines { get; set; } = 5;
     public bool InsightEnabled { get; set; } = true;
     public bool InsightCodeSuggestionsEnabled { get; set; } = true;
-    public bool InsightDeadCodeEnabled { get; set; } = true;
-    public bool InsightErrorDetectionEnabled { get; set; } = true;
+    public bool InsightDeadCodeEnabled { get; set; } = false;
+    public bool InsightErrorDetectionEnabled { get; set; } = false;
     public bool LspSemanticHighlightingEnabled { get; set; }
     public string InsightBlacklistExtensions { get; set; } = ".txt,.md";
     public string InsightErrorDeadCodeBlacklistExtensions { get; set; } = string.Empty;
