@@ -1569,7 +1569,15 @@
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             Background="{x:Static kodo:KodoDesignTokens.WindowBackground}"
                                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.SurfaceBorder}"
-                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                        <Border Width="32"
+                                                                                Height="8"
+                                                                                Margin="10"
+                                                                                HorizontalAlignment="Left"
+                                                                                VerticalAlignment="Top"
+                                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                                Background="{Binding AccentBrush}" />
+                                                                    </Border>
                                                                     <Border Height="72"
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -1596,7 +1604,15 @@
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             Background="{x:Static kodo:KodoDesignTokens.LightEditorBackground}"
                                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.LightSurfaceBorder}"
-                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                        <Border Width="32"
+                                                                                Height="8"
+                                                                                Margin="10"
+                                                                                HorizontalAlignment="Left"
+                                                                                VerticalAlignment="Top"
+                                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                                Background="{Binding AccentBrush}" />
+                                                                    </Border>
                                                                     <Border Height="72"
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -1623,7 +1639,15 @@
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             Background="{Binding SystemThemePreviewBackground}"
                                                                             BorderBrush="{Binding SystemThemePreviewBorder}"
-                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                        <Border Width="32"
+                                                                                Height="8"
+                                                                                Margin="10"
+                                                                                HorizontalAlignment="Left"
+                                                                                VerticalAlignment="Top"
+                                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                                Background="{Binding AccentBrush}" />
+                                                                    </Border>
                                                                     <Border Height="72"
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -3475,7 +3499,15 @@
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             Background="{x:Static kodo:KodoDesignTokens.WindowBackground}"
                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.SurfaceBorder}"
-                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                        <Border Width="42"
+                                                                Height="10"
+                                                                Margin="12"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Top"
+                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                Background="{Binding AccentBrush}" />
+                                                    </Border>
                                                     <Border Height="96"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -3504,7 +3536,15 @@
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             Background="{x:Static kodo:KodoDesignTokens.LightEditorBackground}"
                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.LightSurfaceBorder}"
-                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                        <Border Width="42"
+                                                                Height="10"
+                                                                Margin="12"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Top"
+                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                Background="{Binding AccentBrush}" />
+                                                    </Border>
                                                     <Border Height="96"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -3533,7 +3573,15 @@
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             Background="{Binding SystemThemePreviewBackground}"
                                                             BorderBrush="{Binding SystemThemePreviewBorder}"
-                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                        <Border Width="42"
+                                                                Height="10"
+                                                                Margin="12"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Top"
+                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                Background="{Binding AccentBrush}" />
+                                                    </Border>
                                                     <Border Height="96"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
