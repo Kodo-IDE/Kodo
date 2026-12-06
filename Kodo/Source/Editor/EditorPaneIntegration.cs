@@ -1418,8 +1418,8 @@ public partial class MainWindow
 
     private void CollapseEmptyEditorPanes()
     {
-        if (!IsSplitScreenVisible || _secondaryEditorPane.Tabs.Count > 0)
-            return;
+        if (!IsSplitScreenVisible) return;
+        if (_secondaryEditorPane.Tabs.Count > 0 && _editorPane.Tabs.Count > 0) return;
 
         CloseSplitEditor();
     }
