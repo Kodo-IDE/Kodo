@@ -19,21 +19,6 @@
         <Setter Property="BoxShadow" Value="none" />
     </Style>
 
-    <Style Selector="ComboBox">
-        <Setter Property="Background" Value="{Binding WindowBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
-        <Setter Property="BorderThickness" Value="{x:Static kodo:KodoDesignTokens.BorderThin}" />
-        <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
-        <Setter Property="MinHeight" Value="30" />
-    </Style>
-
-    <Style Selector="ComboBox /template/ Border#Background">
-        <Setter Property="Background" Value="{Binding WindowBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
-        <Setter Property="BorderThickness" Value="{x:Static kodo:KodoDesignTokens.BorderThin}" />
-        <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
-    </Style>
-
     <Style Selector="CheckBox /template/ Border#NormalRectangle">
         <Setter Property="Width" Value="20" />
         <Setter Property="Height" Value="20" />
