@@ -37,7 +37,7 @@ To run Kodo locally, you'll need:
 
 That's it. No complicated build pipeline, no extra tools.
 
-The test suite is xunit and runs headless in under a minute. From the repository root: `dotnet test Tests/Kodo.Tests/Kodo.Tests.csproj`.
+The test suite is xunit and runs headless in under a minute. From the repository root: `dotnet test Kodo/Tests/Kodo.Tests/Kodo.Tests.csproj`.
 
 > **Plugin authors:** build `Kodo.csproj` once first so that your plugin can find `Kodo\Source\bin\Debug\net10.0\Kodo.dll` (`Source\bin\Debug\net10.0\Kodo.dll` from the repo root; `..\..\Kodo\Kodo\Source\bin\Debug\net10.0\Kodo.dll` from `TemplatePlugin` - `HintPath` with `Private=false`).
 
