@@ -590,13 +590,13 @@ public class FileTreeItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     private const int MaxIconCacheEntries = 512;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _iconCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> IconCache = new(StringComparer.OrdinalIgnoreCase);
 
     internal static string GetFileIcon(string fileName)
     {
         if (GetNamedFileIcon(fileName) is { Length: > 0 } named) return named;
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
-        return _iconCache.GetOrAdd(ext, _ => ResolveFileIcon(ext));
+        return IconCache.GetOrAdd(ext, _ => ResolveFileIcon(ext));
     }
 
     internal static string GetNamedFileIcon(string fileName) => ResolveFileNameIcon(fileName);
@@ -647,7 +647,7 @@ public class FileTreeItem : INotifyPropertyChanged
 
     private static string ResolveFileIcon(string ext)
     {
-        if (_iconCache.Count >= MaxIconCacheEntries) _iconCache.Clear();
+        if (IconCache.Count >= MaxIconCacheEntries) IconCache.Clear();
         return ext switch
         {
             ".cs" or ".csproj" or ".csx" => "C#",

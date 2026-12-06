@@ -14,46 +14,46 @@ namespace Kodo;
 
 internal static class AptabaseClient
 {
-    private static readonly HttpClient _client = new() { Timeout = TimeSpan.FromSeconds(10) };
-    private static string? _appKey;
-    private static string? _sessionId;
-    private static readonly ConcurrentQueue<(string eventName, string? message)> _eventQueue = new();
-    private static readonly SemaphoreSlim _flushGate = new(1, 1);
-    private static Timer? _flushTimer;
+    private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static string? AppKey;
+    private static string? SessionIdentifier;
+    private static readonly ConcurrentQueue<(string eventName, string? message)> EventQueue = new();
+    private static readonly SemaphoreSlim FlushGate = new(1, 1);
+    private static Timer? FlushTimer;
     private const int BatchSize = 50;
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(30);
 
-    private static AptabaseSystemProps? _systemProps;
+    private static AptabaseSystemProps? SystemPropsCache;
 
-    private static bool _isEnabled;
+    private static bool AnalyticsEnabled;
 
-    private static bool _isDevBuild;
+    private static bool DevBuildFlag;
 
-    private static bool _isInitialized;
+    private static bool IsInitialized;
 
-    public static bool IsEnabled => _isEnabled;
-    public static bool IsDevBuild => _isDevBuild;
+    public static bool IsEnabled => AnalyticsEnabled;
+    public static bool IsDevBuild => DevBuildFlag;
 
     public static void SetEnabled(bool enabled)
     {
-        if (enabled && (_isDevBuild || string.IsNullOrWhiteSpace(_appKey)))
+        if (enabled && (DevBuildFlag || string.IsNullOrWhiteSpace(AppKey)))
         {
-            _isEnabled = false;
+            AnalyticsEnabled = false;
             return;
         }
 
-        if (_isEnabled == enabled) return;
+        if (AnalyticsEnabled == enabled) return;
 
-        _isEnabled = enabled;
+        AnalyticsEnabled = enabled;
 
         Console.WriteLine(
             $"[Aptabase] Data tracking {(enabled ? "enabled" : "disabled")}");
 
         if (!enabled)
         {
-            while (_eventQueue.TryDequeue(out _)) { }
-            _flushTimer?.Dispose();
-            _flushTimer = null;
+            while (EventQueue.TryDequeue(out _)) { }
+            FlushTimer?.Dispose();
+            FlushTimer = null;
             return;
         }
 
@@ -128,8 +128,8 @@ internal static class AptabaseClient
 
     public static void Initialize()
     {
-        if (_isInitialized) return;
-        _isInitialized = true;
+        if (IsInitialized) return;
+        IsInitialized = true;
 
         var informationalVersion = System.Reflection.Assembly
             .GetExecutingAssembly()
@@ -142,24 +142,24 @@ internal static class AptabaseClient
 
         var readableVersion = appVersion.Split('+', 2)[0];
 
-        _isDevBuild = readableVersion.EndsWith("-DEV", StringComparison.OrdinalIgnoreCase);
+        DevBuildFlag = readableVersion.EndsWith("-DEV", StringComparison.OrdinalIgnoreCase);
 
-        _sessionId = Guid.NewGuid().ToString();
-        _systemProps = new AptabaseSystemProps(
+        SessionIdentifier = Guid.NewGuid().ToString();
+        SystemPropsCache = new AptabaseSystemProps(
             IsDebug: System.Diagnostics.Debugger.IsAttached,
             AppVersion: readableVersion,
             SdkVersion: "kodo-aptabase@1.0.0",
             OsName: GetWindowsVersion());
 
-        if (_isDevBuild)
+        if (DevBuildFlag)
         {
             Console.WriteLine($"[Aptabase] Dev build detected ({appVersion})");
             return;
         }
 
-        _appKey = GetAptabaseKey();
+        AppKey = GetAptabaseKey();
 
-        Console.WriteLine($"[Aptabase] Initialized with session: {_sessionId}");
+        Console.WriteLine($"[Aptabase] Initialized with session: {SessionIdentifier}");
         Console.WriteLine("[Aptabase] Initialized.");
 
     }
@@ -193,7 +193,7 @@ internal static class AptabaseClient
         {
             Console.WriteLine("[Aptabase] Testing connectivity to us.aptabase.com...");
             using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
-            var response = await _client.GetAsync("https://us.aptabase.com", cts.Token);
+            var response = await Client.GetAsync("https://us.aptabase.com", cts.Token);
             Console.WriteLine($"[Aptabase] ✓ Connectivity test response: {response.StatusCode}");
         }
         catch (Exception ex)
@@ -207,29 +207,29 @@ internal static class AptabaseClient
     {
         try
         {
-            if (!_isEnabled)
+            if (!AnalyticsEnabled)
             {
                 Console.WriteLine($"[Aptabase] Data tracking disabled, skipping event: {eventName}");
                 return;
             }
 
-            if (string.IsNullOrEmpty(_sessionId))
+            if (string.IsNullOrEmpty(SessionIdentifier))
             {
                 Console.WriteLine($"[Aptabase] Session not initialized, skipping event: {eventName}");
                 return;
             }
 
-            _eventQueue.Enqueue((eventName, SanitizeMessage(message)));
+            EventQueue.Enqueue((eventName, SanitizeMessage(message)));
             Console.WriteLine($"[Aptabase] Queued event: {eventName}");
 
-            if (_eventQueue.Count >= BatchSize)
+            if (EventQueue.Count >= BatchSize)
             {
                 _ = FlushAsync();
             }
             else
             {
-                _flushTimer ??= new Timer(_ => _ = FlushAsync(), null, FlushInterval, FlushInterval);
-                _flushTimer.Change(FlushInterval, FlushInterval);
+                FlushTimer ??= new Timer(_ => _ = FlushAsync(), null, FlushInterval, FlushInterval);
+                FlushTimer.Change(FlushInterval, FlushInterval);
             }
         }
         catch (Exception ex)
@@ -241,27 +241,27 @@ internal static class AptabaseClient
 
     public static async Task FlushAsync()
     {
-        if (!await _flushGate.WaitAsync(0).ConfigureAwait(false)) return;
+        if (!await FlushGate.WaitAsync(0).ConfigureAwait(false)) return;
         try
         {
-            if (!_isEnabled)
+            if (!AnalyticsEnabled)
             {
-                while (_eventQueue.TryDequeue(out _)) { }
+                while (EventQueue.TryDequeue(out _)) { }
                 return;
             }
 
-            if (_eventQueue.Count == 0) return;
+            if (EventQueue.Count == 0) return;
 
-            Console.WriteLine($"[Aptabase] Flushing {_eventQueue.Count} queued event(s)");
+            Console.WriteLine($"[Aptabase] Flushing {EventQueue.Count} queued event(s)");
 
             var batch = new List<AptabaseEvent>();
-            while (_eventQueue.TryDequeue(out var item) && batch.Count < BatchSize)
+            while (EventQueue.TryDequeue(out var item) && batch.Count < BatchSize)
             {
                 batch.Add(new AptabaseEvent(
                     Timestamp: DateTime.UtcNow.ToString("O"),
-                    SessionId: _sessionId!,
+                    SessionId: SessionIdentifier!,
                     EventName: item.eventName,
-                    SystemProps: _systemProps!,
+                    SystemProps: SystemPropsCache!,
                     Props: string.IsNullOrEmpty(item.message)
                                      ? null
                                      : new Dictionary<string, string> { ["message"] = item.message }
@@ -269,7 +269,7 @@ internal static class AptabaseClient
             }
 
             await SendBatchAsync(batch).ConfigureAwait(false);
-            if (!_eventQueue.IsEmpty)
+            if (!EventQueue.IsEmpty)
                 _ = Task.Delay(200).ContinueWith(_ => _ = FlushAsync());
         }
         catch (Exception ex)
@@ -277,14 +277,14 @@ internal static class AptabaseClient
             Console.WriteLine($"[Aptabase] Error in FlushAsync: {ex.Message}");
             KodoDiagnostics.LogWarning("AptabaseClient.FlushAsync", ex, "flushing queued events");
         }
-        finally { _flushGate.Release(); }
+        finally { FlushGate.Release(); }
     }
 
     private static async Task SendBatchAsync(List<AptabaseEvent> events)
     {
         try
         {
-            if (string.IsNullOrEmpty(_sessionId) || events.Count == 0)
+            if (string.IsNullOrEmpty(SessionIdentifier) || events.Count == 0)
                 return;
 
             var json = JsonSerializer.Serialize(events);
@@ -295,9 +295,9 @@ internal static class AptabaseClient
 
             using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(10));
             using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
-            request.Headers.Add("App-Key", _appKey);
+            request.Headers.Add("App-Key", AppKey);
 
-            var response = await _client.SendAsync(request, cts.Token);
+            var response = await Client.SendAsync(request, cts.Token);
             Console.WriteLine($"[Aptabase] ✓ Response status: {response.StatusCode}");
 
             if (!response.IsSuccessStatusCode)

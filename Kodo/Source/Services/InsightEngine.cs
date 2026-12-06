@@ -134,7 +134,7 @@ public sealed class InsightEngine
         return result;
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, (string ext, string masked)> _maskedCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, (string ext, string masked)> MaskedCache = new();
 
     private static ulong HashText64(string text, string extKey)
     {
@@ -423,7 +423,7 @@ public sealed class InsightEngine
 
         var extKey = extension?.Id ?? "plain";
         var hash = HashText64(documentText, extKey);
-        if (_maskedCache.TryGetValue(hash, out var cached) && cached.ext == extKey)
+        if (MaskedCache.TryGetValue(hash, out var cached) && cached.ext == extKey)
             return cached.masked;
 
         var commentLine = extension is null ? "//" : extension.CommentLine;
@@ -667,8 +667,8 @@ public sealed class InsightEngine
         var result = new string(masked, 0, docLen);
         System.Buffers.ArrayPool<char>.Shared.Return(chars);
         System.Buffers.ArrayPool<char>.Shared.Return(masked);
-        _maskedCache[hash] = (extKey, result);
-        if (_maskedCache.Count > 32) { foreach (var k in new System.Collections.Generic.List<ulong>(_maskedCache.Keys)) { if (_maskedCache.Count <= 24) break; _maskedCache.TryRemove(k, out _); } }
+        MaskedCache[hash] = (extKey, result);
+        if (MaskedCache.Count > 32) { foreach (var k in new System.Collections.Generic.List<ulong>(MaskedCache.Keys)) { if (MaskedCache.Count <= 24) break; MaskedCache.TryRemove(k, out _); } }
         return result;
     }
 
@@ -686,7 +686,7 @@ public sealed class InsightEngine
         return false;
     }
 
-    private static readonly Dictionary<string, (DateTime mtime, string? masked)> _folderMaskCache = new(FileSystemPaths.Comparer);
+    private static readonly Dictionary<string, (DateTime mtime, string? masked)> FolderMaskCache = new(FileSystemPaths.Comparer);
     private static string? BuildFolderMaskedText(string folderPath, string currentFilePath, LoadedExtension? ext)
     {
         try
@@ -695,16 +695,16 @@ public sealed class InsightEngine
             {
                 var folderMtime = global::System.IO.Directory.GetLastWriteTimeUtc(folderPath);
                 var cacheKey = folderPath + "|" + global::System.IO.Path.GetExtension(currentFilePath);
-                lock (_folderMaskCache)
+                lock (FolderMaskCache)
                 {
-                    if (_folderMaskCache.TryGetValue(cacheKey, out var cached) && cached.mtime == folderMtime && cached.masked is not null)
+                    if (FolderMaskCache.TryGetValue(cacheKey, out var cached) && cached.mtime == folderMtime && cached.masked is not null)
                         return cached.masked;
                 }
                 var result = BuildFolderMaskedTextCore(folderPath, currentFilePath, ext);
-                lock (_folderMaskCache)
+                lock (FolderMaskCache)
                 {
-                    _folderMaskCache[cacheKey] = (folderMtime, result);
-                    if (_folderMaskCache.Count > 8) _folderMaskCache.Remove(_folderMaskCache.Keys.First());
+                    FolderMaskCache[cacheKey] = (folderMtime, result);
+                    if (FolderMaskCache.Count > 8) FolderMaskCache.Remove(FolderMaskCache.Keys.First());
                 }
                 return result;
             }

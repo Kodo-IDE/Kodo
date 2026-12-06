@@ -24,16 +24,16 @@ public static class PerformanceBudget
     public static bool IsHugeFile(TextDocument? doc, int threshold = 250_000) =>
         doc is not null && (doc.TextLength > threshold || doc.LineCount >= HugeFileLineCountThreshold);
 
-    private static int _modalDepth;
+    private static int ModalDepth;
 
-    public static bool ModalOpen => Volatile.Read(ref _modalDepth) > 0;
+    public static bool ModalOpen => Volatile.Read(ref ModalDepth) > 0;
 
     public static IDisposable TrackModal() => new ModalScope();
 
     private sealed class ModalScope : IDisposable
     {
-        public ModalScope() => Interlocked.Increment(ref _modalDepth);
-        public void Dispose() => Interlocked.Decrement(ref _modalDepth);
+        public ModalScope() => Interlocked.Increment(ref ModalDepth);
+        public void Dispose() => Interlocked.Decrement(ref ModalDepth);
     }
 }
 

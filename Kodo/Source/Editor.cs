@@ -71,10 +71,10 @@ public partial class MainWindow
             ? document.GetLineByOffset(Math.Clamp(textArea.Caret.Offset, 0, document.TextLength)).Length
             : 0;
         var hasLsp = !string.IsNullOrWhiteSpace(_currentFilePath) && ResolveLspExtensionForFile(_currentFilePath) is not null;
-        _InsightRefreshTimer.Interval = TimeSpan.FromMilliseconds(_insightRefreshPolicy.GetDelayMilliseconds(
+        _insightRefreshTimer.Interval = TimeSpan.FromMilliseconds(_insightRefreshPolicy.GetDelayMilliseconds(
             document?.TextLength ?? 0, document?.LineCount ?? 0, activeLineLength, hasLsp, _pendingInsightRefreshKind));
-        _InsightRefreshTimer.Stop();
-        _InsightRefreshTimer.Start();
+        _insightRefreshTimer.Stop();
+        _insightRefreshTimer.Start();
     }
 
     private static CancellationTokenSource RenewAnalysisCancellation(ref CancellationTokenSource current)
@@ -101,7 +101,7 @@ public partial class MainWindow
 
     private void InsightRefreshTimer_OnTick(object? sender, EventArgs e)
     {
-        _InsightRefreshTimer.Stop();
+        _insightRefreshTimer.Stop();
         if (!IsActive) return;
         if (_editorInsightsRefreshRunning)
         {
@@ -2234,7 +2234,7 @@ public partial class MainWindow
                     {
                         try
                         {
-                            await gateway.ScanRoundAsync(_InsightEngine, fileKey, text, languageExtension, scanToken).ConfigureAwait(false);
+                            await gateway.ScanRoundAsync(_insightEngine, fileKey, text, languageExtension, scanToken).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException)
                         {
@@ -2243,14 +2243,14 @@ public partial class MainWindow
                         catch (Exception ex)
                         {
                             KodoDiagnostics.LogDebug("Insight worker scan unavailable; running in-process scan.", ex);
-                            _InsightEngine.ScanDocument(fileKey, text, languageExtension, scanToken);
+                            _insightEngine.ScanDocument(fileKey, text, languageExtension, scanToken);
                         }
                     }
                     else
                     {
-                        _InsightEngine.ScanDocument(fileKey, text, languageExtension, scanToken);
+                        _insightEngine.ScanDocument(fileKey, text, languageExtension, scanToken);
                     }
-                    return _InsightEngine.GetSuggestions(prefix, fileKey, languageExtension, text, offset);
+                    return _insightEngine.GetSuggestions(prefix, fileKey, languageExtension, text, offset);
                 });
             }
             catch (OperationCanceledException)
@@ -2442,7 +2442,7 @@ public partial class MainWindow
             }
             try
             {
-                rawSpans = await InsightWorkerGateway.Default.FindDeadCodeAsync(_InsightEngine, documentText, languageExtension, folderPath, filePath, analysisToken);
+                rawSpans = await InsightWorkerGateway.Default.FindDeadCodeAsync(_insightEngine, documentText, languageExtension, folderPath, filePath, analysisToken);
             }
             catch (OperationCanceledException)
             {

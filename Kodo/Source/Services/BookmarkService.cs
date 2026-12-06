@@ -30,9 +30,9 @@ internal static class BookmarkService
 
     private static readonly object Gate = new();
     private static readonly List<CodeBookmark> BookmarksInternal = new();
-    private static Timer? _saveTimer;
-    private static bool _dirty;
-    private static string? _currentWorkspaceKey;
+    private static Timer? SaveTimer;
+    private static bool Dirty;
+    private static string? CurrentWorkspaceKey;
 
     public static string? CurrentWorkspaceRoot { get; private set; }
 
@@ -112,8 +112,8 @@ internal static class BookmarkService
         {
             BookmarksInternal.Clear();
             CurrentWorkspaceRoot = string.IsNullOrWhiteSpace(workspaceRoot) ? null : workspaceRoot;
-            _currentWorkspaceKey = CurrentWorkspaceRoot is null ? null : WorkspaceKey(workspaceRoot!);
-            _dirty = false;
+            CurrentWorkspaceKey = CurrentWorkspaceRoot is null ? null : WorkspaceKey(workspaceRoot!);
+            Dirty = false;
 
             var file = CurrentFilePath();
             if (file is null || !File.Exists(file)) return;
@@ -152,9 +152,9 @@ internal static class BookmarkService
     {
         lock (Gate)
         {
-            if (!_dirty) return;
+            if (!Dirty) return;
             if (!SaveLocked()) return;
-            _dirty = false;
+            Dirty = false;
         }
     }
 
@@ -536,11 +536,11 @@ internal static class BookmarkService
 
     private static void ScheduleSaveLocked()
     {
-        _dirty = true;
-        _saveTimer ??= new Timer(static _ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
+        Dirty = true;
+        SaveTimer ??= new Timer(static _ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
         try
         {
-            _saveTimer.Change(SaveDelayMilliseconds, Timeout.Infinite);
+            SaveTimer.Change(SaveDelayMilliseconds, Timeout.Infinite);
         }
         catch (ObjectDisposedException)
         {
@@ -572,8 +572,8 @@ internal static class BookmarkService
 
     private static string? CurrentFilePath()
     {
-        if (_currentWorkspaceKey is null) return null;
-        return Path.Combine(BookmarksDirectory, _currentWorkspaceKey + ".json");
+        if (CurrentWorkspaceKey is null) return null;
+        return Path.Combine(BookmarksDirectory, CurrentWorkspaceKey + ".json");
     }
 
     private static bool IsSafeRelativePath(string? path)
