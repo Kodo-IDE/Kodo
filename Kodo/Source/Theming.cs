@@ -779,9 +779,9 @@ public partial class MainWindow
 
         dialog = new Window
         {
-            Width = 360,
+            Width = 400,
             SizeToContent = SizeToContent.Height,
-            MinWidth = 340,
+            MinWidth = 380,
             MaxHeight = 560,
             CanResize = false,
             ShowInTaskbar = false,

@@ -11,7 +11,7 @@ namespace Kodo;
 
 internal static class DialogHeader
 {
-    public static StackPanel Create(IBrush badge, IBrush title, IBrush icon, string svg, string titleText,
+    public static Grid Create(IBrush badge, IBrush title, IBrush icon, string svg, string titleText,
         double tile = 36, double glyph = 20, double titleFontSize = 17)
     {
         var headerTitle = new TextBlock
@@ -21,14 +21,19 @@ internal static class DialogHeader
             FontWeight = FontWeight.SemiBold,
             Foreground = title,
             TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 2,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        return new StackPanel
+        var header = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 12,
-            Children = { CreateBadge(badge, icon, svg, tile, glyph), headerTitle },
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 12,
         };
+        header.Children.Add(CreateBadge(badge, icon, svg, tile, glyph));
+        Grid.SetColumn(headerTitle, 1);
+        header.Children.Add(headerTitle);
+        return header;
     }
 
     public static Border CreateBadge(IBrush badge, IBrush icon, string svg, double tile = 36, double glyph = 20)
