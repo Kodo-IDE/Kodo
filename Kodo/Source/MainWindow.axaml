@@ -9063,12 +9063,13 @@ ToolTip.Tip="{Binding Path}">
                                                                     </Viewbox>
                                                                 </Grid>
 
-                                                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                                                                <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto" ColumnSpacing="8" HorizontalAlignment="Left" VerticalAlignment="Center">
                                                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                                FontWeight="SemiBold"
                                                                                Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                                Text="{Binding DisplayName}"
                                                                                VerticalAlignment="Center"
+                                                                               MaxWidth="420"
                                                                                TextTrimming="CharacterEllipsis"
                                                                                MaxLines="1" />
                                                                     <Border Grid.Column="1"
