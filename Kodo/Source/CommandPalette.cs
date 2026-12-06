@@ -773,7 +773,7 @@ public partial class MainWindow
     private bool IsQuickAccessHintValid(string id) => id switch
     {
         "selection" => IsTextEditorVisible && HasSelection,
-        "unsaved" => IsTextEditorVisible && CountDirtyTabs() == 1,
+        "unsaved" => !IsAutoSaveEnabled && IsTextEditorVisible && CountDirtyTabs() == 1,
         var problemsId when problemsId.StartsWith("problems:", StringComparison.Ordinal) =>
             IsTextEditorVisible && string.Equals(problemsId, $"problems:{StatusBarDiagnosticsText}", StringComparison.Ordinal),
         _ => false,
@@ -800,7 +800,7 @@ public partial class MainWindow
             () => QuickAccessShortcutHint("NextProblem", "{0} goes to the next problem"));
         Consider("selection", IsTextEditorVisible && HasSelection,
             () => QuickAccessShortcutHint("ChangeAllOccurrences", "{0} renames every match"));
-        Consider("unsaved", IsTextEditorVisible && CountDirtyTabs() == 1,
+        Consider("unsaved", !IsAutoSaveEnabled && IsTextEditorVisible && CountDirtyTabs() == 1,
             () => QuickAccessShortcutHint("Save", "{0} saves this file"));
         var insightActionHint = ResolveQuickAccessActionHint();
         Consider(insightActionHint?.RuleId ?? "insight-action", insightActionHint is not null,
