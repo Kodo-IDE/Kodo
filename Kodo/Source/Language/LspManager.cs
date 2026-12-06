@@ -325,24 +325,24 @@ internal static class LspProtocol
 
 internal static class LspProviderRegistry
 {
-    private static readonly object _lock = new();
-    private static readonly Dictionary<string, HashSet<string>> _consumers = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, LspDependencyStatus> _status = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, string?> _statusMessage = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, string?> _installedVersion = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, string?> _executablePath = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, bool> _isManaged = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object Lock = new();
+    private static readonly Dictionary<string, HashSet<string>> Consumers = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, LspDependencyStatus> Status = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, string?> StatusMessage = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, string?> InstalledVersion = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, string?> ExecutablePath = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, bool> IsManaged = new(StringComparer.OrdinalIgnoreCase);
 
     public static void RegisterConsumer(string providerId, string extensionId)
     {
         if (string.IsNullOrWhiteSpace(providerId) || string.IsNullOrWhiteSpace(extensionId)) return;
         var pid = providerId.Trim().ToLowerInvariant();
-        lock (_lock)
+        lock (Lock)
         {
-            if (!_consumers.TryGetValue(pid, out var set))
+            if (!Consumers.TryGetValue(pid, out var set))
             {
                 set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                _consumers[pid] = set;
+                Consumers[pid] = set;
             }
             set.Add(extensionId);
         }
@@ -352,12 +352,12 @@ internal static class LspProviderRegistry
     {
         if (string.IsNullOrWhiteSpace(providerId)) return;
         var pid = providerId.Trim().ToLowerInvariant();
-        lock (_lock)
+        lock (Lock)
         {
-            if (_consumers.TryGetValue(pid, out var set))
+            if (Consumers.TryGetValue(pid, out var set))
             {
                 set.Remove(extensionId);
-                if (set.Count == 0) _consumers.Remove(pid);
+                if (set.Count == 0) Consumers.Remove(pid);
             }
         }
     }
@@ -365,15 +365,15 @@ internal static class LspProviderRegistry
     public static IReadOnlyCollection<string> GetConsumers(string providerId)
     {
         var pid = providerId.Trim().ToLowerInvariant();
-        lock (_lock) return _consumers.TryGetValue(pid, out var set) ? set.ToList().AsReadOnly() : Array.Empty<string>();
+        lock (Lock) return Consumers.TryGetValue(pid, out var set) ? set.ToList().AsReadOnly() : Array.Empty<string>();
     }
 
     public static bool HasOtherConsumers(string providerId, string excludingExtensionId)
     {
         var pid = providerId.Trim().ToLowerInvariant();
-        lock (_lock)
+        lock (Lock)
         {
-            if (!_consumers.TryGetValue(pid, out var set)) return false;
+            if (!Consumers.TryGetValue(pid, out var set)) return false;
             return set.Any(id => !id.Equals(excludingExtensionId, StringComparison.OrdinalIgnoreCase));
         }
     }
@@ -382,33 +382,33 @@ internal static class LspProviderRegistry
     {
         if (string.IsNullOrWhiteSpace(providerId)) return;
         var pid = providerId.Trim().ToLowerInvariant();
-        lock (_lock)
+        lock (Lock)
         {
-            _status[pid] = status;
-            _statusMessage[pid] = message;
-            if (version != null) _installedVersion[pid] = version;
-            if (exePath != null) _executablePath[pid] = exePath;
-            _isManaged[pid] = isManaged;
+            Status[pid] = status;
+            StatusMessage[pid] = message;
+            if (version != null) InstalledVersion[pid] = version;
+            if (exePath != null) ExecutablePath[pid] = exePath;
+            IsManaged[pid] = isManaged;
         }
     }
 
     public static (LspDependencyStatus status, string? message, string? version, string? exePath, bool isManaged) GetProviderInfo(string providerId)
     {
         var pid = providerId.Trim().ToLowerInvariant();
-        lock (_lock)
+        lock (Lock)
         {
-            _status.TryGetValue(pid, out var st);
-            _statusMessage.TryGetValue(pid, out var msg);
-            _installedVersion.TryGetValue(pid, out var ver);
-            _executablePath.TryGetValue(pid, out var exe);
-            _isManaged.TryGetValue(pid, out var managed);
+            Status.TryGetValue(pid, out var st);
+            StatusMessage.TryGetValue(pid, out var msg);
+            InstalledVersion.TryGetValue(pid, out var ver);
+            ExecutablePath.TryGetValue(pid, out var exe);
+            IsManaged.TryGetValue(pid, out var managed);
             return (st, msg, ver, exe, managed);
         }
     }
 
     public static void RefreshFromLoadedExtensions(IEnumerable<LoadedExtension> extensions)
     {
-        lock (_lock) _consumers.Clear();
+        lock (Lock) Consumers.Clear();
         foreach (var ext in extensions)
         {
             foreach (var cfg in ext.AllLspConfigurations)

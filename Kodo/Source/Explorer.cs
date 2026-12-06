@@ -543,7 +543,7 @@ public partial class MainWindow
         if (closingActiveTab)
             CloseCompletionWindow();
         if (!tab.IsUntitled) _ = LspNotifyDidCloseAsync(tab.Path);
-        _ = InsightWorkerGateway.Default.ForgetAsync(_InsightEngine, tab.Path);
+        _ = InsightWorkerGateway.Default.ForgetAsync(_insightEngine, tab.Path);
         OpenTabs.RemoveAt(index);
         RemoveTabFromPanes(tab);
         _corruptedTabs.Remove(tab);

@@ -21,9 +21,9 @@ namespace Kodo;
 
 public partial class App : Application
 {
-    private static int _isCrashDialogOpen;
+    private static int IsCrashDialogOpen;
 
-    private static readonly System.Collections.Generic.Dictionary<string, DateTime> _recentCrashDialogs = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Generic.Dictionary<string, DateTime> RecentCrashDialogs = new(StringComparer.Ordinal);
     private static readonly TimeSpan CrashDialogDedupeWindow = TimeSpan.FromSeconds(60);
 
     private static bool ShouldSuppressDuplicateCrashDialog(Exception exception)
@@ -32,22 +32,22 @@ public partial class App : Application
         var effective = inner ?? exception;
         var key = $"{effective.GetType().FullName}|{effective.Message}";
 
-        lock (_recentCrashDialogs)
+        lock (RecentCrashDialogs)
         {
             var now = DateTime.UtcNow;
-            if (_recentCrashDialogs.Count > 32)
+            if (RecentCrashDialogs.Count > 32)
             {
-                foreach (var stale in _recentCrashDialogs.Where(kv => now - kv.Value >= CrashDialogDedupeWindow).Select(kv => kv.Key).ToList())
-                    _recentCrashDialogs.Remove(stale);
+                foreach (var stale in RecentCrashDialogs.Where(kv => now - kv.Value >= CrashDialogDedupeWindow).Select(kv => kv.Key).ToList())
+                    RecentCrashDialogs.Remove(stale);
             }
 
-            if (_recentCrashDialogs.TryGetValue(key, out var last) && now - last < CrashDialogDedupeWindow)
+            if (RecentCrashDialogs.TryGetValue(key, out var last) && now - last < CrashDialogDedupeWindow)
             {
-                _recentCrashDialogs[key] = now;
+                RecentCrashDialogs[key] = now;
                 return true;
             }
 
-            _recentCrashDialogs[key] = now;
+            RecentCrashDialogs[key] = now;
             return false;
         }
     }
@@ -466,7 +466,7 @@ public partial class App : Application
 
     private static void ShowCrashDialog(string source, Exception exception, bool isTerminating)
     {
-        if (Interlocked.CompareExchange(ref _isCrashDialogOpen, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref IsCrashDialogOpen, 1, 0) != 0)
             return;
 
         try
@@ -496,7 +496,7 @@ public partial class App : Application
 
     private static async Task ShowCrashDialogOnUiThreadAsync(string source, Exception exception, string logPath, bool isTerminating)
     {
-        Interlocked.Exchange(ref _isCrashDialogOpen, 1);
+        Interlocked.Exchange(ref IsCrashDialogOpen, 1);
         try
         {
             Window? owner = null;
@@ -529,7 +529,7 @@ public partial class App : Application
         }
         finally
         {
-            Interlocked.Exchange(ref _isCrashDialogOpen, 0);
+            Interlocked.Exchange(ref IsCrashDialogOpen, 0);
         }
     }
 

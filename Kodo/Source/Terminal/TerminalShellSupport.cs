@@ -11,25 +11,25 @@ namespace Kodo;
 
 internal static class BrushCache
 {
-    private static readonly ConcurrentDictionary<uint, SolidColorBrush> _cache = new();
+    private static readonly ConcurrentDictionary<uint, SolidColorBrush> Cache = new();
     public static SolidColorBrush Get(Color c)
     {
         var key = ((uint)c.A << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
-        return _cache.GetOrAdd(key, _ => new SolidColorBrush(c));
+        return Cache.GetOrAdd(key, _ => new SolidColorBrush(c));
     }
 }
 
 internal static class PenCache
 {
     private const int MaxEntries = 512;
-    private static readonly ConcurrentDictionary<(uint Color, double Thickness), Pen> _cache = new();
+    private static readonly ConcurrentDictionary<(uint Color, double Thickness), Pen> Cache = new();
 
     public static Pen Get(Color c, double thickness = 1)
     {
         var key = (((uint)c.A << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B, thickness);
-        return _cache.GetOrAdd(key, _ =>
+        return Cache.GetOrAdd(key, _ =>
         {
-            if (_cache.Count >= MaxEntries) _cache.Clear();
+            if (Cache.Count >= MaxEntries) Cache.Clear();
             return new Pen(BrushCache.Get(c), thickness);
         });
     }
@@ -38,7 +38,7 @@ internal static class PenCache
 internal static class TerminalGlyphCache
 {
     private const int MaxEntries = 4096;
-    private static readonly ConcurrentDictionary<(string Text, uint Color, bool Bold, double Size), FormattedText> _cache = new();
+    private static readonly ConcurrentDictionary<(string Text, uint Color, bool Bold, double Size), FormattedText> Cache = new();
 
     public static FormattedText Get(string text, Color foreground, bool bold, double fontSize)
     {
@@ -46,9 +46,9 @@ internal static class TerminalGlyphCache
                    ((uint)foreground.A << 24) | ((uint)foreground.R << 16) | ((uint)foreground.G << 8) | foreground.B,
                    bold,
                    fontSize);
-        return _cache.GetOrAdd(key, _ =>
+        return Cache.GetOrAdd(key, _ =>
         {
-            if (_cache.Count >= MaxEntries) _cache.Clear();
+            if (Cache.Count >= MaxEntries) Cache.Clear();
             return new FormattedText(
                 text,
                 System.Globalization.CultureInfo.InvariantCulture,
