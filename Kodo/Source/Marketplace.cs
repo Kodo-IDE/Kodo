@@ -913,7 +913,7 @@ public partial class MainWindow
             if (headers.TryGetValues("X-RateLimit-Remaining", out var remainingValues) &&
                 int.TryParse(remainingValues.FirstOrDefault(), out var remaining))
             {
-                lock (_rateLimitLock) _gitHubRateLimitRemaining = remaining;
+                lock (RateLimitLock) GitHubRateLimitRemaining = remaining;
                 if (remaining < 10)
                     KodoDiagnostics.LogDebug($"GitHub rate limit low: {remaining} remaining.");
             }
@@ -921,7 +921,7 @@ public partial class MainWindow
                 long.TryParse(resetValues.FirstOrDefault(), out var resetUnix))
             {
                 var resetUtc = DateTimeOffset.FromUnixTimeSeconds(resetUnix).UtcDateTime;
-                lock (_rateLimitLock) _gitHubRateLimitResetUtc = resetUtc;
+                lock (RateLimitLock) GitHubRateLimitResetUtc = resetUtc;
             }
         }
         catch { }
@@ -929,11 +929,11 @@ public partial class MainWindow
 
     private static bool ShouldDeferDueToRateLimit()
     {
-        lock (_rateLimitLock)
+        lock (RateLimitLock)
         {
-            if (_gitHubRateLimitBackoffUntilUtc > DateTime.UtcNow)
+            if (GitHubRateLimitBackoffUntilUtc > DateTime.UtcNow)
                 return true;
-            if (_gitHubRateLimitRemaining < 5 && _gitHubRateLimitResetUtc > DateTime.UtcNow)
+            if (GitHubRateLimitRemaining < 5 && GitHubRateLimitResetUtc > DateTime.UtcNow)
                 return true;
             return false;
         }
@@ -946,7 +946,7 @@ public partial class MainWindow
             if (headers.TryGetValues("Retry-After", out var retryValues) &&
                 int.TryParse(retryValues.FirstOrDefault(), out var seconds))
             {
-                lock (_rateLimitLock) _gitHubRateLimitBackoffUntilUtc = DateTime.UtcNow.AddSeconds(seconds + 1);
+                lock (RateLimitLock) GitHubRateLimitBackoffUntilUtc = DateTime.UtcNow.AddSeconds(seconds + 1);
                 KodoDiagnostics.LogDebug($"GitHub Retry-After {seconds}s - backing off icon fetches.");
                 return;
             }
@@ -954,7 +954,7 @@ public partial class MainWindow
                 long.TryParse(resetValues.FirstOrDefault(), out var resetUnix))
             {
                 var resetUtc = DateTimeOffset.FromUnixTimeSeconds(resetUnix).UtcDateTime;
-                lock (_rateLimitLock) _gitHubRateLimitBackoffUntilUtc = resetUtc;
+                lock (RateLimitLock) GitHubRateLimitBackoffUntilUtc = resetUtc;
             }
         }
         catch { }

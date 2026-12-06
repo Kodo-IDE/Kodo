@@ -129,7 +129,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly DispatcherTimer _discordReconnectTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly DispatcherTimer _editorStateRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly DispatcherTimer _wordCountRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
-    private readonly DispatcherTimer _InsightRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
+    private readonly DispatcherTimer _insightRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
     private readonly DispatcherTimer _lspRefreshDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer _findHighlightDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly DispatcherTimer _diagnosticPopupHideTimer = new() { Interval = TimeSpan.FromMilliseconds(900) };
@@ -226,7 +226,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly EmojiTypefaceColorizer _primaryEmojiTypefaceColorizer = new();
     private readonly EmojiTypefaceColorizer _secondaryEmojiTypefaceColorizer = new();
     private EmojiTypefaceColorizer _emojiTypefaceColorizer => ReferenceEquals(_activeEditorPane, _secondaryEditorPane) ? _secondaryEmojiTypefaceColorizer : _primaryEmojiTypefaceColorizer;
-    private readonly InsightEngine _InsightEngine = new();
+    private readonly InsightEngine _insightEngine = new();
     private CompletionWindow? _completionWindow;
     private TextEditor? _completionEditor;
     private string? _lastSuggestionsText;
@@ -307,7 +307,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string _insightErrorDeadCodeBlacklistExtensions = string.Empty;
     private HashSet<string> _insightErrorDeadCodeBlacklistSet = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _dismissedDiagnostics = new(StringComparer.Ordinal);
-    private static int _lspDiagnosticsRevision;
+    private static int LspDiagnosticsRevision;
     private int _dismissedDiagnosticsRevision;
     private long _errorHighlightAppliedSignature = -1;
     private long _deadCodeAppliedSignature = -1;
@@ -387,10 +387,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly Dictionary<string, DateTime> _warningDialogCooldowns = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _iconFetchSemaphore = new(3, 3);
     private readonly ConcurrentDictionary<string, Task<IconResult>> _iconFetchInFlight = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly object _rateLimitLock = new();
-    private static int _gitHubRateLimitRemaining = int.MaxValue;
-    private static DateTime _gitHubRateLimitResetUtc = DateTime.MinValue;
-    private static DateTime _gitHubRateLimitBackoffUntilUtc = DateTime.MinValue;
+    private static readonly object RateLimitLock = new();
+    private static int GitHubRateLimitRemaining = int.MaxValue;
+    private static DateTime GitHubRateLimitResetUtc = DateTime.MinValue;
+    private static DateTime GitHubRateLimitBackoffUntilUtc = DateTime.MinValue;
     private static readonly TimeSpan IconDiskCacheTtl = TimeSpan.FromDays(7);
     private static string IconDiskCacheDir => KodoPaths.CacheDir("IconCache");
     private static readonly TimeSpan ExtensionsRefreshCooldown = TimeSpan.FromSeconds(8);
@@ -592,7 +592,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string? _deferredPreferredShellId;
     private static readonly IBrush SharedLinkTextBrush = KodoDesignTokens.LinkBrush;
 
-    private readonly object HighlightingCacheLock = new();
+    private readonly object _highlightingCacheLock = new();
     private static readonly object ContentSniffCacheLock = new();
     private readonly Dictionary<LoadedExtension, KodoHighlightingDefinition> _highlightingCache =
         new(ReferenceEqualityComparer.Instance);
@@ -934,7 +934,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public MainWindow(string? startupFilePath)
     {
         _suppressSettingsSave = true;
-        _uiThread = System.Threading.Thread.CurrentThread;
+        UiThread = System.Threading.Thread.CurrentThread;
 
         var trimmedStartupPath = startupFilePath?.Trim().Trim('"');
         _startupFilePath = !string.IsNullOrWhiteSpace(trimmedStartupPath)
@@ -1217,7 +1217,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _discordReconnectTimer.Tick += DiscordReconnectTimer_OnTick;
         _editorStateRefreshTimer.Tick += EditorStateRefreshTimer_OnTick;
         _wordCountRefreshTimer.Tick += WordCountRefreshTimer_OnTick;
-        _InsightRefreshTimer.Tick += InsightRefreshTimer_OnTick;
+        _insightRefreshTimer.Tick += InsightRefreshTimer_OnTick;
         _diagnosticPopupHideTimer.Tick += DiagnosticPopupHideTimer_OnTick;
         _diagnosticPopupShowTimer.Tick += DiagnosticPopupShowTimer_OnTick;
         _lspRefreshDebounceTimer.Tick += LspRefreshDebounceTimer_OnTick;
@@ -5648,14 +5648,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string TaglinePrefixText => WelcomeMessageBuilder.TaglinePrefix;
     public string TaglineAccentText => WelcomeMessageBuilder.TaglineAccentSuffix;
 
-    private static readonly DateTime _kodoBirthDate = new(2026, 4, 18);
+    private static readonly DateTime KodoBirthDate = new(2026, 4, 18);
 
     public bool IsKodoBirthday
     {
         get
         {
             var today = DateTime.Now;
-            return today.Month == _kodoBirthDate.Month && today.Day == _kodoBirthDate.Day;
+            return today.Month == KodoBirthDate.Month && today.Day == KodoBirthDate.Day;
         }
     }
 
@@ -5664,9 +5664,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get
         {
             var today = DateTime.Now;
-            var age = today.Year - _kodoBirthDate.Year;
-            if (today.Month < _kodoBirthDate.Month ||
-                (today.Month == _kodoBirthDate.Month && today.Day < _kodoBirthDate.Day))
+            var age = today.Year - KodoBirthDate.Year;
+            if (today.Month < KodoBirthDate.Month ||
+                (today.Month == KodoBirthDate.Month && today.Day < KodoBirthDate.Day))
                 age--;
             return Math.Max(0, age);
         }
@@ -6153,7 +6153,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private static void BumpLspDiagnosticsRevision() => Interlocked.Increment(ref _lspDiagnosticsRevision);
+    private static void BumpLspDiagnosticsRevision() => Interlocked.Increment(ref LspDiagnosticsRevision);
 
     private static long MixSignatureText(long hash, string? value)
     {
@@ -6170,7 +6170,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private long ComputeErrorHighlightSignature(long scanVersion, string? scanPath, string scanExtension)
     {
-        var lspRevision = Interlocked.CompareExchange(ref _lspDiagnosticsRevision, 0, 0);
+        var lspRevision = Interlocked.CompareExchange(ref LspDiagnosticsRevision, 0, 0);
         var hash = MixSignatureInt(scanVersion, lspRevision);
         hash = MixSignatureText(hash, scanPath);
         hash = MixSignatureText(hash, scanExtension);
@@ -6407,10 +6407,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var ext = GetLanguageExtension(filePath);
             var langRulesContexts = CreateLangRulesContexts(filePath, text, documentVersion?.GetHashCode() ?? 0, ext);
             var spans = IsInsightErrorDetectionEnabled
-                ? await InsightWorkerGateway.Default.FindErrorsAsync(_InsightEngine, langRulesContexts.Document, langRulesContexts.Workspace, ext, cancellationToken)
+                ? await InsightWorkerGateway.Default.FindErrorsAsync(_insightEngine, langRulesContexts.Document, langRulesContexts.Workspace, ext, cancellationToken)
                 : new List<ErrorSpan>();
             var deadSpans = IsInsightDeadCodeEnabled
-                ? await InsightWorkerGateway.Default.FindDeadCodeAsync(_InsightEngine, text, ext, folderPath, filePath, cancellationToken)
+                ? await InsightWorkerGateway.Default.FindDeadCodeAsync(_insightEngine, text, ext, folderPath, filePath, cancellationToken)
                 : new List<DeadCodeSpan>();
             cancellationToken.ThrowIfCancellationRequested();
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -7103,12 +7103,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ActivateTab(recoveredTab, focusEditor: false);
     }
 
-    private static System.Threading.Thread? _uiThread;
+    private static System.Threading.Thread? UiThread;
 
     internal static TextDocument CreateOffThreadDocument(string content)
     {
         var document = new TextDocument(content);
-        document.SetOwnerThread(_uiThread);
+        document.SetOwnerThread(UiThread);
         return document;
     }
 
@@ -11083,7 +11083,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 else
                 {
                     var langRulesContexts = CreateLangRulesContexts(_currentFilePath ?? string.Empty, text, scanVersion, languageExtension);
-                    rawSpans = await InsightWorkerGateway.Default.FindErrorsAsync(_InsightEngine, langRulesContexts.Document, langRulesContexts.Workspace, languageExtension, scanToken);
+                    rawSpans = await InsightWorkerGateway.Default.FindErrorsAsync(_insightEngine, langRulesContexts.Document, langRulesContexts.Workspace, languageExtension, scanToken);
                     KodoDiagnostics.LogDebug($"Insight diagnostics: extension={languageExtension?.Id ?? "<none>"}, hasLangRules={languageExtension?.LangRules?.HasDiagnostics == true}, count={rawSpans.Count} hasConfiguredLsp={hasConfiguredLsp}");
                 }
                 IReadOnlyList<ExternalToolDiagnostic> externalDiagnostics;
@@ -11615,9 +11615,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsAutoUpdateAppInBackgroundEnabled1 { get => _isAutoUpdateAppInBackgroundEnabled; set => _isAutoUpdateAppInBackgroundEnabled = value; }
 
-    public InsightEngine InsightEngine => _InsightEngine;
+    public InsightEngine InsightEngine => _insightEngine;
 
-    public InsightEngine InsightEngine1 => _InsightEngine;
+    public InsightEngine InsightEngine1 => _insightEngine;
 
     private void OnTutorialStepChanged()
     {

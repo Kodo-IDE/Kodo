@@ -144,21 +144,21 @@ internal static class SystemThemeHelper
         ["slate"] = "#6F8396",
     };
 
-    private static bool _linuxCacheValid;
-    private static string? _linuxCacheKey;
-    private static string? _linuxAccent;
-    private static bool? _linuxIsLight;
+    private static bool LinuxCacheValid;
+    private static string? LinuxCacheKey;
+    private static string? LinuxAccent;
+    private static bool? LinuxIsLight;
 
     private static string? GetLinuxAccentHex()
     {
         EnsureLinuxCache();
-        return _linuxAccent;
+        return LinuxAccent;
     }
 
     private static bool? GetLinuxIsLightTheme()
     {
         EnsureLinuxCache();
-        return _linuxIsLight;
+        return LinuxIsLight;
     }
 
     private static void EnsureLinuxCache()
@@ -166,7 +166,7 @@ internal static class SystemThemeHelper
         var key = LinuxConfigFingerprint();
         lock (CacheLock)
         {
-            if (_linuxCacheValid && _linuxCacheKey == key) return;
+            if (LinuxCacheValid && LinuxCacheKey == key) return;
         }
 
         var accent = ReadLinuxAccent();
@@ -174,11 +174,11 @@ internal static class SystemThemeHelper
 
         lock (CacheLock)
         {
-            if (_linuxCacheValid && _linuxCacheKey == key) return;
-            _linuxCacheKey = key;
-            _linuxAccent = accent;
-            _linuxIsLight = isLight;
-            _linuxCacheValid = true;
+            if (LinuxCacheValid && LinuxCacheKey == key) return;
+            LinuxCacheKey = key;
+            LinuxAccent = accent;
+            LinuxIsLight = isLight;
+            LinuxCacheValid = true;
         }
     }
 
@@ -279,8 +279,8 @@ internal static class SystemThemeHelper
     {
         lock (CacheLock)
         {
-            if (_gSettingsValid && _gSettingsKey == LinuxConfigFingerprint())
-                return _gSettings;
+            if (GSettingsValid && GSettingsKey == LinuxConfigFingerprint())
+                return GSettings;
         }
 
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -307,16 +307,16 @@ internal static class SystemThemeHelper
 
         lock (CacheLock)
         {
-            _gSettingsKey = LinuxConfigFingerprint();
-            _gSettings = values;
-            _gSettingsValid = true;
-            return _gSettings;
+            GSettingsKey = LinuxConfigFingerprint();
+            GSettings = values;
+            GSettingsValid = true;
+            return GSettings;
         }
     }
 
-    private static Dictionary<string, string> _gSettings = new(StringComparer.OrdinalIgnoreCase);
-    private static string? _gSettingsKey;
-    private static bool _gSettingsValid;
+    private static Dictionary<string, string> GSettings = new(StringComparer.OrdinalIgnoreCase);
+    private static string? GSettingsKey;
+    private static bool GSettingsValid;
 
     private static bool TryReadGSettingsRecursive(string exe, Dictionary<string, string> into)
     {

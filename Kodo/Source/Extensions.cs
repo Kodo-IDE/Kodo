@@ -1847,7 +1847,7 @@ public partial class MainWindow
         var syntaxWatch = System.Diagnostics.Stopwatch.StartNew();
         var syntaxProfile = ResolveCompiledSyntaxProfile(ext);
         KodoHighlightingDefinition definition;
-        lock (HighlightingCacheLock)
+        lock (_highlightingCacheLock)
         {
             if (!_highlightingCache.TryGetValue(ext, out definition!))
             {
@@ -1903,7 +1903,7 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(filePath)) return null;
         var extension = GetLanguageExtension(filePath);
         if (extension is null) return null;
-        lock (HighlightingCacheLock)
+        lock (_highlightingCacheLock)
         {
             if (_highlightingCache.TryGetValue(extension, out var cached)) return cached;
             var created = new KodoHighlightingDefinition(extension, ResolveCompiledSyntaxProfile(extension));

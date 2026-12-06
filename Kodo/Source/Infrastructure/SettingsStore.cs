@@ -16,7 +16,7 @@ internal static class SettingsStore
 
     private static readonly JsonSerializerOptions ReadOptions = new() { MaxDepth = 32 };
     private static readonly object Gate = new();
-    private static AppSettings? _current;
+    private static AppSettings? CurrentSettings;
     private static readonly UnixFileMode PrivateDirectoryMode =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private static readonly UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -126,14 +126,14 @@ internal static class SettingsStore
     {
         get
         {
-            lock (Gate) { return _current ??= ReadFromDisk(); }
+            lock (Gate) { return CurrentSettings ??= ReadFromDisk(); }
         }
     }
 
     public static void Publish(AppSettings snapshot)
     {
         if (snapshot is null) return;
-        lock (Gate) { _current = snapshot; }
+        lock (Gate) { CurrentSettings = snapshot; }
     }
 
     public static void WriteToDisk(AppSettings snapshot)
@@ -180,7 +180,7 @@ internal static class SettingsStore
                 try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
             }
 
-            lock (Gate) { _current = snapshot; }
+            lock (Gate) { CurrentSettings = snapshot; }
         }
         catch (Exception ex)
         {
@@ -190,7 +190,7 @@ internal static class SettingsStore
 
     public static void Reload()
     {
-        lock (Gate) { _current = null; }
+        lock (Gate) { CurrentSettings = null; }
     }
 
     private static AppSettings ReadFromDisk()
