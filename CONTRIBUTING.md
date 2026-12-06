@@ -37,7 +37,7 @@ To run Kodo locally, you'll need:
 
 That's it. No complicated build pipeline, no extra tools.
 
-The test suite is xunit and runs headless in under a minute. From the repository root: `dotnet test Tests/Kodo.Tests/Kodo.Tests.csproj`.
+The test suite is xunit and runs headless in under a minute. From the repository root: `dotnet test Kodo/Tests/Kodo.Tests/Kodo.Tests.csproj`.
 
 If Kodo is not starting, run `dotnet run -- --safe-mode` from `Kodo\Source` to disable optional subsystems for that session and see what was skipped. [SAFE_MODE.md](SAFE_MODE.md) documents the policy, the startup recovery state file and how to test both startup paths.
 
