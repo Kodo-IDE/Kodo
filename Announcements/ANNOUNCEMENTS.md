@@ -131,7 +131,7 @@ This patch reworks the top toolbar so the Command Palette keeps a usable width o
 This update fixes minor Command Palette issues, along with split editor issues and brings improved Command Palette hints.
 ---
 
-## v2.4.1 is here!
-> 2026-12-05
+## v2.4.2 is here!
+> 2026-12-06
 This patch update fixes several issues with the Command Palette, along with improving the logic and awareness of Command Palette hints. It also fixes glitches with the split editor, along with addressing some Fluent2 issues with 3D buttons.
 ---
