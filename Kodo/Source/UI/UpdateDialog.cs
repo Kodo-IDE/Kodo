@@ -102,8 +102,17 @@ internal sealed class UpdateDialog : Window
         var footerDivider = DialogHeader.CreateDivider(new SolidColorBrush(_palette.Border));
 
         var content = new StackPanel { Spacing = 12, Children = { headerRow, headerDivider, _statusText, notesLink, _progressBar, footerDivider, buttonRow } };
-        Content = new Border { Background = new SolidColorBrush(_palette.SurfaceDeep), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.CardRadius, Padding = new Thickness(20), Margin = new Thickness(16), Child = content };
+        Content = WithScrollableContent(new Border { Background = new SolidColorBrush(_palette.SurfaceDeep), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.CardRadius, Padding = new Thickness(20), Margin = new Thickness(16), Child = content });
     }
+
+    private static Control WithScrollableContent(Control content) =>
+        new ScrollViewer
+        {
+            Content = content,
+            MaxHeight = 560,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+        };
 
     protected override void OnClosing(WindowClosingEventArgs e) { if (!_canClose) e.Cancel = true; base.OnClosing(e); }
 
@@ -199,7 +208,7 @@ internal sealed class UpdateDialog : Window
         var footerDivider = DialogHeader.CreateDivider(new SolidColorBrush(_palette.Border));
 
         var content = new StackPanel { Spacing = 12, Children = { headerRow, headerDivider, _statusText, notesLink, _progressBar, footerDivider, buttonRow } };
-        Content = new Border { Background = new SolidColorBrush(_palette.SurfaceDeep), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.CardRadius, Padding = new Thickness(20), Margin = new Thickness(16), Child = content };
+        Content = WithScrollableContent(new Border { Background = new SolidColorBrush(_palette.SurfaceDeep), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.CardRadius, Padding = new Thickness(20), Margin = new Thickness(16), Child = content });
     }
 
     private async Task OnPrimaryClickAsync()

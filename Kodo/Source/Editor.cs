@@ -606,7 +606,7 @@ public partial class MainWindow
                 {
                     var y = textView.GetVisualPosition(new AvaloniaEdit.TextViewPosition(floor.Value.Line, 1), AvaloniaEdit.Rendering.VisualYPosition.LineTop).Y - textView.ScrollOffset.Y;
                     if (double.IsNaN(y) || double.IsInfinity(y)) y = position.Y;
-                    offsetX = Math.Clamp(position.X, 8, Math.Max(8, textView.Bounds.Width - 430));
+                    offsetX = Math.Clamp(position.X, 8, Math.Max(8, textView.Bounds.Width - KodoDesignTokens.DiagnosticPopupMaxWidth));
                     offsetY = Math.Clamp(y, 4, Math.Max(4, textView.Bounds.Height - 100));
                 }
                 else
@@ -2307,6 +2307,8 @@ public partial class MainWindow
         }
 
         var suggestionsText = string.Join(",", suggestions.Select(s => s.Text));
+        if (_completionWindow is not null)
+            ApplyCompletionWindowWidth(_completionWindow);
         if (_completionWindow is null)
         {
             _completionWindow = CreateCompletionWindow();
@@ -2547,6 +2549,7 @@ public partial class MainWindow
             MinWidth = KodoDesignTokens.CompletionPopupMinWidth,
             WindowManagerAddShadowHint = true,
         };
+        ApplyCompletionWindowWidth(window);
 
         var panelBrush = CardBrush;
         window.CompletionList.Background = panelBrush;
@@ -2617,6 +2620,15 @@ public partial class MainWindow
             }
         };
         return window;
+    }
+
+    private void ApplyCompletionWindowWidth(CompletionWindow window)
+    {
+        var paneWidth = EditorTextBox?.TextArea?.TextView?.Bounds.Width ?? 0;
+        if (paneWidth <= 48) return;
+        var availableWidth = paneWidth - 24;
+        window.MinWidth = Math.Min(KodoDesignTokens.CompletionPopupMinWidth, availableWidth);
+        window.Width = Math.Min(KodoDesignTokens.CompletionPopupMaxWidth, availableWidth);
     }
 
     private async void AutoSaveTimer_OnTick(object? sender, EventArgs e)

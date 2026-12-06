@@ -209,13 +209,12 @@ internal sealed class CompilerRunWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = 460,
         };
         ToolTip.SetTip(directoryText, workingDirectory);
 
-        var statusGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        var statusGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         statusGrid.Children.Add(_statusPill);
-        statusGrid.Children.Add(SetGridColumn(directoryText, 2));
+        statusGrid.Children.Add(SetGridColumn(directoryText, 1));
 
         var statusStrip = new Border
         {
