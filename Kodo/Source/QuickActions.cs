@@ -200,6 +200,8 @@ public partial class MainWindow
             focused.GetSelfAndVisualAncestors().Any(visual => ReferenceEquals(visual, activityBar)))
             return;
         RefreshQuickActions();
+        NotifyQuickAccessFocusChanged();
+        RefreshQuickAccessIdlePlaceholder();
     }
 
     private bool IsQuickActionsEditorFocused()
