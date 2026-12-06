@@ -204,18 +204,18 @@ internal static class KodoDiagnostics
     public static long SlowStageThresholdOverrideMs;
 
     private const int BreadcrumbCapacity = 50;
-    private static readonly Queue<string> _breadcrumbs = new();
-    private static readonly object _breadcrumbLock = new();
+    private static readonly Queue<string> Breadcrumbs = new();
+    private static readonly object BreadcrumbLock = new();
 
-    private static readonly object _sessionInitLock = new();
-    private static bool _kodoLogSessionInitialized;
-    private static bool _crashLogSessionInitialized;
+    private static readonly object SessionInitLock = new();
+    private static bool KodoLogSessionInitialized;
+    private static bool CrashLogSessionInitialized;
 
     private static void EnsureSessionLog(string path, ref bool initialized)
     {
         if (initialized) return;
 
-        lock (_sessionInitLock)
+        lock (SessionInitLock)
         {
             if (initialized) return;
 
@@ -235,19 +235,19 @@ internal static class KodoDiagnostics
 
     private static void PushBreadcrumb(string line)
     {
-        lock (_breadcrumbLock)
+        lock (BreadcrumbLock)
         {
-            if (_breadcrumbs.Count >= BreadcrumbCapacity)
-                _breadcrumbs.Dequeue();
-            _breadcrumbs.Enqueue(line);
+            if (Breadcrumbs.Count >= BreadcrumbCapacity)
+                Breadcrumbs.Dequeue();
+            Breadcrumbs.Enqueue(line);
         }
     }
 
     private static IReadOnlyList<string> DrainBreadcrumbs()
     {
-        lock (_breadcrumbLock)
+        lock (BreadcrumbLock)
         {
-            return new List<string>(_breadcrumbs);
+            return new List<string>(Breadcrumbs);
         }
     }
 
@@ -416,7 +416,7 @@ internal static class KodoDiagnostics
         {
             var detailText = detailFactory();
             var line = $"[{UtcNow():yyyy-MM-dd HH:mm:ss} UTC] SLOW  {stage} took {elapsedMs}ms{(string.IsNullOrWhiteSpace(detailText) ? "" : " " + detailText)}";
-            EnsureSessionLog(MainLogFilePath, ref _kodoLogSessionInitialized);
+            EnsureSessionLog(MainLogFilePath, ref KodoLogSessionInitialized);
             PushBreadcrumb(line);
             WritePayloadToDisk(line, MainLogFilePath);
         }
@@ -428,7 +428,7 @@ internal static class KodoDiagnostics
         try
         {
             var line = $"[{UtcNow():yyyy-MM-dd HH:mm:ss} UTC] METRIC  {metric}={value}{(string.IsNullOrWhiteSpace(detail) ? string.Empty : " " + detail)}";
-            EnsureSessionLog(MainLogFilePath, ref _kodoLogSessionInitialized);
+            EnsureSessionLog(MainLogFilePath, ref KodoLogSessionInitialized);
             PushBreadcrumb(line);
             WritePayloadToDisk(line, MainLogFilePath);
         }
@@ -473,7 +473,7 @@ internal static class KodoDiagnostics
     {
         var timestamp = UtcNow().ToString("yyyy-MM-dd HH:mm:ss") + " UTC";
         var line = $"[{timestamp}] VERBOSE  {message}";
-        EnsureSessionLog(MainLogFilePath, ref _kodoLogSessionInitialized);
+        EnsureSessionLog(MainLogFilePath, ref KodoLogSessionInitialized);
         PushBreadcrumb(line);
         WritePayloadToDisk(line, MainLogFilePath);
     }
@@ -504,7 +504,7 @@ internal static class KodoDiagnostics
                       $"Exception={exception?.GetType()}:{exception?.Message}";
         }
 
-        EnsureSessionLog(MainLogFilePath, ref _kodoLogSessionInitialized);
+        EnsureSessionLog(MainLogFilePath, ref KodoLogSessionInitialized);
         PushBreadcrumb(payload);
         WritePayloadToDisk(payload, MainLogFilePath);
     }
@@ -517,7 +517,7 @@ internal static class KodoDiagnostics
     {
         try
         {
-            EnsureSessionLog(CrashLogFilePath, ref _crashLogSessionInitialized);
+            EnsureSessionLog(CrashLogFilePath, ref CrashLogSessionInitialized);
 
             var sb = new StringBuilder();
             sb.Append('[').Append(UtcNow().ToString("yyyy-MM-dd HH:mm:ss")).AppendLine(" UTC] CRASH REPORT");
@@ -631,21 +631,21 @@ internal static class KodoDiagnostics
         return null;
     }
 
-    private static readonly object _logWriteLock = new();
-    private static readonly Dictionary<string, FileStream> _logStreams = new(FileSystemPaths.Comparer);
+    private static readonly object LogWriteLock = new();
+    private static readonly Dictionary<string, FileStream> LogStreams = new(FileSystemPaths.Comparer);
 
     private static void WritePayloadToDisk(string payload, string primaryPath)
     {
         try
         {
             var bytes = Encoding.UTF8.GetBytes(payload + Environment.NewLine);
-            lock (_logWriteLock)
+            lock (LogWriteLock)
             {
-                if (!_logStreams.TryGetValue(primaryPath, out var stream))
+                if (!LogStreams.TryGetValue(primaryPath, out var stream))
                 {
                     Directory.CreateDirectory(LogDirectoryPath);
                     stream = new FileStream(primaryPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-                    _logStreams[primaryPath] = stream;
+                    LogStreams[primaryPath] = stream;
                 }
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush();

@@ -71,7 +71,7 @@ internal static class SingleInstance
         : $"Kodo_SingleInstance_Mutex_9F3E2C1A_{VersionSuffix()}";
     private static readonly string PipeName = $"Kodo_SingleInstance_Pipe_9F3E2C1A_{VersionSuffix()}";
 
-    private static Mutex? _mutex;
+    private static Mutex? SingleInstanceMutex;
 
     private static string VersionSuffix()
     {
@@ -91,11 +91,11 @@ internal static class SingleInstance
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (true)
         {
-            _mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
+            SingleInstanceMutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
             if (createdNew) return true;
 
-            _mutex.Dispose();
-            _mutex = null;
+            SingleInstanceMutex.Dispose();
+            SingleInstanceMutex = null;
 
             if (!waitForPreviousInstance || DateTime.UtcNow >= deadline)
                 return false;
@@ -108,8 +108,8 @@ internal static class SingleInstance
     {
         try
         {
-            _mutex?.ReleaseMutex();
-            _mutex?.Dispose();
+            SingleInstanceMutex?.ReleaseMutex();
+            SingleInstanceMutex?.Dispose();
         }
         catch { }
     }
