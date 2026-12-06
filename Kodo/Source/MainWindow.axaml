@@ -191,6 +191,31 @@
             <Setter Property="BorderBrush" Value="{Binding AccentBrush}" />
         </Style>
 
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{Binding ButtonBrush}" />
+            <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
+            <Setter Property="BorderThickness" Value="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
+            <Setter Property="MinHeight" Value="30" />
+        </Style>
+
+        <Style Selector="ComboBox /template/ Border#Background">
+            <Setter Property="Background" Value="{Binding ButtonBrush}" />
+            <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
+            <Setter Property="BorderThickness" Value="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
+        </Style>
+
+        <Style Selector="ComboBox.plain">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <Style Selector="ComboBox.plain /template/ Border#Background">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
         <Style Selector="Border.runbuildgroup">
             <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
         </Style>
@@ -1544,7 +1569,15 @@
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             Background="{x:Static kodo:KodoDesignTokens.WindowBackground}"
                                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.SurfaceBorder}"
-                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                        <Border Width="32"
+                                                                                Height="8"
+                                                                                Margin="10"
+                                                                                HorizontalAlignment="Left"
+                                                                                VerticalAlignment="Top"
+                                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                                Background="{Binding AccentBrush}" />
+                                                                    </Border>
                                                                     <Border Height="72"
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -1571,7 +1604,15 @@
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             Background="{x:Static kodo:KodoDesignTokens.LightEditorBackground}"
                                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.LightSurfaceBorder}"
-                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                        <Border Width="32"
+                                                                                Height="8"
+                                                                                Margin="10"
+                                                                                HorizontalAlignment="Left"
+                                                                                VerticalAlignment="Top"
+                                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                                Background="{Binding AccentBrush}" />
+                                                                    </Border>
                                                                     <Border Height="72"
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -1598,7 +1639,15 @@
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             Background="{Binding SystemThemePreviewBackground}"
                                                                             BorderBrush="{Binding SystemThemePreviewBorder}"
-                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                        <Border Width="32"
+                                                                                Height="8"
+                                                                                Margin="10"
+                                                                                HorizontalAlignment="Left"
+                                                                                VerticalAlignment="Top"
+                                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                                Background="{Binding AccentBrush}" />
+                                                                    </Border>
                                                                     <Border Height="72"
                                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -1878,11 +1927,8 @@
                                                                Text="Hemisphere" />
                                                     <ComboBox Grid.Row="2" Grid.Column="1"
                                                               SelectedIndex="{Binding UserHemisphereIndex, Mode=TwoWay}"
-                                                              Background="{Binding ButtonBrush}"
                                                               Foreground="{Binding PrimaryTextBrush}"
-                                                              BorderBrush="{Binding SurfaceBorderBrush}"
-                                                              HorizontalAlignment="Stretch"
-                                                              CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
+                                                              HorizontalAlignment="Stretch">
                                                         <ComboBoxItem Content="Auto-detect" />
                                                         <ComboBoxItem Content="Northern" />
                                                         <ComboBoxItem Content="Southern" />
@@ -2205,16 +2251,9 @@
                                               HorizontalAlignment="Left"
                                               VerticalAlignment="Center"
                                               HorizontalContentAlignment="Left"
-                                              Background="Transparent"
-                                              BorderThickness="0"
+                                              Classes="plain"
                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                               Foreground="{Binding PrimaryTextBrush}">
-                                        <ComboBox.Styles>
-                                            <Style Selector="ComboBoxItem">
-                                                <Setter Property="Background" Value="{Binding #RootWindow.ButtonBrush}" />
-                                                <Setter Property="Foreground" Value="{Binding #RootWindow.PrimaryTextBrush}" />
-                                            </Style>
-                                        </ComboBox.Styles>
                                     </ComboBox>
                                 </Border>
                                 <Border Grid.Column="2"
@@ -2234,16 +2273,9 @@
                                               HorizontalAlignment="Left"
                                               VerticalAlignment="Center"
                                               HorizontalContentAlignment="Left"
-                                              Background="Transparent"
-                                              BorderThickness="0"
+                                              Classes="plain"
                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                               Foreground="{Binding PrimaryTextBrush}">
-                                        <ComboBox.Styles>
-                                            <Style Selector="ComboBoxItem">
-                                                <Setter Property="Background" Value="{Binding #RootWindow.ButtonBrush}" />
-                                                <Setter Property="Foreground" Value="{Binding #RootWindow.PrimaryTextBrush}" />
-                                            </Style>
-                                        </ComboBox.Styles>
                                     </ComboBox>
                                 </Border>
                                 <Button Grid.Column="3"
@@ -3467,7 +3499,15 @@
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             Background="{x:Static kodo:KodoDesignTokens.WindowBackground}"
                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.SurfaceBorder}"
-                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                        <Border Width="42"
+                                                                Height="10"
+                                                                Margin="12"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Top"
+                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                Background="{Binding AccentBrush}" />
+                                                    </Border>
                                                     <Border Height="96"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -3496,7 +3536,15 @@
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             Background="{x:Static kodo:KodoDesignTokens.LightEditorBackground}"
                                                             BorderBrush="{x:Static kodo:KodoDesignTokens.LightSurfaceBorder}"
-                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                        <Border Width="42"
+                                                                Height="10"
+                                                                Margin="12"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Top"
+                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                Background="{Binding AccentBrush}" />
+                                                    </Border>
                                                     <Border Height="96"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -3525,7 +3573,15 @@
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             Background="{Binding SystemThemePreviewBackground}"
                                                             BorderBrush="{Binding SystemThemePreviewBorder}"
-                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                        <Border Width="42"
+                                                                Height="10"
+                                                                Margin="12"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Top"
+                                                                CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                Background="{Binding AccentBrush}" />
+                                                    </Border>
                                                     <Border Height="96"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
@@ -5288,10 +5344,7 @@
                                                            Text="Hemisphere" />
                                                 <ComboBox Width="220"
                                                           SelectedIndex="{Binding UserHemisphereIndex, Mode=TwoWay}"
-                                                          Background="{Binding ButtonBrush}"
-                                                          Foreground="{Binding PrimaryTextBrush}"
-                                                          BorderBrush="{Binding SurfaceBorderBrush}"
-                                                          CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
+                                                          Foreground="{Binding PrimaryTextBrush}">
                                                     <ComboBoxItem Content="Auto-detect from country" />
                                                     <ComboBoxItem Content="Northern hemisphere" />
                                                     <ComboBoxItem Content="Southern hemisphere" />
@@ -8746,12 +8799,13 @@ ToolTip.Tip="{Binding Path}">
                                                                     </Viewbox>
                                                                 </Grid>
 
-                                                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                                                                <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto" ColumnSpacing="8" HorizontalAlignment="Left" VerticalAlignment="Center">
                                                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                                                FontWeight="SemiBold"
                                                                                Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                                Text="{Binding DisplayName}"
                                                                                VerticalAlignment="Center"
+                                                                               MaxWidth="420"
                                                                                TextTrimming="CharacterEllipsis"
                                                                                MaxLines="1" />
                                                                     <Border Grid.Column="1"
