@@ -14,14 +14,15 @@ Examples for all types of extensions can be found in [Kodo-Extension-Template](h
 ## Packages
 
 Kodo uses these NuGet packages:
-- `Avalonia` 12.1.5
-- `Avalonia.Desktop` 12.1.5
+- `Avalonia` 12.2.1
+- `Avalonia.Desktop` 12.2.1
 - `Avalonia.AvaloniaEdit` 12.0.0
-- `Avalonia.Themes.Fluent` 12.1.5
-- `Avalonia.Fonts.Inter` 12.1.5
+- `Avalonia.Themes.Fluent` 12.2.1
+- `Avalonia.Themes.Fluent2` 12.2.1
+- `Avalonia.Fonts.Inter` 12.2.1
 - `AvaloniaUI.DiagnosticsSupport` 2.2.3
 - `DiscordRichPresence` 1.6.1.70
-- `Svg.Controls.Skia.Avalonia` 12.0.0.17
+- `Svg.Controls.Skia.Avalonia` 12.2.0
 
 ---
 
@@ -35,6 +36,8 @@ To run Kodo locally, you'll need:
 4. Run `dotnet run` - it'll take a few seconds then open up
 
 That's it. No complicated build pipeline, no extra tools.
+
+The test suite is xunit and runs headless in under a minute. From the repository root: `dotnet test Tests/Kodo.Tests/Kodo.Tests.csproj`.
 
 > **Plugin authors:** build `Kodo.csproj` once first so that your plugin can find `Kodo\Source\bin\Debug\net10.0\Kodo.dll` (`Source\bin\Debug\net10.0\Kodo.dll` from the repo root; `..\..\Kodo\Kodo\Source\bin\Debug\net10.0\Kodo.dll` from `TemplatePlugin` - `HintPath` with `Private=false`).
 
@@ -70,7 +73,7 @@ If you have Aptabase data tracking enabled, slimmer crash logs are sent automati
 
 1. Fork the repo
 2. Make your changes on a new branch
-3. Open a Pull Request with a clear description of what you changed and why
+3. Open a Pull Request against the current development line (`v2.5`) with a clear description of what you changed and why - `main` only receives finished release lines
 
 Please keep PRs focused, one thing per PR makes it much easier to review. If you're planning something large, open an Issue first so we can discuss it before you put in the work.
 
@@ -79,7 +82,7 @@ Please keep PRs focused, one thing per PR makes it much easier to review. If you
 Look at the existing code and match it. A few things to keep consistent:
 
 - Instead of a per-file changelog comment, make a good PR - a clear title and description of what you changed and why goes a long way for review.
-- Keep comments descriptive but not excessive - explain *why*, not just *what*
+- `Kodo/Source/` is kept free of comments: the only comment in each file is the license header on line 1. Explain *why* in the PR description instead of in the code
 - Don't leave dead code or commented-out blocks behind
 
 ---
