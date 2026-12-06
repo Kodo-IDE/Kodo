@@ -2,6 +2,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Kodo.Models;
@@ -11,6 +12,8 @@ namespace Kodo;
 
 internal static class DialogHeader
 {
+    private static readonly IBrush DisabledButtonBrush = Brush.Parse(KodoDesignTokens.Button);
+
     public static Grid Create(IBrush badge, IBrush title, IBrush icon, string svg, string titleText,
         double tile = 36, double glyph = 20, double titleFontSize = 17)
     {
@@ -76,11 +79,22 @@ internal static class DialogHeader
         {
             Source = button,
         });
-        depth.Bind(Border.BoxShadowProperty, new Binding(nameof(Button.Background))
+        void SyncDepthShadow()
         {
-            Source = button,
-            Converter = DepthShadowConverter.Instance,
-        });
+            var surface = button.IsEffectivelyEnabled ? button.Background : DisabledButtonBrush;
+            depth.BoxShadow = BoxShadows.Parse($"0 3 0 0 {Hex(DepthColor(surface))}, 0 4 12 0 #70000000");
+        }
+
+        button.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Button.BackgroundProperty ||
+                e.Property == InputElement.IsEnabledProperty ||
+                e.Property == InputElement.IsEffectivelyEnabledProperty)
+            {
+                SyncDepthShadow();
+            }
+        };
+        SyncDepthShadow();
         return depth;
     }
 
