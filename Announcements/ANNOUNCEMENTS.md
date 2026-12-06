@@ -125,3 +125,15 @@ Kodo v2.4.0 is out now with Sticky Scroll, Bookmarks, Quick Actions, Signature H
 > 2026-12-05
 This update features Sticky Scroll, bookmarks with their own panel, Quick Actions in the Activity Bar, Signature Help, and a personalization layer built on local, on-device learning. The Command Palette and Quick Open are 3.5x faster, and workspace search now reads each file once for a 38% faster scan.
 ---
+
+## v2.4.1 is out now!
+> 2026-12-05
+~Banner~
+#84219507361250841760#
+v2.4.1 addresses minor display issues on smaller screens, fixes experimental features being enabled by default, and fixes some issues with the Command Palette. This update will disable Insight Error Detection and Dead Code Detection (experimental), if you want them enabled please re-enable them manually.
+---
+
+## v2.4.1 is here!
+> 2026-12-05
+This patch reworks the top toolbar so the Command Palette keeps a usable width on small displays, with secondary actions collapsing into a menu instead of squeezing it, and fixes display issues across the app, especially on narrower windows.
+---
