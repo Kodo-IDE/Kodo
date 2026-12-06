@@ -965,7 +965,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SecondaryEditorTextBox.TextChanged += EditorTextBox_OnPaneTextChanged;
         CenterQuickAccessSearchFrame();
         LayoutUpdated += (_, _) => CenterQuickAccessSearchFrame();
-        SizeChanged += (_, _) => QueueCenterQuickAccessSearchFrame();
+        SizeChanged += (_, _) =>
+        {
+            QueueCenterQuickAccessSearchFrame();
+            OnPropertyChanged(nameof(TerminalPanelMaxHeight));
+            OnPropertyChanged(nameof(TerminalSidebarMaxWidth));
+        };
         InsightWorkerGateway.Default.SetRegistryProvider(() =>
         {
             lock (LoadedExtensionsLock)
@@ -2653,22 +2658,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isFileExplorerVisible == value) return;
             _isFileExplorerVisible = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(TerminalSidebarMaxWidth));
             CenterQuickAccessSearchFrame();
             SyncSidebarSplitLayout();
         }
     }
 
-    private const double TopBarCompactWidth = 1560;
-    private const double TopBarNarrowWidth = 1320;
+    private const double TopBarCompactWidth = 1360;
+    private const double TopBarNarrowWidth = 1080;
     private bool _isTopBarCompact;
     private bool _isTopBarNarrow;
 
     public bool IsTopBarCompact => _isTopBarCompact;
     public bool IsTopBarNarrow => _isTopBarNarrow;
+    public bool IsTopBarOverflowVisible => _isTopBarCompact || _isTopBarNarrow;
 
     private bool UpdateTopBarDensity()
     {
-        var width = Bounds.Width;
+        var width = this.FindControl<Grid>("TopBarGrid")?.Bounds.Width ?? 0;
+        if (width <= 0) width = Bounds.Width;
         var editorTabs = IsEditorTabsVisible;
         var compact = editorTabs && width > 0 && width < TopBarCompactWidth;
         var narrow = editorTabs && width > 0 && width < TopBarNarrowWidth;
@@ -2678,6 +2686,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isTopBarNarrow = narrow;
         OnPropertyChanged(nameof(IsTopBarCompact));
         OnPropertyChanged(nameof(IsTopBarNarrow));
+        OnPropertyChanged(nameof(IsTopBarOverflowVisible));
         return true;
     }
 
@@ -2687,27 +2696,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame)
             return;
-        if (frame.Parent is not Grid host || host.Bounds.Width <= 0)
-            return;
 
-        var brandWidth = this.FindControl<StackPanel>("TopBarBrandPanel")?.Bounds.Width ?? 0;
-        var rightWidth = this.FindControl<StackPanel>("TopBarRightToolbarStack")?.Bounds.Width ?? 0;
-        var available = host.Bounds.Width - brandWidth - rightWidth - host.ColumnSpacing * 2;
-        var show = available >= MinCommandPaletteWidth;
+        var (width, delta) = GetFrameGeometry();
         var wasVisible = frame.IsVisible;
-        var sizeChanged = false;
-        frame.IsVisible = show;
-        if (show)
-        {
-            var width = Math.Clamp(CommandPaletteWidth, MinCommandPaletteWidth, Math.Min(MaxCommandPaletteWidth, available));
-            if (Math.Abs(frame.Width - width) > 0.5)
-            {
-                frame.Width = width;
-                sizeChanged = true;
-            }
-        }
-        if (sizeChanged || wasVisible != frame.IsVisible)
-            _commandPaletteSyncLayout?.Invoke();
+        frame.MinWidth = Math.Min(140, width);
+        frame.Width = width;
+        frame.IsVisible = width >= 140;
+        frame.RenderTransform = new TranslateTransform(delta, 0);
         if (wasVisible != frame.IsVisible &&
             _commandPaletteOverlay is { IsVisible: true } &&
             _commandPaletteUsesOverlaySearchBox != (!IsHomeOrEditorPageVisible || !frame.IsVisible))
@@ -5158,6 +5153,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             SaveSettings();
         }
     }
+
+    public double TerminalPanelMaxHeight => Math.Max(120, Bounds.Height - 260);
+
+    public double TerminalSidebarMaxWidth => Math.Clamp(
+        Bounds.Width - KodoDesignTokens.ActivityBarWidth - (IsFileExplorerVisible ? ExplorerPanelWidth : 0) - KodoDesignTokens.SplitterWidth - 260,
+        180,
+        800);
 
     private void TerminalSidebarSplitter_OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
