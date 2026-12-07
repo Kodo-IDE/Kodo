@@ -8651,6 +8651,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var savedCount = unsavedBefore - OpenTabs.Count(tab => tab.IsDirty);
             if (savedCount > 0 || failed > 0)
                 NotifyQuickAccessMessage(SaveAllSummaryMessage(savedCount, failed));
+            if (savedCount > 0 && failed == 0 && OpenTabs.All(tab => !tab.IsDirty))
+                NoteQuickAccessCommandUsed("cmd.save-all");
             if (!ReferenceEquals(_activeEditorPane, originalActivePane))
                 ActivateEditorPane(originalActivePane, focusEditor: false);
 
