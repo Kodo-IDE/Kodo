@@ -11903,41 +11903,54 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else if (MatchesKeybind(e, "OpenAtlas"))
         {
             NavigateTo(AppPage.Atlas);
+            NoteQuickAccessShortcutUsed("OpenAtlas");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "AtlasRevealActiveFile"))
         {
             e.Handled = true;
             if (ActiveEditorTab is { IsUntitled: false } revealTab && !string.IsNullOrWhiteSpace(revealTab.Path))
+            {
                 await RevealInAtlasAsync(revealTab.Path);
+                NoteQuickAccessShortcutUsed("AtlasRevealActiveFile");
+            }
         }
         else if (MatchesKeybind(e, "AtlasFilter"))
         {
             FocusAtlasFilter();
+            NoteQuickAccessShortcutUsed("AtlasFilter");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "AtlasFit"))
         {
             FitAtlasMap();
+            NoteQuickAccessShortcutUsed("AtlasFit");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "AtlasCollapse"))
         {
             NavigateTo(AppPage.Atlas);
             if (IsFolderOpen)
+            {
                 CollapseAtlasMap();
+                NoteQuickAccessShortcutUsed("AtlasCollapse");
+            }
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "AtlasExpand"))
         {
             NavigateTo(AppPage.Atlas);
             ExpandAtlasMap();
+            NoteQuickAccessShortcutUsed("AtlasExpand");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "AtlasRebuild"))
         {
             if (IsFolderOpen)
+            {
                 UpdateAtlasProject(force: true);
+                NoteQuickAccessShortcutUsed("AtlasRebuild");
+            }
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "SaveAs"))
