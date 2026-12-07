@@ -1021,11 +1021,6 @@ public partial class MainWindow
                     return hint;
             }
         }
-        foreach (var action in QuickActions)
-        {
-            if (QuickAccessActionHintFor(action.Id, shortcut, 3, extension) is { } hint)
-                return hint;
-        }
         return null;
     }
 
