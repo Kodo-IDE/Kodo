@@ -49,7 +49,7 @@ public partial class MainWindow
 
     private sealed record QuickAccessFile(string Path, string FileName, string Relative, string Directory);
 
-    private sealed record QuickAccessActionHint(string RuleId, string Text);
+    private sealed record QuickAccessActionHint(string RuleId, string Text, string ShortcutId);
 
     private const int PaletteMaxResults = 80;
     private const int PaletteMaxFuzzyGap = 20;
@@ -696,8 +696,6 @@ public partial class MainWindow
     private QuickAccessHintEngine QuickAccessHintEngine =>
         _quickAccessHintEngine ??= new QuickAccessHintEngine(UserInsight);
 
-    public bool IsQuickAccessHintVisible => _quickAccessActiveHintId is not null;
-
     private QuickAccessHintSelection? EvaluateQuickAccessHint() =>
         QuickAccessHintEngine.Evaluate(BuildQuickAccessHintContext(), BuildQuickAccessExtraCandidates());
 
@@ -727,7 +725,6 @@ public partial class MainWindow
             HasImagePreview = HasImagePreview,
             PaletteOpen = _commandPaletteOverlay is { IsVisible: true },
             DirtyTabCount = CountDirtyTabs(),
-            ExtensionUpdates = AvailableExtensionUpdatesCount,
             CaretLineCount = caret?.LineCount ?? 0,
             CaretIndentLevel = caret?.IndentLevel ?? 0,
             CaretLineHasText = caret?.LineHasText ?? false,
@@ -772,9 +769,11 @@ public partial class MainWindow
 
     private IEnumerable<QuickAccessHintCandidate> BuildQuickAccessExtraCandidates()
     {
+        if (!UserInsight.IsLearningEnabled) yield break;
         if (ResolveQuickAccessActionHint() is not { } action) yield break;
         yield return new QuickAccessHintCandidate(
-            action.RuleId, "quick-actions", QuickAccessHintKind.Insight, 58, 70, 65, action.Text);
+            action.RuleId, "quick-actions", QuickAccessHintKind.NextTime, 58, 70, 65, action.Text,
+            ShortcutId: action.ShortcutId);
     }
 
     private void ShowQuickAccessHint(TextBox box, QuickAccessHintSelection selection)
@@ -785,7 +784,6 @@ public partial class MainWindow
         SetQuickAccessIdlePlaceholder(box, selection.Text);
         if (!changed) return;
         StartQuickAccessHintTimer();
-        OnPropertyChanged(nameof(IsQuickAccessHintVisible));
     }
 
     private void StartQuickAccessHintTimer()
@@ -808,18 +806,6 @@ public partial class MainWindow
         _quickAccessHintTimer = null;
     }
 
-    private void DismissQuickAccessHintButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (!QuickAccessHintEngine.DismissActive(DateTime.UtcNow)) return;
-        UserInsight.Save();
-        _quickAccessActiveHintId = null;
-        _quickAccessActiveHintText = string.Empty;
-        OnPropertyChanged(nameof(IsQuickAccessHintVisible));
-        StopQuickAccessHintTimer();
-        if (_quickAccessSearchBox is { } box)
-            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
-    }
-
     internal void NoteQuickAccessShortcutUsed(string shortcutId)
     {
         QuickAccessHintEngine.NoteShortcutUsed(shortcutId, DateTime.UtcNow);
@@ -827,7 +813,6 @@ public partial class MainWindow
         if (_quickAccessActiveHintId is null || QuickAccessHintEngine.HasActiveHint) return;
         _quickAccessActiveHintId = null;
         _quickAccessActiveHintText = string.Empty;
-        OnPropertyChanged(nameof(IsQuickAccessHintVisible));
         StopQuickAccessHintTimer();
         if (_quickAccessSearchBox is { } box)
             SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
@@ -840,7 +825,6 @@ public partial class MainWindow
         if (_quickAccessActiveHintId is null || QuickAccessHintEngine.HasActiveHint) return;
         _quickAccessActiveHintId = null;
         _quickAccessActiveHintText = string.Empty;
-        OnPropertyChanged(nameof(IsQuickAccessHintVisible));
         StopQuickAccessHintTimer();
     }
 
@@ -962,7 +946,6 @@ public partial class MainWindow
         QuickAccessHintEngine.ClearActive();
         _quickAccessActiveHintId = null;
         _quickAccessActiveHintText = string.Empty;
-        OnPropertyChanged(nameof(IsQuickAccessHintVisible));
     }
 
     private int CountDirtyTabs()
@@ -1019,9 +1002,9 @@ public partial class MainWindow
         var title = action.Title.Length > 28 ? $"{action.Title[..27].TrimEnd()}…" : action.Title;
         var token = tier switch { 2 => "exact", 1 => extension, 3 => "top", _ => "any" };
         var text = tier == 1
-            ? $"In {extension} files: {shortcut} runs {title}"
-            : $"{shortcut} runs {title}";
-        return new QuickAccessActionHint($"insight-action:{token}:{action.Id}", text);
+            ? $"Next time: {shortcut} runs {title} in {extension} files"
+            : $"Next time: {shortcut} runs {title} here";
+        return new QuickAccessActionHint($"next-time:action:{token}:{action.Id}", text, "QuickActions");
     }
 
     internal static int QuickAccessContextTier(string candidateContext, string currentContext, string extension)
