@@ -58,7 +58,6 @@ public partial class MainWindow
     internal const string DefaultQuickAccessPlaceholder = "Search files (> commands, : line, @ symbol)";
     private static readonly TimeSpan QuickAccessInsightSnapshotLifetime = TimeSpan.FromSeconds(20);
     private const double QuickAccessWelcomeSeconds = 7;
-    private const double QuickAccessMessageSeconds = 5;
     private static readonly bool RarePreviewEnabledThisSession = Random.Shared.Next(1_000_000) == 0;
     private static readonly TimeSpan QuickAccessIndexLifetime = TimeSpan.FromSeconds(15);
     private static readonly Regex PaletteFileLineSuffix = new(@"^(?<query>.*?):(?<line>\d+)(?::(?<column>\d+))?$", RegexOptions.CultureInvariant);
@@ -92,8 +91,6 @@ public partial class MainWindow
     private TextBlock? _quickAccessWelcomeText;
     private DispatcherTimer? _quickAccessWelcomeTimer;
     private bool _quickAccessWelcomeShown;
-    private string? _quickAccessMessage;
-    private DispatcherTimer? _quickAccessMessageTimer;
     private string? _quickAccessActionHintKey;
     private QuickAccessActionHint? _quickAccessActionHint;
     private Grid? _paletteCachedOverlay;
@@ -678,12 +675,6 @@ public partial class MainWindow
             return;
         }
 
-        if (_quickAccessMessage is not null)
-        {
-            SetQuickAccessIdlePlaceholder(box, _quickAccessMessage);
-            return;
-        }
-
         if (EvaluateQuickAccessHint() is { } hint)
         {
             ShowQuickAccessHint(box, hint);
@@ -912,7 +903,6 @@ public partial class MainWindow
     {
         if (_quickAccessWelcomeShown || IsRarePreviewAvailable) return;
         if (_commandPaletteOverlay is { IsVisible: true }) return;
-        if (_quickAccessMessage is not null) return;
         _quickAccessWelcomeShown = true;
         _quickAccessWelcomeText ??= this.FindControl<TextBlock>("QuickAccessWelcomeText");
         if (_quickAccessWelcomeText is not { } welcome || _quickAccessSearchBox is not { } box) return;
@@ -1063,19 +1053,12 @@ public partial class MainWindow
     {
         var text = message?.Trim() ?? string.Empty;
         if (text.Length == 0) return;
-        DismissQuickAccessWelcome();
-        _quickAccessMessage = text;
-        _quickAccessMessageTimer?.Stop();
-        _quickAccessMessageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessMessageSeconds) };
-        _quickAccessMessageTimer.Tick += (_, _) =>
+        if (Dispatcher.UIThread.CheckAccess())
         {
-            _quickAccessMessageTimer?.Stop();
-            _quickAccessMessageTimer = null;
-            _quickAccessMessage = null;
-            RefreshQuickAccessIdlePlaceholder();
-        };
-        _quickAccessMessageTimer.Start();
-        RefreshQuickAccessIdlePlaceholder();
+            ShowStatusBarMessage(text);
+            return;
+        }
+        Dispatcher.UIThread.Post(() => ShowStatusBarMessage(text));
     }
 
     private void CommandPalettePopupSearchBox_OnTextChanged(object? sender, TextChangedEventArgs e)
