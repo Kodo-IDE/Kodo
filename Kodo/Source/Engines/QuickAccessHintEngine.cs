@@ -8,25 +8,15 @@ namespace Kodo;
 
 public enum QuickAccessHintKind { Discovery, Workflow, Diagnostic, Insight, NextTime, Update }
 
-public enum QuickAccessHintPhase { Unseen, Introduced, Discovered, Learned, Dismissed }
-
 public sealed record QuickAccessHintState
 {
     public string Id { get; init; } = string.Empty;
     public int ShownCount { get; init; }
-    public DateTime? IntroducedAtUtc { get; init; }
     public DateTime? LastShownAtUtc { get; init; }
     public int DismissCount { get; init; }
     public DateTime? DismissedAtUtc { get; init; }
     public DateTime? DiscoveredAtUtc { get; init; }
     public DateTime? LearnedAtUtc { get; init; }
-
-    public QuickAccessHintPhase Phase =>
-        DismissedAtUtc is not null ? QuickAccessHintPhase.Dismissed
-        : LearnedAtUtc is not null ? QuickAccessHintPhase.Learned
-        : DiscoveredAtUtc is not null ? QuickAccessHintPhase.Discovered
-        : IntroducedAtUtc is not null ? QuickAccessHintPhase.Introduced
-        : QuickAccessHintPhase.Unseen;
 }
 
 public sealed record QuickAccessHintCandidate(
@@ -98,14 +88,10 @@ public sealed record QuickAccessHintContext
     public bool HasMultipleOpenEditors { get; init; }
     public bool StickyScrollEnabled { get; init; }
     public bool HasBookmarks { get; init; }
-    public bool HasImagePreview { get; init; }
     public bool PaletteOpen { get; init; }
     public int DirtyTabCount { get; init; }
     public int CaretLineCount { get; init; }
     public int CaretIndentLevel { get; init; }
-    public bool CaretLineHasText { get; init; }
-    public bool CaretSelectionEmpty { get; init; }
-    public bool CaretAtLineStart { get; init; }
     public string DiagnosticsText { get; init; } = string.Empty;
     public bool LearningEnabled { get; init; }
     public bool PaletteLearningEnabled { get; init; }
@@ -468,15 +454,6 @@ public static class QuickAccessHintCatalog
                 Add(new QuickAccessHintCandidate(
                     "sticky-scroll", "sticky-scroll", QuickAccessHintKind.Discovery,
                     58, 85, 70, "Sticky scroll pins the enclosing scope while you scroll"));
-            if (!context.HasBookmarks)
-                Add(EditorHint(context, "bookmark-toggle", "ToggleBookmark", "{0} bookmarks the current line", 55, 60, 55));
-            if (context.CaretLineHasText)
-                Add(EditorHint(context, "comment-line", "ToggleLineComment", "{0} comments this line", 45, 60, 35));
-            if (context.CaretLineCount > 1)
-                Add(EditorHint(context, "move-line", "MoveLineUp", "{0} moves this line up", 40, 50, 40));
-            if (context.CaretSelectionEmpty && context.CaretLineHasText)
-                Add(EditorHint(context, "select-line", "SelectCurrentLine", "{0} selects this line", 35, 45, 30));
-            Add(EditorHint(context, "go-to-definition", "GoToDefinition", "{0} jumps to a definition", 50, 60, 45));
         }
 
         if (!context.SplitVisible && context.HasMultipleOpenEditors)
@@ -487,14 +464,6 @@ public static class QuickAccessHintCatalog
                     "split-open", "split", QuickAccessHintKind.Discovery,
                     60, 75, 50, $"{shortcut} opens a second editor pane", ShortcutId: "ToggleSplitEditor"));
         }
-        else if (context.SplitVisible)
-        {
-            var shortcut = Shortcut(context, "ToggleSplitEditor");
-            if (shortcut is not null)
-                Add(new QuickAccessHintCandidate(
-                    "split-close", "split", QuickAccessHintKind.Workflow,
-                    42, 70, 30, $"{shortcut} closes the split pane", ShortcutId: "ToggleSplitEditor"));
-        }
 
         if (context.TerminalFocused)
         {
@@ -503,34 +472,9 @@ public static class QuickAccessHintCatalog
             Add(TerminalHint(context, "terminal-new", "NewTerminalSession", "{0} starts a new terminal session", 60, 85, 50));
             Add(TerminalHint(context, "terminal-paste", "TerminalPaste", "{0} pastes into the terminal", 50, 85, 40));
         }
-        else if (context.TerminalSupported)
-        {
-            Add(TerminalHint(context, "terminal-toggle", "ToggleTerminal",
-                context.TerminalVisible ? "{0} hides the terminal" : "{0} opens a terminal", 50, 55, 40));
-        }
 
         if (context.HasBookmarks && context.FolderOpen)
             Add(EditorHint(context, "bookmarks-open", "ShowBookmarksPanel", "You have bookmarks: {0} opens them", 55, 70, 50));
-
-        if (context.FolderOpen)
-            Add(EditorHint(context, "find-in-project", "FindInProject", "{0} searches this folder", 45, 50, 35));
-        if (context.FolderOpen)
-        {
-            var shortcut = Shortcut(context, "QuickAccess");
-            if (shortcut is not null)
-                Add(new QuickAccessHintCandidate(
-                    "quick-access-files", "quick-access", QuickAccessHintKind.Discovery,
-                    45, 55, 30, $"{shortcut} searches files by name", ShortcutId: "QuickAccess"));
-        }
-
-        if (context.HasImagePreview)
-        {
-            var shortcut = Shortcut(context, "ZoomReset");
-            if (shortcut is not null)
-                Add(new QuickAccessHintCandidate(
-                    "image-zoom", "image-zoom", QuickAccessHintKind.Workflow,
-                    35, 60, 25, $"{shortcut} resets the image zoom", ShortcutId: "ZoomReset"));
-        }
 
         return candidates;
     }
