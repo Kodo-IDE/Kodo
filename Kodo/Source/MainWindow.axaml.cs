@@ -6819,6 +6819,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new("ZoomIn",             "Zoom in (image viewer)",  new KeyGesture(Key.OemPlus, KeyModifiers.Control),                  "Image viewer"),
         new("ZoomOut",            "Zoom out (image viewer)", new KeyGesture(Key.OemMinus, KeyModifiers.Control),                 "Image viewer"),
         new("ZoomReset",          "Reset zoom (image viewer)", new KeyGesture(Key.D0, KeyModifiers.Control),                     "Image viewer"),
+        new("OpenAtlas",          "Open the Atlas project map", new KeyGesture(Key.A, KeyModifiers.Control | KeyModifiers.Shift), "Atlas"),
+        new("AtlasRevealActiveFile", "Reveal the active file in Atlas", new KeyGesture(Key.A, KeyModifiers.Control | KeyModifiers.Alt), "Atlas"),
+        new("AtlasFilter",        "Focus the Atlas filter",   new KeyGesture(Key.F, KeyModifiers.Control | KeyModifiers.Alt),     "Atlas"),
+        new("AtlasFit",           "Fit the Atlas map",        new KeyGesture(Key.D0, KeyModifiers.Control | KeyModifiers.Alt),    "Atlas"),
+        new("AtlasCollapse",      "Collapse the Atlas map",   new KeyGesture(Key.C, KeyModifiers.Control | KeyModifiers.Alt),     "Atlas"),
+        new("AtlasExpand",        "Expand the Atlas map",     new KeyGesture(Key.E, KeyModifiers.Control | KeyModifiers.Alt),     "Atlas"),
+        new("AtlasRebuild",       "Rebuild the Atlas map",    new KeyGesture(Key.R, KeyModifiers.Control | KeyModifiers.Alt),     "Atlas"),
     };
 
     private Dictionary<string, KeyGesture> _keybinds = new(StringComparer.OrdinalIgnoreCase);
@@ -11884,6 +11891,46 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else if (MatchesKeybind(e, "GoHome"))
         {
             NavigateTo(AppPage.Home);
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "OpenAtlas"))
+        {
+            NavigateTo(AppPage.Atlas);
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "AtlasRevealActiveFile"))
+        {
+            e.Handled = true;
+            if (ActiveEditorTab is { IsUntitled: false } revealTab && !string.IsNullOrWhiteSpace(revealTab.Path))
+                await RevealInAtlasAsync(revealTab.Path);
+        }
+        else if (MatchesKeybind(e, "AtlasFilter"))
+        {
+            FocusAtlasFilter();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "AtlasFit"))
+        {
+            FitAtlasMap();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "AtlasCollapse"))
+        {
+            NavigateTo(AppPage.Atlas);
+            if (IsFolderOpen)
+                CollapseAtlasMap();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "AtlasExpand"))
+        {
+            NavigateTo(AppPage.Atlas);
+            ExpandAtlasMap();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "AtlasRebuild"))
+        {
+            if (IsFolderOpen)
+                UpdateAtlasProject(force: true);
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "SaveAs"))

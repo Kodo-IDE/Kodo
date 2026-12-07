@@ -896,6 +896,7 @@ public partial class MainWindow
         IsQuickAccessTerminalFocused() ? "terminal"
         : IsQuickAccessEditorFocused() ? "editor"
         : IsHomePageVisible ? "home"
+        : IsAtlasPageVisible ? "atlas"
         : string.Empty;
 
     private void NotifyQuickAccessFocusChanged()
@@ -934,6 +935,22 @@ public partial class MainWindow
                 IsFolderOpen ? QuickAccessShortcutHint("QuickAccess", "{0} searches files in this folder") : null);
             Add("home-commands", 76, QuickAccessShortcutHint("CommandPalette", "{0} runs any command"));
             Add("home-settings", 72, QuickAccessShortcutHint("OpenSettings", "{0} opens settings"));
+        }
+
+        if (IsAtlasPageVisible && !terminalFocused)
+        {
+            Add("atlas-filter", 94, QuickAccessShortcutHint("AtlasFilter", "{0} narrows the map") ?? "Type in the filter box to narrow the map");
+            Add("atlas-activate", 92, "Double-click a file to open it, or a folder to expand it");
+            Add("atlas-fit", 90, QuickAccessShortcutHint("AtlasFit", "{0} fits the map in the view"));
+            Add("atlas-zoom", 88, "Scroll to zoom the map, drag to pan");
+            Add("atlas-reveal", 86, QuickAccessShortcutHint("AtlasRevealActiveFile", "{0} reveals the active file"));
+            Add("atlas-rebuild", 82, QuickAccessShortcutHint("AtlasRebuild", "{0} rebuilds the map"));
+            Add("atlas-collapse", 80, QuickAccessShortcutHint("AtlasCollapse", "{0} collapses to the project root"));
+            Add("atlas-expand", 78, QuickAccessShortcutHint("AtlasExpand", "{0} expands every folder"));
+        }
+        else if (!IsHomePageVisible && IsFolderOpen && !terminalFocused)
+        {
+            Add("atlas-open", 60, QuickAccessShortcutHint("OpenAtlas", "{0} opens the project map"));
         }
 
         Add(InsightShortcutHintId, 100,
