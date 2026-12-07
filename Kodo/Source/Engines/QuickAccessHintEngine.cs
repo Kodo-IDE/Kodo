@@ -80,7 +80,6 @@ public sealed record QuickAccessHintContext
     public bool HasSelection { get; init; }
     public bool HasDiagnostics { get; init; }
     public bool AutoSaveEnabled { get; init; }
-    public bool TerminalSupported { get; init; }
     public bool SplitVisible { get; init; }
     public bool HasMultipleOpenEditors { get; init; }
     public bool StickyScrollEnabled { get; init; }
