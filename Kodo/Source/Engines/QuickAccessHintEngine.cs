@@ -78,12 +78,10 @@ public sealed record QuickAccessHintContext
     public bool HomeVisible { get; init; }
     public bool AtlasVisible { get; init; }
     public bool FolderOpen { get; init; }
-    public bool HasOpenEditors { get; init; }
     public bool HasSelection { get; init; }
     public bool HasDiagnostics { get; init; }
     public bool AutoSaveEnabled { get; init; }
     public bool TerminalSupported { get; init; }
-    public bool TerminalVisible { get; init; }
     public bool SplitVisible { get; init; }
     public bool HasMultipleOpenEditors { get; init; }
     public bool StickyScrollEnabled { get; init; }
