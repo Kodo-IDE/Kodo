@@ -1309,30 +1309,11 @@ public partial class MainWindow
         }
 
         RaiseMany(nameof(AvailableExtensionUpdatesCount), nameof(IsExtensionUpdateBannerVisible), nameof(ExtensionUpdatesBannerText), nameof(AutoUpdateExtensionsStatusText));
-        AnnounceExtensionUpdatesAvailable();
         NotifyExtensionActionStateChanged();
         NotifyExtensionFiltersChanged();
     }
 
-    private int _announcedExtensionUpdateCount;
     private bool _offlineNoticeShown;
-
-    private void AnnounceExtensionUpdatesAvailable()
-    {
-        if (IsAutoUpdateExtensionsEnabled || IsUpdatingAllExtensions || _isAutoUpdatingExtensions) return;
-        var count = AvailableExtensionUpdatesCount;
-        if (count <= 0)
-        {
-            _announcedExtensionUpdateCount = 0;
-            return;
-        }
-        if (count == _announcedExtensionUpdateCount)
-            return;
-        _announcedExtensionUpdateCount = count;
-        NotifyAppNotice(count == 1
-            ? "1 extension has updates available."
-            : $"{count} extensions have updates available.");
-    }
 
     private MarketplaceExtension? _selectedMarketplaceExtension;
 

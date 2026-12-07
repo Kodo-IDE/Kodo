@@ -1336,28 +1336,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _isRefreshingLatestRelease = false;
             RaiseMany(nameof(IsRefreshingLatestRelease), nameof(IsWhatsNewRefreshEnabled), nameof(RefreshLatestReleaseButtonText));
-            AnnounceAppUpdateIfAvailable();
         }
-    }
-
-    private void AnnounceAppUpdateIfAvailable()
-    {
-        if (!IsNewerVersionAvailable) return;
-        var tag = LatestReleaseTag;
-        if (string.IsNullOrWhiteSpace(tag) || string.Equals(tag, _announcedAppUpdateTag, StringComparison.OrdinalIgnoreCase))
-            return;
-        _announcedAppUpdateTag = tag;
-        NotifyAppNotice($"Kodo {tag} is available.");
     }
 
     private void NotifyAppNotice(string message)
     {
         if (Dispatcher.UIThread.CheckAccess())
         {
-            NotifyQuickAccessMessage(message);
+            ShowStatusBarMessage(message);
             return;
         }
-        Dispatcher.UIThread.Post(() => NotifyQuickAccessMessage(message));
+        Dispatcher.UIThread.Post(() => ShowStatusBarMessage(message));
     }
 
     private async Task FetchAnnouncementsAsync(bool forceNetwork)
@@ -3023,7 +3012,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool _updateBannerDismissed;
     private bool _extensionUpdateBannerDismissed;
-    private string? _announcedAppUpdateTag;
 
     private static bool IsDevBuild => UpdateService.IsDevelopmentBuild;
 
