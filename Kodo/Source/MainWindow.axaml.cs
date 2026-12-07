@@ -11676,24 +11676,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (MatchesKeybind(e, "CommandPalette"))
         {
+            NoteQuickAccessShortcutUsed("CommandPalette");
             e.Handled = true;
             ShowCommandPalette(commandsOnly: true);
             return;
         }
         else if (MatchesKeybind(e, "QuickAccess"))
         {
+            NoteQuickAccessShortcutUsed("QuickAccess");
             e.Handled = true;
             ShowCommandPalette();
             return;
         }
         else if (MatchesKeybind(e, "FindInProject"))
         {
+            NoteQuickAccessShortcutUsed("FindInProject");
             e.Handled = true;
             OpenSearchPanel(SearchMode.ProjectSearch);
             return;
         }
         else if (MatchesKeybind(e, "FindInFile"))
         {
+            NoteQuickAccessShortcutUsed("FindInFile");
             e.Handled = true;
             OpenSearchPanel(SearchMode.FindInFile);
             return;
@@ -11705,7 +11709,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (focused is not null &&
                 (ReferenceEquals(focused, TerminalHostControl) ||
                  focused.GetSelfAndVisualAncestors().Any(v => ReferenceEquals(v, TerminalHostControl))))
+            {
+                var terminalShortcut = KeybindDefinitions
+                    .FirstOrDefault(definition => definition.IsContextLocal && MatchesKeybind(e, definition.Id))?.Id;
+                if (terminalShortcut is not null) NoteQuickAccessShortcutUsed(terminalShortcut);
                 return;
+            }
         }
 
         var matchedKeybind = KeybindDefinitions
