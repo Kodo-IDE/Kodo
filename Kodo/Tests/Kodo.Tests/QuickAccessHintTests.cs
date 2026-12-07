@@ -94,7 +94,6 @@ public sealed class QuickAccessHintEngineTests
         UtcNow = utcNow,
         EditorFocused = editorFocused,
         FolderOpen = true,
-        TerminalSupported = true,
         HasMultipleOpenEditors = false,
         Shortcuts = StandardShortcuts(),
         Commands = StandardCommands(),
@@ -606,7 +605,6 @@ public sealed class QuickAccessHintEngineTests
         var context = Context(Now) with
         {
             FolderOpen = false,
-            TerminalSupported = false,
             LearningEnabled = false,
             QueryAssociations = [new InsightQueryAssociation("format document", "cmd.editor-command", 0.9, Now)],
             PalettePreferences = [new InsightPaletteCommandPreference("cmd.editor-command", 0.9, Now)],

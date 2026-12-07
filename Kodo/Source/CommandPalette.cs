@@ -749,7 +749,6 @@ public partial class MainWindow
             HasSelection = HasSelection,
             HasDiagnostics = HasDiagnostics,
             AutoSaveEnabled = IsAutoSaveEnabled,
-            TerminalSupported = IsTerminalSupported,
             SplitVisible = IsSplitScreenVisible,
             HasMultipleOpenEditors = OpenTabs.Count > 1,
             StickyScrollEnabled = IsStickyScrollEnabled,
