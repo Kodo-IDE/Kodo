@@ -229,6 +229,7 @@ public partial class MainWindow
         RefreshQuickActions();
         RefreshOpenCommandPaletteRanking();
         RefreshInsightDashboard();
+        RefreshQuickAccessHintsAfterSettingsChange();
         ShowStatusBarMessage(message);
         _ = SaveInsightAsync();
     }
