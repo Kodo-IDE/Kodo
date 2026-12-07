@@ -10795,7 +10795,7 @@ ToolTip.Tip="{Binding Path}">
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="chromesmall" IsVisible="{Binding IsFindInFileSearchMode}" Click="FindNextButton_OnClick" ToolTip.Tip="Next match (Enter)" AutomationProperties.Name="Next match (Enter)">
+                            <Button Classes="chromesmall" IsVisible="{Binding IsFindInFileSearchMode}" Click="FindNextButton_OnClick" ToolTip.Tip="{Binding FindNextMatchTooltip}" AutomationProperties.Name="{Binding FindNextMatchTooltip}">
                                 <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                         <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronDown}" />
