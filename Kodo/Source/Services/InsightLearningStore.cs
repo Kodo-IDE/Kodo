@@ -440,7 +440,6 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     {
         Id = id,
         ShownCount = Math.Clamp(entry.ShownCount, 0, 10_000),
-        IntroducedAtUtc = HintDate(entry.IntroducedUtcTicks),
         LastShownAtUtc = HintDate(entry.LastShownUtcTicks),
         DismissCount = Math.Clamp(entry.DismissCount, 0, 10_000),
         DismissedAtUtc = HintDate(entry.DismissedUtcTicks),

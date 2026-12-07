@@ -25,7 +25,6 @@ public sealed class QuickAccessHintEngineTests
         public void RecordQuickAccessHintShown(string id, DateTime utcNow) => Update(id, state => state with
         {
             ShownCount = state.ShownCount + 1,
-            IntroducedAtUtc = state.IntroducedAtUtc ?? utcNow,
             LastShownAtUtc = utcNow,
         });
 
@@ -370,7 +369,6 @@ public sealed class QuickAccessHintEngineTests
         Assert.NotNull(state);
         Assert.Equal(0, state!.ShownCount);
         Assert.Equal(0, state.DismissCount);
-        Assert.Null(state.IntroducedAtUtc);
         Assert.Null(state.LastShownAtUtc);
         Assert.Null(store.GetQuickAccessHintState(string.Empty));
         Assert.Null(store.GetQuickAccessHintState("nul"));
@@ -393,7 +391,6 @@ public sealed class QuickAccessHintEngineTests
         Assert.NotNull(state);
         Assert.Equal(1, state!.ShownCount);
         Assert.Equal(1, state.DismissCount);
-        Assert.Equal(Now, state.IntroducedAtUtc);
         Assert.Equal(Now.AddMinutes(1), state.DismissedAtUtc);
     }
 
@@ -443,7 +440,65 @@ public sealed class QuickAccessHintEngineTests
 
         Assert.NotNull(state);
         Assert.Null(state!.LastShownAtUtc);
-        Assert.Null(state.IntroducedAtUtc);
+    }
+
+    [Fact]
+    public void Score_UsesTheFullDocumentedWeightsAndWorkflowEvidence()
+    {
+        var candidate = Candidate("score", "score", benefit: 100, relevance: 100, discovery: 100);
+
+        Assert.Equal(1.0,
+            QuickAccessHintScoring.BenefitWeight + QuickAccessHintScoring.RelevanceWeight +
+            QuickAccessHintScoring.DiscoveryWeight + QuickAccessHintScoring.WorkflowWeight, 6);
+        Assert.Equal(92.2, QuickAccessHintScoring.Score(candidate, null, Now), 3);
+        Assert.Equal(100.2, QuickAccessHintScoring.Score(candidate with { WorkflowEvidence = true }, null, Now), 3);
+    }
+
+    [Fact]
+    public void Score_RejectsEmptyTextAndHonorsMaximumShows()
+    {
+        var empty = Candidate("empty", "empty") with { Text = string.Empty };
+        Assert.Equal(QuickAccessHintScoring.SuppressedScore, QuickAccessHintScoring.Score(empty, null, Now));
+
+        var candidate = Candidate("limit", "limit");
+        var state = new QuickAccessHintState { Id = candidate.Id, ShownCount = 4 };
+        Assert.Equal(QuickAccessHintScoring.SuppressedScore, QuickAccessHintScoring.Score(candidate, state, Now));
+    }
+
+    [Fact]
+    public void RetiredLowValueCandidates_AreNotBuilt()
+    {
+        var context = Context(Now, editorFocused: true) with
+        {
+            HasSelection = true,
+            SplitVisible = true,
+            HasMultipleOpenEditors = true,
+            CaretLineCount = 900,
+            CaretIndentLevel = 4,
+        };
+        var ids = QuickAccessHintCatalog.Build(context).Select(candidate => candidate.Id).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var retired in new[]
+                 {
+                     "bookmark-toggle", "comment-line", "move-line", "select-line", "go-to-definition",
+                     "split-close", "terminal-toggle", "find-in-project", "quick-access-files", "image-zoom",
+                 })
+        {
+            Assert.DoesNotContain(retired, ids);
+        }
+    }
+
+    [Fact]
+    public void ShortcutAdoption_DoesNotAffectOtherShortcuts()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        engine.NoteShortcutUsed("Save", Now);
+
+        var other = Candidate("other", "other", shortcutId: "FindInFile");
+        var selection = engine.Evaluate(Context(Now), [other]);
+
+        Assert.NotNull(selection);
+        Assert.Equal("other", selection!.Id);
     }
 
     [Fact]
