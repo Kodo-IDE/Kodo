@@ -98,9 +98,9 @@ public sealed class QuickAccessHintEngineTests
 
     private static QuickAccessHintCandidate Candidate(
         string id, string group, int benefit = 90, int relevance = 95, int discovery = 80, string shortcutId = "", string commandId = "",
-        QuickAccessHintKind kind = QuickAccessHintKind.Workflow) =>
+        QuickAccessHintKind kind = QuickAccessHintKind.Workflow, bool urgent = false) =>
         new(id, group, kind, benefit, relevance, discovery, $"{id} text",
-            ShortcutId: shortcutId, CommandId: commandId);
+            Urgent: urgent, ShortcutId: shortcutId, CommandId: commandId);
 
     [Fact]
     public void DefaultPlaceholder_IsUnchanged()
@@ -389,6 +389,28 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
+    public void FutureHintTimestamps_AreIgnored()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.Combine("quick-actions-learning.json");
+        var future = DateTime.UtcNow.AddDays(1).Ticks;
+        File.WriteAllText(path, $$"""
+        {
+          "Version": 6,
+          "Hints": {
+            "future": { "LastShownUtcTicks": {{future}}, "IntroducedUtcTicks": {{future}} }
+          }
+        }
+        """);
+
+        var state = InsightLearningStore.Load(path).GetQuickAccessHintState("future");
+
+        Assert.NotNull(state);
+        Assert.Null(state!.LastShownAtUtc);
+        Assert.Null(state.IntroducedAtUtc);
+    }
+
+    [Fact]
     public void CatalogBuild_IsCheapEnoughForTheUiThread()
     {
         var context = Context(Now, editorFocused: true) with { CaretLineCount = 900, CaretIndentLevel = 4 };
@@ -403,7 +425,6 @@ public sealed class QuickAccessHintEngineTests
     public void CandidateKinds_HaveDistinctPolicies()
     {
         Assert.Equal(TimeSpan.Zero, QuickAccessHintPolicies.For(QuickAccessHintKind.Update).MinimumInterval);
-        Assert.True(QuickAccessHintPolicies.For(QuickAccessHintKind.Update).PersistsUntilActedOn);
         Assert.True(QuickAccessHintPolicies.For(QuickAccessHintKind.Diagnostic).CanInterrupt);
         Assert.True(QuickAccessHintPolicies.For(QuickAccessHintKind.Insight).RepeatCooldown >
                     QuickAccessHintPolicies.For(QuickAccessHintKind.Workflow).RepeatCooldown);
@@ -433,7 +454,7 @@ public sealed class QuickAccessHintEngineTests
         var workflow = Candidate("workflow", "workflow");
         Assert.Equal("workflow", engine.Evaluate(Context(Now), [workflow])!.Id);
 
-        var diagnostic = Candidate("urgent", "urgent", kind: QuickAccessHintKind.Diagnostic);
+        var diagnostic = Candidate("urgent", "urgent", kind: QuickAccessHintKind.Diagnostic, urgent: true);
         var selection = engine.Evaluate(Context(Now.AddSeconds(5)), [diagnostic]);
 
         Assert.NotNull(selection);

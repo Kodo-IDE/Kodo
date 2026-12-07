@@ -449,7 +449,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     };
 
     private static DateTime? HintDate(long ticks) =>
-        ticks > 0 && ticks <= DateTime.MaxValue.Ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
+        ticks > 0 && ticks <= DateTime.UtcNow.Ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
 
     private static void LoadHintStates(Dictionary<string, HintEntry>? source, Dictionary<string, HintEntry> target)
     {
@@ -474,7 +474,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     }
 
     private static long NormalizeTicks(long ticks) =>
-        ticks > 0 && ticks <= DateTime.MaxValue.Ticks ? ticks : 0;
+        ticks > 0 && ticks <= DateTime.UtcNow.Ticks ? ticks : 0;
 
     private static bool TryNormalizeHintId(string? id, out string key)
     {

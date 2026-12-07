@@ -9273,6 +9273,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 CancelCapture();
                 _keybinds[def.Id] = def.Default;
                 _disabledKeybinds.Remove(def.Id);
+                RefreshQuickAccessHintsAfterKeybindChange();
                 RefreshRow(def.Id);
                 SaveSettings(immediate: true);
             };
@@ -9374,6 +9375,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             var id = capturingId;
             _keybinds[id] = newGesture;
+            RefreshQuickAccessHintsAfterKeybindChange();
             RaiseMany(nameof(NewFileTooltip), nameof(OpenFileTooltip), nameof(OpenFolderTooltip), nameof(CloseFolderTooltip),
                 nameof(ToggleExplorerTooltip), nameof(OpenExtensionsTooltip), nameof(SaveTooltip), nameof(SaveAsTooltip),
                 nameof(ToggleTerminalTooltip), nameof(NewTerminalTooltip), nameof(FindInFileTooltip), nameof(FindInProjectTooltip),
@@ -11706,7 +11708,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
         }
 
-        var matchedKeybind = KeybindDefinitions.FirstOrDefault(definition => MatchesKeybind(e, definition.Id))?.Id;
+        var matchedKeybind = KeybindDefinitions
+            .FirstOrDefault(definition => !definition.IsContextLocal && MatchesKeybind(e, definition.Id))?.Id;
         if (matchedKeybind is not null) NoteQuickAccessShortcutUsed(matchedKeybind);
 
         var hasControl = (e.KeyModifiers & KeyModifiers.Control) == KeyModifiers.Control;
