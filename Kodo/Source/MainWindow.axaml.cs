@@ -8604,7 +8604,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
-        NotifyQuickAccessFocusChanged();
         RefreshQuickAccessIdlePlaceholder();
 
         if (shownPage is not null)
@@ -11842,6 +11841,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                  focused.GetSelfAndVisualAncestors().Any(v => ReferenceEquals(v, TerminalHostControl))))
                 return;
         }
+
+        var matchedKeybind = KeybindDefinitions.FirstOrDefault(definition => MatchesKeybind(e, definition.Id))?.Id;
+        if (matchedKeybind is not null) NoteQuickAccessShortcutUsed(matchedKeybind);
 
         var hasControl = (e.KeyModifiers & KeyModifiers.Control) == KeyModifiers.Control;
 

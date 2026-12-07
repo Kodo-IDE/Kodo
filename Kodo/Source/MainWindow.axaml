@@ -8081,7 +8081,7 @@
                                 PointerCaptureLost="QuickAccessSearchFrame_OnPointerCaptureLost"
                                 DoubleTapped="QuickAccessSearchFrame_OnDoubleTapped"
                                 ToolTip.Tip="Drag an edge to resize the command palette · double-click to reset">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
                                 <Viewbox Width="14" Height="14" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                         <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
@@ -8140,6 +8140,16 @@
                                                Foreground="{Binding MutedTextBrush}"
                                                VerticalAlignment="Center" />
                                 </Border>
+                                <Button Grid.Column="3"
+                                        Classes="chrome"
+                                        IsVisible="{Binding IsQuickAccessHintVisible}"
+                                        Click="DismissQuickAccessHintButton_OnClick"
+                                        Padding="6,2"
+                                        FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                        VerticalAlignment="Center"
+                                        ToolTip.Tip="Dismiss this hint"
+                                        AutomationProperties.Name="Dismiss this hint"
+                                        Content="Dismiss" />
                             </Grid>
                         </Border>
 
