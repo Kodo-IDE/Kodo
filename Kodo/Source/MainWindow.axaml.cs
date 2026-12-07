@@ -9228,12 +9228,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         var fixedShortcuts = new (string Gesture, string Description)[]
         {
-            ("Enter / F3",         "Next search match (in terminal)"),
-            ("Shift+Enter / Shift+F3", "Previous search match (in terminal)"),
+            ($"{EnterKeyLabel} / F3",         "Next search match (in terminal)"),
+            ($"Shift+{EnterKeyLabel} / Shift+F3", "Previous search match (in terminal)"),
             ("↑ / ↓; PgUp / PgDn", "Move through command palette results"),
-            ("Enter / Esc",        "Run the selected command / close the command palette"),
-            ("Enter / Esc",        "Apply the selected quick fix / dismiss quick fixes"),
-            ("Enter / ↑ / ↓ / Esc", "Open search results, move through them, or close search"),
+            ($"{EnterKeyLabel} / Esc",        "Run the selected command / close the command palette"),
+            ($"{EnterKeyLabel} / Esc",        "Apply the selected quick fix / dismiss quick fixes"),
+            ($"{EnterKeyLabel} / ↑ / ↓ / Esc", "Open search results, move through them, or close search"),
             ("Ctrl+Numpad + / - / 0", "Zoom in, out, or reset in the image viewer (numpad keys)"),
         };
 
