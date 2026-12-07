@@ -1,0 +1,1507 @@
+// Licensed under the GNU GPL-v3.0
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Kodo.Atlas;
+using Kodo.Models;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Kodo;
+
+public partial class MainWindow
+{
+    private const int MaximumAtlasAutoExpandDepth = 3;
+    private const int AtlasSmallProjectFileThreshold = 60;
+    private const int MaximumAtlasIncrementalDirectories = 600;
+    private const int MaximumQueuedAtlasPaths = 64;
+    private const int MaximumAtlasSidebarSymbols = 300;
+    private const long MaximumAtlasSymbolFileLength = 1_500_000;
+    private const double MinAtlasSidebarWidth = 240;
+    private const double MaxAtlasSidebarWidth = 560;
+    private const string EditorShowInAtlasMenuItemName = "EditorShowInAtlasMenuItem";
+    private const string TabShowInAtlasMenuItemName = "TabShowInAtlasMenuItem";
+    private static readonly TimeSpan AtlasRefreshDelay = TimeSpan.FromMilliseconds(650);
+
+    private AtlasGraphView? _atlasView;
+    private AtlasGraph? _atlasGraph;
+    private AtlasNode? _atlasSelectedNode;
+    private static readonly AtlasIndexOptions AtlasIndexDefaults = new();
+    private readonly HashSet<string> _atlasExpanded = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _atlasSymbolsRequested = new(StringComparer.Ordinal);
+    private readonly List<string> _atlasPendingPaths = [];
+    private CancellationTokenSource? _atlasIndexCancellation;
+    private CancellationTokenSource? _atlasSymbolCancellation;
+    private DispatcherTimer? _atlasRefreshTimer;
+    private int _atlasIndexGeneration;
+    private string? _atlasProjectRoot;
+    private bool _atlasIndexInProgress;
+    private string _atlasIndexProgressText = string.Empty;
+    private bool _atlasStructureDirty;
+    private bool _atlasPageInitialized;
+    private string _atlasStatusText = "Open a folder to build its project map.";
+    private bool _isAtlasSelectionVisible;
+    private string _atlasSelectionTitle = string.Empty;
+    private string _atlasSelectionSubtitle = string.Empty;
+    private string _atlasSelectionDetail = string.Empty;
+    private bool _isAtlasSymbolListVisible;
+    private bool _isAtlasSymbolListCountVisible;
+    private string _atlasSymbolListStatus = string.Empty;
+    private string _atlasSymbolListCount = string.Empty;
+    private bool _isAtlasEmptyStateVisible = true;
+    private string _atlasZoomText = "100%";
+    private Dictionary<string, string> _atlasExtensionIcons = new(StringComparer.OrdinalIgnoreCase);
+    private double _atlasSidebarWidth = AppSettings.DefaultAtlasSidebarWidth;
+    private bool _isResizingAtlasSidebar;
+    private double _atlasSidebarDragStartPointerX;
+    private double _atlasSidebarDragStartWidth;
+    private string _atlasProjectName = string.Empty;
+    private string _atlasProjectPath = string.Empty;
+    private bool _isAtlasSelectionOpenable;
+    private bool _atlasShowTips = true;
+    private bool _atlasShowGrid = true;
+    private bool _atlasRevealActiveFileOnOpen;
+    private int _atlasAutoExpandDepth = AppSettings.DefaultAtlasAutoExpandDepth;
+    private bool _atlasRevealPending;
+
+    public string AtlasStatusText => _atlasStatusText;
+
+    public bool IsAtlasSelectionVisible
+    {
+        get => _isAtlasSelectionVisible;
+        private set
+        {
+            if (_isAtlasSelectionVisible == value) return;
+            _isAtlasSelectionVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasSelectionTitle
+    {
+        get => _atlasSelectionTitle;
+        private set
+        {
+            if (string.Equals(_atlasSelectionTitle, value, StringComparison.Ordinal)) return;
+            _atlasSelectionTitle = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasSelectionSubtitle
+    {
+        get => _atlasSelectionSubtitle;
+        private set
+        {
+            if (string.Equals(_atlasSelectionSubtitle, value, StringComparison.Ordinal)) return;
+            _atlasSelectionSubtitle = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasSelectionDetail
+    {
+        get => _atlasSelectionDetail;
+        private set
+        {
+            if (string.Equals(_atlasSelectionDetail, value, StringComparison.Ordinal)) return;
+            _atlasSelectionDetail = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsAtlasEmptyStateVisible
+    {
+        get => _isAtlasEmptyStateVisible;
+        private set
+        {
+            if (_isAtlasEmptyStateVisible == value) return;
+            _isAtlasEmptyStateVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsAtlasIndexing => _atlasIndexInProgress;
+
+    public string AtlasEmptyStateTitle => _atlasIndexInProgress ? "Mapping your project" : "No project map yet";
+
+    public string AtlasEmptyStateDetail => _atlasIndexInProgress
+        ? "Reading the folders in this project. The map appears as soon as indexing finishes."
+        : "Open a folder and Atlas will map its files, folders and the symbols it can detect.";
+
+    public string AtlasIndexProgressText
+    {
+        get => _atlasIndexProgressText;
+        private set
+        {
+            if (string.Equals(_atlasIndexProgressText, value, StringComparison.Ordinal)) return;
+            _atlasIndexProgressText = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasZoomText
+    {
+        get => _atlasZoomText;
+        private set
+        {
+            if (string.Equals(_atlasZoomText, value, StringComparison.Ordinal)) return;
+            _atlasZoomText = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public double AtlasSidebarWidth
+    {
+        get => _atlasSidebarWidth;
+        set
+        {
+            var normalized = NormalizeAtlasSidebarWidth(value);
+            if (Math.Abs(normalized - _atlasSidebarWidth) < 0.5) return;
+            _atlasSidebarWidth = normalized;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public string AtlasProjectName
+    {
+        get => _atlasProjectName;
+        private set
+        {
+            if (string.Equals(_atlasProjectName, value, StringComparison.Ordinal)) return;
+            _atlasProjectName = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasAtlasProject));
+        }
+    }
+
+    public string AtlasProjectPath
+    {
+        get => _atlasProjectPath;
+        private set
+        {
+            if (string.Equals(_atlasProjectPath, value, StringComparison.Ordinal)) return;
+            _atlasProjectPath = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool HasAtlasProject => _atlasProjectName.Length > 0;
+
+    public bool IsAtlasSelectionOpenable
+    {
+        get => _isAtlasSelectionOpenable;
+        private set
+        {
+            if (_isAtlasSelectionOpenable == value) return;
+            _isAtlasSelectionOpenable = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsAtlasTipsVisible
+    {
+        get => _atlasShowTips;
+        set
+        {
+            if (_atlasShowTips == value) return;
+            _atlasShowTips = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public bool IsAtlasGridVisible
+    {
+        get => _atlasShowGrid;
+        set
+        {
+            if (_atlasShowGrid == value) return;
+            _atlasShowGrid = value;
+            _atlasView?.SetGridVisible(value);
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public bool RevealAtlasActiveFileOnOpen
+    {
+        get => _atlasRevealActiveFileOnOpen;
+        set
+        {
+            if (_atlasRevealActiveFileOnOpen == value) return;
+            _atlasRevealActiveFileOnOpen = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public int AtlasAutoExpandDepthIndex
+    {
+        get => _atlasAutoExpandDepth;
+        set
+        {
+            var normalized = Math.Clamp(value, 0, MaximumAtlasAutoExpandDepth);
+            if (_atlasAutoExpandDepth == normalized) return;
+            _atlasAutoExpandDepth = normalized;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public string AtlasOverviewFiles { get; private set; } = "0";
+
+    public string AtlasOverviewFolders { get; private set; } = "0";
+
+    public string AtlasOverviewSymbols { get; private set; } = "0";
+
+    public string AtlasOverviewConnections { get; private set; } = "0";
+
+    public ObservableCollection<AtlasSidebarSymbol> AtlasSymbolList { get; } = new();
+
+    public bool IsAtlasSymbolListVisible
+    {
+        get => _isAtlasSymbolListVisible;
+        private set
+        {
+            if (_isAtlasSymbolListVisible == value) return;
+            _isAtlasSymbolListVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasSymbolListStatus
+    {
+        get => _atlasSymbolListStatus;
+        private set
+        {
+            if (string.Equals(_atlasSymbolListStatus, value, StringComparison.Ordinal)) return;
+            _atlasSymbolListStatus = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsAtlasSymbolListCountVisible
+    {
+        get => _isAtlasSymbolListCountVisible;
+        private set
+        {
+            if (_isAtlasSymbolListCountVisible == value) return;
+            _isAtlasSymbolListCountVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasSymbolListCount
+    {
+        get => _atlasSymbolListCount;
+        private set
+        {
+            if (string.Equals(_atlasSymbolListCount, value, StringComparison.Ordinal)) return;
+            _atlasSymbolListCount = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public IBrush AtlasFolderBrush => new SolidColorBrush(AtlasColors.Folder(IsLightThemeActive));
+    public IBrush AtlasFileBrush => new SolidColorBrush(AtlasColors.File(IsLightThemeActive));
+
+    public IBrush AtlasSymbolBrush => new SolidColorBrush(AtlasColors.Symbol(IsLightThemeActive));
+
+    private void EnsureAtlasPage()
+    {
+        if (_atlasPageInitialized)
+        {
+            UpdateAtlasProject(force: false);
+            ArmAtlasActiveFileReveal();
+            return;
+        }
+
+        var page = BuildLazyPage("AtlasPageHost", "AtlasPageTemplate", ref _atlasPageBuilt, ref _atlasPageRoot);
+        if (page is null) return;
+
+        var host = FindAtlasDescendant<Panel>(page, "AtlasGraphHost");
+        if (host is null) return;
+
+        RefreshAtlasExtensionIcons();
+        _atlasView = new AtlasGraphView
+        {
+            IconProvider = ResolveAtlasIcon
+        };
+        _atlasView.NodeActivated += AtlasView_OnNodeActivated;
+        _atlasView.ExpandRequested += AtlasView_OnExpandRequested;
+        _atlasView.SelectionChanged += AtlasView_OnSelectionChanged;
+        _atlasView.ScaleChanged += scale => AtlasZoomText = $"{Math.Round(scale * 100)}%";
+        host.Children.Add(_atlasView);
+        _atlasPageInitialized = true;
+
+        ApplyAtlasTheme();
+        _atlasView.SetGridVisible(_atlasShowGrid);
+        UpdateAtlasProject(force: true);
+        ArmAtlasActiveFileReveal();
+    }
+
+    private void ApplyAtlasTheme()
+    {
+        if (_atlasView is null) return;
+
+        var background = ResolveAtlasColor(EditorBackgroundBrush, Color.Parse(KodoDesignTokens.EditorBackground));
+        var border = ResolveAtlasColor(SurfaceBorderBrush, Color.Parse(KodoDesignTokens.SurfaceBorder));
+        var text = ResolveAtlasColor(PrimaryTextBrush, Color.Parse(KodoDesignTokens.PrimaryText));
+        var muted = ResolveAtlasColor(MutedTextBrush, Color.Parse(KodoDesignTokens.MutedText));
+        var accent = ResolveAtlasColor(AccentBrush, KodoDesignTokens.AccentColor);
+        var surface = ResolveAtlasColor(CardBrush, Color.Parse(KodoDesignTokens.EditorBackground));
+        _atlasView.SetTheme(background, surface, border, text, muted, accent, IsLightThemeActive);
+
+        OnPropertyChanged(nameof(AtlasFolderBrush));
+        OnPropertyChanged(nameof(AtlasFileBrush));
+        OnPropertyChanged(nameof(AtlasSymbolBrush));
+    }
+
+    private void UpdateAtlasProject(bool force)
+    {
+        var root = _currentFolderPath;
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            _atlasIndexGeneration++;
+            _atlasIndexCancellation?.Cancel();
+            _atlasGraph = null;
+            _atlasProjectRoot = null;
+            AtlasProjectName = string.Empty;
+            AtlasProjectPath = string.Empty;
+            _atlasExpanded.Clear();
+            _atlasSymbolsRequested.Clear();
+            _atlasView?.SetGraph(null, null);
+            UpdateAtlasSelectionText(null);
+            UpdateAtlasOverview();
+            UpdateAtlasEmptyState();
+            SetAtlasStatus("Open a folder to build its project map.");
+            return;
+        }
+
+        if (!force && _atlasGraph is not null && FileSystemPaths.Equals(_atlasProjectRoot, root)) return;
+        if (!force && _atlasIndexInProgress && FileSystemPaths.Equals(_atlasProjectRoot, root)) return;
+        _ = IndexAtlasProjectAsync(root);
+    }
+
+    private async Task IndexAtlasProjectAsync(string root)
+    {
+        var generation = ++_atlasIndexGeneration;
+        _atlasIndexCancellation?.Cancel();
+        _atlasIndexCancellation?.Dispose();
+        _atlasIndexCancellation = new CancellationTokenSource();
+        var cancellation = _atlasIndexCancellation;
+        _atlasProjectRoot = root;
+        SetAtlasIndexing(true);
+        AtlasProjectName = AtlasProjectIndexer.AtlasLabelFor(root);
+        AtlasProjectPath = root;
+        AtlasIndexProgressText = "Reading folders and files...";
+        _atlasStructureDirty = false;
+        _atlasPendingPaths.Clear();
+        _atlasSymbolsRequested.Clear();
+        RefreshAtlasExtensionIcons();
+        SetAtlasStatus($"Indexing {Path.GetFileName(root)}...");
+
+        try
+        {
+            var rules = await Task.Run(() => SearchIgnoreRules.Load(root), cancellation.Token).ConfigureAwait(true);
+            var progress = new Progress<AtlasIndexProgress>(ReportAtlasIndexProgress);
+            var outcome = await AtlasProjectIndexer.IndexAsync(root, rules, AtlasIndexDefaults, cancellation.Token, progress).ConfigureAwait(true);
+            if (generation != _atlasIndexGeneration || cancellation.IsCancellationRequested) return;
+
+            _atlasGraph = outcome.Graph;
+            ResetAtlasExpansion(outcome.Graph, root);
+            if (_atlasView is not null)
+            {
+                _atlasView.SetGraph(_atlasGraph, AtlasIds.Directory(root));
+                _atlasView.SetExpanded(_atlasExpanded);
+                _atlasView.FitToView();
+            }
+
+            UpdateAtlasSelectionText(null);
+            UpdateAtlasOverview();
+            UpdateAtlasEmptyState();
+            SetAtlasStatus(DescribeAtlasIndex(outcome.Summary));
+            ApplyPendingAtlasActiveFileReveal();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Atlas project indexing failed", ex);
+            if (generation == _atlasIndexGeneration)
+                SetAtlasStatus($"Atlas could not index this folder. {ex.Message}");
+        }
+        finally
+        {
+            if (generation == _atlasIndexGeneration)
+            {
+                SetAtlasIndexing(false);
+                AtlasIndexProgressText = string.Empty;
+            }
+        }
+    }
+
+    private void ResetAtlasExpansion(AtlasGraph graph, string root)
+    {
+        _atlasExpanded.Clear();
+        _atlasExpanded.Add(AtlasIds.Directory(root));
+
+        var expandEverything = graph.FileCount <= AtlasSmallProjectFileThreshold;
+        foreach (var node in graph.Nodes.Values)
+        {
+            if (node.Kind != AtlasNodeKind.Folder) continue;
+            if (expandEverything || node.Depth <= _atlasAutoExpandDepth)
+                _atlasExpanded.Add(node.Id);
+        }
+    }
+
+    private static string DescribeAtlasIndex(AtlasIndexSummary summary)
+    {
+        var parts = new List<string>
+        {
+            $"{summary.Files} files",
+            $"{summary.Folders} folders",
+            $"indexed in {summary.Elapsed.TotalMilliseconds:0} ms"
+        };
+        var skipped = summary.SkippedFiles + summary.SkippedDirectories;
+        if (skipped > 0) parts.Add($"{skipped} ignored entries skipped");
+        if (summary.Truncated) parts.Add("the map was truncated to keep Kodo responsive");
+        return string.Join(" - ", parts);
+    }
+
+    private void AtlasView_OnNodeActivated(AtlasNode node)
+    {
+        switch (node.Kind)
+        {
+            case AtlasNodeKind.Folder:
+                ToggleAtlasExpansion(node.Id);
+                break;
+            case AtlasNodeKind.File:
+                NavigateToAtlasFile(node);
+                break;
+            case AtlasNodeKind.Symbol:
+                NavigateToAtlasSymbol(node);
+                break;
+        }
+    }
+
+    private void AtlasView_OnExpandRequested(AtlasNode node)
+    {
+        if (node.Kind == AtlasNodeKind.Folder)
+        {
+            ToggleAtlasExpansion(node.Id);
+            return;
+        }
+
+        if (node.Kind == AtlasNodeKind.File)
+            _ = LoadAtlasSymbolsAsync(node);
+    }
+
+    private void AtlasView_OnSelectionChanged(AtlasNode? node) => UpdateAtlasSelectionText(node);
+
+    private void ToggleAtlasExpansion(string id)
+    {
+        if (_atlasView is null || _atlasProjectRoot is null) return;
+
+        var rootId = AtlasIds.Directory(_atlasProjectRoot);
+        if (string.Equals(id, rootId, StringComparison.Ordinal)) return;
+        if (!_atlasExpanded.Add(id))
+            _atlasExpanded.Remove(id);
+
+        _atlasView.SetExpanded(_atlasExpanded);
+        _atlasView.Select(id);
+    }
+
+    private void NavigateToAtlasFile(AtlasNode node)
+    {
+        var path = node.FullPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            SetAtlasStatus($"'{node.Label}' is no longer on disk. Refreshing the map.");
+            if (!string.IsNullOrWhiteSpace(path))
+                NotifyAtlasPathChanged(path, WatcherChangeTypes.Deleted, null);
+            return;
+        }
+
+        _ = OpenFileFromPathAsync(path);
+    }
+
+    private void NavigateToAtlasSymbol(AtlasNode node)
+    {
+        if (_atlasGraph is null) return;
+
+        var fileId = FindAtlasContainingFile(node);
+        if (fileId is null || !_atlasGraph.TryGetNode(fileId, out var fileNode) || string.IsNullOrWhiteSpace(fileNode.FullPath))
+        {
+            SetAtlasStatus("This symbol is no longer part of the map. Expand its file again to reload symbols.");
+            return;
+        }
+
+        if (!File.Exists(fileNode.FullPath))
+        {
+            SetAtlasStatus($"'{fileNode.Label}' is no longer on disk. Refreshing the map.");
+            NotifyAtlasPathChanged(fileNode.FullPath, WatcherChangeTypes.Deleted, null);
+            return;
+        }
+
+        _ = OpenAtlasSymbolAsync(fileNode.FullPath, node);
+    }
+
+    private async Task OpenAtlasSymbolAsync(string filePath, AtlasNode symbol)
+    {
+        var pane = _activeEditorPane;
+        await OpenFileFromPathAsync(filePath, pane);
+
+        var editor = GetEditorForPane(ResolveEditorPaneForOpen(pane));
+        var document = editor?.Document;
+        if (document is null)
+        {
+            SetAtlasStatus($"'{Path.GetFileName(filePath)}' could not be shown in the editor.");
+            return;
+        }
+
+        var encoding = GetLspClientForFile(filePath, "textDocument/documentSymbol")?.PositionEncoding ?? "utf-16";
+        var offset = LspPath.OffsetFromLspPosition(document, symbol.Line, symbol.Character, encoding);
+        editor!.TextArea.Caret.Offset = Math.Clamp(offset, 0, document.TextLength);
+        editor.TextArea.Caret.BringCaretToView();
+        editor.Focus();
+    }
+
+    private string? FindAtlasContainingFile(AtlasNode node)
+    {
+        if (_atlasGraph is null) return null;
+
+        var current = node;
+        for (var guard = 0; guard < 32; guard++)
+        {
+            if (current.Kind == AtlasNodeKind.File) return current.Id;
+            if (string.IsNullOrEmpty(current.ParentId)) return null;
+            if (!_atlasGraph.TryGetNode(current.ParentId, out var parent)) return null;
+            current = parent;
+        }
+
+        return null;
+    }
+
+    private async Task LoadAtlasSymbolsAsync(AtlasNode node, bool expandInGraph = true)
+    {
+        if (_atlasGraph is null || _atlasView is null) return;
+        if (string.IsNullOrWhiteSpace(node.FullPath)) return;
+
+        if (_atlasGraph.GetChildren(node.Id).Count > 0)
+        {
+            if (expandInGraph)
+                ToggleAtlasExpansion(node.Id);
+            RefreshAtlasSymbolList(node);
+            return;
+        }
+
+        if (_atlasSymbolsRequested.Contains(node.Id))
+        {
+            SetAtlasStatus($"No language server reported symbols for {node.Label}.");
+            return;
+        }
+
+        if (!File.Exists(node.FullPath))
+        {
+            SetAtlasStatus($"'{node.Label}' is no longer on disk. Refreshing the map.");
+            NotifyAtlasPathChanged(node.FullPath, WatcherChangeTypes.Deleted, null);
+            return;
+        }
+
+        _atlasSymbolCancellation?.Cancel();
+        _atlasSymbolCancellation?.Dispose();
+        _atlasSymbolCancellation = new CancellationTokenSource();
+        var cancellation = _atlasSymbolCancellation;
+        var fileId = node.Id;
+        var filePath = node.FullPath;
+        SetAtlasStatus($"Reading symbols for {node.Label}...");
+
+        try
+        {
+            var result = await FetchAtlasSymbolsAsync(filePath, cancellation.Token).ConfigureAwait(true);
+            if (cancellation.IsCancellationRequested) return;
+
+            if (result.Symbols is null || result.Symbols.Count == 0)
+            {
+                _atlasSymbolsRequested.Add(fileId);
+                _atlasView.SetSymbolsUnavailable(fileId);
+                RefreshAtlasSymbolList(node);
+                SetAtlasStatus($"No symbols for {node.Label}: {result.Failure ?? "nothing was reported for this file"}.");
+                return;
+            }
+
+            var added = AddAtlasSymbols(fileId, filePath, result.Symbols, result.Provenance);
+            if (expandInGraph)
+            {
+                _atlasExpanded.Add(fileId);
+                _atlasView.SetExpanded(_atlasExpanded);
+            }
+
+            _atlasView.RefreshLayout();
+            UpdateAtlasOverview();
+            RefreshAtlasSymbolList(_atlasSelectedNode);
+            SetAtlasStatus($"{added} symbols for {node.Label} from the {AtlasSymbolSourceName(result.Provenance)}.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas symbol load failed for '{node.FullPath}'", ex);
+            SetAtlasStatus($"Symbols for {node.Label} could not be read.");
+        }
+    }
+
+    private int AddAtlasSymbols(string parentId, string filePath, IReadOnlyList<AtlasParsedSymbol> symbols, AtlasProvenance provenance)
+    {
+        if (_atlasGraph is null) return 0;
+
+        return AddAtlasSymbolNodes(parentId, filePath, symbols, string.Empty, provenance);
+    }
+
+    private int AddAtlasSymbolNodes(string parentId, string filePath, IReadOnlyList<AtlasParsedSymbol> symbols, string prefix, AtlasProvenance provenance)
+    {
+        if (_atlasGraph is null) return 0;
+
+        var added = 0;
+        for (var index = 0; index < symbols.Count; index++)
+        {
+            var symbol = symbols[index];
+            var symbolPath = prefix.Length == 0
+                ? $"{index}:{symbol.Name}"
+                : $"{prefix}/{index}:{symbol.Name}";
+            var id = AtlasIds.Symbol(filePath, symbolPath);
+            _atlasGraph.UpsertNode(new AtlasNode(
+                id,
+                AtlasNodeKind.Symbol,
+                symbol.Name,
+                filePath,
+                parentId,
+                SymbolKind: symbol.Kind,
+                Line: symbol.SelectionRange.StartLine,
+                Character: symbol.SelectionRange.StartCharacter,
+                EndLine: symbol.Range.EndLine,
+                EndCharacter: symbol.Range.EndCharacter,
+                Provenance: provenance));
+            added++;
+
+            if (symbol.Children.Count > 0)
+                added += AddAtlasSymbolNodes(id, filePath, symbol.Children, symbolPath, provenance);
+        }
+
+        return added;
+    }
+
+    private async Task<AtlasSymbolResult> FetchAtlasSymbolsAsync(string filePath, CancellationToken cancellationToken)
+    {
+        var analyzed = await TryAnalyzeAtlasSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
+        if (analyzed.Symbols is { Count: > 0 }) return analyzed;
+
+        var languageServer = await FetchAtlasLanguageServerSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
+        if (languageServer.Symbols is { Count: > 0 }) return languageServer;
+
+        return new AtlasSymbolResult(null, analyzed.Failure ?? languageServer.Failure, AtlasProvenance.Analyzer);
+    }
+
+    private async Task<AtlasSymbolResult> TryAnalyzeAtlasSymbolsAsync(string filePath, CancellationToken cancellationToken)
+    {
+        var rules = GetLanguageExtension(filePath)?.LangRules;
+        if (rules is null || !rules.HasSymbolAnalyzer)
+            return new AtlasSymbolResult(null, null, AtlasProvenance.Analyzer);
+
+        string text;
+        try
+        {
+            if (new FileInfo(filePath).Length > MaximumAtlasSymbolFileLength)
+                return new AtlasSymbolResult(null, "the file is too large to analyze symbols for", AtlasProvenance.Analyzer);
+            text = await File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas could not read '{filePath}' for symbol analysis", ex);
+            return new AtlasSymbolResult(null, "the file could not be read", AtlasProvenance.Analyzer);
+        }
+
+        var encoding = (LspEnabled ? GetLspClientForFile(filePath, "textDocument/documentSymbol")?.PositionEncoding : null) ?? "utf-16";
+        try
+        {
+            var symbols = await Task.Run(
+                () => AtlasSymbolParser.FromAnalyzer(
+                    rules.AnalyzeSymbols(text),
+                    offset => LspPath.OffsetToLspPosition(text, offset, encoding),
+                    text.Length),
+                cancellationToken).ConfigureAwait(true);
+            return symbols.Count == 0
+                ? new AtlasSymbolResult(null, "the syntax analyzer found no symbols", AtlasProvenance.Analyzer)
+                : new AtlasSymbolResult(symbols, null, AtlasProvenance.Analyzer);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas symbol analysis failed for '{filePath}'", ex);
+            return new AtlasSymbolResult(null, "the syntax analyzer failed", AtlasProvenance.Analyzer);
+        }
+    }
+
+    private async Task<AtlasSymbolResult> FetchAtlasLanguageServerSymbolsAsync(string filePath, CancellationToken cancellationToken)
+    {
+        if (!LspEnabled) return new AtlasSymbolResult(null, "language services are disabled", AtlasProvenance.LanguageServer);
+
+        var client = GetLspClientForFile(filePath, "textDocument/documentSymbol");
+        if (client is null) return new AtlasSymbolResult(null, "no language server is running for this file type", AtlasProvenance.LanguageServer);
+
+        var wasOpen = IsLspDocumentOpen(filePath);
+        try
+        {
+            if (!wasOpen)
+            {
+                if (new FileInfo(filePath).Length > MaximumAtlasSymbolFileLength)
+                    return new AtlasSymbolResult(null, "the file is too large to read symbols for", AtlasProvenance.LanguageServer);
+
+                var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
+                if (text is null) return new AtlasSymbolResult(null, "the file could not be read", AtlasProvenance.LanguageServer);
+                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+            }
+
+            var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["textDocument"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["uri"] = FilePathToUri(filePath) }
+            };
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var response = await client.SendRequestAsync("textDocument/documentSymbol", parameters, timeout.Token).ConfigureAwait(false);
+            if (response is null || response.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                return new AtlasSymbolResult(null, "the language server returned no symbols", AtlasProvenance.LanguageServer);
+
+            var symbols = AtlasSymbolParser.Parse(response.Value);
+            return symbols.Count == 0
+                ? new AtlasSymbolResult(null, "the language server returned no symbols", AtlasProvenance.LanguageServer)
+                : new AtlasSymbolResult(symbols, null, AtlasProvenance.LanguageServer);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas could not read symbols for '{filePath}'", ex);
+            return new AtlasSymbolResult(null, "the language server request did not complete", AtlasProvenance.LanguageServer);
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                try { await LspNotifyDidCloseAsync(filePath).ConfigureAwait(false); }
+                catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
+            }
+        }
+    }
+
+    private void InvalidateAtlasProject()
+    {
+        _atlasIndexGeneration++;
+        _atlasIndexCancellation?.Cancel();
+        _atlasGraph = null;
+        _atlasProjectRoot = null;
+        AtlasProjectName = string.Empty;
+        AtlasProjectPath = string.Empty;
+        SetAtlasIndexing(false);
+        AtlasIndexProgressText = string.Empty;
+        _atlasStructureDirty = false;
+        _atlasPendingPaths.Clear();
+        _atlasExpanded.Clear();
+        _atlasSymbolsRequested.Clear();
+        _atlasView?.SetGraph(null, null);
+        UpdateAtlasSelectionText(null);
+        UpdateAtlasOverview();
+        UpdateAtlasEmptyState();
+        SetAtlasStatus("Open a folder to build its project map.");
+
+        if (!string.IsNullOrWhiteSpace(_currentFolderPath) && IsAtlasPageVisible)
+            UpdateAtlasProject(force: true);
+    }
+
+    private void NotifyAtlasPathChanged(string fullPath, WatcherChangeTypes changeType, string? oldFullPath)
+    {
+        if (!_atlasPageInitialized || _atlasGraph is null || _atlasProjectRoot is null) return;
+        if (changeType is not (WatcherChangeTypes.Created or WatcherChangeTypes.Deleted or WatcherChangeTypes.Renamed)) return;
+        if (!IsPathInsideDirectory(fullPath, _atlasProjectRoot)) return;
+
+        _atlasPendingPaths.Add(fullPath);
+        if (!string.IsNullOrWhiteSpace(oldFullPath) && IsPathInsideDirectory(oldFullPath, _atlasProjectRoot))
+            _atlasPendingPaths.Add(oldFullPath);
+
+        if (_atlasPendingPaths.Count > MaximumQueuedAtlasPaths)
+        {
+            _atlasPendingPaths.Clear();
+            _atlasStructureDirty = true;
+        }
+
+        _atlasRefreshTimer ??= CreateAtlasRefreshTimer();
+        _atlasRefreshTimer.Stop();
+        _atlasRefreshTimer.Start();
+    }
+
+    private DispatcherTimer CreateAtlasRefreshTimer()
+    {
+        var timer = new DispatcherTimer { Interval = AtlasRefreshDelay };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            _ = ApplyAtlasStructureChangesAsync();
+        };
+        return timer;
+    }
+
+    private async Task ApplyAtlasStructureChangesAsync()
+    {
+        if (_atlasGraph is null || _atlasView is null || string.IsNullOrWhiteSpace(_atlasProjectRoot)) return;
+
+        var root = _atlasProjectRoot;
+        var knownDirectories = new HashSet<string>(FileSystemPaths.Comparer);
+        if (_atlasGraph is not null)
+            foreach (var node in _atlasGraph.Nodes.Values)
+                if (node.Kind == AtlasNodeKind.Folder && !string.IsNullOrEmpty(node.FullPath))
+                    knownDirectories.Add(node.FullPath);
+
+        var seeds = new HashSet<string>(FileSystemPaths.Comparer);
+        if (_atlasStructureDirty)
+        {
+            seeds.Add(root);
+            _atlasStructureDirty = false;
+        }
+        else
+        {
+            foreach (var path in _atlasPendingPaths)
+            {
+                var directory = Path.GetDirectoryName(path);
+                if (string.IsNullOrEmpty(directory) || !IsPathInsideDirectory(directory, root)) continue;
+                var ancestor = FindNearestAtlasDirectory(directory, root);
+                if (ancestor is null || string.IsNullOrEmpty(ancestor.FullPath))
+                {
+                    seeds.Add(root);
+                    continue;
+                }
+
+                seeds.Add(ancestor.FullPath);
+            }
+        }
+
+        _atlasPendingPaths.Clear();
+        if (seeds.Count == 0) return;
+
+        var generation = _atlasIndexGeneration;
+        try
+        {
+            var rules = await Task.Run(() => SearchIgnoreRules.Load(root)).ConfigureAwait(true);
+            var listings = await AtlasProjectIndexer
+                .ReadSubtreesAsync(seeds, knownDirectories, rules, AtlasIndexDefaults, MaximumAtlasIncrementalDirectories, CancellationToken.None)
+                .ConfigureAwait(true);
+            if (generation != _atlasIndexGeneration || _atlasGraph is null) return;
+
+            if (listings is null)
+            {
+                _ = IndexAtlasProjectAsync(root);
+                return;
+            }
+
+            var added = 0;
+            var removed = 0;
+            foreach (var listing in listings)
+            {
+                var directoryId = AtlasIds.Directory(listing.DirectoryPath);
+                if (!_atlasGraph.TryGetNode(directoryId, out var directoryNode)) continue;
+                var update = AtlasProjectIndexer.ApplyListing(_atlasGraph, listing, directoryId, directoryNode.Depth + 1);
+                added += update.Added;
+                removed += update.Removed;
+            }
+
+            foreach (var fileId in _atlasSymbolsRequested.ToArray())
+                if (!_atlasGraph.TryGetNode(fileId, out _))
+                    _atlasSymbolsRequested.Remove(fileId);
+
+            _atlasView.RefreshLayout();
+            UpdateAtlasOverview();
+            UpdateAtlasEmptyState();
+            if (added > 0 || removed > 0)
+                SetAtlasStatus($"Map updated: {added} nodes added, {removed} removed.");
+
+            if (_atlasSelectedNode is not null && !_atlasGraph.TryGetNode(_atlasSelectedNode.Id, out _))
+                _atlasView.Select(null);
+            else
+                UpdateAtlasSelectionText(_atlasSelectedNode);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Atlas incremental refresh failed", ex);
+        }
+    }
+
+    private AtlasNode? FindNearestAtlasDirectory(string path, string root)
+    {
+        if (_atlasGraph is null) return null;
+
+        var current = path;
+        for (var guard = 0; guard < 64; guard++)
+        {
+            if (string.IsNullOrEmpty(current) || !IsPathInsideDirectory(current, root)) break;
+            if (_atlasGraph.TryGetNode(AtlasIds.Directory(current), out var node) && node.Kind == AtlasNodeKind.Folder)
+                return node;
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.Ordinal)) break;
+            current = parent;
+        }
+
+        return _atlasGraph.TryGetNode(AtlasIds.Directory(root), out var rootNode) ? rootNode : null;
+    }
+
+    private void UpdateAtlasSelectionText(AtlasNode? node)
+    {
+        _atlasSelectedNode = node;
+        if (node is null)
+        {
+            IsAtlasSelectionVisible = false;
+            IsAtlasSelectionOpenable = false;
+            AtlasSelectionTitle = string.Empty;
+            AtlasSelectionSubtitle = string.Empty;
+            AtlasSelectionDetail = string.Empty;
+            RefreshAtlasSymbolList(null);
+            return;
+        }
+
+        IsAtlasSelectionVisible = true;
+        IsAtlasSelectionOpenable = node.Kind is AtlasNodeKind.File or AtlasNodeKind.Symbol;
+        AtlasSelectionTitle = node.Label;
+        var relative = RelativeAtlasPath(node.FullPath);
+        AtlasSelectionSubtitle = node.Kind switch
+        {
+            AtlasNodeKind.Folder => string.IsNullOrEmpty(relative) ? "Folder" : relative,
+            AtlasNodeKind.File => string.IsNullOrEmpty(relative) ? "File" : relative,
+            _ => $"{AtlasSymbolKinds.Label(node.SymbolKind)} - {relative}"
+        };
+
+        AtlasSelectionDetail = node.Kind switch
+        {
+            AtlasNodeKind.Symbol =>
+                $"Line {node.Line + 1}, column {node.Character + 1}. Detected by the {AtlasSymbolSourceName(node.Provenance)}.",
+            _ => DescribeAtlasContainer(node)
+        };
+
+        RefreshAtlasSymbolList(node);
+    }
+
+    private void RefreshAtlasSymbolList(AtlasNode? node)
+    {
+        AtlasSymbolList.Clear();
+
+        if (node is null || node.Kind != AtlasNodeKind.File || _atlasGraph is null)
+        {
+            IsAtlasSymbolListVisible = false;
+            IsAtlasSymbolListCountVisible = false;
+            AtlasSymbolListStatus = string.Empty;
+            AtlasSymbolListCount = string.Empty;
+            return;
+        }
+
+        IsAtlasSymbolListVisible = true;
+        var symbols = _atlasGraph.GetChildren(node.Id).Where(child => child.Kind == AtlasNodeKind.Symbol).ToList();
+        if (symbols.Count > 0)
+        {
+            var shown = symbols.Take(MaximumAtlasSidebarSymbols).ToList();
+            foreach (var symbol in shown)
+            {
+                var kind = AtlasSymbolKinds.Label(symbol.SymbolKind);
+                AtlasSymbolList.Add(new AtlasSidebarSymbol(
+                    symbol.Label,
+                    kind,
+                    AtlasSymbolKinds.Glyph(symbol.SymbolKind),
+                    $"{kind} at line {symbol.Line + 1}",
+                    symbol.Id));
+            }
+
+            var source = AtlasSymbolSourceName(symbols[0].Provenance);
+            IsAtlasSymbolListCountVisible = true;
+            AtlasSymbolListCount = symbols.Count.ToString("N0");
+            AtlasSymbolListStatus = symbols.Count > shown.Count
+                ? $"Showing {shown.Count:N0} of {symbols.Count:N0} symbols from the {source}."
+                : $"From the {source}.";
+            return;
+        }
+
+        IsAtlasSymbolListCountVisible = false;
+        AtlasSymbolListCount = string.Empty;
+
+        if (_atlasSymbolsRequested.Contains(node.Id))
+        {
+            AtlasSymbolListStatus = "No symbols were found for this file.";
+            return;
+        }
+
+        AtlasSymbolListStatus = "Loading symbols...";
+        _ = LoadAtlasSymbolsAsync(node, expandInGraph: false);
+    }
+
+    private void AtlasSidebarSymbol_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<AtlasSidebarSymbol>(sender) is not { } row) return;
+        if (_atlasGraph is null || !_atlasGraph.TryGetNode(row.NodeId, out var node)) return;
+
+        NavigateToAtlasSymbol(node);
+    }
+
+    private string DescribeAtlasContainer(AtlasNode node)
+    {
+        if (_atlasGraph is null) return node.Kind == AtlasNodeKind.Folder ? "Folder" : "File";
+
+        var children = _atlasGraph.GetChildren(node.Id);
+        var folders = children.Count(child => child.Kind == AtlasNodeKind.Folder);
+        var files = children.Count(child => child.Kind == AtlasNodeKind.File);
+        var symbols = children.Count(child => child.Kind == AtlasNodeKind.Symbol);
+
+        var parts = new List<string>();
+        if (folders > 0) parts.Add($"{folders} {(folders == 1 ? "folder" : "folders")}");
+        if (files > 0) parts.Add($"{files} {(files == 1 ? "file" : "files")}");
+        if (symbols > 0) parts.Add($"{symbols} {(symbols == 1 ? "symbol" : "symbols")}");
+        var summary = parts.Count == 0 ? "Nothing inside this folder" : string.Join(", ", parts);
+
+        if (node.Kind == AtlasNodeKind.Folder)
+            return $"{summary}. Structure inferred from the folder layout.";
+
+        if (symbols > 0)
+        {
+            var provenance = children.First(child => child.Kind == AtlasNodeKind.Symbol).Provenance;
+            return $"{summary}. Detected by the {AtlasSymbolSourceName(provenance)}.";
+        }
+
+        return $"{summary}. Click the dot to load its symbols.";
+    }
+
+    private string RelativeAtlasPath(string? fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath) || string.IsNullOrWhiteSpace(_atlasProjectRoot)) return string.Empty;
+        try
+        {
+            return Path.GetRelativePath(_atlasProjectRoot, fullPath);
+        }
+        catch
+        {
+            return fullPath;
+        }
+    }
+
+    private void SetAtlasStatus(string text)
+    {
+        if (string.Equals(_atlasStatusText, text, StringComparison.Ordinal)) return;
+        _atlasStatusText = text;
+        OnPropertyChanged(nameof(AtlasStatusText));
+    }
+
+    private void AtlasRefreshButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_currentFolderPath))
+        {
+            SetAtlasStatus("Open a folder to build its project map.");
+            return;
+        }
+
+        UpdateAtlasProject(force: true);
+    }
+
+    private void AtlasFitButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.FitToView();
+
+    private void AtlasZoomInButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.ZoomIn();
+
+    private void AtlasZoomOutButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.ZoomOut();
+
+    private void AtlasCollapseAllButton_OnClick(object? sender, RoutedEventArgs e) => CollapseAtlasMap();
+
+    private void CollapseAtlasMap()
+    {
+        if (_atlasView is null) return;
+        _atlasView.CollapseAll();
+        _atlasExpanded.Clear();
+        if (_atlasProjectRoot is not null)
+            _atlasExpanded.Add(AtlasIds.Directory(_atlasProjectRoot));
+        SetAtlasStatus("Collapsed to the project root.");
+    }
+
+    private void AtlasFilterTextBox_OnTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (sender is not TextBox box) return;
+        ApplyAtlasFilter(box.Text);
+    }
+
+    private void ApplyAtlasFilter(string? text)
+    {
+        if (_atlasView is null) return;
+
+        var matches = _atlasView.ApplyFilter(text);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            SetAtlasStatus(DescribeAtlasContents());
+            return;
+        }
+
+        SetAtlasStatus(matches == 0
+            ? "No nodes match that filter."
+            : $"{matches} {(matches == 1 ? "node matches" : "nodes match")} that filter.");
+    }
+
+    private async void AtlasRevealButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (ActiveEditorTab is not { IsUntitled: false } tab || string.IsNullOrWhiteSpace(tab.Path))
+        {
+            SetAtlasStatus("Open a file to reveal it in the map.");
+            return;
+        }
+
+        await RevealInAtlasAsync(tab.Path);
+    }
+
+    private void ShowInAtlasMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
+        if (string.IsNullOrWhiteSpace(item.FullPath)) return;
+
+        _ = RevealInAtlasAsync(item.FullPath);
+    }
+
+    private async Task RevealInAtlasAsync(string path)
+    {
+        NavigateTo(AppPage.Atlas);
+
+        var root = _currentFolderPath;
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            SetAtlasStatus("Open a folder to build its project map.");
+            return;
+        }
+
+        if (_atlasGraph is null)
+            await IndexAtlasProjectAsync(root);
+
+        if (RevealAtlasPath(path)) return;
+        SetAtlasStatus($"{Path.GetFileName(path)} is not part of the open folder.");
+    }
+
+    private bool RevealAtlasPath(string path)
+    {
+        if (_atlasGraph is null || _atlasView is null) return false;
+        if (!_atlasGraph.TryGetNode(AtlasIds.File(path), out var node) &&
+            !_atlasGraph.TryGetNode(AtlasIds.Directory(path), out node))
+            return false;
+
+        ExpandAtlasAncestors(node);
+        _atlasView.SetExpanded(_atlasExpanded);
+        _atlasView.Select(node.Id);
+        _atlasView.CenterOn(node.Id);
+        UpdateAtlasSelectionText(node);
+        SetAtlasStatus($"Revealed {node.Label} in the map.");
+        return true;
+    }
+
+    private void ExpandAtlasAncestors(AtlasNode node)
+    {
+        var current = node;
+        for (var guard = 0; guard < 64; guard++)
+        {
+            if (_atlasGraph is null || string.IsNullOrEmpty(current.ParentId)) return;
+            if (!_atlasGraph.TryGetNode(current.ParentId, out var parent)) return;
+            _atlasExpanded.Add(parent.Id);
+            current = parent;
+        }
+    }
+
+    private void RefreshAtlasExtensionIcons()
+    {
+        LoadedExtension[] snapshot;
+        lock (LoadedExtensionsLock) snapshot = LoadedExtensions.ToArray();
+        _atlasExtensionIcons = SmartFileIcons.BuildExtensionIcons(snapshot);
+    }
+
+    private string ResolveAtlasIcon(AtlasNode node)
+    {
+        if (node.Kind == AtlasNodeKind.Symbol) return string.Empty;
+        if (string.IsNullOrEmpty(node.FullPath) || string.IsNullOrWhiteSpace(_atlasProjectRoot)) return string.Empty;
+
+        try
+        {
+            return SmartFileIcons.ResolveIcon(
+                node.Label,
+                node.FullPath,
+                node.Kind == AtlasNodeKind.Folder,
+                _atlasProjectRoot,
+                _atlasExtensionIcons);
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas could not resolve an icon for '{node.FullPath}'", ex);
+            return string.Empty;
+        }
+    }
+
+    private void UpdateAtlasOverview()
+    {
+        var graph = _atlasGraph;
+        AtlasOverviewFiles = (graph?.FileCount ?? 0).ToString();
+        AtlasOverviewFolders = (graph?.FolderCount ?? 0).ToString();
+        AtlasOverviewSymbols = (graph?.SymbolCount ?? 0).ToString();
+        AtlasOverviewConnections = (graph is null ? 0 : graph.Edges.Count()).ToString();
+
+        OnPropertyChanged(nameof(AtlasOverviewFiles));
+        OnPropertyChanged(nameof(AtlasOverviewFolders));
+        OnPropertyChanged(nameof(AtlasOverviewSymbols));
+        OnPropertyChanged(nameof(AtlasOverviewConnections));
+    }
+
+    private void UpdateAtlasEmptyState() =>
+        IsAtlasEmptyStateVisible = _atlasGraph is null || _atlasGraph.NodeCount <= 1;
+
+    private void SetAtlasIndexing(bool value)
+    {
+        if (_atlasIndexInProgress == value) return;
+        _atlasIndexInProgress = value;
+        OnPropertyChanged(nameof(IsAtlasIndexing));
+        OnPropertyChanged(nameof(AtlasEmptyStateTitle));
+        OnPropertyChanged(nameof(AtlasEmptyStateDetail));
+    }
+
+    private void ReportAtlasIndexProgress(AtlasIndexProgress progress)
+    {
+        if (!_atlasIndexInProgress) return;
+        var files = progress.Files == 1 ? "1 file" : $"{progress.Files:N0} files";
+        var folders = progress.Folders == 1 ? "1 folder" : $"{progress.Folders:N0} folders";
+        AtlasIndexProgressText = $"{files} in {folders} so far";
+    }
+
+    private static double NormalizeAtlasSidebarWidth(double value) =>
+        double.IsFinite(value)
+            ? Math.Clamp(value, MinAtlasSidebarWidth, MaxAtlasSidebarWidth)
+            : AppSettings.DefaultAtlasSidebarWidth;
+
+    private void AtlasSidebarSplitter_OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not InputElement element) return;
+        if (!e.GetCurrentPoint(element).Properties.IsLeftButtonPressed) return;
+
+        _isResizingAtlasSidebar = true;
+        _atlasSidebarDragStartPointerX = e.GetPosition(this).X;
+        _atlasSidebarDragStartWidth = AtlasSidebarWidth;
+        e.Pointer.Capture(element);
+        e.Handled = true;
+    }
+
+    private void AtlasSidebarSplitter_OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_isResizingAtlasSidebar) return;
+
+        var deltaX = _atlasSidebarDragStartPointerX - e.GetPosition(this).X;
+        AtlasSidebarWidth = _atlasSidebarDragStartWidth + deltaX;
+        e.Handled = true;
+    }
+
+    private void AtlasSidebarSplitter_OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_isResizingAtlasSidebar) return;
+
+        _isResizingAtlasSidebar = false;
+        e.Pointer.Capture(null);
+        SaveSettings(immediate: true);
+        e.Handled = true;
+    }
+
+    private void AtlasSidebarSplitter_OnPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!_isResizingAtlasSidebar) return;
+
+        _isResizingAtlasSidebar = false;
+        SaveSettings(immediate: true);
+    }
+
+    private void AtlasSidebarSplitter_OnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        AtlasSidebarWidth = AppSettings.DefaultAtlasSidebarWidth;
+        e.Handled = true;
+    }
+
+    private void ArmAtlasActiveFileReveal()
+    {
+        if (!_atlasRevealActiveFileOnOpen) return;
+        if (ActiveEditorTab?.Path is not { Length: > 0 } path) return;
+
+        _atlasRevealPending = true;
+        if (_atlasGraph is not null && RevealAtlasPath(path))
+            _atlasRevealPending = false;
+    }
+
+    private void ApplyPendingAtlasActiveFileReveal()
+    {
+        if (!_atlasRevealPending) return;
+
+        _atlasRevealPending = false;
+        if (!_atlasRevealActiveFileOnOpen || _atlasGraph is null) return;
+        if (ActiveEditorTab?.Path is not { Length: > 0 } path) return;
+
+        RevealAtlasPath(path);
+    }
+
+    private void ExpandAtlasMap()
+    {
+        if (_atlasGraph is null || _atlasView is null) return;
+
+        foreach (var node in _atlasGraph.Nodes.Values)
+            if (node.Kind == AtlasNodeKind.Folder)
+                _atlasExpanded.Add(node.Id);
+
+        _atlasView.SetExpanded(_atlasExpanded);
+        SetAtlasStatus($"Expanded {_atlasGraph.FolderCount:N0} folders in the map.");
+    }
+
+    private async Task RevealAtlasActiveFolderAsync()
+    {
+        if (ActiveEditorTab?.Path is not { Length: > 0 } path)
+        {
+            SetAtlasStatus("Open a file to reveal its folder in the map.");
+            return;
+        }
+
+        var directory = Path.GetDirectoryName(path);
+        await RevealInAtlasAsync(string.IsNullOrWhiteSpace(directory) ? path : directory);
+    }
+
+    private async void EditorShowInAtlasMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_currentFilePath is not { Length: > 0 } path)
+        {
+            SetAtlasStatus("Open a file to reveal it in the map.");
+            return;
+        }
+
+        await RevealInAtlasAsync(path);
+    }
+
+    private void EnsureEditorShowInAtlasMenuItem(ContextMenu menu)
+    {
+        if (menu.Items.OfType<MenuItem>().Any(item => string.Equals(item.Name, EditorShowInAtlasMenuItemName, StringComparison.Ordinal)))
+            return;
+
+        var item = new MenuItem
+        {
+            Name = EditorShowInAtlasMenuItemName,
+            Header = "Show in Atlas",
+            IsEnabled = IsFolderOpen && !string.IsNullOrWhiteSpace(_currentFilePath)
+        };
+        item.Click += EditorShowInAtlasMenuItem_OnClick;
+
+        var anchor = menu.Items.OfType<MenuItem>().FirstOrDefault(existing =>
+            (existing.Name ?? string.Empty).EndsWith("DocumentSymbolsMenuItem", StringComparison.Ordinal));
+        if (anchor is null)
+            menu.Items.Add(item);
+        else
+            menu.Items.Insert(menu.Items.IndexOf(anchor) + 1, item);
+    }
+
+    private void EnsureTabShowInAtlasMenuItem(ContextMenu menu)
+    {
+        if (menu.Items.OfType<MenuItem>().Any(item => string.Equals(item.Name, TabShowInAtlasMenuItemName, StringComparison.Ordinal)))
+            return;
+
+        var item = new MenuItem
+        {
+            Name = TabShowInAtlasMenuItemName,
+            Header = "Show in Atlas",
+            IsEnabled = menu.DataContext is EditorTab { Path: { Length: > 0 } }
+        };
+        item.Click += (_, _) =>
+        {
+            if (menu.DataContext is EditorTab { Path: { Length: > 0 } path })
+                _ = RevealInAtlasAsync(path);
+            else
+                SetAtlasStatus("This tab has no file on disk to show in the map.");
+        };
+
+        var anchor = menu.Items.OfType<MenuItem>().FirstOrDefault(existing =>
+            string.Equals(existing.Header?.ToString(), "Open to the Side", StringComparison.Ordinal));
+        if (anchor is null)
+            menu.Items.Add(item);
+        else
+            menu.Items.Insert(menu.Items.IndexOf(anchor) + 1, item);
+    }
+
+    private string DescribeAtlasContents()
+    {
+        if (_atlasGraph is null) return "Open a folder to build its project map.";
+
+        var parts = new List<string>
+        {
+            $"{_atlasGraph.FileCount} files",
+            $"{_atlasGraph.FolderCount} folders"
+        };
+        if (_atlasGraph.SymbolCount > 0) parts.Add($"{_atlasGraph.SymbolCount} symbols");
+        return string.Join(" - ", parts);
+    }
+
+    private void AtlasOpenSelectionButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_atlasSelectedNode is null) return;
+        AtlasView_OnNodeActivated(_atlasSelectedNode);
+    }
+
+    private async void AtlasOpenFolderButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Open Folder",
+            AllowMultiple = false
+        });
+
+        var path = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
+
+        await OpenFolderFromPathAsync(path);
+        NavigateTo(AppPage.Atlas);
+    }
+
+    private static Color ResolveAtlasColor(IBrush brush, Color fallback) =>
+        brush is ISolidColorBrush solid ? solid.Color : fallback;
+
+    private static T? FindAtlasDescendant<T>(Control root, string name) where T : Control
+    {
+        if (root is T match && string.Equals(match.Name, name, StringComparison.Ordinal)) return match;
+        foreach (var descendant in root.GetLogicalDescendants())
+            if (descendant is T candidate && string.Equals(candidate.Name, name, StringComparison.Ordinal))
+                return candidate;
+        return null;
+    }
+
+    private readonly record struct AtlasSymbolResult(IReadOnlyList<AtlasParsedSymbol>? Symbols, string? Failure, AtlasProvenance Provenance);
+
+    private static string AtlasSymbolSourceName(AtlasProvenance provenance) =>
+        provenance == AtlasProvenance.Analyzer ? "syntax analyzer" : "language server";
+}

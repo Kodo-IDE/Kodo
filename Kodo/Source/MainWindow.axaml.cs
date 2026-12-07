@@ -1185,6 +1185,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _terminalPanelHeight = TerminalShellSupport.NormalizeTerminalPanelHeight(settings.TerminalPanelHeight);
         _terminalSidebarWidth = TerminalShellSupport.NormalizeTerminalSidebarWidth(settings.TerminalSidebarWidth);
         _explorerPanelWidth = NormalizeExplorerPanelWidth(settings.ExplorerPanelWidth);
+        _atlasSidebarWidth = NormalizeAtlasSidebarWidth(settings.AtlasSidebarWidth);
+        _atlasShowTips = settings.AtlasShowTips;
+        _atlasShowGrid = settings.AtlasShowGrid;
+        _atlasRevealActiveFileOnOpen = settings.AtlasRevealActiveFileOnOpen;
+        _atlasAutoExpandDepth = Math.Clamp(settings.AtlasAutoExpandDepth, 0, MaximumAtlasAutoExpandDepth);
         _commandPaletteWidth = NormalizeCommandPaletteWidth(settings.CommandPaletteWidth);
         _userCountry = string.IsNullOrWhiteSpace(settings.UserCountry)
             ? DetectCountryCode()
@@ -2403,6 +2408,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private static readonly string[] EditorPageVisibilityDependents =
     [
         nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive),
+        nameof(IsTerminalPanelVisible),
         nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible),
         nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor),
         nameof(IsPrimaryPaneImagePreviewVisible), nameof(IsSecondaryPaneImagePreviewVisible),
@@ -2759,7 +2765,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsEditorPageVisible => !IsHomePageVisible && !IsSettingsPageVisible && !IsExtensionsPageVisible && !IsAtlasPageVisible && !IsTutorialPageVisible && !IsWhatsNewPageVisible;
 
-    public bool IsHomeOrEditorPageVisible => IsHomePageVisible || IsEditorPageVisible;
+    public bool IsHomeOrEditorPageVisible => IsHomePageVisible || IsEditorPageVisible || IsAtlasPageVisible;
 
     public bool HasDocumentOpen => _currentFilePath is not null || _hasUntitledDocument;
 
@@ -5458,7 +5464,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         : "Home";
     public bool IsTerminalSupported => _isTerminalSupported;
 
-    public bool IsTerminalPanelVisible => IsTerminalVisible && IsTerminalSupported;
+    public bool IsTerminalPanelVisible => IsTerminalVisible && IsTerminalSupported && !IsAtlasPageVisible;
 
     public bool HasActiveTerminal => ActiveTerminalSession is not null;
     public bool HasTerminalSessions => TerminalSessions.Count > 0;
@@ -6988,6 +6994,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             TerminalPanelHeight = TerminalPanelHeight,
             TerminalSidebarWidth = TerminalSidebarWidth,
             ExplorerPanelWidth = ExplorerPanelWidth,
+            AtlasSidebarWidth = AtlasSidebarWidth,
+            AtlasShowTips = IsAtlasTipsVisible,
+            AtlasShowGrid = IsAtlasGridVisible,
+            AtlasRevealActiveFileOnOpen = RevealAtlasActiveFileOnOpen,
+            AtlasAutoExpandDepth = AtlasAutoExpandDepthIndex,
             CommandPaletteWidth = CommandPaletteWidth,
             HasCompletedTutorial = _hasCompletedTutorial,
             AccentColorMode = _accentColorMode,
@@ -7539,6 +7550,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         using var loading = BeginAppLoading($"Opening {Path.GetFileName(path)}");
         SmartFileIcons.InvalidateWorkspace(path);
         _currentFolderPath = path;
+        InvalidateAtlasProject();
         _searchFileCache = null;
         InvalidateLspResolutionCaches();
         InvalidateDotnetProjectCache();
@@ -7564,6 +7576,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DisposeProjectFolderWatcher();
         SmartFileIcons.InvalidateWorkspace(_currentFolderPath);
         _currentFolderPath = null;
+        InvalidateAtlasProject();
         BookmarkService.LoadForWorkspace(null);
         RefreshBookmarksList();
         InvalidateBookmarkMargins();
@@ -8539,7 +8552,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (newTutorial)
             BuildLazyPage("TutorialPageHost", "TutorialPageTemplate", ref _tutorialPageBuilt, ref _tutorialPageRoot);
         if (newAtlas)
+        {
             BuildLazyPage("AtlasPageHost", "AtlasPageTemplate", ref _atlasPageBuilt, ref _atlasPageRoot);
+            EnsureAtlasPage();
+        }
 
         _isHomePageVisible = newHome;
         _isSettingsPageVisible = newSettings;
@@ -8565,7 +8581,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (shownPage is not null && this.FindControl<Control>(shownPage) is { } pagePreset)
             AnimationKit.PresetFade(pagePreset, 10);
 
-        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
+        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
         NotifyQuickAccessFocusChanged();
         RefreshQuickAccessIdlePlaceholder();
@@ -10752,6 +10768,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var hasSelection = EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
         bool SupportsLsp(string method) => LspEnabled && !string.IsNullOrWhiteSpace(_currentFilePath) &&
             GetLspClientForFile(_currentFilePath, method) is { IsInitialized: true };
+
+        EnsureEditorShowInAtlasMenuItem(menu);
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             var name = item.Name ?? string.Empty;

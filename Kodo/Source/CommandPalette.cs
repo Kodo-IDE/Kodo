@@ -2302,6 +2302,18 @@ public partial class MainWindow
         {
             new("Go to Home", "Navigation", "GoHome", () => { NavigateTo(AppPage.Home); return Task.CompletedTask; }, Keywords: "welcome start", Id: "cmd.go-to-home"),
             new("Go to Editor", "Navigation", "GoEditor", () => { NavigateTo(AppPage.Editor); FocusEditor(); return Task.CompletedTask; }, Keywords: "code workspace", Id: "cmd.go-to-editor"),
+            new("Open Atlas", "Navigation", "", () => { NavigateTo(AppPage.Atlas); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph structure explore", Id: "cmd.open-atlas"),
+            new("Atlas: Reveal Active File", "Navigation", "", async () => { if (ActiveEditorTab?.Path is { Length: > 0 } path) await RevealInAtlasAsync(path); }, () => IsFolderOpen && ActiveEditorTab is { IsUntitled: false }, Keywords: "project map graph locate show find", Id: "cmd.atlas-reveal-active-file"),
+            new("Atlas: Rebuild Map", "Navigation", "", () => { UpdateAtlasProject(force: true); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph reindex refresh", Id: "cmd.atlas-rebuild"),
+            new("Atlas: Collapse Map", "Navigation", "", () => { CollapseAtlasMap(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph fold fold all", Id: "cmd.atlas-collapse"),
+            new("Atlas: Expand Map", "Navigation", "", () => { ExpandAtlasMap(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph unfold expand all", Id: "cmd.atlas-expand"),
+            new("Atlas: Reveal Active Folder", "Navigation", "", () => RevealAtlasActiveFolderAsync(), () => IsFolderOpen && ActiveEditorTab is { IsUntitled: false }, Keywords: "project map graph locate show directory folder", Id: "cmd.atlas-reveal-active-folder"),
+            new("Atlas: Open Atlas Settings", "Preferences", "OpenSettings", () =>
+            {
+                NavigateTo(AppPage.Settings);
+                Dispatcher.UIThread.Post(() => ActivateSettingsSection("atlas"), DispatcherPriority.Loaded);
+                return Task.CompletedTask;
+            }, Keywords: "project map graph configure options preferences", Id: "cmd.atlas-settings"),
             new("Open Settings", "Preferences", "OpenSettings", () => { NavigateTo(AppPage.Settings); return Task.CompletedTask; }, Keywords: "preferences options", Id: "cmd.open-settings"),
             new("Search Settings…", "Preferences", "", () =>
             {

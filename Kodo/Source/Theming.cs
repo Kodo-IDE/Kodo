@@ -51,6 +51,7 @@ public partial class MainWindow
             "appearance" => "SectionHeaderAppearance",
             "editor" => "SectionHeaderEditor",
             "insight" => "SectionHeaderInsight",
+            "atlas" => "SectionHeaderAtlas",
             "keyboard" => "SectionHeaderKeyboard",
             "lsp" => "SectionHeaderLsp",
             "general" => "SectionHeaderGeneral",
@@ -109,6 +110,7 @@ public partial class MainWindow
             ("editor", "SectionHeaderEditor"),
             ("keyboard", "SectionHeaderKeyboard"),
             ("insight", "SectionHeaderInsight"),
+            ("atlas", "SectionHeaderAtlas"),
             ("lsp", "SectionHeaderLsp"),
             ("general", "SectionHeaderGeneral"),
             ("terminal", "SectionHeaderTerminal"),
@@ -180,6 +182,7 @@ public partial class MainWindow
 
     private void ApplyThemeToEditor()
     {
+        ApplyAtlasTheme();
         ApplyStickyScrollTheme();
         EditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);
         SecondaryEditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);

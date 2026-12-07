@@ -9,6 +9,7 @@
         xmlns:kodo="clr-namespace:Kodo"
         xmlns:kodoModels="clr-namespace:Kodo.Models"
         xmlns:kodoRenderers="clr-namespace:Kodo.Renderers"
+        xmlns:atlas="clr-namespace:Kodo.Atlas"
         mc:Ignorable="d"
         x:Class="Kodo.MainWindow"
         x:DataType="kodo:MainWindow"
@@ -1295,50 +1296,440 @@
                             BorderBrush="{Binding SurfaceBorderBrush}"
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                             Padding="24,18">
-                        <Grid ColumnDefinitions="*">
-                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <Border Classes="accentpill" Height="26" Background="{Binding AccentBrush}" />
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
-                                           FontWeight="SemiBold"
-                                           Foreground="{Binding PrimaryTextBrush}"
-                                           VerticalAlignment="Center"
-                                           Text="Atlas" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                                <Border Classes="iconwelllarge badge3d"
+                                        Background="{Binding AccentBrush}"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.Atlas}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Text="Atlas" />
+                                        <Border Classes="installedtag"
+                                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Foreground="{Binding MutedTextBrush}" Text="Experimental" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxLines="2"
+                                               Text="A map of every file, folder and symbol in the project" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                <Border Classes="searchpill" Width="240" VerticalAlignment="Center">
+                                    <TextBox x:Name="AtlasFilterBox"
+                                             HorizontalAlignment="Stretch"
+                                             PlaceholderText="Filter the map"
+                                             TextChanged="AtlasFilterTextBox_OnTextChanged" />
+                                </Border>
+                                <Button Classes="chrome"
+                                        Padding="8"
+                                        Click="AtlasRevealButton_OnClick"
+                                        ToolTip.Tip="Reveal the active file in the map"
+                                        AutomationProperties.Name="Reveal the active file in the map">
+                                    <Viewbox Width="14" Height="14">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.DocumentSymbols}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Button>
+                                <Button Classes="chrome"
+                                        Click="AtlasCollapseAllButton_OnClick"
+                                        Content="Collapse"
+                                        ToolTip.Tip="Collapse the map to the project root" />
+                                <Button Classes="chrome"
+                                        Click="AtlasOpenFolderButton_OnClick"
+                                        Content="Open Folder" />
                             </StackPanel>
                         </Grid>
                     </Border>
-                    <StackPanel Grid.Row="1"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Spacing="0">
-                        <Viewbox Width="220" Height="220" HorizontalAlignment="Center">
-                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}"
-                                    Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                <svg:Svg Width="24" Height="24"
-                                         CurrentColor="{Binding AccentBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                         Source="{x:Static kodo:KodoIcons.Atlas}" />
-                            </Canvas>
-                        </Viewbox>
-                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.DisplayLargeFontSize}"
-                                   FontWeight="SemiBold"
-                                   Foreground="{Binding PrimaryTextBrush}"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   Margin="0,20,0,0"
-                                   Text="Kodo Atlas" />
-                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
-                                   Foreground="{Binding PrimaryTextBrush}"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   LineHeight="26"
-                                   Margin="0,12,0,0"
-                                   Text="Understand your codebase." />
-                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                   Foreground="{Binding MutedTextBrush}"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   Margin="0,20,0,0"
-                                   Text="Visual code exploration is coming." />
-                    </StackPanel>
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
+                        <Grid Grid.Column="0" RowDefinitions="*,Auto">
+                            <Grid Grid.Row="0">
+                                <Panel x:Name="AtlasGraphHost" />
+
+                                <StackPanel IsVisible="{Binding IsAtlasEmptyStateVisible}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            MaxWidth="380"
+                                            Spacing="0">
+                                    <Border Classes="iconwelllarge"
+                                            HorizontalAlignment="Center"
+                                            Background="{Binding ButtonBrush}"
+                                            BorderBrush="{Binding SurfaceBorderBrush}"
+                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                        <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                <svg:Svg Width="24" Height="24"
+                                                         CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                         Source="{x:Static kodo:KodoIcons.Atlas}" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               HorizontalAlignment="Center"
+                                               TextAlignment="Center"
+                                               Margin="0,18,0,0"
+                                               Text="{Binding AtlasEmptyStateTitle}" />
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               HorizontalAlignment="Center"
+                                               TextAlignment="Center"
+                                               TextWrapping="Wrap"
+                                               LineHeight="19"
+                                               Margin="0,8,0,0"
+                                               Text="{Binding AtlasEmptyStateDetail}" />
+                                    <StackPanel IsVisible="{Binding IsAtlasIndexing}"
+                                                MinWidth="260"
+                                                Spacing="8"
+                                                Margin="0,18,0,0">
+                                        <ProgressBar Height="4"
+                                                     IsIndeterminate="True"
+                                                     Foreground="{Binding AccentBrush}"
+                                                     Background="{Binding ButtonBrush}" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding AtlasIndexProgressText}" />
+                                    </StackPanel>
+                                    <Button Classes="chrome"
+                                            Content="Open Folder"
+                                            IsVisible="{Binding !IsAtlasIndexing}"
+                                            HorizontalAlignment="Center"
+                                            Margin="0,18,0,0"
+                                            Click="AtlasOpenFolderButton_OnClick" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Grid.Row="1"
+                                    Classes="statusBarRoot"
+                                    Padding="{x:Static kodo:KodoDesignTokens.LeanPadding}"
+                                    Height="{x:Static kodo:KodoDesignTokens.StatusBarHeight}">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="statusDim"
+                                               Margin="4,0,0,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               Text="{Binding AtlasStatusText}" />
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button Classes="statusitem" Click="AtlasZoomOutButton_OnClick" Content="-" ToolTip.Tip="Zoom out" />
+                                        <TextBlock Classes="statusDim"
+                                                   MinWidth="34"
+                                                   TextAlignment="Center"
+                                                   Text="{Binding AtlasZoomText}" />
+                                        <Button Classes="statusitem" Click="AtlasZoomInButton_OnClick" Content="+" ToolTip.Tip="Zoom in" />
+                                        <Border Classes="statusDivider" />
+                                        <Button Classes="statusitem" Click="AtlasFitButton_OnClick" Content="Fit" ToolTip.Tip="Fit the map in view" />
+                                        <Button Classes="statusitem" Click="AtlasRefreshButton_OnClick" Content="Rebuild" ToolTip.Tip="Rebuild the map from disk" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <Border Grid.Column="1"
+                                Width="{x:Static kodo:KodoDesignTokens.SplitterWidth}"
+                                Background="Transparent"
+                                Cursor="SizeWestEast"
+                                ToolTip.Tip="Drag to resize the Atlas sidebar; double-click to reset"
+                                PointerPressed="AtlasSidebarSplitter_OnPointerPressed"
+                                PointerMoved="AtlasSidebarSplitter_OnPointerMoved"
+                                PointerReleased="AtlasSidebarSplitter_OnPointerReleased"
+                                PointerCaptureLost="AtlasSidebarSplitter_OnPointerCaptureLost"
+                                DoubleTapped="AtlasSidebarSplitter_OnDoubleTapped" />
+
+                        <Border Grid.Column="2"
+                                Width="{Binding AtlasSidebarWidth}"
+                                Background="{Binding SidebarBrush}"
+                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderLeftHairline}">
+                            <ScrollViewer Padding="12,10"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Spacing="14">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Border Classes="accentpill" Height="16" Background="{Binding AccentBrush}" />
+                                        <TextBlock Classes="sidepanelheading" Text="OVERVIEW" />
+                                    </StackPanel>
+
+                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+                                        <Border Classes="extstatchip">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewFiles}" />
+                                                <TextBlock Classes="extstatlabel" Text="Files" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1" Classes="extstatchip">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewFolders}" />
+                                                <TextBlock Classes="extstatlabel" Text="Folders" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="1" Classes="extstatchip">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewSymbols}" />
+                                                <TextBlock Classes="extstatlabel" Text="Symbols" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="1" Grid.Column="1" Classes="extstatchip">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewConnections}" />
+                                                <TextBlock Classes="extstatlabel" Text="Links" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <StackPanel IsVisible="{Binding HasAtlasProject}" Spacing="8">
+                                        <Border Height="1"
+                                                Background="{Binding SurfaceBorderBrush}"
+                                                Opacity="0.6" />
+
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <Border Classes="accentpill" Height="16" Background="{Binding AccentBrush}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Classes="sidepanelheading"
+                                                       VerticalAlignment="Center"
+                                                       Text="PROJECT" />
+                                        </Grid>
+
+                                        <Border Classes="extstatchip" Padding="12,9">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{Binding PrimaryTextBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Text="{Binding AtlasProjectName}" />
+                                                <TextBlock FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"
+                                                           FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Text="{Binding AtlasProjectPath}" />
+                                                <Button Classes="chrome"
+                                                        Content="Rebuild map"
+                                                        HorizontalAlignment="Stretch"
+                                                        Margin="0,4,0,0"
+                                                        Click="AtlasRefreshButton_OnClick" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <Border Height="1"
+                                            Background="{Binding SurfaceBorderBrush}"
+                                            Opacity="0.6" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Border Classes="accentpill" Height="16" Background="{Binding AccentBrush}" />
+                                        <TextBlock Classes="sidepanelheading" Text="SELECTION" />
+                                    </StackPanel>
+
+                                    <Border IsVisible="{Binding !IsAtlasSelectionVisible}"
+                                            Background="{Binding CardBrush}"
+                                            BorderBrush="{Binding SurfaceBorderBrush}"
+                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                            CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                            Padding="12,10">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Nothing selected" />
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Click a node to inspect it here. Double-click to open it in the editor." />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border IsVisible="{Binding IsAtlasSelectionVisible}"
+                                            Background="{Binding CardBrush}"
+                                            BorderBrush="{Binding SurfaceBorderBrush}"
+                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                            CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                            Padding="12,10">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="{Binding AtlasSelectionTitle}" />
+
+                                            <TextBlock FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Consolas,monospace"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       Foreground="{Binding AtlasFileBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="{Binding AtlasSelectionSubtitle}" />
+
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       LineHeight="18"
+                                                       Text="{Binding AtlasSelectionDetail}" />
+
+                                            <Button Classes="chrome"
+                                                    Content="Open in editor"
+                                                    IsVisible="{Binding IsAtlasSelectionOpenable}"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,2,0,0"
+                                                    Click="AtlasOpenSelectionButton_OnClick" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <StackPanel IsVisible="{Binding IsAtlasSymbolListVisible}" Spacing="8">
+                                        <Border Height="1"
+                                                Background="{Binding SurfaceBorderBrush}"
+                                                Opacity="0.6" />
+
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <Border Classes="accentpill" Height="16" Background="{Binding AccentBrush}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Classes="sidepanelheading"
+                                                       VerticalAlignment="Center"
+                                                       Text="SYMBOLS" />
+                                            <Border Grid.Column="2"
+                                                    Classes="installedtag"
+                                                    IsVisible="{Binding IsAtlasSymbolListCountVisible}"
+                                                    BorderBrush="{Binding SurfaceBorderBrush}"
+                                                    Padding="7,1">
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           Text="{Binding AtlasSymbolListCount}" />
+                                            </Border>
+                                        </Grid>
+
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding AtlasSymbolListStatus}" />
+
+                                        <ItemsControl ItemsSource="{Binding AtlasSymbolList}">
+                                            <ItemsControl.ItemContainerTheme>
+                                                <ControlTheme TargetType="ContentPresenter">
+                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    <Setter Property="Padding" Value="0,1" />
+                                                </ControlTheme>
+                                            </ItemsControl.ItemContainerTheme>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="atlas:AtlasSidebarSymbol">
+                                                    <Button Classes="fileitem"
+                                                            Padding="5,3"
+                                                            Tag="{Binding}"
+                                                            ToolTip.Tip="{Binding Detail}"
+                                                            AutomationProperties.Name="{Binding Detail}"
+                                                            Click="AtlasSidebarSymbol_OnClick">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                            <Grid Width="18" Height="18" VerticalAlignment="Center">
+                                                                <Border CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
+                                                                        Background="{Binding $parent[ItemsControl].((kodo:MainWindow)DataContext).AtlasSymbolBrush}"
+                                                                        Opacity="0.14" />
+                                                                <TextBlock Text="{Binding Glyph}"
+                                                                           FontSize="9"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{Binding $parent[ItemsControl].((kodo:MainWindow)DataContext).AtlasSymbolBrush}"
+                                                                           HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center" />
+                                                            </Grid>
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding Name}"
+                                                                       FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2"
+                                                                       Text="{Binding Kind}"
+                                                                       FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                                       Foreground="{Binding $parent[ItemsControl].((kodo:MainWindow)DataContext).MutedTextBrush}"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <StackPanel IsVisible="{Binding IsAtlasTipsVisible}" Spacing="8">
+                                        <Border Height="1"
+                                                Background="{Binding SurfaceBorderBrush}"
+                                                Opacity="0.6" />
+
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <Border Classes="accentpill" Height="16" Background="{Binding AccentBrush}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Classes="sidepanelheading"
+                                                       VerticalAlignment="Center"
+                                                       Text="TIPS" />
+                                        </Grid>
+
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="17"
+                                                   Text="Click a node to inspect it here, double-click to open it in the editor." />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="17"
+                                                   Text="Click the dot beside a folder or file to expand it on the map." />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="17"
+                                                   Text="Scroll to zoom, and drag the canvas to pan." />
+                                    </StackPanel>
+
+                                    <Border Height="1"
+                                            Background="{Binding SurfaceBorderBrush}"
+                                            Opacity="0.6" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Border Classes="accentpill" Height="16" Background="{Binding AccentBrush}" />
+                                        <TextBlock Classes="sidepanelheading" Text="LEGEND" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Ellipse Width="8" Height="8" Fill="{Binding AtlasFolderBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Folder" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Ellipse Width="8" Height="8" Fill="{Binding AtlasFileBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="File" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Ellipse Width="8" Height="8" Fill="{Binding AtlasSymbolBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Symbol" />
+                                    </StackPanel>
+
+                                    <TextBlock Margin="0,2,0,0"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               LineHeight="18"
+                                               Text="Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Drag the background to pan and scroll to zoom." />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
                 </Grid>
             </DataTemplate>
 
@@ -3433,6 +3824,7 @@
                                     <Button Classes="settingsnav" Tag="editor" Click="SettingsSectionButton_OnClick" Content="Editor" />
                                     <Button Classes="settingsnav" Tag="keyboard" Click="SettingsSectionButton_OnClick" Content="Keyboard Shortcuts" />
                                     <Button Classes="settingsnav" Tag="insight" Click="SettingsSectionButton_OnClick" Content="Insight" />
+                                    <Button Classes="settingsnav" Tag="atlas" Click="SettingsSectionButton_OnClick" Content="Atlas" />
                                     <Button Classes="settingsnav" Tag="lsp" Click="SettingsSectionButton_OnClick" Content="Language Servers" />
                                     <Button Classes="settingsnav" Tag="general" Click="SettingsSectionButton_OnClick" Content="Workspace" />
                                     <Button Classes="settingsnav" Tag="terminal" IsVisible="{Binding IsTerminalSupported}" Click="SettingsSectionButton_OnClick" Content="Terminal" />
@@ -4696,6 +5088,102 @@
                                                 IsVisible="{Binding HasInsightBackupFile}" />
                                     </StackPanel>
                                     </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Grid x:Name="SectionHeaderAtlas" Tag="atlas" ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="4,10,4,-2">
+                                <TextBlock Grid.Column="0"
+                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                           FontWeight="Bold"
+                                           LetterSpacing="1"
+                                           Foreground="{Binding AccentBrush}"
+                                           VerticalAlignment="Center"
+                                           Text="ATLAS" />
+                                <Border Grid.Column="1"
+                                        Height="1"
+                                        VerticalAlignment="Center"
+                                        Background="{Binding AccentBrush}" Opacity="{x:Static kodo:KodoDesignTokens.AccentPillOpacity}" />
+                            </Grid>
+
+                            <Border Background="{Binding CardBrush}"
+                                    BorderBrush="{Binding SurfaceBorderBrush}"
+                                    BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                    CornerRadius="{x:Static kodo:KodoDesignTokens.HeroRadius}"
+                                    Padding="24"
+                                    x:Name="AtlasSettingsCard" Tag="atlas">
+                                <StackPanel Spacing="14">
+                                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                        <Border Classes="accentpill" Height="22" Background="{Binding AccentBrush}" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Text="Atlas" />
+                                    </StackPanel>
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Text="Control what the project map draws, how much it opens, and what its sidebar shows." />
+
+                                    <TextBlock Classes="settingsgroupheader"
+                                               Text="MAP" />
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsAtlasGridVisible, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Dot grid" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Draw the dotted alignment grid behind the map." />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding RevealAtlasActiveFileOnOpen, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Reveal the active file when Atlas opens" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Centre the map on the file you were editing instead of leaving it where it was." />
+                                    </StackPanel>
+                                    <StackPanel Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Auto-expand depth" />
+                                            <ComboBox Width="160"
+                                                      SelectedIndex="{Binding AtlasAutoExpandDepthIndex, Mode=TwoWay}">
+                                                <ComboBoxItem Content="Root only" />
+                                                <ComboBoxItem Content="1 level" />
+                                                <ComboBoxItem Content="2 levels" />
+                                                <ComboBoxItem Content="3 levels" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="How many folder levels open on their own when a map is built. Applies the next time the map is rebuilt." />
+                                    </StackPanel>
+
+                                    <TextBlock Classes="settingsgroupheader"
+                                               Text="SIDEBAR" />
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsAtlasTipsVisible, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Show tips" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Keep the click, double-click and expansion dot reminders under the symbol list." />
+                                    </StackPanel>
+
+                                    <Button Classes="chrome"
+                                            Content="Rebuild the map now"
+                                            HorizontalAlignment="Left"
+                                            Click="AtlasRefreshButton_OnClick" />
                                 </StackPanel>
                             </Border>
 
@@ -6639,6 +7127,9 @@
                                             <MenuItem Header="Open"
                                                       Tag="{Binding}"
                                                       Click="OpenExplorerItemMenuItem_OnClick" />
+                                            <MenuItem Header="Show in Atlas"
+                                                      Tag="{Binding}"
+                                                      Click="ShowInAtlasMenuItem_OnClick" />
                                             <MenuItem Header="Open to the Side"
                                                       Tag="{Binding}"
                                                       IsEnabled="{Binding !IsDirectory}"
@@ -10247,6 +10738,12 @@ ToolTip.Tip="{Binding Path}">
                         </StackPanel>
                     </Grid>
                 </Border>
+
+                <Panel x:Name="AtlasPageHost"
+                       Grid.Row="2"
+                       Grid.RowSpan="4"
+                       IsVisible="{Binding IsAtlasPageVisible}"
+                       IsHitTestVisible="{Binding IsAtlasPageVisible}" />
             </Grid>
 
             <Border Classes="searchpanel" x:Name="SearchPanelBorder"
@@ -10405,8 +10902,6 @@ ToolTip.Tip="{Binding Path}">
 
             <Panel x:Name="ExtensionsPageHost" IsVisible="{Binding IsExtensionsPageVisible}" IsHitTestVisible="{Binding IsExtensionsPageVisible}" />
 
-
-            <Panel x:Name="AtlasPageHost" IsVisible="{Binding IsAtlasPageVisible}" IsHitTestVisible="{Binding IsAtlasPageVisible}" />
 
             <Panel x:Name="SettingsPageHost" IsVisible="{Binding IsSettingsPageVisible}" IsHitTestVisible="{Binding IsSettingsPageVisible}" />
             <Grid IsVisible="{Binding IsUpdateSplashVisible}"
