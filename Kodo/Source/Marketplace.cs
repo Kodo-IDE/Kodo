@@ -2320,12 +2320,14 @@ public partial class MainWindow
         if (isOffline && !_offlineNoticeShown)
         {
             _offlineNoticeShown = true;
-            NotifyAppNotice("You're offline. Marketplace and update checks are paused.");
+            if (!IsExtensionsPageVisible)
+                NotifyAppNotice("You're offline. Marketplace and update checks are paused.");
         }
         else if (!isOffline && hasInternetConnection && _offlineNoticeShown)
         {
             _offlineNoticeShown = false;
-            NotifyAppNotice("Back online.");
+            if (!IsExtensionsPageVisible)
+                NotifyAppNotice("Back online.");
         }
     }
 
