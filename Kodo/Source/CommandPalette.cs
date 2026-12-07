@@ -690,6 +690,7 @@ public partial class MainWindow
             return;
         }
 
+        if (_quickAccessActiveHintId is not null) ClearQuickAccessHint();
         SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
     }
 

@@ -456,7 +456,9 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         if (source is null) return;
         foreach (var pair in source
                      .Where(pair => TryNormalizeHintId(pair.Key, out _) && pair.Value is not null)
-                     .OrderByDescending(pair => Math.Max(pair.Value!.LastShownUtcTicks, pair.Value.IntroducedUtcTicks))
+                     .OrderByDescending(pair => Math.Max(
+                         NormalizeTicks(pair.Value!.LastShownUtcTicks),
+                         NormalizeTicks(pair.Value.IntroducedUtcTicks)))
                      .Take(MaximumHintEntries))
         {
             if (!TryNormalizeHintId(pair.Key, out var key)) continue;

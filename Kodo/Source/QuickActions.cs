@@ -144,6 +144,7 @@ public partial class MainWindow
         OnPropertyChanged(nameof(HasQuickActionLearningData));
         RefreshQuickActions();
         RefreshInsightDashboard();
+        RefreshQuickAccessHintsAfterSettingsChange();
         ShowStatusBarMessage("Quick Actions learning reset.");
         await SaveInsightAsync();
     }
@@ -157,6 +158,7 @@ public partial class MainWindow
         OnPropertyChanged(nameof(HasPaletteLearningData));
         RefreshOpenCommandPaletteRanking();
         RefreshInsightDashboard();
+        RefreshQuickAccessHintsAfterSettingsChange();
         ShowStatusBarMessage("Command Palette learning reset.");
         await SaveInsightAsync();
     }
