@@ -1295,14 +1295,32 @@
                             BorderBrush="{Binding SurfaceBorderBrush}"
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                             Padding="24,18">
-                        <Grid ColumnDefinitions="*">
-                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <Border Classes="accentpill" Height="26" Background="{Binding AccentBrush}" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                            <Border Classes="iconwelllarge badge3d"
+                                    Background="{Binding AccentBrush}"
+                                    VerticalAlignment="Center">
+                                <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                        <svg:Svg Width="24" Height="24"
+                                                 CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                 Source="{x:Static kodo:KodoIcons.Atlas}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="10"
+                                        VerticalAlignment="Center">
                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
                                            FontWeight="SemiBold"
                                            Foreground="{Binding PrimaryTextBrush}"
                                            VerticalAlignment="Center"
                                            Text="Atlas" />
+                                <Border Classes="installedtag"
+                                        BorderBrush="{Binding SurfaceBorderBrush}"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Foreground="{Binding MutedTextBrush}" Text="Experimental" />
+                                </Border>
                             </StackPanel>
                         </Grid>
                     </Border>
