@@ -3581,27 +3581,37 @@ public partial class MainWindow
         return string.Join("+", parts);
     }
 
-    private static string FormatKey(Key key) => key switch
+    internal static string EnterKeyLabel => OperatingSystem.IsMacOS() ? "Return" : "Enter";
+
+    private static string FormatKey(Key key)
     {
-        Key.OemComma => ",",
-        Key.OemPeriod => ".",
-        Key.Oem2 => "/",
-        Key.OemPlus => "=",
-        Key.OemMinus => "-",
-        Key.Oem3 => "`",
-        Key.OemPipe => "\\",
-        Key.D0 => "0",
-        Key.D1 => "1",
-        Key.D2 => "2",
-        Key.D3 => "3",
-        Key.D4 => "4",
-        Key.D5 => "5",
-        Key.D6 => "6",
-        Key.D7 => "7",
-        Key.D8 => "8",
-        Key.D9 => "9",
-        _ => key.ToString(),
-    };
+        if (key == Key.Enter || key == Key.Return)
+            return EnterKeyLabel;
+
+        return key switch
+        {
+            Key.OemComma => ",",
+            Key.OemPeriod => ".",
+            Key.Oem2 => "/",
+            Key.OemPlus => "=",
+            Key.OemMinus => "-",
+            Key.Oem3 => "`",
+            Key.OemPipe => "\\",
+            Key.D0 => "0",
+            Key.D1 => "1",
+            Key.D2 => "2",
+            Key.D3 => "3",
+            Key.D4 => "4",
+            Key.D5 => "5",
+            Key.D6 => "6",
+            Key.D7 => "7",
+            Key.D8 => "8",
+            Key.D9 => "9",
+            _ => key.ToString(),
+        };
+    }
+
+    public string FindNextMatchTooltip => $"Next match ({EnterKeyLabel})";
 
     private string ShortcutText(string id) =>
         _keybinds.TryGetValue(id, out var gesture) ? FormatGesture(gesture) : string.Empty;

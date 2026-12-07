@@ -600,7 +600,7 @@ internal sealed class GitSourceControlIntegration
         commitPanel.Children.Add(commitHeading);
         _commitMessage = new TextBox
         {
-            PlaceholderText = "Message (Ctrl+Enter to commit)",
+            PlaceholderText = $"Message (Ctrl+{MainWindow.EnterKeyLabel} to commit)",
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 72,
