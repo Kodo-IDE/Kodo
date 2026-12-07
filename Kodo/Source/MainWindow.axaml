@@ -1296,8 +1296,8 @@
                             BorderBrush="{Binding SurfaceBorderBrush}"
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                             Padding="24,18">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                            <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
                                 <Border Classes="iconwelllarge badge3d"
                                         Background="{Binding AccentBrush}"
                                         VerticalAlignment="Center">
@@ -1326,7 +1326,12 @@
                                 </StackPanel>
                             </Grid>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                            <Panel x:Name="AtlasHeaderPaletteHost"
+                                   Grid.Column="1"
+                                   VerticalAlignment="Center"
+                                   Margin="12,0" />
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Border Classes="searchpill" Width="240" VerticalAlignment="Center">
                                     <TextBox x:Name="AtlasFilterBox"
                                              HorizontalAlignment="Stretch"
@@ -7953,7 +7958,7 @@
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0"
-                        IsVisible="{Binding IsHomeOrEditorPageVisible}"
+                        IsVisible="{Binding IsKodoTopBarVisible}"
                         Background="{Binding TopBarBrush}"
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
