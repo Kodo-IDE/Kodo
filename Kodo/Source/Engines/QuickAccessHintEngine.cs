@@ -280,7 +280,8 @@ public sealed class QuickAccessHintEngine
         foreach (var candidate in pool.OrderBy(item => item.Id, StringComparer.Ordinal))
         {
             if (IsSuppressedByLearning(candidate, allCandidates, context.UtcNow)) continue;
-            if (WasGroupShownRecently(candidate.Group, context.UtcNow)) continue;
+            if (WasGroupShownRecently(candidate.Group, context.UtcNow) &&
+                !(candidate.Kind == QuickAccessHintKind.Diagnostic && candidate.Urgent)) continue;
             if (WasKindShownTooRecently(candidate.Kind, context.UtcNow)) continue;
             if (IsWithinCrossCategoryQuietPeriod(candidate, context.UtcNow)) continue;
             var score = QuickAccessHintScoring.Score(candidate, StateOf(candidate.Id), context.UtcNow);
