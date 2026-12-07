@@ -1447,7 +1447,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             NewsItems.Clear();
             ActiveNewsBanners.Clear();
-            if (items is null) return;
+            if (items is null)
+            {
+                RestoreGitHubStatusBanners();
+                return;
+            }
 
             foreach (var item in items)
             {
@@ -1462,6 +1466,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged(nameof(HasActiveNewsBanners));
             OnPropertyChanged(nameof(IsNewsContentVisible));
             OnPropertyChanged(nameof(IsNewsEmpty));
+            RestoreGitHubStatusBanners();
         }
         catch
         {
@@ -1491,6 +1496,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(IsNewsContentVisible));
         OnPropertyChanged(nameof(IsNewsEmpty));
         OnPropertyChanged(nameof(IsNewsRefreshEnabled));
+        RestoreGitHubStatusBanners();
     }
 
     private bool LoadCachedAnnouncements()
@@ -7162,6 +7168,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         Opened -= MainWindow_OnOpened;
         StartupTrace.Mark("window opened");
+        StartGitHubStatusMonitor();
         Dispatcher.UIThread.Post(() => StartupTrace.Mark("first render pass"), DispatcherPriority.Render);
         Dispatcher.UIThread.Post(LoadWindowIcon, DispatcherPriority.Background);
         StartupTrace.Mark("window icon deferred");
@@ -11573,6 +11580,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void MainWindow_OnClosed(object? sender, EventArgs e)
     {
         StopGitSourceControl();
+        StopGitHubStatusMonitor();
         BookmarkService.Flush();
         _insightSaveTimer.Stop();
         try { UserInsight.Save(); }
