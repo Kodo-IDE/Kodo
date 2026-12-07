@@ -7825,7 +7825,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private async Task SaveAsync(bool allowPromptForPath = true) =>
+    private async Task<bool> SaveAsync(bool allowPromptForPath = true) =>
         await SaveAsync(allowPromptForPath, forcePromptForPath: false);
 
     private async Task<bool> SaveAsAsync() =>
@@ -11816,14 +11816,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "FindInProject"))
         {
-            NoteQuickAccessShortcutUsed("FindInProject");
             e.Handled = true;
             OpenSearchPanel(SearchMode.ProjectSearch);
             return;
         }
         else if (MatchesKeybind(e, "FindInFile"))
         {
-            NoteQuickAccessShortcutUsed("FindInFile");
+            if (CanShowFindInFile) NoteQuickAccessShortcutUsed("FindInFile");
             e.Handled = true;
             OpenSearchPanel(SearchMode.FindInFile);
             return;
@@ -11842,10 +11841,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
             }
         }
-
-        var matchedKeybind = KeybindDefinitions
-            .FirstOrDefault(definition => !definition.IsContextLocal && MatchesKeybind(e, definition.Id))?.Id;
-        if (matchedKeybind is not null) NoteQuickAccessShortcutUsed(matchedKeybind);
 
         var hasControl = (e.KeyModifiers & KeyModifiers.Control) == KeyModifiers.Control;
 
@@ -11879,6 +11874,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (MatchesKeybind(e, "NewFile"))
         {
             NewFile();
+            NoteQuickAccessShortcutUsed("NewFile");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "GoEditor"))
@@ -11952,12 +11948,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else if (MatchesKeybind(e, "Save"))
         {
             e.Handled = true;
-            await SaveAsync();
+            if (await SaveAsync()) NoteQuickAccessShortcutUsed("Save");
         }
         else if (MatchesKeybind(e, "OpenFile"))
         {
+            var activeBefore = ActiveEditorTab;
+            var tabCountBefore = OpenTabs.Count;
             e.Handled = true;
             await OpenFileAsync();
+            if (OpenTabs.Count > tabCountBefore || !ReferenceEquals(ActiveEditorTab, activeBefore))
+                NoteQuickAccessShortcutUsed("OpenFile");
         }
         else if (MatchesKeybind(e, "CloseFolder"))
         {
@@ -11967,8 +11967,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "OpenFolder"))
         {
+            var folderBefore = _currentFolderPath;
             e.Handled = true;
             await OpenFolderAsync();
+            if (!string.Equals(folderBefore, _currentFolderPath, StringComparison.Ordinal))
+                NoteQuickAccessShortcutUsed("OpenFolder");
         }
         else if (MatchesKeybind(e, "ToggleFileExplorer"))
         {
@@ -11984,27 +11987,38 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else if (MatchesKeybind(e, "ShowBookmarksPanel"))
         {
             ShowBookmarks();
+            if (HasBookmarks) NoteQuickAccessShortcutUsed("ShowBookmarksPanel");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "QuickActions"))
         {
+            var canRun = IsQuickActionsEnabled && QuickActions.Count > 0;
             OpenQuickActions();
+            if (canRun) NoteQuickAccessShortcutUsed("QuickActions");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "ToggleTerminal") || MatchesKeybind(e, "ToggleTerminalAlt"))
         {
             ToggleTerminalPanel();
+            if (IsTerminalSupported) NoteQuickAccessShortcutUsed("ToggleTerminal");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "NewTerminalSession"))
         {
-            if (CreateTerminalSession()) RecordObservedAction("cmd.new-terminal");
+            if (CreateTerminalSession())
+            {
+                RecordObservedAction("cmd.new-terminal");
+                NoteQuickAccessShortcutUsed("NewTerminalSession");
+            }
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "ToggleSplitEditor"))
         {
             if (CanToggleSplitEditor)
+            {
                 ToggleSplitEditorButton_OnClick(null, new RoutedEventArgs());
+                NoteQuickAccessShortcutUsed("ToggleSplitEditor");
+            }
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "FocusFirstEditorGroup"))
@@ -12035,7 +12049,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "GoToDefinition"))
         {
-            GoToDefinitionAtCaret();
+            GoToDefinitionAtCaret(() => NoteQuickAccessShortcutUsed("GoToDefinition"));
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "Cut"))
