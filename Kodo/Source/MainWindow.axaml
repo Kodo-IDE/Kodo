@@ -2210,6 +2210,30 @@
                                 </StackPanel>
                             </Grid>
 
+                            <Border IsVisible="{Binding HasApiRequestsOutage}"
+                                    Background="{Binding ButtonBrush}"
+                                    BorderBrush="{Binding SurfaceBorderBrush}"
+                                    BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                    CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                    Padding="12,8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   Text="{Binding ApiRequestsOutageTitle}" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding ApiRequestsOutageBody}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Classes="chrome"
+                                            Click="OpenGitHubStatusButton_OnClick"
+                                            Content="View GitHub Status"
+                                            VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
                         </StackPanel>
                     </Border>
 

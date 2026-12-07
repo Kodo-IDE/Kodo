@@ -96,6 +96,9 @@ internal sealed class GitSourceControlIntegration
     private TextBlock? _repositoryLabel;
     private TextBlock? _syncLabel;
     private TextBlock? _statusLabel;
+    private Border? _githubOutageNotice;
+    private TextBlock? _githubOutageTitle;
+    private TextBlock? _githubOutageBody;
     private TextBox? _commitMessage;
     private Button? _commitButton;
     private Window? _fallbackWindow;
@@ -200,6 +203,14 @@ internal sealed class GitSourceControlIntegration
         });
     }
 
+    private void UpdateGithubOutageNotice()
+    {
+        if (_githubOutageNotice is null || _window is null) return;
+        _githubOutageNotice.IsVisible = _window.HasGitOperationsOutage;
+        if (_githubOutageTitle is not null) _githubOutageTitle.Text = _window.GitOperationsOutageTitle;
+        if (_githubOutageBody is not null) _githubOutageBody.Text = _window.GitOperationsOutageBody;
+    }
+
     private void Window_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainWindow.ActiveEditorTab) or nameof(MainWindow.WorkspaceFolderPath) or nameof(MainWindow.IsFolderOpen))
@@ -214,6 +225,11 @@ internal sealed class GitSourceControlIntegration
                  or nameof(MainWindow.IsAtlasPageVisible))
         {
             SyncWithHostPage();
+        }
+        else if (e.PropertyName is nameof(MainWindow.HasGitOperationsOutage) or nameof(MainWindow.GitOperationsOutageTitle)
+                 or nameof(MainWindow.GitOperationsOutageBody))
+        {
+            UpdateGithubOutageNotice();
         }
         else if (e.PropertyName == "IsFileExplorerVisible" && _panelOpen && _fallbackWindow is null)
         {
@@ -359,6 +375,9 @@ internal sealed class GitSourceControlIntegration
     private void ForgetPanelControls()
     {
         if (_commitMessage is not null) _commitMessageDraft = _commitMessage.Text ?? string.Empty;
+        _githubOutageNotice = null;
+        _githubOutageTitle = null;
+        _githubOutageBody = null;
         _groupsPanel = null;
         _contentScroll = null;
         _repositoryLabel = null;
@@ -465,6 +484,56 @@ internal sealed class GitSourceControlIntegration
         header.Child = headerGrid;
         DockPanel.SetDock(header, Dock.Top);
         dock.Children.Add(header);
+
+        var githubOutageNotice = new Border
+        {
+            Margin = new Thickness(12, 10, 12, 0),
+            Padding = new Thickness(10),
+            CornerRadius = KodoDesignTokens.ControlRadius,
+            Background = GetWindowBrush("CardBrush"),
+            BorderBrush = GetWindowBrush("SurfaceBorderBrush"),
+            BorderThickness = new Thickness(1),
+            IsVisible = false
+        };
+        TrackTheme(githubOutageNotice, Border.BackgroundProperty, "CardBrush", _fixedThemeSyncs);
+        TrackTheme(githubOutageNotice, Border.BorderBrushProperty, "SurfaceBorderBrush", _fixedThemeSyncs);
+        var githubOutageTitle = new TextBlock
+        {
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = GetWindowBrush("PrimaryTextBrush"),
+            TextWrapping = TextWrapping.Wrap
+        };
+        TrackTheme(githubOutageTitle, TextBlock.ForegroundProperty, "PrimaryTextBrush", _fixedThemeSyncs);
+        var githubOutageBody = new TextBlock
+        {
+            FontSize = 11,
+            Foreground = GetWindowBrush("MutedTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 3, 0, 6)
+        };
+        TrackTheme(githubOutageBody, TextBlock.ForegroundProperty, "MutedTextBrush", _fixedThemeSyncs);
+        var githubOutageButton = new Button
+        {
+            Content = "View GitHub Status",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(6, 3),
+            FontSize = 11,
+            CornerRadius = KodoDesignTokens.CompactRadius,
+            Cursor = HandCursor
+        };
+        githubOutageButton.Click += (_, _) => _window?.OpenGitHubStatusPage();
+        TrackQuietButton(githubOutageButton, _fixedThemeSyncs, "MutedTextBrush");
+        githubOutageNotice.Child = new StackPanel
+        {
+            Children = { githubOutageTitle, githubOutageBody, githubOutageButton }
+        };
+        DockPanel.SetDock(githubOutageNotice, Dock.Top);
+        dock.Children.Add(githubOutageNotice);
+        _githubOutageNotice = githubOutageNotice;
+        _githubOutageTitle = githubOutageTitle;
+        _githubOutageBody = githubOutageBody;
+        UpdateGithubOutageNotice();
 
         var repositoryCard = new Border
         {

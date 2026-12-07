@@ -1,4 +1,5 @@
 // Licensed under the GNU GPL-v3.0
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Kodo.Models;
 using System;
@@ -44,9 +45,41 @@ public partial class MainWindow
         else
             _githubStatusBanners[bannerId] = banner;
 
+        RaiseMany(nameof(HasGitOperationsOutage), nameof(GitOperationsOutageTitle), nameof(GitOperationsOutageBody),
+            nameof(HasApiRequestsOutage), nameof(ApiRequestsOutageTitle), nameof(ApiRequestsOutageBody));
+
         if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, banner))
             OnPropertyChanged(nameof(HasActiveNewsBanners));
     }
+
+    public bool HasGitOperationsOutage => ActiveGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId) is not null;
+
+    public bool HasApiRequestsOutage => ActiveGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId) is not null;
+
+    public string GitOperationsOutageTitle => ActiveGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId)?.Title ?? string.Empty;
+
+    public string GitOperationsOutageBody => ActiveGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId)?.Body ?? string.Empty;
+
+    public string ApiRequestsOutageTitle => ActiveGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId)?.Title ?? string.Empty;
+
+    public string ApiRequestsOutageBody => ActiveGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId)?.Body ?? string.Empty;
+
+    private NewsItem? ActiveGitHubStatusBanner(string bannerId) =>
+        _githubStatusBanners.TryGetValue(bannerId, out var banner) ? banner : null;
+
+    internal void OpenGitHubStatusPage()
+    {
+        try
+        {
+            OpenUrl(GitHubApiStatus.StatusPageUrl);
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Could not open the GitHub status page.", ex);
+        }
+    }
+
+    private void OpenGitHubStatusButton_OnClick(object? sender, RoutedEventArgs e) => OpenGitHubStatusPage();
 
     private void RestoreGitHubStatusBanners()
     {
