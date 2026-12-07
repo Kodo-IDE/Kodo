@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace Kodo;
 
-public enum QuickAccessHintKind { Discovery, Workflow, Diagnostic, Insight }
+public enum QuickAccessHintKind { Discovery, Workflow, Diagnostic, Insight, NextTime, Update }
 
 public enum QuickAccessHintPhase { Unseen, Introduced, Discovered, Learned, Dismissed }
 
@@ -43,6 +43,27 @@ public sealed record QuickAccessHintCandidate(
     string CommandId = "");
 
 public sealed record QuickAccessHintSelection(string Id, string Text, double Score);
+
+public sealed record QuickAccessHintPolicy(
+    TimeSpan MinimumInterval,
+    TimeSpan RepeatCooldown,
+    bool CanInterrupt,
+    bool PersistsUntilActedOn,
+    int Priority,
+    int MaximumShows);
+
+public static class QuickAccessHintPolicies
+{
+    public static QuickAccessHintPolicy For(QuickAccessHintKind kind) => kind switch
+    {
+        QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(10), TimeSpan.FromHours(6), true, true, 90, 6),
+        QuickAccessHintKind.Update => new(TimeSpan.Zero, TimeSpan.FromDays(1), true, true, 80, 3),
+        QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(20), TimeSpan.FromDays(30), false, false, 60, 1),
+        QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(14), false, false, 50, 2),
+        QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(3), false, false, 30, 3),
+        _ => new(TimeSpan.FromMinutes(30), TimeSpan.FromHours(12), false, false, 20, 4),
+    };
+}
 
 public sealed record QuickAccessHintCommand(
     string Id,
@@ -81,7 +102,6 @@ public sealed record QuickAccessHintContext
     public bool HasImagePreview { get; init; }
     public bool PaletteOpen { get; init; }
     public int DirtyTabCount { get; init; }
-    public int ExtensionUpdates { get; init; }
     public int CaretLineCount { get; init; }
     public int CaretIndentLevel { get; init; }
     public bool CaretLineHasText { get; init; }
@@ -104,8 +124,6 @@ public static class QuickAccessHintScoring
     public const double DiscoveryWeight = 0.12;
     public const double WorkflowWeight = 0.08;
     public const double SuppressedScore = -1000;
-    public static readonly TimeSpan RepeatCooldown = TimeSpan.FromHours(12);
-    public static readonly TimeSpan DiscoveryCooldown = TimeSpan.FromDays(3);
     public static readonly TimeSpan DismissalCooldown = TimeSpan.FromDays(7);
     public static readonly TimeSpan MaximumDismissalCooldown = TimeSpan.FromDays(30);
 
@@ -122,9 +140,11 @@ public static class QuickAccessHintScoring
             if (state.DismissedAtUtc is { } dismissedAt &&
                 utcNow - dismissedAt < DismissalCooldownFor(Math.Max(1, state.DismissCount)))
                 return SuppressedScore;
-            if (state.DiscoveredAtUtc is { } discoveredAt && utcNow - discoveredAt < DiscoveryCooldown)
+            if (state.DiscoveredAtUtc is { } discoveredAt && utcNow - discoveredAt < TimeSpan.FromDays(3))
                 return SuppressedScore;
-            if (state.LastShownAtUtc is { } shownAt && utcNow - shownAt < RepeatCooldown)
+            var policy = QuickAccessHintPolicies.For(candidate.Kind);
+            if (state.ShownCount >= policy.MaximumShows) return SuppressedScore;
+            if (state.LastShownAtUtc is { } shownAt && utcNow - shownAt < policy.RepeatCooldown)
                 return SuppressedScore;
         }
 
@@ -141,24 +161,27 @@ public static class QuickAccessHintScoring
             if (state.DiscoveredAtUtc is not null) score -= 10;
         }
 
-        return Math.Round(score, 3);
+        return Math.Round(score + QuickAccessHintPolicies.For(candidate.Kind).Priority * 0.01, 3);
     }
 }
 
 public sealed class QuickAccessHintEngine
 {
-    public static readonly TimeSpan NormalHintInterval = TimeSpan.FromMinutes(30);
-    public static readonly TimeSpan UrgentHintInterval = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan RelatedHintInterval = TimeSpan.FromHours(2);
+    public static readonly TimeSpan CrossCategoryQuietPeriod = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan HintDisplayLifetime = TimeSpan.FromSeconds(8);
+    public static readonly TimeSpan InterruptGracePeriod = TimeSpan.FromSeconds(4);
 
     private readonly IQuickAccessHintStateStore _store;
     private readonly Dictionary<string, HashSet<string>> _shortcutHints = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _commandHints = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _groupShownAtUtc = new(StringComparer.Ordinal);
+    private readonly Dictionary<QuickAccessHintKind, DateTime> _lastShownAtUtcByKind = new();
     private string? _activeId;
     private string _activeText = string.Empty;
-    private DateTime _lastShownAtUtc = DateTime.MinValue;
+    private QuickAccessHintKind? _activeKind;
+    private DateTime _activeShownAtUtc = DateTime.MinValue;
+    private DateTime _lastAnyShownAtUtc = DateTime.MinValue;
 
     public QuickAccessHintEngine(IQuickAccessHintStateStore store) => _store = store;
 
@@ -188,46 +211,27 @@ public sealed class QuickAccessHintEngine
         {
             var active = candidates.FirstOrDefault(candidate => string.Equals(candidate.Id, activeId, StringComparison.Ordinal));
             if (active is not null && !IsBlockedByLifecycle(active, candidates, context.UtcNow))
+            {
+                if (SelectInterrupting(candidates, context) is { } interruption)
+                    return Activate(interruption.Candidate, interruption.Score, context.UtcNow);
                 return new QuickAccessHintSelection(active.Id, _activeText, 0);
+            }
             ClearActive();
         }
 
-        var sinceLastHint = context.UtcNow - _lastShownAtUtc;
-        if (sinceLastHint < NormalHintInterval)
-        {
-            if (sinceLastHint < UrgentHintInterval) return null;
-            candidates = candidates.Where(candidate => candidate.Urgent).ToList();
-        }
-
-        var best = default(QuickAccessHintCandidate);
-        var bestScore = double.NegativeInfinity;
-        foreach (var candidate in candidates.OrderBy(candidate => candidate.Id, StringComparer.Ordinal))
-        {
-            if (IsSuppressedByLearning(candidate, candidates, context.UtcNow)) continue;
-            if (WasGroupShownRecently(candidate.Group, context.UtcNow)) continue;
-            var score = QuickAccessHintScoring.Score(candidate, StateOf(candidate.Id), context.UtcNow);
-            if (score < QuickAccessHintScoring.MinimumUsefulness || score <= bestScore) continue;
-            best = candidate;
-            bestScore = score;
-        }
-
-        if (best is null) return null;
-
-        _store.RecordQuickAccessHintShown(best.Id, context.UtcNow);
-        _activeId = best.Id;
-        _activeText = best.Text;
-        _lastShownAtUtc = context.UtcNow;
-        _groupShownAtUtc[best.Group] = context.UtcNow;
-        return new QuickAccessHintSelection(best.Id, best.Text, bestScore);
+        var best = SelectBest(candidates, candidates, context);
+        return best is { } choice ? Activate(choice.Candidate, choice.Score, context.UtcNow) : null;
     }
 
     public bool DismissActive(DateTime utcNow)
     {
         if (_activeId is not { } id) return false;
         _store.RecordQuickAccessHintDismissed(id, utcNow);
-        _lastShownAtUtc = utcNow;
+        if (_activeKind is { } kind) _lastShownAtUtcByKind[kind] = utcNow;
+        _lastAnyShownAtUtc = utcNow;
         _activeId = null;
         _activeText = string.Empty;
+        _activeKind = null;
         return true;
     }
 
@@ -235,6 +239,7 @@ public sealed class QuickAccessHintEngine
     {
         _activeId = null;
         _activeText = string.Empty;
+        _activeKind = null;
     }
 
     public void NoteShortcutUsed(string shortcutId, DateTime utcNow)
@@ -255,6 +260,58 @@ public sealed class QuickAccessHintEngine
             _store.RecordQuickAccessHintDiscovered(id, utcNow);
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
+
+    private (QuickAccessHintCandidate Candidate, double Score)? SelectInterrupting(
+        IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
+    {
+        if (_activeKind is not { } activeKind) return null;
+        if (context.UtcNow - _activeShownAtUtc < InterruptGracePeriod) return null;
+        var interrupting = candidates
+            .Where(candidate => candidate.Kind != activeKind && QuickAccessHintPolicies.For(candidate.Kind).CanInterrupt)
+            .ToList();
+        return interrupting.Count == 0 ? null : SelectBest(interrupting, candidates, context);
+    }
+
+    private (QuickAccessHintCandidate Candidate, double Score)? SelectBest(
+        IReadOnlyList<QuickAccessHintCandidate> pool, IReadOnlyList<QuickAccessHintCandidate> allCandidates, QuickAccessHintContext context)
+    {
+        var best = default(QuickAccessHintCandidate);
+        var bestScore = double.NegativeInfinity;
+        foreach (var candidate in pool.OrderBy(item => item.Id, StringComparer.Ordinal))
+        {
+            if (IsSuppressedByLearning(candidate, allCandidates, context.UtcNow)) continue;
+            if (WasGroupShownRecently(candidate.Group, context.UtcNow)) continue;
+            if (WasKindShownTooRecently(candidate.Kind, context.UtcNow)) continue;
+            if (IsWithinCrossCategoryQuietPeriod(candidate.Kind, context.UtcNow)) continue;
+            var score = QuickAccessHintScoring.Score(candidate, StateOf(candidate.Id), context.UtcNow);
+            if (score < QuickAccessHintScoring.MinimumUsefulness || score <= bestScore) continue;
+            best = candidate;
+            bestScore = score;
+        }
+
+        return best is null ? null : (best, bestScore);
+    }
+
+    private QuickAccessHintSelection Activate(QuickAccessHintCandidate candidate, double score, DateTime utcNow)
+    {
+        _store.RecordQuickAccessHintShown(candidate.Id, utcNow);
+        _activeId = candidate.Id;
+        _activeText = candidate.Text;
+        _activeKind = candidate.Kind;
+        _activeShownAtUtc = utcNow;
+        _lastShownAtUtcByKind[candidate.Kind] = utcNow;
+        _lastAnyShownAtUtc = utcNow;
+        _groupShownAtUtc[candidate.Group] = utcNow;
+        return new QuickAccessHintSelection(candidate.Id, candidate.Text, score);
+    }
+
+    private bool WasKindShownTooRecently(QuickAccessHintKind kind, DateTime utcNow) =>
+        _lastShownAtUtcByKind.TryGetValue(kind, out var shownAt) &&
+        utcNow - shownAt < QuickAccessHintPolicies.For(kind).MinimumInterval;
+
+    private bool IsWithinCrossCategoryQuietPeriod(QuickAccessHintKind kind, DateTime utcNow) =>
+        !QuickAccessHintPolicies.For(kind).CanInterrupt &&
+        utcNow - _lastAnyShownAtUtc < CrossCategoryQuietPeriod;
 
     private QuickAccessHintState? StateOf(string id) => _store.GetQuickAccessHintState(id);
 
@@ -353,7 +410,7 @@ public static class QuickAccessHintCatalog
             Add(AtlasHint(context, "atlas-open", "OpenAtlas", "{0} opens the project map", 60, 75, 70));
         }
 
-        Add(QueryShortcutHint(context, "insight-query"));
+        Add(QueryShortcutHint(context, "next-time:query"));
         Add(FavouriteShortcutHint(context));
 
         if (context.HasDiagnostics && context.EditorFocused)
@@ -463,13 +520,6 @@ public static class QuickAccessHintCatalog
                     45, 55, 30, $"{shortcut} searches files by name", ShortcutId: "QuickAccess"));
         }
 
-        if (context.ExtensionUpdates > 0)
-            Add(new QuickAccessHintCandidate(
-                "extension-updates", "updates", QuickAccessHintKind.Discovery,
-                45, 55, 40, context.ExtensionUpdates == 1
-                    ? "1 extension update is ready in the Marketplace"
-                    : $"{context.ExtensionUpdates} extension updates are ready in the Marketplace"));
-
         if (context.HasImagePreview)
         {
             var shortcut = Shortcut(context, "ZoomReset");
@@ -532,8 +582,9 @@ public static class QuickAccessHintCatalog
             if (command.ShortcutText.Length == 0 || command.ShortcutId.Length == 0) continue;
             var relevance = CommandMatchesFocus(command, context) ? 95 : 65;
             return new QuickAccessHintCandidate(
-                $"{idPrefix}:{command.Id}", $"shortcut:{command.ShortcutId}", QuickAccessHintKind.Insight,
-                82, relevance, 88, $"{command.ShortcutText} runs {Shorten(command.Title)} directly",
+                $"{idPrefix}:{command.Id}", $"shortcut:{command.ShortcutId}", QuickAccessHintKind.NextTime,
+                82, relevance, 88,
+                $"Next time: {command.ShortcutText} runs {Shorten(command.Title)} without searching for “{Shorten(association.Query.Trim())}”",
                 WorkflowEvidence: true, ShortcutId: command.ShortcutId, CommandId: command.Id);
         }
         return null;
@@ -542,8 +593,13 @@ public static class QuickAccessHintCatalog
     private static QuickAccessHintCandidate? FavouriteShortcutHint(QuickAccessHintContext context)
     {
         if (!context.LearningEnabled || !context.PaletteLearningEnabled) return null;
+        var searchCommands = context.QueryAssociations
+            .Where(entry => entry.Strength >= InsightStrengthFloor)
+            .Select(entry => entry.CommandId)
+            .ToHashSet(StringComparer.Ordinal);
         foreach (var preference in context.PalettePreferences
                      .Where(entry => entry.Strength >= InsightStrengthFloor)
+                     .Where(entry => !searchCommands.Contains(entry.CommandId))
                      .Take(8))
         {
             if (!context.Commands.TryGetValue(preference.CommandId, out var command)) continue;
@@ -551,7 +607,8 @@ public static class QuickAccessHintCatalog
             var relevance = CommandMatchesFocus(command, context) ? 85 : 55;
             return new QuickAccessHintCandidate(
                 $"insight-favourite:{command.Id}", $"shortcut:{command.ShortcutId}", QuickAccessHintKind.Insight,
-                66, relevance, 70, $"{command.ShortcutText} runs {Shorten(command.Title)} without the palette",
+                66, relevance, 70,
+                $"Insight noticed you often open {Shorten(command.Title)} from Quick Access. {command.ShortcutText} runs it directly.",
                 WorkflowEvidence: true, ShortcutId: command.ShortcutId, CommandId: command.Id);
         }
         return null;
