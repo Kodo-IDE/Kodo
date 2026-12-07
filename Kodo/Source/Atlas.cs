@@ -1151,6 +1151,24 @@ public partial class MainWindow
         SetAtlasStatus("Collapsed to the project root.");
     }
 
+    private void FitAtlasMap()
+    {
+        NavigateTo(AppPage.Atlas);
+        Dispatcher.UIThread.Post(() => _atlasView?.FitToView(), DispatcherPriority.Loaded);
+    }
+
+    private void FocusAtlasFilter()
+    {
+        NavigateTo(AppPage.Atlas);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_atlasPageRoot is null) return;
+            if (FindAtlasDescendant<TextBox>(_atlasPageRoot, "AtlasFilterBox") is not { } box) return;
+            box.Focus();
+            box.SelectAll();
+        }, DispatcherPriority.Loaded);
+    }
+
     private void AtlasFilterTextBox_OnTextChanged(object? sender, TextChangedEventArgs e)
     {
         if (sender is not TextBox box) return;
