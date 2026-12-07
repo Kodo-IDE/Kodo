@@ -5,7 +5,6 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
@@ -185,8 +184,6 @@ public partial class MainWindow
         if (frame?.Parent is not Panel host || host.Bounds.Width <= 0 ||
             Content is not Grid root || root.Bounds.Width <= 0)
             return (CommandPaletteWidth, 0);
-        if (string.Equals(host.Name, "AtlasHeaderPaletteHost", StringComparison.Ordinal))
-            return (Math.Min(CommandPaletteWidth, host.Bounds.Width), 0);
         if (host.TranslatePoint(new Point(0, 0), root) is not { } origin)
             return (CommandPaletteWidth, 0);
 
@@ -200,44 +197,6 @@ public partial class MainWindow
         var width = Math.Max(0, Math.Min(CommandPaletteWidth, Math.Min(leftRoom, rightRoom)));
         var delta = windowCenter - host.Bounds.Width / 2;
         return (width, delta);
-    }
-
-    private void MoveQuickAccessPaletteToAtlasHeader()
-    {
-        if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame) return;
-        if (_atlasPageRoot is null) return;
-        if (FindNamedDescendant<Panel>(_atlasPageRoot, "AtlasHeaderPaletteHost") is not { } host) return;
-        if (ReferenceEquals(frame.Parent, host)) return;
-
-        if (frame.Parent is Panel current)
-            current.Children.Remove(frame);
-
-        host.Children.Add(frame);
-        frame.HorizontalAlignment = HorizontalAlignment.Center;
-        CenterQuickAccessSearchFrame();
-    }
-
-    private void RestoreQuickAccessPaletteHome()
-    {
-        if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame) return;
-        if (frame.Parent is not Panel { Name: "AtlasHeaderPaletteHost" } current) return;
-        if (this.FindControl<Grid>("TopBarGrid") is not { } topBar) return;
-
-        current.Children.Remove(frame);
-        topBar.Children.Add(frame);
-        Grid.SetColumn(frame, 0);
-        Grid.SetColumnSpan(frame, 3);
-        frame.HorizontalAlignment = HorizontalAlignment.Center;
-        CenterQuickAccessSearchFrame();
-    }
-
-    private static T? FindNamedDescendant<T>(Control root, string name) where T : Control
-    {
-        if (root is T match && string.Equals(match.Name, name, StringComparison.Ordinal)) return match;
-        foreach (var descendant in root.GetLogicalDescendants())
-            if (descendant is T candidate && string.Equals(candidate.Name, name, StringComparison.Ordinal))
-                return candidate;
-        return null;
     }
 
     private static double NaturalHorizontalWidth(StackPanel? stack)
