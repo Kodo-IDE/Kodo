@@ -103,6 +103,7 @@ public partial class MainWindow
             RefreshQuickActions();
             RefreshOpenCommandPaletteRanking();
             RefreshInsightDashboard();
+            RefreshQuickAccessHintsAfterSettingsChange();
             ShowStatusBarMessage(value
                 ? "Insight learning enabled."
                 : "Insight learning disabled. Existing learning is kept.");

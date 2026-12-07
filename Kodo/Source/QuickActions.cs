@@ -60,6 +60,7 @@ public partial class MainWindow
             SaveSettings();
             RefreshQuickActions();
             RefreshInsightDashboard();
+            RefreshQuickAccessHintsAfterSettingsChange();
             ShowStatusBarMessage(value ? "Quick Actions personalization enabled." : "Quick Actions personalization disabled.");
         }
     }
@@ -80,6 +81,7 @@ public partial class MainWindow
             SaveSettings();
             RefreshOpenCommandPaletteRanking();
             RefreshInsightDashboard();
+            RefreshQuickAccessHintsAfterSettingsChange();
             ShowStatusBarMessage(value ? "Command Palette personalization enabled." : "Command Palette personalization disabled.");
         }
     }
