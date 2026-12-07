@@ -190,7 +190,14 @@ public partial class MainWindow
         if (MatchesKeybind(e, "DeleteLine")) { EditorDeleteLines(doc, textArea); e.Handled = true; return true; }
         if (MatchesKeybind(e, "InsertLineAbove")) { EditorInsertLine(doc, textArea, false); e.Handled = true; return true; }
         if (MatchesKeybind(e, "InsertLineBelow")) { EditorInsertLine(doc, textArea, true); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "ChangeAllOccurrences")) { EditorChangeAllOccurrencesMenuItem_OnClick(null, null!); NoteQuickAccessShortcutUsed("ChangeAllOccurrences"); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "ChangeAllOccurrences"))
+        {
+            EditorChangeAllOccurrencesMenuItem_OnClick(null, null!);
+            if (EditorTextBox?.TextArea?.Selection is { IsEmpty: false })
+                NoteQuickAccessShortcutUsed("ChangeAllOccurrences");
+            e.Handled = true;
+            return true;
+        }
         if (MatchesKeybind(e, "GoToLine")) { _ = EditorGoToLineAsync(doc, textArea); NoteQuickAccessShortcutUsed("GoToLine"); e.Handled = true; return true; }
         if (MatchesKeybind(e, "SelectCurrentLine")) { EditorSelectCurrentLine(doc, textArea); e.Handled = true; return true; }
         if (MatchesKeybind(e, "ToggleHighlightCurrentLine")) { EditorToggleHighlightCurrentLine(); e.Handled = true; return true; }
