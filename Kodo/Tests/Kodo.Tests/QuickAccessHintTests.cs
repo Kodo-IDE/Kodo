@@ -356,6 +356,7 @@ public sealed class QuickAccessHintEngineTests
           "Version": 6,
           "Hints": {
             "good": { "ShownCount": -4, "DismissCount": -2, "IntroducedUtcTicks": -1, "LastShownUtcTicks": 9223372036854775807 },
+            " padded ": { "ShownCount": 2 },
             "": { "ShownCount": 4 },
             "nul": null
           }
@@ -373,6 +374,7 @@ public sealed class QuickAccessHintEngineTests
         Assert.Null(state.LastShownAtUtc);
         Assert.Null(store.GetQuickAccessHintState(string.Empty));
         Assert.Null(store.GetQuickAccessHintState("nul"));
+        Assert.Equal(2, store.GetQuickAccessHintState("padded")!.ShownCount);
     }
 
     [Fact]
@@ -493,6 +495,21 @@ public sealed class QuickAccessHintEngineTests
 
         Assert.NotNull(selection);
         Assert.Equal("urgent", selection!.Id);
+    }
+
+    [Fact]
+    public void NewUrgentProblem_CanFollowAnEarlierProblemHint()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var first = Candidate("problems:1", "problems", kind: QuickAccessHintKind.Diagnostic, urgent: true);
+        Assert.Equal("problems:1", engine.Evaluate(Context(Now), [first])!.Id);
+        engine.ClearActive();
+
+        var second = Candidate("problems:2", "problems", kind: QuickAccessHintKind.Diagnostic, urgent: true);
+        var selection = engine.Evaluate(Context(Now.AddMinutes(11)), [second]);
+
+        Assert.NotNull(selection);
+        Assert.Equal("problems:2", selection!.Id);
     }
 
     [Fact]

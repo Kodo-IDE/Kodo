@@ -459,8 +459,9 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
                      .OrderByDescending(pair => Math.Max(pair.Value!.LastShownUtcTicks, pair.Value.IntroducedUtcTicks))
                      .Take(MaximumHintEntries))
         {
+            if (!TryNormalizeHintId(pair.Key, out var key)) continue;
             var entry = pair.Value!;
-            target[pair.Key] = new HintEntry
+            target[key] = new HintEntry
             {
                 ShownCount = Math.Clamp(entry.ShownCount, 0, 10_000),
                 DismissCount = Math.Clamp(entry.DismissCount, 0, 10_000),
