@@ -10,15 +10,16 @@ using System.Text.Json.Nodes;
 
 namespace Kodo.Insight;
 
-public sealed class InsightLearningStore
+public sealed class InsightLearningStore : IQuickAccessHintStateStore
 {
-    internal const int DocumentVersion = 5;
+    internal const int DocumentVersion = 6;
     public const int AnalysisPeriodDays = 5;
     internal const int MaximumQuickActionEntries = 128;
     internal const int MaximumPaletteEntries = 256;
     internal const int MaximumModelParameters = 4096;
     internal const int MinimumModelObservations = 3;
     internal const int MaximumQueryEntries = 128;
+    internal const int MaximumHintEntries = 128;
     internal const int MaximumCommandsPerQuery = 6;
     internal const int MinimumQueryLength = 2;
     internal const int MaximumQueryLength = 64;
@@ -42,6 +43,7 @@ public sealed class InsightLearningStore
     private readonly Dictionary<string, Preference> _palettePreferences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, Preference>> _queryAssociations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ModelParameter> _model = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HintEntry> _hintStates = new(StringComparer.Ordinal);
     private readonly SortedSet<int> _analysisActiveDays = new();
     private readonly object _gate = new();
 
@@ -131,6 +133,8 @@ public sealed class InsightLearningStore
                 LoadAnalysisDays(document.AnalysisActiveDays, store._analysisActiveDays);
             else
                 SeedAnalysisDaysFromHistory(store);
+            if (document.Version >= 6)
+                LoadHintStates(document.Hints, store._hintStates);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
         {
@@ -139,6 +143,7 @@ public sealed class InsightLearningStore
             store._palettePreferences.Clear();
             store._queryAssociations.Clear();
             store._model.Clear();
+            store._hintStates.Clear();
             store._analysisActiveDays.Clear();
         }
 
@@ -344,6 +349,146 @@ public sealed class InsightLearningStore
         }
     }
 
+    public QuickAccessHintState? GetQuickAccessHintState(string id) => GetHintState(id);
+
+    public QuickAccessHintState? GetHintState(string id)
+    {
+        if (!TryNormalizeHintId(id, out var key)) return null;
+        lock (_gate) return _hintStates.TryGetValue(key, out var entry) ? ToHintState(key, entry) : null;
+    }
+
+    public IReadOnlyList<QuickAccessHintState> GetHintStates()
+    {
+        lock (_gate)
+            return _hintStates
+                .Select(pair => ToHintState(pair.Key, pair.Value))
+                .OrderBy(state => state.Id, StringComparer.Ordinal)
+                .ToList();
+    }
+
+    public void RecordQuickAccessHintShown(string id, DateTime utcNow)
+    {
+        if (!TryNormalizeHintId(id, out var key)) return;
+        var ticks = utcNow.ToUniversalTime().Ticks;
+        lock (_gate)
+        {
+            var entry = GetOrCreateHintEntry(key);
+            entry.ShownCount = Math.Min(10_000, entry.ShownCount + 1);
+            entry.LastShownUtcTicks = ticks;
+            if (entry.IntroducedUtcTicks == 0) entry.IntroducedUtcTicks = ticks;
+        }
+    }
+
+    public void RecordQuickAccessHintDismissed(string id, DateTime utcNow)
+    {
+        if (!TryNormalizeHintId(id, out var key)) return;
+        var ticks = utcNow.ToUniversalTime().Ticks;
+        lock (_gate)
+        {
+            var entry = GetOrCreateHintEntry(key);
+            entry.DismissCount = Math.Min(10_000, entry.DismissCount + 1);
+            entry.DismissedUtcTicks = ticks;
+        }
+    }
+
+    public void RecordQuickAccessHintDiscovered(string id, DateTime utcNow)
+    {
+        if (!TryNormalizeHintId(id, out var key)) return;
+        var ticks = utcNow.ToUniversalTime().Ticks;
+        lock (_gate)
+        {
+            var entry = GetOrCreateHintEntry(key);
+            if (entry.DiscoveredUtcTicks == 0) entry.DiscoveredUtcTicks = ticks;
+        }
+    }
+
+    public void RecordQuickAccessHintLearned(string id, DateTime utcNow)
+    {
+        if (!TryNormalizeHintId(id, out var key)) return;
+        var ticks = utcNow.ToUniversalTime().Ticks;
+        lock (_gate)
+        {
+            var entry = GetOrCreateHintEntry(key);
+            if (entry.LearnedUtcTicks == 0) entry.LearnedUtcTicks = ticks;
+        }
+    }
+
+    public bool RemoveHintState(string id)
+    {
+        if (!TryNormalizeHintId(id, out var key)) return false;
+        lock (_gate) return _hintStates.Remove(key);
+    }
+
+    public void ResetHintStates()
+    {
+        lock (_gate) _hintStates.Clear();
+    }
+
+    private HintEntry GetOrCreateHintEntry(string key)
+    {
+        if (_hintStates.TryGetValue(key, out var entry)) return entry;
+        if (_hintStates.Count >= MaximumHintEntries)
+        {
+            var oldest = _hintStates.MinBy(pair => Math.Max(pair.Value.LastShownUtcTicks, pair.Value.IntroducedUtcTicks));
+            if (!string.IsNullOrEmpty(oldest.Key)) _hintStates.Remove(oldest.Key);
+        }
+        _hintStates[key] = entry = new HintEntry();
+        return entry;
+    }
+
+    private static QuickAccessHintState ToHintState(string id, HintEntry entry) => new()
+    {
+        Id = id,
+        ShownCount = Math.Clamp(entry.ShownCount, 0, 10_000),
+        IntroducedAtUtc = HintDate(entry.IntroducedUtcTicks),
+        LastShownAtUtc = HintDate(entry.LastShownUtcTicks),
+        DismissCount = Math.Clamp(entry.DismissCount, 0, 10_000),
+        DismissedAtUtc = HintDate(entry.DismissedUtcTicks),
+        DiscoveredAtUtc = HintDate(entry.DiscoveredUtcTicks),
+        LearnedAtUtc = HintDate(entry.LearnedUtcTicks),
+    };
+
+    private static DateTime? HintDate(long ticks) =>
+        ticks > 0 && ticks <= DateTime.MaxValue.Ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
+
+    private static void LoadHintStates(Dictionary<string, HintEntry>? source, Dictionary<string, HintEntry> target)
+    {
+        if (source is null) return;
+        foreach (var pair in source
+                     .Where(pair => TryNormalizeHintId(pair.Key, out _) && pair.Value is not null)
+                     .OrderByDescending(pair => Math.Max(pair.Value!.LastShownUtcTicks, pair.Value.IntroducedUtcTicks))
+                     .Take(MaximumHintEntries))
+        {
+            var entry = pair.Value!;
+            target[pair.Key] = new HintEntry
+            {
+                ShownCount = Math.Clamp(entry.ShownCount, 0, 10_000),
+                DismissCount = Math.Clamp(entry.DismissCount, 0, 10_000),
+                IntroducedUtcTicks = NormalizeTicks(entry.IntroducedUtcTicks),
+                LastShownUtcTicks = NormalizeTicks(entry.LastShownUtcTicks),
+                DismissedUtcTicks = NormalizeTicks(entry.DismissedUtcTicks),
+                DiscoveredUtcTicks = NormalizeTicks(entry.DiscoveredUtcTicks),
+                LearnedUtcTicks = NormalizeTicks(entry.LearnedUtcTicks),
+            };
+        }
+    }
+
+    private static long NormalizeTicks(long ticks) =>
+        ticks > 0 && ticks <= DateTime.MaxValue.Ticks ? ticks : 0;
+
+    private static bool TryNormalizeHintId(string? id, out string key)
+    {
+        var trimmed = id?.Trim() ?? string.Empty;
+        if (trimmed.Length is 0 or > 160 || trimmed.Contains(KeySeparator) ||
+            trimmed.Contains(Path.DirectorySeparatorChar) || trimmed.Contains(Path.AltDirectorySeparatorChar))
+        {
+            key = string.Empty;
+            return false;
+        }
+        key = trimmed;
+        return true;
+    }
+
     public bool RemoveQuickActionPreference(string actionId, string contextKey)
     {
         if (!TryGetPreferenceKey(actionId, contextKey, out var key)) return false;
@@ -448,6 +593,7 @@ public sealed class InsightLearningStore
                 PalettePreferences = _palettePreferences,
                 QueryAssociations = _queryAssociations,
                 AnalysisActiveDays = _analysisActiveDays.ToList(),
+                Hints = _hintStates,
             };
             WriteAtomically(FilePath, JsonSerializer.Serialize(document, JsonOptions));
         }
@@ -731,6 +877,19 @@ public sealed class InsightLearningStore
         public Dictionary<string, Preference>? PalettePreferences { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, Dictionary<string, Preference>>? QueryAssociations { get; set; } = new(StringComparer.Ordinal);
         public List<int>? AnalysisActiveDays { get; set; } = new();
+        public Dictionary<string, HintEntry>? Hints { get; set; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed class HintEntry
+    {
+        public HintEntry() { }
+        public int ShownCount { get; set; }
+        public long IntroducedUtcTicks { get; set; }
+        public long LastShownUtcTicks { get; set; }
+        public int DismissCount { get; set; }
+        public long DismissedUtcTicks { get; set; }
+        public long DiscoveredUtcTicks { get; set; }
+        public long LearnedUtcTicks { get; set; }
     }
 
     private sealed class Preference
