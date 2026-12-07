@@ -802,7 +802,9 @@ public partial class MainWindow
         {
             if (command.Id.Length == 0) continue;
             if (command.IsAvailable?.Invoke() == false) continue;
-            var shortcut = command.ShortcutId.Length == 0 ? string.Empty : ShortcutText(command.ShortcutId);
+            var shortcut = command.ShortcutId.Length == 0 || !IsKeybindEnabled(command.ShortcutId)
+                ? string.Empty
+                : ShortcutText(command.ShortcutId);
             commands[command.Id] = new QuickAccessHintCommand(
                 command.Id, command.Title, command.Category, command.ShortcutId, shortcut);
         }
@@ -814,7 +816,7 @@ public partial class MainWindow
         if (!UserInsight.IsLearningEnabled) yield break;
         if (ResolveQuickAccessActionHint() is not { } action) yield break;
         yield return new QuickAccessHintCandidate(
-            action.RuleId, "quick-actions", QuickAccessHintKind.NextTime, 58, 70, 65, action.Text,
+            action.RuleId, $"quick-actions:{action.RuleId}", QuickAccessHintKind.NextTime, 58, 70, 65, action.Text,
             ShortcutId: action.ShortcutId);
     }
 
@@ -836,8 +838,7 @@ public partial class MainWindow
         {
             StopQuickAccessHintTimer();
             ClearQuickAccessHint();
-            if (_quickAccessSearchBox is not { } idleBox) return;
-            SetQuickAccessIdlePlaceholder(idleBox, DefaultQuickAccessPlaceholder);
+            RefreshQuickAccessIdlePlaceholder();
         };
         _quickAccessHintTimer.Start();
     }
@@ -1042,11 +1043,10 @@ public partial class MainWindow
         var action = ResolveObservedQuickAction(actionId) ?? QuickActions.FirstOrDefault(item => item.Id == actionId);
         if (action is null || action.Title.Length == 0) return null;
         var title = action.Title.Length > 28 ? $"{action.Title[..27].TrimEnd()}…" : action.Title;
-        var token = tier switch { 2 => "exact", 1 => extension, 3 => "top", _ => "any" };
         var text = tier == 1
             ? $"Next time: {shortcut} runs {title} in {extension} files"
             : $"Next time: {shortcut} runs {title} here";
-        return new QuickAccessActionHint($"next-time:action:{token}:{action.Id}", text, "QuickActions");
+        return new QuickAccessActionHint($"next-time:action:{action.Id}", text, "QuickActions");
     }
 
     internal static int QuickAccessContextTier(string candidateContext, string currentContext, string extension)
@@ -3168,6 +3168,19 @@ public partial class MainWindow
         if (enabled) _disabledKeybinds.Remove(id);
         else _disabledKeybinds.Add(id);
         SaveSettings();
+        RefreshQuickAccessHintsAfterKeybindChange();
+    }
+
+    internal void RefreshQuickAccessHintsAfterKeybindChange()
+        => RefreshQuickAccessHintsAfterSettingsChange();
+
+    internal void RefreshQuickAccessHintsAfterSettingsChange()
+    {
+        _quickAccessInsightSnapshot = null;
+        _quickAccessActionHintKey = null;
+        _quickAccessActionHint = null;
+        ClearQuickAccessHint();
+        RefreshQuickAccessIdlePlaceholder();
     }
 
     private static string FormatGesture(KeyGesture gesture)

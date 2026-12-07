@@ -48,7 +48,6 @@ public sealed record QuickAccessHintPolicy(
     TimeSpan MinimumInterval,
     TimeSpan RepeatCooldown,
     bool CanInterrupt,
-    bool PersistsUntilActedOn,
     int Priority,
     int MaximumShows);
 
@@ -56,12 +55,12 @@ public static class QuickAccessHintPolicies
 {
     public static QuickAccessHintPolicy For(QuickAccessHintKind kind) => kind switch
     {
-        QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(10), TimeSpan.FromHours(6), true, true, 90, 6),
-        QuickAccessHintKind.Update => new(TimeSpan.Zero, TimeSpan.FromDays(1), true, true, 80, 3),
-        QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(20), TimeSpan.FromDays(30), false, false, 60, 1),
-        QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(14), false, false, 50, 2),
-        QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(3), false, false, 30, 3),
-        _ => new(TimeSpan.FromMinutes(30), TimeSpan.FromHours(12), false, false, 20, 4),
+        QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(10), TimeSpan.FromHours(6), true, 90, 6),
+        QuickAccessHintKind.Update => new(TimeSpan.Zero, TimeSpan.FromDays(1), true, 80, 3),
+        QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(20), TimeSpan.FromDays(30), false, 60, 1),
+        QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(14), false, 50, 2),
+        QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(3), false, 30, 3),
+        _ => new(TimeSpan.FromMinutes(30), TimeSpan.FromHours(12), false, 20, 4),
     };
 }
 
@@ -267,7 +266,9 @@ public sealed class QuickAccessHintEngine
         if (_activeKind is not { } activeKind) return null;
         if (context.UtcNow - _activeShownAtUtc < InterruptGracePeriod) return null;
         var interrupting = candidates
-            .Where(candidate => candidate.Kind != activeKind && QuickAccessHintPolicies.For(candidate.Kind).CanInterrupt)
+            .Where(candidate => candidate.Kind != activeKind &&
+                                QuickAccessHintPolicies.For(candidate.Kind).CanInterrupt &&
+                                (candidate.Urgent || candidate.Kind == QuickAccessHintKind.Update))
             .ToList();
         return interrupting.Count == 0 ? null : SelectBest(interrupting, candidates, context);
     }
@@ -282,7 +283,7 @@ public sealed class QuickAccessHintEngine
             if (IsSuppressedByLearning(candidate, allCandidates, context.UtcNow)) continue;
             if (WasGroupShownRecently(candidate.Group, context.UtcNow)) continue;
             if (WasKindShownTooRecently(candidate.Kind, context.UtcNow)) continue;
-            if (IsWithinCrossCategoryQuietPeriod(candidate.Kind, context.UtcNow)) continue;
+            if (IsWithinCrossCategoryQuietPeriod(candidate, context.UtcNow)) continue;
             var score = QuickAccessHintScoring.Score(candidate, StateOf(candidate.Id), context.UtcNow);
             if (score < QuickAccessHintScoring.MinimumUsefulness || score <= bestScore) continue;
             best = candidate;
@@ -309,8 +310,9 @@ public sealed class QuickAccessHintEngine
         _lastShownAtUtcByKind.TryGetValue(kind, out var shownAt) &&
         utcNow - shownAt < QuickAccessHintPolicies.For(kind).MinimumInterval;
 
-    private bool IsWithinCrossCategoryQuietPeriod(QuickAccessHintKind kind, DateTime utcNow) =>
-        !QuickAccessHintPolicies.For(kind).CanInterrupt &&
+    private bool IsWithinCrossCategoryQuietPeriod(QuickAccessHintCandidate candidate, DateTime utcNow) =>
+        !(QuickAccessHintPolicies.For(candidate.Kind).CanInterrupt &&
+          (candidate.Urgent || candidate.Kind == QuickAccessHintKind.Update)) &&
         utcNow - _lastAnyShownAtUtc < CrossCategoryQuietPeriod;
 
     private QuickAccessHintState? StateOf(string id) => _store.GetQuickAccessHintState(id);
