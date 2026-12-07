@@ -2773,6 +2773,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsHomeOrEditorPageVisible => IsHomePageVisible || IsEditorPageVisible || IsAtlasPageVisible;
 
+    public bool IsKodoTopBarVisible => IsHomeOrEditorPageVisible && !IsAtlasPageVisible;
+
     public bool HasDocumentOpen => _currentFilePath is not null || _hasUntitledDocument;
 
     public bool HasOpenEditors => OpenTabs.Count > 0;
@@ -8578,6 +8580,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isWhatsNewPageVisible = newWhatsNew;
         _isAtlasPageVisible = newAtlas;
 
+        if (newAtlas)
+            MoveQuickAccessPaletteToAtlasHeader();
+        else
+            RestoreQuickAccessPaletteHome();
+
         if (newSettings)
         {
             NotifySettingsSearchChanged();
@@ -8595,7 +8602,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (shownPage is not null && this.FindControl<Control>(shownPage) is { } pagePreset)
             AnimationKit.PresetFade(pagePreset, 10);
 
-        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
+        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
         NotifyQuickAccessFocusChanged();
         RefreshQuickAccessIdlePlaceholder();
