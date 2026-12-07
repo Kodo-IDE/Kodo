@@ -1309,25 +1309,20 @@
                                         </Canvas>
                                     </Viewbox>
                                 </Border>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{Binding PrimaryTextBrush}"
-                                                   VerticalAlignment="Center"
-                                                   Text="Atlas" />
-                                        <Border Classes="installedtag"
-                                                BorderBrush="{Binding SurfaceBorderBrush}"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Foreground="{Binding MutedTextBrush}" Text="Experimental" />
-                                        </Border>
-                                    </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               TextTrimming="CharacterEllipsis"
-                                               MaxLines="2"
-                                               Text="A map of every file, folder and symbol in the project" />
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            Spacing="10"
+                                            VerticalAlignment="Center">
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               VerticalAlignment="Center"
+                                               Text="Atlas" />
+                                    <Border Classes="installedtag"
+                                            BorderBrush="{Binding SurfaceBorderBrush}"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Foreground="{Binding MutedTextBrush}" Text="Experimental" />
+                                    </Border>
                                 </StackPanel>
                             </Grid>
 
