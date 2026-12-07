@@ -1319,7 +1319,7 @@
                                 <Border Classes="installedtag"
                                         BorderBrush="{Binding SurfaceBorderBrush}"
                                         VerticalAlignment="Center">
-                                    <TextBlock Foreground="{Binding MutedTextBrush}" Text="Experimental" />
+                                    <TextBlock Foreground="{Binding MutedTextBrush}" Text="Coming Soon" />
                                 </Border>
                             </StackPanel>
                         </Grid>
@@ -1355,7 +1355,13 @@
                                    HorizontalAlignment="Center"
                                    TextAlignment="Center"
                                    Margin="0,20,0,0"
-                                   Text="Visual code exploration is coming." />
+                                   Text="Visual code exploration is coming to Kodo v2.5.0." />
+                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="0,8,0,0"
+                                   Text="Releases early 2027." />
                     </StackPanel>
                 </Grid>
             </DataTemplate>
