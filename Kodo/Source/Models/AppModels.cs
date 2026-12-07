@@ -11,6 +11,8 @@ internal sealed class AppSettings
     public const double DefaultTerminalPanelHeight = 300;
     public const double DefaultTerminalSidebarWidth = 220;
     public const double DefaultExplorerPanelWidth = 260;
+    public const double DefaultAtlasSidebarWidth = 300;
+    public const int DefaultAtlasAutoExpandDepth = 1;
     public const double DefaultCommandPaletteWidth = 520;
 
     public string ThemeName { get; set; } = "Dark";
@@ -63,6 +65,11 @@ internal sealed class AppSettings
     public double TerminalSidebarWidth { get; set; } = DefaultTerminalSidebarWidth;
     public int TerminalScrollbackLines { get; set; } = 5000;
     public double ExplorerPanelWidth { get; set; } = DefaultExplorerPanelWidth;
+    public double AtlasSidebarWidth { get; set; } = DefaultAtlasSidebarWidth;
+    public bool AtlasShowTips { get; set; } = true;
+    public bool AtlasShowGrid { get; set; } = true;
+    public bool AtlasRevealActiveFileOnOpen { get; set; }
+    public int AtlasAutoExpandDepth { get; set; } = DefaultAtlasAutoExpandDepth;
     public double CommandPaletteWidth { get; set; } = DefaultCommandPaletteWidth;
     public List<string> OpenTabPaths { get; set; } = [];
     public string? ActiveTabPath { get; set; }

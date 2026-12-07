@@ -1033,6 +1033,8 @@ public partial class MainWindow
                 SmartFileIcons.InvalidatePath(changedName.OldFullPath, _currentFolderPath);
         }
 
+        NotifyAtlasPathChanged(e.FullPath, e.ChangeType, (e as RenamedEventArgs)?.OldFullPath);
+
         lock (_projectFolderChangeLock)
         {
             QueueProjectFolderChangePath(e.FullPath);
@@ -2038,6 +2040,8 @@ public partial class MainWindow
         var pivotIndex = contextTabs.IndexOf(pivotTab);
         var hasTabsToRight = pivotIndex >= 0 && pivotIndex < contextTabs.Count - 1;
         var hasOtherTabs = contextTabs.Count > 1;
+
+        EnsureTabShowInAtlasMenuItem(contextMenu);
 
         foreach (var item in contextMenu.Items.OfType<MenuItem>())
         {
