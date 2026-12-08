@@ -84,7 +84,7 @@ public sealed class NewsItem
     public bool IsBanner => string.Equals(Type, "Banner", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(Type, "Banner-Crit", StringComparison.OrdinalIgnoreCase);
     public bool IsCriticalBanner => string.Equals(Type, "Banner-Crit", StringComparison.OrdinalIgnoreCase);
-    public bool ShowCloseButton => !IsCriticalBanner;
+    public bool ShowCloseButton => IsBanner;
     public string BannerPrefix => HasTitle ? $"{Title}: " : string.Empty;
     public string DismissalId => string.IsNullOrWhiteSpace(Id)
         ? $"{Title}|{UpdatedAt}|{(Type ?? string.Empty)}"

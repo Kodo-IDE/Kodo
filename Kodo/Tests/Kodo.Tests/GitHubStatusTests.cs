@@ -162,7 +162,7 @@ public sealed class GitHubApiStatusTests
         Assert.Contains("Git Source Control", banner.Body, StringComparison.Ordinal);
         Assert.Equal("Banner-Crit", banner.Type);
         Assert.True(banner.IsCriticalBanner);
-        Assert.False(banner.ShowCloseButton);
+        Assert.True(banner.ShowCloseButton);
         Assert.Equal(GitHubApiStatus.GitOperationsBannerId, banner.Id);
         Assert.Equal("View GitHub Status", banner.ButtonText);
         Assert.Equal("https://www.githubstatus.com/", banner.ButtonLink);

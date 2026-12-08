@@ -9073,6 +9073,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var item = sender is Button button ? button.Tag as NewsItem : null;
         if (item is not null)
         {
+            if (IsGitHubStatusBanner(item))
+            {
+                DismissGitHubStatusBanner(item.Id);
+                return;
+            }
             _dismissedAnnouncementBannerIds.Add(item.DismissalId);
             var toRemove = ActiveNewsBanners.Where(b => string.Equals(b.DismissalId, item.DismissalId, StringComparison.Ordinal)).ToList();
             foreach (var active in toRemove)
