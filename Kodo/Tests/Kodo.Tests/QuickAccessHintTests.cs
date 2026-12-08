@@ -426,7 +426,7 @@ public sealed class QuickAccessHintEngineTests
         Assert.Equal(QuickAccessHintScoring.SuppressedScore, QuickAccessHintScoring.Score(empty, null, Now));
 
         var candidate = Candidate("limit", "limit");
-        var state = new QuickAccessHintState { Id = candidate.Id, ShownCount = 4 };
+        var state = new QuickAccessHintState { Id = candidate.Id, ShownCount = QuickAccessHintPolicies.For(candidate.Kind).MaximumShows };
         Assert.Equal(QuickAccessHintScoring.SuppressedScore, QuickAccessHintScoring.Score(candidate, state, Now));
     }
 
