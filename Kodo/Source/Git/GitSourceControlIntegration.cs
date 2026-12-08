@@ -524,9 +524,20 @@ internal sealed class GitSourceControlIntegration
         };
         githubOutageButton.Click += (_, _) => _window?.OpenGitHubStatusPage();
         TrackQuietButton(githubOutageButton, _fixedThemeSyncs, "MutedTextBrush");
+        var githubOutageHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        githubOutageHeader.Children.Add(githubOutageTitle);
+        var githubOutageDismiss = CreateSmallButton(KodoIcons.XMark, "Dismiss this outage notification", () =>
+        {
+            _window?.DismissGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId);
+            return Task.CompletedTask;
+        }, _fixedThemeSyncs);
+        githubOutageDismiss.Width = 22;
+        githubOutageDismiss.Height = 22;
+        Grid.SetColumn(githubOutageDismiss, 1);
+        githubOutageHeader.Children.Add(githubOutageDismiss);
         githubOutageNotice.Child = new StackPanel
         {
-            Children = { githubOutageTitle, githubOutageBody, githubOutageButton }
+            Children = { githubOutageHeader, githubOutageBody, githubOutageButton }
         };
         DockPanel.SetDock(githubOutageNotice, Dock.Top);
         dock.Children.Add(githubOutageNotice);

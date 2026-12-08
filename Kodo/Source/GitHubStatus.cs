@@ -11,6 +11,7 @@ public partial class MainWindow
 {
     private GitHubApiStatusMonitor? _githubStatusMonitor;
     private readonly Dictionary<string, NewsItem> _githubStatusBanners = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _dismissedGitHubStatusBanners = new(StringComparer.Ordinal);
 
     private void StartGitHubStatusMonitor()
     {
@@ -41,16 +42,45 @@ public partial class MainWindow
     private void ApplyGitHubStatusBannerOnUiThread(string bannerId, NewsItem? banner)
     {
         if (banner is null)
+        {
             _githubStatusBanners.Remove(bannerId);
+            _dismissedGitHubStatusBanners.Remove(bannerId);
+        }
         else
+        {
             _githubStatusBanners[bannerId] = banner;
+        }
 
+        RaiseGitHubStatusProperties();
+
+        if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, ActiveGitHubStatusBanner(bannerId)))
+            OnPropertyChanged(nameof(HasActiveNewsBanners));
+    }
+
+    private void RaiseGitHubStatusProperties() =>
         RaiseMany(nameof(HasGitOperationsOutage), nameof(GitOperationsOutageTitle), nameof(GitOperationsOutageBody),
             nameof(HasApiRequestsOutage), nameof(ApiRequestsOutageTitle), nameof(ApiRequestsOutageBody));
 
-        if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, banner))
+    internal void DismissGitHubStatusBanner(string bannerId)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => DismissGitHubStatusBanner(bannerId));
+            return;
+        }
+
+        if (_githubStatusBanners.TryGetValue(bannerId, out var banner))
+            _dismissedGitHubStatusBanners[bannerId] = banner.Title;
+
+        if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, ActiveGitHubStatusBanner(bannerId)))
             OnPropertyChanged(nameof(HasActiveNewsBanners));
+
+        RaiseGitHubStatusProperties();
     }
+
+    private static bool IsGitHubStatusBanner(NewsItem item) =>
+        string.Equals(item.Id, GitHubApiStatus.GitOperationsBannerId, StringComparison.Ordinal) ||
+        string.Equals(item.Id, GitHubApiStatus.ApiRequestsBannerId, StringComparison.Ordinal);
 
     public bool HasGitOperationsOutage => ActiveGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId) is not null;
 
@@ -65,7 +95,13 @@ public partial class MainWindow
     public string ApiRequestsOutageBody => ActiveGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId)?.Body ?? string.Empty;
 
     private NewsItem? ActiveGitHubStatusBanner(string bannerId) =>
-        _githubStatusBanners.TryGetValue(bannerId, out var banner) ? banner : null;
+        _githubStatusBanners.TryGetValue(bannerId, out var banner) && !IsDismissedGitHubStatusBanner(bannerId, banner)
+            ? banner
+            : null;
+
+    private bool IsDismissedGitHubStatusBanner(string bannerId, NewsItem banner) =>
+        _dismissedGitHubStatusBanners.TryGetValue(bannerId, out var dismissedTitle) &&
+        string.Equals(dismissedTitle, banner.Title, StringComparison.Ordinal);
 
     internal void OpenGitHubStatusPage()
     {
@@ -80,6 +116,12 @@ public partial class MainWindow
     }
 
     private void OpenGitHubStatusButton_OnClick(object? sender, RoutedEventArgs e) => OpenGitHubStatusPage();
+
+    private void DismissGitOperationsOutageButton_OnClick(object? sender, RoutedEventArgs e) =>
+        DismissGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId);
+
+    private void DismissApiRequestsOutageButton_OnClick(object? sender, RoutedEventArgs e) =>
+        DismissGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId);
 
     private void RestoreGitHubStatusBanners()
     {
