@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace Kodo;
 
-public enum QuickAccessHintKind { Discovery, Workflow, Diagnostic, Insight, NextTime, Update }
+public enum QuickAccessHintKind { Discovery, Workflow, Diagnostic, Insight, NextTime }
 
 public sealed record QuickAccessHintState
 {
@@ -30,9 +30,10 @@ public sealed record QuickAccessHintCandidate(
     bool WorkflowEvidence = false,
     bool Urgent = false,
     string ShortcutId = "",
-    string CommandId = "");
+    string CommandId = "",
+    bool Immediate = false);
 
-public sealed record QuickAccessHintSelection(string Id, string Text, double Score);
+public sealed record QuickAccessHintSelection(string Id, string Text, double Score, string ShortcutId = "", string CommandId = "");
 
 public sealed record QuickAccessHintPolicy(
     TimeSpan MinimumInterval,
@@ -46,7 +47,6 @@ public static class QuickAccessHintPolicies
     public static QuickAccessHintPolicy For(QuickAccessHintKind kind) => kind switch
     {
         QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(10), TimeSpan.FromHours(6), true, 90, 6),
-        QuickAccessHintKind.Update => new(TimeSpan.Zero, TimeSpan.FromDays(1), true, 80, 3),
         QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(20), TimeSpan.FromDays(30), false, 60, 1),
         QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(14), false, 50, 2),
         QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(3), false, 30, 3),
@@ -86,6 +86,12 @@ public sealed record QuickAccessHintContext
     public bool StickyScrollEnabled { get; init; }
     public bool HasBookmarks { get; init; }
     public bool PaletteOpen { get; init; }
+    public bool HintsEnabled { get; init; } = true;
+    public bool HasHintHistory { get; init; } = true;
+    public bool TerminalVisible { get; init; }
+    public bool ExplorerVisible { get; init; } = true;
+    public bool CaretLineHasText { get; init; }
+    public string ReturnKeyLabel { get; init; } = "Enter";
     public int DirtyTabCount { get; init; }
     public int CaretLineCount { get; init; }
     public int CaretIndentLevel { get; init; }
@@ -105,13 +111,16 @@ public static class QuickAccessHintScoring
     public const double BenefitWeight = 0.38;
     public const double DiscoveryWeight = 0.12;
     public const double WorkflowWeight = 0.08;
+    public const int DiscoveredShortcutBonus = 8;
+    public const double ImmediatePriority = 1000;
     public const double SuppressedScore = -1000;
-    public static readonly TimeSpan DismissalCooldown = TimeSpan.FromDays(7);
-    public static readonly TimeSpan MaximumDismissalCooldown = TimeSpan.FromDays(30);
+    public static readonly TimeSpan IgnoredCooldown = TimeSpan.FromHours(6);
+    public static readonly TimeSpan ImmediateRepeatCooldown = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan MaximumIgnoredCooldown = TimeSpan.FromDays(7);
 
-    public static TimeSpan DismissalCooldownFor(int dismissCount) =>
-        dismissCount <= 0 ? TimeSpan.Zero
-        : TimeSpan.FromTicks(Math.Min(MaximumDismissalCooldown.Ticks, DismissalCooldown.Ticks * (1L << Math.Min(4, dismissCount - 1))));
+    public static TimeSpan IgnoredCooldownFor(int ignoreCount) =>
+        ignoreCount <= 0 ? TimeSpan.Zero
+        : TimeSpan.FromTicks(Math.Min(MaximumIgnoredCooldown.Ticks, IgnoredCooldown.Ticks * (1L << Math.Min(6, ignoreCount - 1))));
 
     public static double Score(QuickAccessHintCandidate candidate, QuickAccessHintState? state, DateTime utcNow)
     {
@@ -120,13 +129,15 @@ public static class QuickAccessHintScoring
         {
             if (state.LearnedAtUtc is not null) return SuppressedScore;
             if (state.DismissedAtUtc is { } dismissedAt &&
-                utcNow - dismissedAt < DismissalCooldownFor(Math.Max(1, state.DismissCount)))
+                utcNow - dismissedAt < IgnoredCooldownFor(Math.Max(1, state.DismissCount)))
                 return SuppressedScore;
-            if (state.DiscoveredAtUtc is { } discoveredAt && utcNow - discoveredAt < TimeSpan.FromDays(3))
+            if (state.DiscoveredAtUtc is { } discoveredAt &&
+                candidate.ShortcutId.Length == 0 && utcNow - discoveredAt < TimeSpan.FromDays(3))
                 return SuppressedScore;
             var policy = QuickAccessHintPolicies.For(candidate.Kind);
             if (state.ShownCount >= policy.MaximumShows) return SuppressedScore;
-            if (state.LastShownAtUtc is { } shownAt && utcNow - shownAt < policy.RepeatCooldown)
+            if (state.LastShownAtUtc is { } shownAt &&
+                utcNow - shownAt < (candidate.Immediate ? ImmediateRepeatCooldown : policy.RepeatCooldown))
                 return SuppressedScore;
         }
 
@@ -140,7 +151,8 @@ public static class QuickAccessHintScoring
         {
             if (state.ShownCount > 0) score -= Math.Min(24, state.ShownCount * 6);
             if (state.DismissCount > 0) score -= Math.Min(20, state.DismissCount * 10);
-            if (state.DiscoveredAtUtc is not null) score -= 10;
+            if (state.DiscoveredAtUtc is not null)
+                score += candidate.ShortcutId.Length > 0 ? DiscoveredShortcutBonus : -10;
         }
 
         return Math.Round(score + QuickAccessHintPolicies.For(candidate.Kind).Priority * 0.01, 3);
@@ -157,8 +169,10 @@ public sealed class QuickAccessHintEngine
     private readonly IQuickAccessHintStateStore _store;
     private readonly Dictionary<string, HashSet<string>> _shortcutHints = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _commandHints = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _shortcutIdOfHint = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _groupShownAtUtc = new(StringComparer.Ordinal);
     private readonly Dictionary<QuickAccessHintKind, DateTime> _lastShownAtUtcByKind = new();
+    private readonly Dictionary<string, int> _recentShortcutMisses = new(StringComparer.Ordinal);
     private string? _activeId;
     private string _activeText = string.Empty;
     private QuickAccessHintKind? _activeKind;
@@ -175,6 +189,12 @@ public sealed class QuickAccessHintEngine
 
     public QuickAccessHintSelection? Evaluate(QuickAccessHintContext context, IEnumerable<QuickAccessHintCandidate>? extraCandidates = null)
     {
+        if (!context.HintsEnabled)
+        {
+            ClearActive();
+            return null;
+        }
+
         var candidates = QuickAccessHintCatalog.Build(context)
             .Concat(extraCandidates ?? Array.Empty<QuickAccessHintCandidate>())
             .Where(candidate => candidate.Id.Length > 0 && candidate.Text.Length > 0)
@@ -192,6 +212,8 @@ public sealed class QuickAccessHintEngine
         if (_activeId is { } activeId)
         {
             var active = candidates.FirstOrDefault(candidate => string.Equals(candidate.Id, activeId, StringComparison.Ordinal));
+            if (SelectImmediate(candidates, context) is { } immediate)
+                return Activate(immediate.Candidate, immediate.Score, context.UtcNow);
             if (active is not null && !IsBlockedByLifecycle(active, candidates, context.UtcNow))
             {
                 if (SelectInterrupting(candidates, context) is { } interruption)
@@ -205,7 +227,7 @@ public sealed class QuickAccessHintEngine
         return best is { } choice ? Activate(choice.Candidate, choice.Score, context.UtcNow) : null;
     }
 
-    public bool DismissActive(DateTime utcNow)
+    public bool NoteIgnored(DateTime utcNow)
     {
         if (_activeId is not { } id) return false;
         _store.RecordQuickAccessHintDismissed(id, utcNow);
@@ -228,6 +250,7 @@ public sealed class QuickAccessHintEngine
     {
         if (shortcutId.Length == 0) return;
         _store.RecordQuickAccessHintLearned($"shortcut:{shortcutId}", utcNow);
+        _recentShortcutMisses.Remove(shortcutId);
         if (!_shortcutHints.TryGetValue(shortcutId, out var ids)) return;
         foreach (var id in ids)
             _store.RecordQuickAccessHintLearned(id, utcNow);
@@ -239,9 +262,19 @@ public sealed class QuickAccessHintEngine
         if (commandId.Length == 0) return;
         if (!_commandHints.TryGetValue(commandId, out var ids)) return;
         foreach (var id in ids)
+        {
             _store.RecordQuickAccessHintDiscovered(id, utcNow);
+            if (_shortcutIdOfHint.TryGetValue(id, out var shortcutId) && shortcutId.Length > 0)
+                _recentShortcutMisses[shortcutId] = Math.Min(5, MissedCount(shortcutId) + 1);
+        }
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
+
+    private int MissedCount(string shortcutId) =>
+        _recentShortcutMisses.TryGetValue(shortcutId, out var count) ? count : 0;
+
+    private double ShortcutPressure(QuickAccessHintCandidate candidate) =>
+        candidate.ShortcutId.Length == 0 ? 0 : Math.Min(18, MissedCount(candidate.ShortcutId) * 6);
 
     private (QuickAccessHintCandidate Candidate, double Score)? SelectInterrupting(
         IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
@@ -251,9 +284,20 @@ public sealed class QuickAccessHintEngine
         var interrupting = candidates
             .Where(candidate => candidate.Kind != activeKind &&
                                 QuickAccessHintPolicies.For(candidate.Kind).CanInterrupt &&
-                                (candidate.Urgent || candidate.Kind == QuickAccessHintKind.Update))
+                                candidate.Urgent)
             .ToList();
         return interrupting.Count == 0 ? null : SelectBest(interrupting, candidates, context);
+    }
+
+    private (QuickAccessHintCandidate Candidate, double Score)? SelectImmediate(
+        IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
+    {
+        var immediate = candidates
+            .Where(candidate => candidate.Immediate &&
+                                !string.Equals(candidate.Id, _activeId, StringComparison.Ordinal) &&
+                                !IsBlockedByLifecycle(candidate, candidates, context.UtcNow))
+            .ToList();
+        return immediate.Count == 0 ? null : SelectBest(immediate, candidates, context);
     }
 
     private (QuickAccessHintCandidate Candidate, double Score)? SelectBest(
@@ -261,17 +305,26 @@ public sealed class QuickAccessHintEngine
     {
         var best = default(QuickAccessHintCandidate);
         var bestScore = double.NegativeInfinity;
+        var bestRank = double.NegativeInfinity;
         foreach (var candidate in pool.OrderBy(item => item.Id, StringComparer.Ordinal))
         {
             if (IsSuppressedByLearning(candidate, allCandidates, context.UtcNow)) continue;
-            if (WasGroupShownRecently(candidate.Group, context.UtcNow) &&
-                !(candidate.Kind == QuickAccessHintKind.Diagnostic && candidate.Urgent)) continue;
-            if (WasKindShownTooRecently(candidate.Kind, context.UtcNow)) continue;
-            if (IsWithinCrossCategoryQuietPeriod(candidate, context.UtcNow)) continue;
+            if (!candidate.Immediate)
+            {
+                if (WasGroupShownRecently(candidate.Group, context.UtcNow) &&
+                    !(candidate.Kind == QuickAccessHintKind.Diagnostic && candidate.Urgent)) continue;
+                if (WasKindShownTooRecently(candidate.Kind, context.UtcNow)) continue;
+                if (IsWithinCrossCategoryQuietPeriod(candidate, context.UtcNow)) continue;
+            }
             var score = QuickAccessHintScoring.Score(candidate, StateOf(candidate.Id), context.UtcNow);
-            if (score < QuickAccessHintScoring.MinimumUsefulness || score <= bestScore) continue;
+            if (score <= QuickAccessHintScoring.SuppressedScore) continue;
+            score += ShortcutPressure(candidate);
+            if (!candidate.Immediate && score < QuickAccessHintScoring.MinimumUsefulness) continue;
+            var rank = candidate.Immediate ? score + QuickAccessHintScoring.ImmediatePriority : score;
+            if (rank <= bestRank) continue;
             best = candidate;
             bestScore = score;
+            bestRank = rank;
         }
 
         return best is null ? null : (best, bestScore);
@@ -287,7 +340,7 @@ public sealed class QuickAccessHintEngine
         _lastShownAtUtcByKind[candidate.Kind] = utcNow;
         _lastAnyShownAtUtc = utcNow;
         _groupShownAtUtc[candidate.Group] = utcNow;
-        return new QuickAccessHintSelection(candidate.Id, candidate.Text, score);
+        return new QuickAccessHintSelection(candidate.Id, candidate.Text, score, candidate.ShortcutId, candidate.CommandId);
     }
 
     private bool WasKindShownTooRecently(QuickAccessHintKind kind, DateTime utcNow) =>
@@ -295,8 +348,7 @@ public sealed class QuickAccessHintEngine
         utcNow - shownAt < QuickAccessHintPolicies.For(kind).MinimumInterval;
 
     private bool IsWithinCrossCategoryQuietPeriod(QuickAccessHintCandidate candidate, DateTime utcNow) =>
-        !(QuickAccessHintPolicies.For(candidate.Kind).CanInterrupt &&
-          (candidate.Urgent || candidate.Kind == QuickAccessHintKind.Update)) &&
+        !(QuickAccessHintPolicies.For(candidate.Kind).CanInterrupt && candidate.Urgent) &&
         utcNow - _lastAnyShownAtUtc < CrossCategoryQuietPeriod;
 
     private QuickAccessHintState? StateOf(string id) => _store.GetQuickAccessHintState(id);
@@ -305,10 +357,12 @@ public sealed class QuickAccessHintEngine
     {
         _shortcutHints.Clear();
         _commandHints.Clear();
+        _shortcutIdOfHint.Clear();
         foreach (var candidate in candidates)
         {
             if (candidate.ShortcutId.Length > 0)
             {
+                _shortcutIdOfHint[candidate.Id] = candidate.ShortcutId;
                 if (!_shortcutHints.TryGetValue(candidate.ShortcutId, out var shortcuts))
                     _shortcutHints[candidate.ShortcutId] = shortcuts = new HashSet<string>(StringComparer.Ordinal);
                 shortcuts.Add(candidate.Id);
@@ -329,7 +383,7 @@ public sealed class QuickAccessHintEngine
         {
             if (state.LearnedAtUtc is not null) return true;
             if (state.DismissedAtUtc is { } dismissedAt &&
-                utcNow - dismissedAt < QuickAccessHintScoring.DismissalCooldownFor(Math.Max(1, state.DismissCount)))
+                utcNow - dismissedAt < QuickAccessHintScoring.IgnoredCooldownFor(Math.Max(1, state.DismissCount)))
                 return true;
         }
         return IsSuppressedByLearning(candidate, candidates, utcNow);
@@ -346,7 +400,7 @@ public sealed class QuickAccessHintEngine
             if (state is null) continue;
             if (state.LearnedAtUtc is not null && other.Kind != QuickAccessHintKind.Diagnostic) return true;
             if (state.DismissedAtUtc is { } dismissedAt &&
-                utcNow - dismissedAt < QuickAccessHintScoring.DismissalCooldownFor(Math.Max(1, state.DismissCount)))
+                utcNow - dismissedAt < QuickAccessHintScoring.IgnoredCooldownFor(Math.Max(1, state.DismissCount)))
                 return true;
         }
         return false;
@@ -363,6 +417,11 @@ public static class QuickAccessHintCatalog
     public static IReadOnlyList<QuickAccessHintCandidate> Build(QuickAccessHintContext context)
     {
         var candidates = new List<QuickAccessHintCandidate>();
+
+        if (!context.HasHintHistory)
+            Add(new QuickAccessHintCandidate(
+                "hint-intro", "hint-intro", QuickAccessHintKind.Insight,
+                55, 95, 90, $"Hints appear here as you work. {context.ReturnKeyLabel} runs the one shown."));
 
         void Add(QuickAccessHintCandidate? candidate)
         {
@@ -434,11 +493,24 @@ public static class QuickAccessHintCatalog
             if (shortcut is not null)
                 Add(new QuickAccessHintCandidate(
                     "change-all", "selection", QuickAccessHintKind.Workflow,
-                    72, 85, 50, $"{shortcut} renames every match", WorkflowEvidence: true, ShortcutId: "ChangeAllOccurrences"));
+                    72, 85, 50, $"{shortcut} renames every match", WorkflowEvidence: true, ShortcutId: "ChangeAllOccurrences",
+                    Immediate: true));
         }
+
+        if (context.EditorFocused && context.CaretLineHasText)
+        {
+            Add(EditorHint(context, "comment-line", "ToggleLineComment", "{0} comments this line", 58, 80, 45));
+            Add(EditorHint(context, "duplicate-line", "DuplicateLineDown", "{0} duplicates this line", 56, 78, 45));
+        }
+
+        if (context.EditorFocused && context.FolderOpen)
+            Add(EditorHint(context, "find-in-project", "FindInProject", "{0} searches the whole folder", 62, 88, 55));
 
         if (context.EditorFocused)
         {
+            Add(EditorHint(context, "definition", "GoToDefinition", "{0} jumps to a definition", 60, 85, 50));
+            if (!context.HasBookmarks)
+                Add(EditorHint(context, "bookmark-toggle", "ToggleBookmark", "{0} bookmarks this line", 50, 72, 45));
             Add(EditorHint(context, "find-in-file", "FindInFile", "{0} finds text in this file",
                 context.CaretLineCount >= 200 ? 50 : 35, context.CaretLineCount >= 200 ? 80 : 45, 35));
             if (context.CaretLineCount > 300)
@@ -462,12 +534,23 @@ public static class QuickAccessHintCatalog
                     60, 75, 50, $"{shortcut} opens a second editor pane", ShortcutId: "ToggleSplitEditor"));
         }
 
+        if (context.EditorFocused && context.SplitVisible && context.HasMultipleOpenEditors)
+            Add(EditorHint(context, "split-focus", "FocusSecondEditorGroup", "{0} focuses the second editor pane", 52, 72, 40));
+
+        if (context.EditorFocused && context.FolderOpen && !context.TerminalVisible)
+            Add(EditorHint(context, "terminal-open", "ToggleTerminal", "{0} opens the terminal", 58, 80, 55));
+
+        if (context.EditorFocused && context.FolderOpen && !context.ExplorerVisible)
+            Add(EditorHint(context, "explorer-open", "ToggleFileExplorer", "{0} shows the file explorer", 55, 78, 50));
+
+        Add(HomeHint(context, "home-extensions", "open-extensions", "OpenExtensions", "{0} opens the Marketplace", 52, 78, 50));
+
         if (context.TerminalFocused)
         {
-            Add(TerminalHint(context, "terminal-copy", "TerminalCopy", "{0} copies terminal output", 55, 90, 40));
-            Add(TerminalHint(context, "terminal-search", "TerminalSearch", "{0} searches terminal output", 60, 90, 50));
-            Add(TerminalHint(context, "terminal-new", "NewTerminalSession", "{0} starts a new terminal session", 60, 85, 50));
-            Add(TerminalHint(context, "terminal-paste", "TerminalPaste", "{0} pastes into the terminal", 50, 85, 40));
+            Add(TerminalHint(context, "terminal-copy", "TerminalCopy", "{0} copies terminal output", 55, 90, 40, immediate: true));
+            Add(TerminalHint(context, "terminal-search", "TerminalSearch", "{0} searches terminal output", 60, 90, 50, immediate: true));
+            Add(TerminalHint(context, "terminal-new", "NewTerminalSession", "{0} starts a new terminal session", 60, 85, 50, immediate: true));
+            Add(TerminalHint(context, "terminal-paste", "TerminalPaste", "{0} pastes into the terminal", 50, 85, 40, immediate: true));
         }
 
         if (context.HasBookmarks && context.FolderOpen)
@@ -506,12 +589,13 @@ public static class QuickAccessHintCatalog
     }
 
     private static QuickAccessHintCandidate? TerminalHint(
-        QuickAccessHintContext context, string id, string shortcutId, string template, int benefit, int relevance, int discovery)
+        QuickAccessHintContext context, string id, string shortcutId, string template, int benefit, int relevance, int discovery,
+        bool immediate = false)
     {
         var shortcut = Shortcut(context, shortcutId);
         return shortcut is null ? null : new QuickAccessHintCandidate(
             id, id, QuickAccessHintKind.Workflow, benefit, relevance, discovery,
-            string.Format(template, shortcut), ShortcutId: shortcutId);
+            string.Format(template, shortcut), ShortcutId: shortcutId, Immediate: immediate);
     }
 
     private static QuickAccessHintCandidate? QueryShortcutHint(QuickAccessHintContext context, string idPrefix)

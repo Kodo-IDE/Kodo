@@ -300,6 +300,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isFluent2ThemeEnabled;
     private Styles? _fluent2CompatStyles;
     private bool _isMinimapVisible = true;
+    private bool _isQuickAccessHintsEnabled = true;
     private bool _isInsightEnabled = true;
     private bool _isInsightCodeSuggestionsEnabled = true;
     private bool _isInsightDeadCodeEnabled = false;
@@ -1116,6 +1117,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isFluent2ThemeEnabled = settings.Fluent2ThemeEnabled;
         ApplyFluent2CompatStyles(_isFluent2ThemeEnabled);
         _isMinimapVisible = settings.MinimapVisible;
+        _isQuickAccessHintsEnabled = settings.CommandPaletteHintsEnabled;
         _isQuickActionsEnabled = settings.QuickActionsEnabled;
         InitializeInsightLearning(settings);
         _isStickyScrollEnabled = settings.StickyScrollEnabled;
@@ -2783,6 +2785,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var (width, delta) = GetFrameGeometry();
         var wasVisible = frame.IsVisible;
         frame.MinWidth = Math.Min(140, width);
+        frame.MaxWidth = width;
         frame.Width = width;
         frame.IsVisible = width >= 140;
         frame.RenderTransform = new TranslateTransform(delta, 0);
@@ -7045,6 +7048,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             WordWrapEnabled = IsWordWrapEnabled,
             Fluent2ThemeEnabled = IsFluent2ThemeEnabled,
             MinimapVisible = IsMinimapVisible,
+            CommandPaletteHintsEnabled = IsQuickAccessHintsEnabled,
             QuickActionsEnabled = IsQuickActionsEnabled,
             QuickActionsLearningEnabled = IsQuickActionsLearningEnabled,
             PaletteLearningEnabled = IsPaletteLearningEnabled,
@@ -11884,6 +11888,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
             else if (HandlePaletteHotkey(e))
                 e.Handled = true;
+            return;
+        }
+
+        if ((e.Key == Key.Enter || e.Key == Key.Return) &&
+            IsQuickAccessSearchFocused &&
+            string.IsNullOrEmpty(_quickAccessSearchBox?.Text) &&
+            TryRunActiveQuickAccessHint())
+        {
+            e.Handled = true;
             return;
         }
 
