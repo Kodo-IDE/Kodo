@@ -114,6 +114,10 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public QuickAccessHintState? GetQuickAccessHintState(string id) => _store.GetHintState(id);
 
+    public bool HasHintData => _store.GetHintStates().Count > 0;
+
+    public void ResetHintStates() => _store.ResetHintStates();
+
     public void RecordQuickAccessHintShown(string id, DateTime utcNow) => _store.RecordQuickAccessHintShown(id, utcNow);
 
     public void RecordQuickAccessHintDismissed(string id, DateTime utcNow) => _store.RecordQuickAccessHintDismissed(id, utcNow);
