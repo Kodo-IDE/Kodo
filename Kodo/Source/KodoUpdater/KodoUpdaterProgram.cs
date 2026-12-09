@@ -1,5 +1,7 @@
 // Licensed under the GNU GPL-v3.0
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -1055,10 +1057,26 @@ internal static class Program
 
     private static string BuildTransactionMutexName(string transactionPath)
     {
-        var suffix = SanitizeForMutex(Path.GetFileNameWithoutExtension(transactionPath));
+        var suffix = TransactionMutexSuffix(transactionPath);
         return OperatingSystem.IsWindows()
             ? $"Global\\Kodo-Updater-{suffix}"
             : $"Kodo-Updater-{suffix}";
+    }
+
+    private static string TransactionMutexSuffix(string transactionPath)
+    {
+        string key;
+        try
+        {
+            key = Path.TrimEndingDirectorySeparator(Path.GetFullPath(transactionPath));
+            if (OperatingSystem.IsWindows()) key = key.ToUpperInvariant();
+        }
+        catch (Exception ex)
+        {
+            Log($"Transaction path could not be normalized for the updater lock: {ex.Message}");
+            key = transactionPath;
+        }
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
     }
 
     private static string? ResolveRollbackTransaction(string idOrPath)
@@ -1302,14 +1320,6 @@ internal static class Program
             Log($"Checksum validation failed: {ex.Message}");
             return false;
         }
-    }
-
-    private static string SanitizeForMutex(string s)
-    {
-        if (string.IsNullOrWhiteSpace(s)) return "default";
-        var sb = new System.Text.StringBuilder(s.Length);
-        foreach (var c in s) sb.Append(char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '_');
-        return sb.ToString();
     }
 
     private static void Log(string message)
