@@ -76,7 +76,7 @@ public sealed class NewsItem
     public string Type { get; init; } = "News";
     public string ButtonText { get; init; } = string.Empty;
     public string ButtonLink { get; init; } = string.Empty;
-    public string Id { get; init; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
     public bool HasTitle => !string.IsNullOrWhiteSpace(Title);
     public bool HasBody => !string.IsNullOrWhiteSpace(Body);
     public bool HasUpdatedAt => !string.IsNullOrWhiteSpace(UpdatedAt);

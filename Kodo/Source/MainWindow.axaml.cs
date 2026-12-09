@@ -36,6 +36,7 @@ using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -103,6 +104,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Kodo",
         "news-cache.json");
+    private const int AnnouncementIdLength = 20;
     private static readonly string LatestReleaseCachePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Kodo",
@@ -1408,6 +1410,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 var items = ParseAnnouncementsMd(md);
                 if (items.Count > 0)
                 {
+                    AssignAnnouncementIds(items, LoadAnnouncementIdMap());
                     ApplyNewsItems(items);
                     SaveNewsCache();
                     return;
@@ -1728,6 +1731,85 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         items.Reverse();
         return items;
+    }
+
+    private static void AssignAnnouncementIds(List<NewsItem> items, IReadOnlyDictionary<string, string>? knownIds)
+    {
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            var explicitId = item.Id.Trim();
+            if (explicitId.Length == 0)
+                continue;
+            item.Id = explicitId;
+            usedIds.Add(explicitId);
+        }
+
+        foreach (var item in items)
+        {
+            if (item.Id.Length > 0)
+                continue;
+
+            var key = AnnouncementIdentityKey(item.Title, item.UpdatedAt, item.Type);
+            if (knownIds is not null && knownIds.TryGetValue(key, out var knownId) && usedIds.Add(knownId))
+            {
+                item.Id = knownId;
+                continue;
+            }
+
+            var id = CreateAnnouncementId(usedIds);
+            usedIds.Add(id);
+            item.Id = id;
+        }
+    }
+
+    private static string AnnouncementIdentityKey(string title, string updatedAt, string type) =>
+        $"{title}|{updatedAt}|{type}";
+
+    private static string CreateAnnouncementId(HashSet<string> usedIds)
+    {
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            var digits = new char[AnnouncementIdLength];
+            digits[0] = (char)('1' + RandomNumberGenerator.GetInt32(0, 9));
+            for (var index = 1; index < digits.Length; index++)
+                digits[index] = (char)('0' + RandomNumberGenerator.GetInt32(0, 10));
+
+            var candidate = new string(digits);
+            if (!usedIds.Contains(candidate))
+                return candidate;
+        }
+
+        var fallback = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+        return fallback.PadLeft(AnnouncementIdLength, '0')[^AnnouncementIdLength..];
+    }
+
+    private static IReadOnlyDictionary<string, string>? LoadAnnouncementIdMap()
+    {
+        try
+        {
+            if (!File.Exists(NewsCachePath))
+                return null;
+
+            var cached = JsonSerializer.Deserialize<List<NewsItem>>(File.ReadAllText(NewsCachePath));
+            if (cached is null || cached.Count == 0)
+                return null;
+
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var item in cached)
+            {
+                var id = item.Id.Trim();
+                if (id.Length == 0)
+                    continue;
+                map[AnnouncementIdentityKey(item.Title, item.UpdatedAt, item.Type)] = id;
+            }
+
+            return map;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task<ReleaseInfo?> FetchLatestReleaseInfoAsync(HttpClient? client = null)
