@@ -72,6 +72,10 @@ public sealed class QuickAccessHintEngineTests
         ["TerminalSearch"] = "Ctrl+F",
         ["NewTerminalSession"] = "Ctrl+Shift+`",
         ["ToggleTerminal"] = "Ctrl+J",
+        ["ToggleFileExplorer"] = "Ctrl+Shift+E",
+        ["ToggleLineComment"] = "Ctrl+/",
+        ["DuplicateLineDown"] = "Shift+Alt+Down",
+        ["FocusSecondEditorGroup"] = "Ctrl+2",
         ["QuickActions"] = "Ctrl+.",
     };
 
@@ -96,9 +100,9 @@ public sealed class QuickAccessHintEngineTests
 
     private static QuickAccessHintCandidate Candidate(
         string id, string group, int benefit = 90, int relevance = 95, int discovery = 80, string shortcutId = "", string commandId = "",
-        QuickAccessHintKind kind = QuickAccessHintKind.Workflow, bool urgent = false) =>
+        QuickAccessHintKind kind = QuickAccessHintKind.Workflow, bool urgent = false, bool immediate = false) =>
         new(id, group, kind, benefit, relevance, discovery, $"{id} text",
-            Urgent: urgent, ShortcutId: shortcutId, CommandId: commandId);
+            Urgent: urgent, ShortcutId: shortcutId, CommandId: commandId, Immediate: immediate);
 
     [Fact]
     public void DefaultPlaceholder_IsUnchanged()
@@ -192,20 +196,32 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void ExplicitDismissal_SuppressesLongerThanPassiveExposure()
+    public void IgnoredHint_SuppressesLongerThanPassiveExposure()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var candidateA = Candidate("a", "a");
         var candidateB = Candidate("b", "b");
         Assert.NotNull(engine.Evaluate(Context(Now), [candidateA]));
-        Assert.True(engine.DismissActive(Now.AddSeconds(2)));
+        Assert.True(engine.NoteIgnored(Now.AddSeconds(2)));
 
+        var duringCooldown = engine.Evaluate(Context(Now.AddHours(1)), [candidateA]);
         var afterRepeatWindow = engine.Evaluate(Context(Now.AddHours(13)), [candidateA, candidateB]);
+        var afterCooldown = engine.Evaluate(Context(Now.AddDays(8)), [candidateA]);
 
+        Assert.Null(duringCooldown);
         Assert.NotNull(afterRepeatWindow);
         Assert.Equal("b", afterRepeatWindow!.Id);
-        var afterDismissal = engine.Evaluate(Context(Now.AddDays(8)), [candidateA]);
-        Assert.Equal("a", afterDismissal!.Id);
+        Assert.Equal("a", afterCooldown!.Id);
+    }
+
+    [Fact]
+    public void IgnoredHint_BacksOffLongerEachTime()
+    {
+        Assert.Equal(TimeSpan.Zero, QuickAccessHintScoring.IgnoredCooldownFor(0));
+        Assert.Equal(TimeSpan.FromHours(6), QuickAccessHintScoring.IgnoredCooldownFor(1));
+        Assert.Equal(TimeSpan.FromHours(12), QuickAccessHintScoring.IgnoredCooldownFor(2));
+        Assert.Equal(TimeSpan.FromHours(24), QuickAccessHintScoring.IgnoredCooldownFor(3));
+        Assert.Equal(QuickAccessHintScoring.MaximumIgnoredCooldown, QuickAccessHintScoring.IgnoredCooldownFor(10));
     }
 
     [Fact]
@@ -221,8 +237,9 @@ public sealed class QuickAccessHintEngineTests
         var related = Candidate("save-other", "save-other", shortcutId: "Save");
         var relatedLater = engine.Evaluate(Context(Now.AddMinutes(62), editorFocused: true), [related]);
 
-        Assert.Null(later);
-        Assert.Null(relatedLater);
+        Assert.NotEqual("save-one", later?.Id);
+        Assert.NotEqual("save-other", later?.Id);
+        Assert.NotEqual("save-other", relatedLater?.Id);
     }
 
     [Fact]
@@ -313,7 +330,7 @@ public sealed class QuickAccessHintEngineTests
         var first = Candidate("group-a", "shared-group");
         var second = Candidate("group-b", "shared-group");
         Assert.NotNull(engine.Evaluate(Context(Now), [first]));
-        engine.DismissActive(Now.AddSeconds(1));
+        engine.NoteIgnored(Now.AddSeconds(1));
 
         var selection = engine.Evaluate(Context(Now.AddMinutes(31)), [first, second]);
 
@@ -321,7 +338,7 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void DiscoveredCommand_SuppressesItsShortcutHintTemporarily()
+    public void DiscoveredCommand_RaisesItsShortcutHint()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var suggestion = Candidate("insight-query:cmd.editor-command", "shortcut:FormatDocument",
@@ -330,11 +347,137 @@ public sealed class QuickAccessHintEngineTests
         engine.ClearActive();
 
         engine.NoteCommandUsed("cmd.editor-command", Now.AddSeconds(5));
-        var later = engine.Evaluate(Context(Now.AddMinutes(31)), [suggestion]);
-        var afterCooldown = engine.Evaluate(Context(Now.AddDays(4)), [suggestion]);
+        var later = engine.Evaluate(Context(Now.AddHours(13)), [suggestion]);
 
-        Assert.Null(later);
-        Assert.NotNull(afterCooldown);
+        Assert.NotNull(later);
+        Assert.Equal(suggestion.Id, later!.Id);
+    }
+
+    [Fact]
+    public void ActiveHint_ExposesTheShortcutAndCommandToRun()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var candidate = Candidate("hinted", "hinted", shortcutId: "FormatDocument", commandId: "cmd.editor-command");
+
+        var selection = engine.Evaluate(Context(Now), [candidate]);
+
+        Assert.NotNull(selection);
+        Assert.Equal("FormatDocument", selection!.ShortcutId);
+        Assert.Equal("cmd.editor-command", selection.CommandId);
+    }
+
+    [Fact]
+    public void SelectionHint_WinsWhenTextIsSelected()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with { HasSelection = true, CaretLineHasText = true };
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.Equal("change-all", selection!.Id);
+        Assert.Contains("Ctrl+Shift+L", selection.Text, StringComparison.Ordinal);
+        Assert.Contains("renames every match", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectionHint_KeepsAppearingAfterRepeatedShows()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with { HasSelection = true };
+
+        Assert.Equal("change-all", engine.Evaluate(context)!.Id);
+        Assert.Equal("change-all", engine.Evaluate(context with { UtcNow = Now.AddHours(13) })!.Id);
+        Assert.Equal("change-all", engine.Evaluate(context with { UtcNow = Now.AddHours(26) })!.Id);
+    }
+
+    [Fact]
+    public void ImmediateHint_ShowsInsideTheCrossCategoryQuietPeriod()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        Assert.Equal("workflow", engine.Evaluate(Context(Now), [Candidate("workflow", "workflow")])!.Id);
+        engine.ClearActive();
+
+        var selection = engine.Evaluate(Context(Now.AddSeconds(30)), [Candidate("selection", "selection", immediate: true)]);
+
+        Assert.Equal("selection", selection!.Id);
+    }
+
+    [Fact]
+    public void ImmediateHint_InterruptsAnActiveHint()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        Assert.Equal("workflow", engine.Evaluate(Context(Now), [Candidate("workflow", "workflow")])!.Id);
+
+        var selection = engine.Evaluate(Context(Now.AddSeconds(1)),
+            [Candidate("workflow", "workflow"), Candidate("selection", "selection", immediate: true)]);
+
+        Assert.Equal("selection", selection!.Id);
+    }
+
+    [Fact]
+    public void ImmediateHint_StaysQuietForItsShortCooldown()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now);
+        var immediate = Candidate("selection", "selection", immediate: true);
+        Assert.Equal("selection", engine.Evaluate(context, [immediate])!.Id);
+        engine.ClearActive();
+
+        Assert.Null(engine.Evaluate(context with { UtcNow = Now.AddSeconds(10) }, [immediate]));
+        Assert.Equal("selection", engine.Evaluate(context with { UtcNow = Now.AddSeconds(40) }, [immediate])!.Id);
+    }
+
+    [Fact]
+    public void ImmediateHint_StillHonoursLearning()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        engine.NoteShortcutUsed("ChangeAllOccurrences", Now);
+
+        var selection = engine.Evaluate(Context(Now.AddMinutes(1)),
+            [Candidate("change-all", "selection", shortcutId: "ChangeAllOccurrences", immediate: true)]);
+
+        Assert.Null(selection);
+    }
+
+    [Fact]
+    public void ImmediateHint_RetiresAfterItsShowsRunOut()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var immediate = Candidate("selection", "selection", immediate: true);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal("selection", engine.Evaluate(Context(Now.AddMinutes(i)), [immediate])!.Id);
+            engine.ClearActive();
+        }
+
+        Assert.Null(engine.Evaluate(Context(Now.AddMinutes(5)), [immediate]));
+    }
+
+    [Fact]
+    public void DisabledHints_ProduceNothing()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var candidate = Candidate("useful", "useful", benefit: 95, relevance: 100, discovery: 90);
+
+        var selection = engine.Evaluate(Context(Now) with { HintsEnabled = false }, [candidate]);
+
+        Assert.Null(selection);
+        Assert.False(engine.HasActiveHint);
+    }
+
+    [Fact]
+    public void IntroHint_AppearsOnlyWithoutHintHistory()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+
+        var intro = engine.Evaluate(Context(Now) with { HasHintHistory = false });
+        var withoutIntro = engine.Evaluate(Context(Now) with { HasHintHistory = true });
+
+        Assert.NotNull(intro);
+        Assert.Equal("hint-intro", intro!.Id);
+        Assert.Contains("runs the one shown", intro.Text, StringComparison.Ordinal);
+        Assert.Null(withoutIntro);
     }
 
     [Fact]
@@ -445,12 +588,34 @@ public sealed class QuickAccessHintEngineTests
 
         foreach (var retired in new[]
                  {
-                     "bookmark-toggle", "comment-line", "move-line", "select-line", "go-to-definition",
-                     "split-close", "terminal-toggle", "find-in-project", "quick-access-files", "image-zoom",
+                     "move-line", "select-line", "split-close", "terminal-toggle", "quick-access-files", "image-zoom",
                  })
         {
             Assert.DoesNotContain(retired, ids);
         }
+    }
+
+    [Fact]
+    public void ShortcutHints_CoverMoreOfTheKeymap()
+    {
+        var context = Context(Now, editorFocused: true) with
+        {
+            CaretLineHasText = true,
+            TerminalVisible = false,
+            ExplorerVisible = false,
+            SplitVisible = true,
+            HasMultipleOpenEditors = true,
+        };
+        var ids = QuickAccessHintCatalog.Build(context).Select(candidate => candidate.Id).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains("comment-line", ids);
+        Assert.Contains("duplicate-line", ids);
+        Assert.Contains("find-in-project", ids);
+        Assert.Contains("definition", ids);
+        Assert.Contains("bookmark-toggle", ids);
+        Assert.Contains("terminal-open", ids);
+        Assert.Contains("explorer-open", ids);
+        Assert.Contains("split-focus", ids);
     }
 
     [Fact]
@@ -480,7 +645,8 @@ public sealed class QuickAccessHintEngineTests
     [Fact]
     public void CandidateKinds_HaveDistinctPolicies()
     {
-        Assert.Equal(TimeSpan.Zero, QuickAccessHintPolicies.For(QuickAccessHintKind.Update).MinimumInterval);
+        Assert.True(QuickAccessHintPolicies.For(QuickAccessHintKind.Diagnostic).MaximumShows >
+                    QuickAccessHintPolicies.For(QuickAccessHintKind.Insight).MaximumShows);
         Assert.True(QuickAccessHintPolicies.For(QuickAccessHintKind.Diagnostic).CanInterrupt);
         Assert.True(QuickAccessHintPolicies.For(QuickAccessHintKind.Insight).RepeatCooldown >
                     QuickAccessHintPolicies.For(QuickAccessHintKind.Workflow).RepeatCooldown);
@@ -489,18 +655,32 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void UpdateMessage_IsNotBlockedByWorkflowCooldown()
+    public void UrgentHint_WaitsForTheInterruptGracePeriod()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var workflow = Candidate("workflow", "workflow");
+        Assert.Equal("workflow", engine.Evaluate(Context(Now), [workflow])!.Id);
+
+        var urgent = Candidate("problems:1", "problems", kind: QuickAccessHintKind.Diagnostic, urgent: true);
+        var duringGrace = engine.Evaluate(Context(Now.AddSeconds(2)), [workflow, urgent]);
+
+        Assert.NotNull(duringGrace);
+        Assert.Equal("workflow", duringGrace!.Id);
+    }
+
+    [Fact]
+    public void UrgentHint_CutsThroughTheCrossCategoryQuietPeriod()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var workflow = Candidate("workflow", "workflow");
         Assert.NotNull(engine.Evaluate(Context(Now, editorFocused: true) with { FolderOpen = false }, [workflow]));
         engine.ClearActive();
 
-        var update = Candidate("app-update", "updates", kind: QuickAccessHintKind.Update);
-        var selection = engine.Evaluate(Context(Now.AddMinutes(1)) with { FolderOpen = false }, [update]);
+        var urgent = Candidate("problems:1", "problems", kind: QuickAccessHintKind.Diagnostic, urgent: true);
+        var selection = engine.Evaluate(Context(Now.AddMinutes(1)) with { FolderOpen = false }, [urgent]);
 
         Assert.NotNull(selection);
-        Assert.Equal("app-update", selection!.Id);
+        Assert.Equal("problems:1", selection!.Id);
     }
 
     [Fact]

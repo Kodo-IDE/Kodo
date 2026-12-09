@@ -76,6 +76,33 @@ public partial class MainWindow
         }
     }
 
+    public bool IsQuickAccessHintsEnabled
+    {
+        get => _isQuickAccessHintsEnabled;
+        set
+        {
+            if (_isQuickAccessHintsEnabled == value) return;
+            _isQuickAccessHintsEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            RefreshQuickAccessHintsAfterSettingsChange();
+            ShowStatusBarMessage(value ? "Quick Access hints enabled." : "Quick Access hints disabled.");
+        }
+    }
+
+    public bool HasQuickAccessHintData => UserInsight.HasHintData;
+
+    private async void ResetQuickAccessHintHistoryButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!await ShowConfirmationDialogAsync("Reset hint history", "Kodo will forget which hints it showed, learned and skipped, and start again from the beginning.", "Reset", "Cancel", isDestructive: true)) return;
+        UserInsight.ResetHintStates();
+        _insightSaveTimer.Stop();
+        OnPropertyChanged(nameof(HasQuickAccessHintData));
+        RefreshQuickAccessHintsAfterSettingsChange();
+        ShowStatusBarMessage("Hint history reset.");
+        await SaveInsightAsync();
+    }
+
     public bool HasQuickActionLearningData => _userInsight?.HasQuickActionLearningData == true;
 
     public bool HasPaletteLearningData => _userInsight?.HasPaletteLearningData == true;

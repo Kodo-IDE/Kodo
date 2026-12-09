@@ -29,6 +29,7 @@ internal sealed class AppSettings
     public bool QuickActionsEnabled { get; set; } = true;
     public bool QuickActionsLearningEnabled { get; set; } = true;
     public bool PaletteLearningEnabled { get; set; } = true;
+    public bool CommandPaletteHintsEnabled { get; set; } = true;
     public bool InsightLearningEnabled { get; set; } = true;
     public bool StickyScrollEnabled { get; set; } = true;
     public int StickyScrollMaxLines { get; set; } = 5;

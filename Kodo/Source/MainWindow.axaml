@@ -4495,6 +4495,21 @@
                                                    TextWrapping="Wrap"
                                                    Text="Boost commands you pick, unless another result matches your search far better." />
                                     </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsQuickAccessHintsEnabled, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Show shortcut hints in Quick Access" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Suggests a shortcut in the Quick Access box as you work. Press Enter to run the hint that is showing." />
+                                    </StackPanel>
+                                    <Button Classes="chrome"
+                                            HorizontalAlignment="Left"
+                                            Content="Reset Hint History"
+                                            IsEnabled="{Binding HasQuickAccessHintData}"
+                                            Click="ResetQuickAccessHintHistoryButton_OnClick" />
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                Foreground="{Binding MutedTextBrush}"
                                                IsVisible="{Binding HasInsightCommandPaletteRows}"

@@ -84,6 +84,8 @@ public partial class MainWindow
     private readonly Dictionary<TextBox, int> _quickAccessPlaceholderVersions = [];
     private string? _quickAccessActiveHintId;
     private string _quickAccessActiveHintText = string.Empty;
+    private string _quickAccessActiveHintCommandId = string.Empty;
+    private Dictionary<string, string>? _quickAccessShortcutMapCache;
     private DispatcherTimer? _quickAccessHintTimer;
     private QuickAccessHintEngine? _quickAccessHintEngine;
     private InsightLearningSnapshot? _quickAccessInsightSnapshot;
@@ -126,6 +128,7 @@ public partial class MainWindow
 
     private double _commandPaletteWidth = AppSettings.DefaultCommandPaletteWidth;
     private Action? _commandPaletteSyncLayout;
+    private double _lastQuickAccessFrameWidth;
     private bool _isResizingCommandPalette;
     private bool _commandPaletteResizeFromLeft;
     private double _commandPaletteResizeStartX;
@@ -162,14 +165,19 @@ public partial class MainWindow
             return (CommandPaletteWidth, 0);
 
         var windowCenter = root.Bounds.Width / 2 - origin.X;
+        var delta = windowCenter - host.Bounds.Width / 2;
         var brandRight = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarBrandPanel"));
-        var buttonsLeft = host.Bounds.Width - NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarRightToolbarStack"));
+        var toolbarWidth = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarRightToolbarStack"));
+        if (brandRight <= 0 || toolbarWidth <= 0)
+            return (_lastQuickAccessFrameWidth > 0 ? _lastQuickAccessFrameWidth : CommandPaletteWidth, delta);
+
+        var buttonsLeft = host.Bounds.Width - toolbarWidth;
 
         const double gap = 12;
         var leftRoom = (windowCenter - brandRight - gap) * 2;
         var rightRoom = (buttonsLeft - windowCenter - gap) * 2;
         var width = Math.Max(0, Math.Min(CommandPaletteWidth, Math.Min(leftRoom, rightRoom)));
-        var delta = windowCenter - host.Bounds.Width / 2;
+        _lastQuickAccessFrameWidth = width;
         return (width, delta);
     }
 
@@ -270,6 +278,7 @@ public partial class MainWindow
 
     private void ShowCommandPalette(bool commandsOnly = false, string? prefix = null)
     {
+        NoteQuickAccessHintIgnored();
         HideQuickAccessWelcome();
         _paletteTraceWatch = StartupTrace.IsUiTraceEnabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         PaletteTrace("begin");
@@ -681,6 +690,8 @@ public partial class MainWindow
             return;
         }
 
+        _quickAccessActiveHintCommandId = string.Empty;
+
         if (_quickAccessActiveHintId is not null) ClearQuickAccessHint();
         SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
     }
@@ -712,6 +723,12 @@ public partial class MainWindow
             StickyScrollEnabled = IsStickyScrollEnabled,
             HasBookmarks = HasBookmarks,
             PaletteOpen = _commandPaletteOverlay is { IsVisible: true },
+            HintsEnabled = IsQuickAccessHintsEnabled,
+            HasHintHistory = UserInsight.HasHintData,
+            TerminalVisible = IsTerminalVisible,
+            ExplorerVisible = IsFileExplorerVisible,
+            CaretLineHasText = caret?.LineHasText == true,
+            ReturnKeyLabel = EnterKeyLabel,
             DirtyTabCount = CountDirtyTabs(),
             CaretLineCount = caret?.LineCount ?? 0,
             CaretIndentLevel = caret?.IndentLevel ?? 0,
@@ -727,6 +744,7 @@ public partial class MainWindow
 
     private Dictionary<string, string> BuildQuickAccessShortcutMap()
     {
+        if (_quickAccessShortcutMapCache is { } cached) return cached;
         var shortcuts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var id in _keybinds.Keys)
         {
@@ -734,6 +752,7 @@ public partial class MainWindow
             var text = ShortcutText(id);
             if (text.Length > 0) shortcuts[id] = text;
         }
+        _quickAccessShortcutMapCache = shortcuts;
         return shortcuts;
     }
 
@@ -768,9 +787,63 @@ public partial class MainWindow
         var changed = !string.Equals(_quickAccessActiveHintId, selection.Id, StringComparison.Ordinal);
         _quickAccessActiveHintId = selection.Id;
         _quickAccessActiveHintText = selection.Text;
+        _quickAccessActiveHintCommandId = ResolveQuickAccessHintCommandId(selection);
         SetQuickAccessIdlePlaceholder(box, selection.Text);
         if (!changed) return;
+        OnPropertyChanged(nameof(HasQuickAccessHintData));
+        ScheduleInsightSave();
         StartQuickAccessHintTimer();
+    }
+
+    private string ResolveQuickAccessHintCommandId(QuickAccessHintSelection selection)
+    {
+        if (selection.CommandId.Length > 0) return selection.CommandId;
+        if (selection.ShortcutId.Length == 0) return string.Empty;
+        foreach (var command in BuildQuickAccessCommandMap().Values)
+        {
+            if (string.Equals(command.ShortcutId, selection.ShortcutId, StringComparison.Ordinal))
+                return command.Id;
+        }
+        return string.Empty;
+    }
+
+    internal bool HasRunnableQuickAccessHint =>
+        _quickAccessActiveHintId is not null && _quickAccessActiveHintCommandId.Length > 0;
+
+    internal bool TryRunActiveQuickAccessHint()
+    {
+        if (!HasRunnableQuickAccessHint) return false;
+        var commandId = _quickAccessActiveHintCommandId;
+        var command = _commandPaletteCommands.FirstOrDefault(entry => string.Equals(entry.Id, commandId, StringComparison.Ordinal));
+        if (command is null || command.IsAvailable?.Invoke() == false) return false;
+        ClearQuickAccessHint();
+        _quickAccessActiveHintCommandId = string.Empty;
+        NoteQuickAccessCommandUsed(command.Id);
+        _ = RunQuickAccessHintCommandAsync(command);
+        return true;
+    }
+
+    private async Task RunQuickAccessHintCommandAsync(PaletteCommand command)
+    {
+        try
+        {
+            await command.Execute();
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Quick Access hint command '{command.Id}' failed.", ex);
+        }
+    }
+
+    internal void NoteQuickAccessHintIgnored()
+    {
+        if (_quickAccessActiveHintId is null) return;
+        QuickAccessHintEngine.NoteIgnored(DateTime.UtcNow);
+        _quickAccessInsightSnapshot = null;
+        _quickAccessActiveHintId = null;
+        _quickAccessActiveHintText = string.Empty;
+        _quickAccessActiveHintCommandId = string.Empty;
+        StopQuickAccessHintTimer();
     }
 
     private void StartQuickAccessHintTimer()
@@ -1163,6 +1236,8 @@ public partial class MainWindow
     {
         if (_suppressQuickAccessTextChanged)
             return;
+        if (!string.IsNullOrWhiteSpace((sender as TextBox)?.Text))
+            NoteQuickAccessHintIgnored();
         HideQuickAccessWelcome();
         UpdatePaletteShortcutText();
         if (_commandPaletteOverlay is { IsVisible: true })
@@ -3095,6 +3170,7 @@ public partial class MainWindow
     internal void RefreshQuickAccessHintsAfterSettingsChange()
     {
         _quickAccessInsightSnapshot = null;
+        _quickAccessShortcutMapCache = null;
         _quickAccessActionHintKey = null;
         _quickAccessActionHint = null;
         ClearQuickAccessHint();
