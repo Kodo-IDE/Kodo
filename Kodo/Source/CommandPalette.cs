@@ -1779,7 +1779,6 @@ public partial class MainWindow
         var hasReferences = rules?.HasReferenceProvider == true || LspSupports("textDocument/references");
         var hasCodeActions = rules?.HasCodeActionProvider == true || LspSupports("textDocument/codeAction");
         var hasWritableTextFile = HasFileOpen && IsTextEditorVisible && ActiveEditorTab is { IsUntitled: false, Path.Length: > 0 };
-        var updaterLogPath = Path.Combine(UpdateService.UpdateRoot, "updater.log");
 
         bool HasDocument() => IsTextEditorVisible && EditorTextBox?.Document is not null;
         bool HasLspDocument(string method) => HasDocument() && LspSupports(method);
@@ -2020,9 +2019,6 @@ public partial class MainWindow
             new("Use System Theme", "Appearance", "", () => { ApplyTheme("System"); return Task.CompletedTask; }, () => !IsSystemThemeActive, "appearance operating system", Id: "cmd.use-system-theme", Confirm: () => "Theme: System."),
 
             new("Check for Updates", "Help", "", async () => await CheckForUpdatesManuallyAsync(), Keywords: "update version", Id: "cmd.check-for-updates"),
-            new("Open Kodo Log", "Help", "", async () => await OpenFileFromPathAsync(KodoDiagnostics.MainLogFilePath), () => File.Exists(KodoDiagnostics.MainLogFilePath), "log diagnostics troubleshooting debug", Id: "cmd.open-kodo-log"),
-            new("Open Crash Log", "Help", "", async () => await OpenFileFromPathAsync(KodoDiagnostics.CrashLogFilePath), () => File.Exists(KodoDiagnostics.CrashLogFilePath), "log crash exception failure diagnostics", Id: "cmd.open-crash-log"),
-            new("Open Updater Log", "Help", "", async () => await OpenFileFromPathAsync(updaterLogPath), () => File.Exists(updaterLogPath), "log update updater diagnostics", Id: "cmd.open-updater-log"),
         };
 
         void AddSettingToggle(string name, Func<bool> getValue, Action<bool> setValue, string keywords = "", Func<bool>? isAvailable = null)
