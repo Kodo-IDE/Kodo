@@ -16,6 +16,8 @@ internal static class UpdateService
     private const string LatestReleaseUrl = "https://api.github.com/repos/Kodo-IDE/Kodo/releases/latest";
     private const string ReleasesListUrl = "https://api.github.com/repos/Kodo-IDE/Kodo/releases";
     private const string ReleaseNotesUrl = "https://github.com/Kodo-IDE/Kodo/releases";
+    private const int UpdaterHandoffMilliseconds = 700;
+    private const int UpdaterAlreadyRunningExitCode = 3;
     private static string UserAgent => $"Kodo/{KodoDiagnostics.AppVersion} (https://github.com/Kodo-IDE/Kodo)";
 
     private static readonly HttpClient Http = CreateHttpClient();
@@ -512,6 +514,7 @@ internal static class UpdateService
     public static void RemoveAutostartRegistration() => KodoDiagnostics.LogDebug("RemoveAutostartRegistration no-op");
 
     internal static string UpdateRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kodo", "update");
+    internal static string UpdaterLogPath => Path.Combine(UpdateRoot, "updater.log");
     internal static string StagingRoot => Path.Combine(UpdateRoot, "staging");
     internal static string TransactionDir => Path.Combine(UpdateRoot, "transactions");
 
@@ -858,17 +861,31 @@ internal static class UpdateService
             throw new InvalidOperationException($"KodoUpdater could not be started from '{updaterPath}'.");
 
         KodoDiagnostics.LogDebug($"KodoUpdater launched for {transactionPath} – exiting Kodo PID {Environment.ProcessId}");
-        Thread.Sleep(400);
-        if (HasAlreadyExited(started))
-            throw new InvalidOperationException(
-                $"KodoUpdater exited before taking over the update staged at '{transactionPath}'. "
-                + $"Another update may already be in progress on this machine; details: '{Path.Combine(UpdateRoot, "updater.log")}'.");
+        Thread.Sleep(UpdaterHandoffMilliseconds);
+        if (HasExitedWithCode(started, out var updaterExitCode))
+        {
+            KodoDiagnostics.LogDebug($"KodoUpdater exited with code {updaterExitCode} before Kodo shut down (transaction {transactionPath}).");
+            if (updaterExitCode == UpdaterAlreadyRunningExitCode)
+                throw new InvalidOperationException(
+                    "Another KodoUpdater process is already handling an update for this Kodo installation. "
+                    + $"Wait for it to finish, then try again. Details: '{UpdaterLogPath}'.");
+            if (updaterExitCode != 0)
+                throw new InvalidOperationException(
+                    $"KodoUpdater exited with code {updaterExitCode} before taking over the update staged at '{transactionPath}'. "
+                    + $"Details: '{UpdaterLogPath}'.");
+        }
         Environment.Exit(0);
     }
 
-    private static bool HasAlreadyExited(Process? process)
+    private static bool HasExitedWithCode(Process? process, out int exitCode)
     {
-        try { return process is not null && process.HasExited; }
+        exitCode = 0;
+        try
+        {
+            if (process is null || !process.HasExited) return false;
+            exitCode = process.ExitCode;
+            return true;
+        }
         catch { return false; }
     }
 
