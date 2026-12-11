@@ -154,6 +154,8 @@ public sealed class LspConfiguration
 
     public string? PackageName { get; init; }
 
+    public Dictionary<string, string> PackageVersions { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
     public string? DownloadUrl { get; init; }
 
     public string? Sha256 { get; init; }
