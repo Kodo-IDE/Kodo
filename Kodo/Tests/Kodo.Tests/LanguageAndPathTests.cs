@@ -1,8 +1,8 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Kodo.Models;
 using Xunit;
 
 namespace Kodo.Tests;
@@ -281,5 +281,52 @@ public sealed class NaturalSortComparerTests
         var files = new List<string> { "file10", "file2", "file1" };
         files.Sort(NaturalSortComparer.OrdinalIgnoreCase);
         Assert.Equal(new[] { "file1", "file2", "file10" }, files);
+    }
+}
+
+public sealed class LspDotnetToolVersionTests
+{
+    [Fact]
+    public void SelectDotnetToolVersion_UsesTheManifestPinForTheSdkMajor()
+    {
+        var cfg = new LspConfiguration
+        {
+            PackageName = "example-tool",
+            PackageVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["9"] = "1.4.0", ["10"] = "2.1.0" }
+        };
+        Assert.Equal("2.1.0", LspInstallationManager.SelectDotnetToolVersion(cfg, 10));
+        Assert.Equal("1.4.0", LspInstallationManager.SelectDotnetToolVersion(cfg, 9));
+    }
+
+    [Fact]
+    public void SelectDotnetToolVersion_LeavesUnpinnedSdksOnLatest()
+    {
+        var cfg = new LspConfiguration
+        {
+            PackageName = "example-tool",
+            PackageVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["10"] = "2.1.0" }
+        };
+        Assert.Null(LspInstallationManager.SelectDotnetToolVersion(cfg, 11));
+        Assert.Null(LspInstallationManager.SelectDotnetToolVersion(cfg, null));
+        Assert.Null(LspInstallationManager.SelectDotnetToolVersion(new LspConfiguration { PackageName = "example-tool" }, 10));
+    }
+
+    [Fact]
+    public void SelectDotnetToolVersion_IgnoresUnsafePins()
+    {
+        var cfg = new LspConfiguration
+        {
+            PackageName = "example-tool",
+            PackageVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["10"] = "2.1.0 && calc" }
+        };
+        Assert.Null(LspInstallationManager.SelectDotnetToolVersion(cfg, 10));
+    }
+
+    [Fact]
+    public void FindInstalledDotnetToolVersion_ReadsTheToolListTable()
+    {
+        const string table = "Package Id          Version      Commands\n-------------------------------------------------\nexample-tool        2.1.0        example-tool\n";
+        Assert.Equal("2.1.0", LspInstallationManager.FindInstalledDotnetToolVersion(table, "example-tool"));
+        Assert.Null(LspInstallationManager.FindInstalledDotnetToolVersion(table, "other-tool"));
     }
 }
