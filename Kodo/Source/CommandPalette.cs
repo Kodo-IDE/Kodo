@@ -49,26 +49,15 @@ public partial class MainWindow
 
     private sealed record QuickAccessFile(string Path, string FileName, string Relative, string Directory);
 
-    private sealed record QuickAccessActionHint(string RuleId, string Text);
-
-    private sealed record QuickAccessHintCandidate(string Id, string Text, int Priority);
+    private sealed record QuickAccessActionHint(string RuleId, string Text, string ShortcutId);
 
     private const int PaletteMaxResults = 80;
     private const int PaletteMaxFuzzyGap = 20;
     private const int PaletteMaxRecentCommands = 5;
     private const double RarePreviewSeconds = 15;
-    private const string DefaultQuickAccessPlaceholder = "Search files (> commands, : line, @ symbol)";
-    private const string InsightShortcutHintId = "insight-shortcut";
-    private static readonly TimeSpan QuickAccessInsightHintWindow = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan QuickAccessHintRepeatWindow = TimeSpan.FromMinutes(2);
+    internal const string DefaultQuickAccessPlaceholder = "Search files (> commands, : line, @ symbol)";
     private static readonly TimeSpan QuickAccessInsightSnapshotLifetime = TimeSpan.FromSeconds(20);
-    private const double QuickAccessInsightStrengthFloor = 0.5;
     private const double QuickAccessWelcomeSeconds = 7;
-    private const double QuickAccessPageSeconds = 3;
-    private const double QuickAccessTextSlack = 10;
-    private const double QuickAccessMessageSeconds = 5;
-    private const double QuickAccessHintSeconds = 6;
-    private const double QuickAccessHintCooldownSeconds = 12;
     private static readonly bool RarePreviewEnabledThisSession = Random.Shared.Next(1_000_000) == 0;
     private static readonly TimeSpan QuickAccessIndexLifetime = TimeSpan.FromSeconds(15);
     private static readonly Regex PaletteFileLineSuffix = new(@"^(?<query>.*?):(?<line>\d+)(?::(?<column>\d+))?$", RegexOptions.CultureInvariant);
@@ -95,28 +84,15 @@ public partial class MainWindow
     private readonly Dictionary<TextBox, int> _quickAccessPlaceholderVersions = [];
     private string? _quickAccessActiveHintId;
     private string _quickAccessActiveHintText = string.Empty;
+    private string _quickAccessActiveHintCommandId = string.Empty;
+    private Dictionary<string, string>? _quickAccessShortcutMapCache;
     private DispatcherTimer? _quickAccessHintTimer;
-    private readonly Dictionary<string, DateTime> _quickAccessHintShownAtUtc = new(StringComparer.Ordinal);
-    private HashSet<string> _quickAccessRuleHot = new(StringComparer.Ordinal);
-    private string _quickAccessFocusArea = string.Empty;
-    private DateTime _quickAccessNextHintAtUtc = DateTime.MinValue;
-    private DispatcherTimer? _quickAccessHintCooldownTimer;
-    private int _quickAccessHintRotation;
+    private QuickAccessHintEngine? _quickAccessHintEngine;
     private InsightLearningSnapshot? _quickAccessInsightSnapshot;
     private DateTime _quickAccessInsightSnapshotAtUtc = DateTime.MinValue;
-    private string? _quickAccessPendingShortcutId;
-    private string _quickAccessPendingShortcutKind = string.Empty;
-    private DateTime _quickAccessPendingShortcutAtUtc = DateTime.MinValue;
-    private bool _quickAccessHintsPrimed;
-    private bool _quickAccessInitialized;
     private TextBlock? _quickAccessWelcomeText;
     private DispatcherTimer? _quickAccessWelcomeTimer;
     private bool _quickAccessWelcomeShown;
-    private List<string> _quickAccessPages = [];
-    private int _quickAccessPageIndex;
-    private DispatcherTimer? _quickAccessPageTimer;
-    private string? _quickAccessMessage;
-    private DispatcherTimer? _quickAccessMessageTimer;
     private string? _quickAccessActionHintKey;
     private QuickAccessActionHint? _quickAccessActionHint;
     private Grid? _paletteCachedOverlay;
@@ -152,6 +128,7 @@ public partial class MainWindow
 
     private double _commandPaletteWidth = AppSettings.DefaultCommandPaletteWidth;
     private Action? _commandPaletteSyncLayout;
+    private double _lastQuickAccessFrameWidth;
     private bool _isResizingCommandPalette;
     private bool _commandPaletteResizeFromLeft;
     private double _commandPaletteResizeStartX;
@@ -188,14 +165,19 @@ public partial class MainWindow
             return (CommandPaletteWidth, 0);
 
         var windowCenter = root.Bounds.Width / 2 - origin.X;
+        var delta = windowCenter - host.Bounds.Width / 2;
         var brandRight = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarBrandPanel"));
-        var buttonsLeft = host.Bounds.Width - NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarRightToolbarStack"));
+        var toolbarWidth = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarRightToolbarStack"));
+        if (brandRight <= 0 || toolbarWidth <= 0)
+            return (_lastQuickAccessFrameWidth > 0 ? _lastQuickAccessFrameWidth : CommandPaletteWidth, delta);
+
+        var buttonsLeft = host.Bounds.Width - toolbarWidth;
 
         const double gap = 12;
         var leftRoom = (windowCenter - brandRight - gap) * 2;
         var rightRoom = (buttonsLeft - windowCenter - gap) * 2;
         var width = Math.Max(0, Math.Min(CommandPaletteWidth, Math.Min(leftRoom, rightRoom)));
-        var delta = windowCenter - host.Bounds.Width / 2;
+        _lastQuickAccessFrameWidth = width;
         return (width, delta);
     }
 
@@ -228,14 +210,8 @@ public partial class MainWindow
     private void InitializeQuickAccessPlaceholder()
     {
         _quickAccessSearchBox = this.FindControl<TextBox>("QuickAccessSearchBox");
-        if (_quickAccessSearchBox is { } searchBox)
-        {
-            searchBox.SizeChanged -= QuickAccessSearchBox_OnSizeChanged;
-            searchBox.SizeChanged += QuickAccessSearchBox_OnSizeChanged;
-        }
         _quickAccessRarePreviewText = this.FindControl<TextBlock>("QuickAccessRarePreviewText");
         RefreshQuickAccessIdlePlaceholder();
-        _quickAccessInitialized = true;
         Dispatcher.UIThread.Post(ShowQuickAccessWelcome, DispatcherPriority.Loaded);
 
         OnPropertyChanged(nameof(IsCommandPaletteRarePreviewVisible));
@@ -302,9 +278,8 @@ public partial class MainWindow
 
     private void ShowCommandPalette(bool commandsOnly = false, string? prefix = null)
     {
+        NoteQuickAccessHintIgnored();
         HideQuickAccessWelcome();
-        StopQuickAccessPageTimer();
-        _quickAccessPendingShortcutId = null;
         _paletteTraceWatch = StartupTrace.IsUiTraceEnabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         PaletteTrace("begin");
         _quickAccessSearchBox ??= this.FindControl<TextBox>("QuickAccessSearchBox");
@@ -689,7 +664,7 @@ public partial class MainWindow
         }
         RefreshQuickAccessIdlePlaceholder();
         if (_commandPaletteSearchBox is { } paletteSearchBox && !ReferenceEquals(paletteSearchBox, _quickAccessSearchBox))
-            ShowQuickAccessPage(paletteSearchBox, PlaceholderForMode(GetPaletteMode(paletteSearchBox.Text ?? string.Empty, out _)));
+            ShowQuickAccessPlaceholder(paletteSearchBox, PlaceholderForMode(GetPaletteMode(paletteSearchBox.Text ?? string.Empty, out _)));
     }
 
     private void RefreshQuickAccessIdlePlaceholder()
@@ -709,86 +684,179 @@ public partial class MainWindow
             return;
         }
 
-        if (_quickAccessMessage is not null)
+        if (EvaluateQuickAccessHint() is { } hint)
         {
-            SetQuickAccessIdlePlaceholder(box, _quickAccessMessage);
+            ShowQuickAccessHint(box, hint);
             return;
         }
 
-        if (_quickAccessActiveHintId is { } activeHintId)
-        {
-            if (!IsQuickAccessHintSticky(activeHintId) || IsQuickAccessHintValid(activeHintId))
-            {
-                SetQuickAccessIdlePlaceholder(box, _quickAccessActiveHintText);
-                return;
-            }
-            ClearQuickAccessHint();
-            StartQuickAccessHintCooldown();
-        }
+        _quickAccessActiveHintCommandId = string.Empty;
 
-        if (!_quickAccessInitialized)
-        {
-            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
-            return;
-        }
-
-        if (!_quickAccessHintsPrimed)
-        {
-            _quickAccessHintsPrimed = true;
-            TakeQuickAccessHint(primeOnly: true);
-            StartQuickAccessHintCooldown();
-            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
-            return;
-        }
-
-        if (TakeQuickAccessHint(allowRotating: DateTime.UtcNow >= _quickAccessNextHintAtUtc) is { } hint)
-        {
-            ShowQuickAccessHint(box, hint.Id, hint.Text);
-            return;
-        }
-
+        if (_quickAccessActiveHintId is not null) ClearQuickAccessHint();
         SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
     }
 
-    private void ShowQuickAccessHint(TextBox box, string id, string text)
+    private QuickAccessHintEngine QuickAccessHintEngine =>
+        _quickAccessHintEngine ??= new QuickAccessHintEngine(UserInsight);
+
+    private QuickAccessHintSelection? EvaluateQuickAccessHint() =>
+        QuickAccessHintEngine.Evaluate(BuildQuickAccessHintContext(), BuildQuickAccessExtraCandidates());
+
+    private QuickAccessHintContext BuildQuickAccessHintContext()
     {
-        _quickAccessActiveHintId = id;
-        _quickAccessActiveHintText = text;
-        if (id == InsightShortcutHintId) _quickAccessPendingShortcutId = null;
-        SetQuickAccessIdlePlaceholder(box, text);
-        if (IsQuickAccessHintSticky(id))
-            StopQuickAccessHintTimer();
-        else
-            StartQuickAccessHintTimer();
+        var editorFocused = IsQuickAccessEditorFocused();
+        var terminalFocused = IsQuickAccessTerminalFocused();
+        var caret = editorFocused ? QuickAccessCaret() : null;
+        var snapshot = QuickAccessInsightSnapshot;
+        return new QuickAccessHintContext
+        {
+            UtcNow = DateTime.UtcNow,
+            EditorFocused = editorFocused,
+            TerminalFocused = terminalFocused,
+            HomeVisible = IsHomePageVisible,
+            FolderOpen = IsFolderOpen,
+            HasSelection = HasSelection,
+            HasDiagnostics = HasDiagnostics,
+            AutoSaveEnabled = IsAutoSaveEnabled,
+            SplitVisible = IsSplitScreenVisible,
+            HasMultipleOpenEditors = OpenTabs.Count > 1,
+            StickyScrollEnabled = IsStickyScrollEnabled,
+            HasBookmarks = HasBookmarks,
+            PaletteOpen = _commandPaletteOverlay is { IsVisible: true },
+            HintsEnabled = IsQuickAccessHintsEnabled,
+            HasHintHistory = UserInsight.HasHintData,
+            TerminalVisible = IsTerminalVisible,
+            ExplorerVisible = IsFileExplorerVisible,
+            CaretLineHasText = caret?.LineHasText == true,
+            ReturnKeyLabel = EnterKeyLabel,
+            DirtyTabCount = CountDirtyTabs(),
+            CaretLineCount = caret?.LineCount ?? 0,
+            CaretIndentLevel = caret?.IndentLevel ?? 0,
+            DiagnosticsText = StatusBarDiagnosticsText,
+            LearningEnabled = snapshot.LearningEnabled,
+            PaletteLearningEnabled = snapshot.CommandPaletteLearningEnabled,
+            PalettePreferences = snapshot.CommandPalette,
+            QueryAssociations = snapshot.QueryAssociations,
+            Shortcuts = BuildQuickAccessShortcutMap(),
+            Commands = BuildQuickAccessCommandMap(),
+        };
+    }
+
+    private Dictionary<string, string> BuildQuickAccessShortcutMap()
+    {
+        if (_quickAccessShortcutMapCache is { } cached) return cached;
+        var shortcuts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var id in _keybinds.Keys)
+        {
+            if (!IsKeybindEnabled(id)) continue;
+            var text = ShortcutText(id);
+            if (text.Length > 0) shortcuts[id] = text;
+        }
+        _quickAccessShortcutMapCache = shortcuts;
+        return shortcuts;
+    }
+
+    private Dictionary<string, QuickAccessHintCommand> BuildQuickAccessCommandMap()
+    {
+        var commands = new Dictionary<string, QuickAccessHintCommand>(StringComparer.Ordinal);
+        if (_commandPaletteCommands.Count == 0) _commandPaletteCommands = BuildCommandPaletteCommands();
+        foreach (var command in _commandPaletteCommands)
+        {
+            if (command.Id.Length == 0) continue;
+            if (command.IsAvailable?.Invoke() == false) continue;
+            var shortcut = command.ShortcutId.Length == 0 || !IsKeybindEnabled(command.ShortcutId)
+                ? string.Empty
+                : ShortcutText(command.ShortcutId);
+            commands[command.Id] = new QuickAccessHintCommand(
+                command.Id, command.Title, command.Category, command.ShortcutId, shortcut);
+        }
+        return commands;
+    }
+
+    private IEnumerable<QuickAccessHintCandidate> BuildQuickAccessExtraCandidates()
+    {
+        if (!UserInsight.IsLearningEnabled) yield break;
+        if (ResolveQuickAccessActionHint() is not { } action) yield break;
+        yield return new QuickAccessHintCandidate(
+            action.RuleId, $"quick-actions:{action.RuleId}", QuickAccessHintKind.NextTime, 58, 70, 65, action.Text,
+            ShortcutId: action.ShortcutId);
+    }
+
+    private void ShowQuickAccessHint(TextBox box, QuickAccessHintSelection selection)
+    {
+        var changed = !string.Equals(_quickAccessActiveHintId, selection.Id, StringComparison.Ordinal);
+        _quickAccessActiveHintId = selection.Id;
+        _quickAccessActiveHintText = selection.Text;
+        _quickAccessActiveHintCommandId = ResolveQuickAccessHintCommandId(selection);
+        SetQuickAccessIdlePlaceholder(box, selection.Text);
+        if (!changed) return;
+        OnPropertyChanged(nameof(HasQuickAccessHintData));
+        ScheduleInsightSave();
+        StartQuickAccessHintTimer();
+    }
+
+    private string ResolveQuickAccessHintCommandId(QuickAccessHintSelection selection)
+    {
+        if (selection.CommandId.Length > 0) return selection.CommandId;
+        if (selection.ShortcutId.Length == 0) return string.Empty;
+        foreach (var command in BuildQuickAccessCommandMap().Values)
+        {
+            if (string.Equals(command.ShortcutId, selection.ShortcutId, StringComparison.Ordinal))
+                return command.Id;
+        }
+        return string.Empty;
+    }
+
+    internal bool HasRunnableQuickAccessHint =>
+        _quickAccessActiveHintId is not null && _quickAccessActiveHintCommandId.Length > 0;
+
+    internal bool TryRunActiveQuickAccessHint()
+    {
+        if (!HasRunnableQuickAccessHint) return false;
+        var commandId = _quickAccessActiveHintCommandId;
+        var command = _commandPaletteCommands.FirstOrDefault(entry => string.Equals(entry.Id, commandId, StringComparison.Ordinal));
+        if (command is null || command.IsAvailable?.Invoke() == false) return false;
+        ClearQuickAccessHint();
+        _quickAccessActiveHintCommandId = string.Empty;
+        NoteQuickAccessCommandUsed(command.Id);
+        _ = RunQuickAccessHintCommandAsync(command);
+        return true;
+    }
+
+    private async Task RunQuickAccessHintCommandAsync(PaletteCommand command)
+    {
+        try
+        {
+            await command.Execute();
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Quick Access hint command '{command.Id}' failed.", ex);
+        }
+    }
+
+    internal void NoteQuickAccessHintIgnored()
+    {
+        if (_quickAccessActiveHintId is null) return;
+        QuickAccessHintEngine.NoteIgnored(DateTime.UtcNow);
+        _quickAccessInsightSnapshot = null;
+        _quickAccessActiveHintId = null;
+        _quickAccessActiveHintText = string.Empty;
+        _quickAccessActiveHintCommandId = string.Empty;
+        StopQuickAccessHintTimer();
     }
 
     private void StartQuickAccessHintTimer()
     {
         StopQuickAccessHintTimer();
-        var seconds = Math.Max(QuickAccessHintSeconds, _quickAccessPages.Count * QuickAccessPageSeconds + 1);
-        _quickAccessHintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+        _quickAccessHintTimer = new DispatcherTimer { Interval = QuickAccessHintEngine.HintDisplayLifetime };
         _quickAccessHintTimer.Tick += (_, _) =>
         {
             StopQuickAccessHintTimer();
             ClearQuickAccessHint();
-            StartQuickAccessHintCooldown();
             RefreshQuickAccessIdlePlaceholder();
         };
         _quickAccessHintTimer.Start();
-    }
-
-    private void StartQuickAccessHintCooldown()
-    {
-        _quickAccessNextHintAtUtc = DateTime.UtcNow.AddSeconds(QuickAccessHintCooldownSeconds);
-        _quickAccessHintCooldownTimer?.Stop();
-        _quickAccessHintCooldownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessHintCooldownSeconds) };
-        _quickAccessHintCooldownTimer.Tick += (_, _) =>
-        {
-            _quickAccessHintCooldownTimer?.Stop();
-            _quickAccessHintCooldownTimer = null;
-            RefreshQuickAccessIdlePlaceholder();
-        };
-        _quickAccessHintCooldownTimer.Start();
     }
 
     private void StopQuickAccessHintTimer()
@@ -797,47 +865,27 @@ public partial class MainWindow
         _quickAccessHintTimer = null;
     }
 
-    private static bool IsQuickAccessHintSticky(string id) =>
-        id is "selection" or "unsaved" || id.StartsWith("problems:", StringComparison.Ordinal);
-
-    private bool IsQuickAccessHintValid(string id) => id switch
+    internal void NoteQuickAccessShortcutUsed(string shortcutId)
     {
-        "selection" => IsTextEditorVisible && HasSelection,
-        "unsaved" => !IsAutoSaveEnabled && IsTextEditorVisible && CountDirtyTabs() == 1,
-        var problemsId when problemsId.StartsWith("problems:", StringComparison.Ordinal) =>
-            IsTextEditorVisible && string.Equals(problemsId, $"problems:{StatusBarDiagnosticsText}", StringComparison.Ordinal),
-        _ => false,
-    };
-
-    private (string Id, string Text)? TakeQuickAccessHint(bool primeOnly = false, bool allowRotating = true)
-    {
-        var candidates = BuildQuickAccessHintCandidates();
-        var hot = new HashSet<string>(candidates.Select(candidate => candidate.Id), StringComparer.Ordinal);
-        if (!allowRotating)
-            candidates = candidates.Where(candidate => IsQuickAccessHintSticky(candidate.Id)).ToList();
-        var wasHot = _quickAccessRuleHot;
-        if (allowRotating) _quickAccessRuleHot = hot;
-        if (primeOnly || candidates.Count == 0) return null;
-
-        var now = DateTime.UtcNow;
-        var eligible = candidates
-            .Where(candidate => !wasHot.Contains(candidate.Id) && !WasQuickAccessHintShownRecently(candidate.Id, now))
-            .ToList();
-        if (eligible.Count == 0) return null;
-
-        var topPriority = eligible.Max(candidate => candidate.Priority);
-        var tier = eligible
-            .Where(candidate => candidate.Priority == topPriority)
-            .OrderBy(candidate => candidate.Id, StringComparer.Ordinal)
-            .ToList();
-        if (_quickAccessHintRotation >= 100_000) _quickAccessHintRotation = 0;
-        var choice = tier[_quickAccessHintRotation++ % tier.Count];
-        _quickAccessHintShownAtUtc[choice.Id] = now;
-        return (choice.Id, choice.Text);
+        QuickAccessHintEngine.NoteShortcutUsed(shortcutId, DateTime.UtcNow);
+        _quickAccessInsightSnapshot = null;
+        if (_quickAccessActiveHintId is null || QuickAccessHintEngine.HasActiveHint) return;
+        _quickAccessActiveHintId = null;
+        _quickAccessActiveHintText = string.Empty;
+        StopQuickAccessHintTimer();
+        if (_quickAccessSearchBox is { } box)
+            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
     }
 
-    private bool WasQuickAccessHintShownRecently(string id, DateTime now) =>
-        _quickAccessHintShownAtUtc.TryGetValue(id, out var shownAt) && now - shownAt < QuickAccessHintRepeatWindow;
+    internal void NoteQuickAccessCommandUsed(string commandId)
+    {
+        QuickAccessHintEngine.NoteCommandUsed(commandId, DateTime.UtcNow);
+        _quickAccessInsightSnapshot = null;
+        if (_quickAccessActiveHintId is null || QuickAccessHintEngine.HasActiveHint) return;
+        _quickAccessActiveHintId = null;
+        _quickAccessActiveHintText = string.Empty;
+        StopQuickAccessHintTimer();
+    }
 
     private readonly record struct QuickAccessCaretState(
         int Line,
@@ -845,7 +893,8 @@ public partial class MainWindow
         int LineCount,
         bool SelectionEmpty,
         bool LineHasText,
-        bool AtLineStart);
+        bool AtLineStart,
+        int IndentLevel);
 
     private bool IsQuickAccessEditorFocused()
     {
@@ -884,163 +933,20 @@ public partial class MainWindow
             doc.LineCount,
             textArea.Selection.IsEmpty,
             lineText.Trim().Length > 0,
-            caret.Column <= 1);
+            caret.Column <= 1,
+            IndentLevelOf(lineText));
     }
 
-    private string? QuickAccessFocusCategory() =>
-        IsQuickAccessEditorFocused() ? "Editor"
-        : IsQuickAccessTerminalFocused() ? "Terminal"
-        : null;
-
-    private string QuickAccessFocusArea() =>
-        IsQuickAccessTerminalFocused() ? "terminal"
-        : IsQuickAccessEditorFocused() ? "editor"
-        : IsHomePageVisible ? "home"
-        : string.Empty;
-
-    private void NotifyQuickAccessFocusChanged()
+    private static int IndentLevelOf(string lineText)
     {
-        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
-        if (focused is not null && IsQuickAccessFocusWithin(focused, _quickAccessSearchBox)) return;
-        var area = QuickAccessFocusArea();
-        if (string.Equals(area, _quickAccessFocusArea, StringComparison.Ordinal)) return;
-        _quickAccessFocusArea = area;
-        _quickAccessNextHintAtUtc = DateTime.UtcNow;
-        _quickAccessHintCooldownTimer?.Stop();
-        _quickAccessHintCooldownTimer = null;
-    }
-
-    private List<QuickAccessHintCandidate> BuildQuickAccessHintCandidates()
-    {
-        var candidates = new List<QuickAccessHintCandidate>();
-
-        void Add(string id, int priority, string? text)
+        var indent = 0;
+        foreach (var character in lineText)
         {
-            if (string.IsNullOrWhiteSpace(text)) return;
-            candidates.Add(new QuickAccessHintCandidate(id, text, priority));
+            if (character == ' ') indent++;
+            else if (character == '\t') indent += 4;
+            else break;
         }
-
-        var editorFocused = IsQuickAccessEditorFocused();
-        var terminalFocused = IsQuickAccessTerminalFocused();
-        var caret = editorFocused ? QuickAccessCaret() : null;
-
-        if (IsHomePageVisible && !terminalFocused)
-        {
-            Add("home-new-file", 84, QuickAccessShortcutHint("NewFile", "{0} starts a new file"));
-            Add("home-open-file", 82, QuickAccessShortcutHint("OpenFile", "{0} opens a file"));
-            Add("home-open-folder", 80,
-                !IsFolderOpen ? QuickAccessShortcutHint("OpenFolder", "{0} opens a folder") : null);
-            Add("home-quick-access", 78,
-                IsFolderOpen ? QuickAccessShortcutHint("QuickAccess", "{0} searches files in this folder") : null);
-            Add("home-commands", 76, QuickAccessShortcutHint("CommandPalette", "{0} runs any command"));
-            Add("home-settings", 72, QuickAccessShortcutHint("OpenSettings", "{0} opens settings"));
-        }
-
-        Add(InsightShortcutHintId, 100,
-            _quickAccessPendingShortcutId is not null &&
-            DateTime.UtcNow - _quickAccessPendingShortcutAtUtc < QuickAccessInsightHintWindow
-                ? BuildQuickAccessInsightHint()
-                : null);
-        var problemShortcut = QuickAccessShortcutHint("NextProblem", "{0} goes to the next problem");
-        Add($"problems:{StatusBarDiagnosticsText}", 86,
-            IsTextEditorVisible && HasDiagnostics && problemShortcut is not null
-                ? $"{StatusBarDiagnosticsText}: {problemShortcut}"
-                : null);
-        var dirtyTabs = CountDirtyTabs();
-        Add("unsaved", 72,
-            !IsAutoSaveEnabled && IsTextEditorVisible && dirtyTabs == 1
-                ? QuickAccessShortcutHint("Save", "{0} saves this file")
-                : null);
-        Add("unsaved-many", 68, BuildQuickAccessSaveAllHint(dirtyTabs));
-        Add("selection", 64,
-            IsTextEditorVisible && HasSelection
-                ? QuickAccessShortcutHint("ChangeAllOccurrences", "{0} renames every match")
-                : null);
-
-        if (editorFocused)
-        {
-            Add("find-in-file", 80, QuickAccessShortcutHint("FindInFile", "{0} finds text in this file"));
-            Add("comment-line", 78,
-                caret is { LineHasText: true }
-                    ? QuickAccessShortcutHint("ToggleLineComment", "{0} comments this line")
-                    : null);
-            Add("select-line", 76,
-                caret is { SelectionEmpty: true, LineHasText: true }
-                    ? QuickAccessShortcutHint("SelectCurrentLine", "{0} selects this line")
-                    : null);
-            Add("move-line", 74,
-                caret is { LineCount: > 1 }
-                    ? QuickAccessShortcutHint("MoveLineUp", "{0} moves this line up")
-                    : null);
-            Add("delete-line", 72, QuickAccessShortcutHint("DeleteLine", "{0} deletes this line"));
-            Add($"insert-line:{caret?.AtLineStart}", 70,
-                caret is { AtLineStart: true }
-                    ? QuickAccessShortcutHint("InsertLineAbove", "{0} inserts a line above")
-                    : QuickAccessShortcutHint("InsertLineBelow", "{0} inserts a line below"));
-            Add("go-to-line", 68,
-                caret is { LineCount: > 50 }
-                    ? QuickAccessShortcutHint("GoToLine", "{0} jumps to a line in this file")
-                    : null);
-            Add("definition", 66, QuickAccessShortcutHint("GoToDefinition", "{0} jumps to a definition"));
-            Add("bookmark-toggle", 60,
-                !HasBookmarks
-                    ? QuickAccessShortcutHint("ToggleBookmark", "{0} bookmarks the current line")
-                    : null);
-        }
-        else if (terminalFocused)
-        {
-            Add("terminal-copy", 82, QuickAccessShortcutHint("TerminalCopy", "{0} copies terminal output"));
-            Add("terminal-search", 80, QuickAccessShortcutHint("TerminalSearch", "{0} searches terminal output"));
-            Add("terminal-new", 78, QuickAccessShortcutHint("NewTerminalSession", "{0} starts a new terminal session"));
-            Add("terminal-paste", 76, QuickAccessShortcutHint("TerminalPaste", "{0} pastes into the terminal"));
-            Add("terminal-toggle", 74, QuickAccessShortcutHint("ToggleTerminal", "{0} hides the terminal"));
-        }
-        else
-        {
-            Add($"terminal:{IsTerminalVisible}", 36,
-                IsTerminalSupported
-                    ? IsTerminalVisible
-                        ? QuickAccessShortcutHint("ToggleTerminal", "{0} hides the terminal")
-                        : QuickAccessShortcutHint("ToggleTerminal", "{0} opens a terminal")
-                    : null);
-        }
-
-        Add("insight-favourite", 62, BuildQuickAccessFavouriteCommandHint());
-        Add("insight-query", 58, BuildQuickAccessQueryAssociationHint());
-        Add($"folder:{WorkspaceFolderPath}", 56,
-            IsFolderOpen
-                ? QuickAccessShortcutHint("FindInProject", "{0} searches this folder")
-                : null);
-        Add("quick-access-files", 54,
-            IsFolderOpen && !IsHomePageVisible
-                ? QuickAccessShortcutHint("QuickAccess", "{0} searches files by name")
-                : null);
-        Add("updates", 50, BuildQuickAccessExtensionUpdateHint());
-        Add("bookmarks", 46,
-            IsFolderOpen && HasBookmarks
-                ? QuickAccessShortcutHint("ShowBookmarksPanel", "You have bookmarks: {0} opens them")
-                : null);
-        Add("split", 42,
-            IsSplitScreenVisible
-                ? QuickAccessShortcutHint("ToggleSplitEditor", "{0} closes the split pane")
-                : null);
-        Add("quick-actions", 38, ResolveQuickAccessActionHint()?.Text);
-        Add("image-zoom", 30,
-            HasImagePreview
-                ? QuickAccessShortcutHint("ZoomReset", "{0} resets the image zoom")
-                : null);
-        Add("symbols", 24, IsTextEditorVisible ? "@ finds a symbol in this file" : null);
-        Add("commands-mode", 18, "> runs any command");
-        Add("sticky-scroll", 8,
-            IsTextEditorVisible && !IsStickyScrollEnabled
-                ? "Sticky scroll keeps your scope pinned while scrolling"
-                : null);
-        Add("open-folder", 4,
-            !IsFolderOpen && !HasOpenEditors
-                ? QuickAccessShortcutHint("OpenFolder", "{0} opens a folder to get started")
-                : null);
-
-        return candidates;
+        return indent / 2;
     }
 
     private InsightLearningSnapshot QuickAccessInsightSnapshot
@@ -1059,95 +965,17 @@ public partial class MainWindow
         }
     }
 
-    private string? BuildQuickAccessFavouriteCommandHint()
-    {
-        var snapshot = QuickAccessInsightSnapshot;
-        if (!snapshot.LearningEnabled || !snapshot.CommandPaletteLearningEnabled) return null;
-        var preferences = snapshot.CommandPalette;
-        if (preferences.Count == 0) return null;
-        if (_commandPaletteCommands.Count == 0) _commandPaletteCommands = BuildCommandPaletteCommands();
-        var focusCategory = QuickAccessFocusCategory();
-        string? fallback = null;
-        foreach (var preference in preferences.Take(8))
-        {
-            if (preference.Strength < QuickAccessInsightStrengthFloor) break;
-            var command = FindPaletteCommand(preference.CommandId);
-            if (command is null) continue;
-            if (string.Equals(command.Id, _quickAccessPendingShortcutId, StringComparison.Ordinal)) continue;
-            if (!IsKeybindEnabled(command.ShortcutId)) continue;
-            var shortcut = ShortcutText(command.ShortcutId);
-            if (shortcut.Length == 0) continue;
-            var text = $"{shortcut} runs {ShortenPaletteTitle(command.Title)} without the palette";
-            if (focusCategory is not null && string.Equals(command.Category, focusCategory, StringComparison.OrdinalIgnoreCase))
-                return text;
-            fallback ??= text;
-        }
-        return fallback;
-    }
-
-    private string? BuildQuickAccessQueryAssociationHint()
-    {
-        var snapshot = QuickAccessInsightSnapshot;
-        if (!snapshot.LearningEnabled || !snapshot.CommandPaletteLearningEnabled) return null;
-        var associations = snapshot.QueryAssociations;
-        if (associations.Count == 0) return null;
-        if (!IsKeybindEnabled("QuickAccess")) return null;
-        var shortcut = ShortcutText("QuickAccess");
-        if (shortcut.Length == 0) return null;
-        if (_commandPaletteCommands.Count == 0) _commandPaletteCommands = BuildCommandPaletteCommands();
-        foreach (var association in associations.Take(6))
-        {
-            if (association.Strength < QuickAccessInsightStrengthFloor) break;
-            if (association.Query.Length == 0) continue;
-            var command = FindPaletteCommand(association.CommandId);
-            if (command is null) continue;
-            return $"{shortcut} then \"{association.Query}\" reaches {ShortenPaletteTitle(command.Title)}";
-        }
-        return null;
-    }
-
-    private string? BuildQuickAccessSaveAllHint(int dirtyTabs)
-    {
-        if (IsAutoSaveEnabled) return null;
-        if (dirtyTabs < 2) return null;
-        if (!IsKeybindEnabled("CommandPalette")) return null;
-        var shortcut = ShortcutText("CommandPalette");
-        if (shortcut.Length == 0) return null;
-        return $"{dirtyTabs} files are unsaved: {shortcut} then Save All";
-    }
-
-    private string? BuildQuickAccessExtensionUpdateHint()
-    {
-        var count = AvailableExtensionUpdatesCount;
-        if (count <= 0) return null;
-        return count == 1
-            ? "1 extension update is ready in the Marketplace"
-            : $"{count} extension updates are ready in the Marketplace";
-    }
-
-    private PaletteCommand? FindPaletteCommand(string id) =>
-        id.Length == 0
-            ? null
-            : _commandPaletteCommands.FirstOrDefault(command => string.Equals(command.Id, id, StringComparison.Ordinal));
-
-    private static string ShortenPaletteTitle(string title) =>
-        title.Length > 28 ? $"{title[..27].TrimEnd()}…" : title;
-
     private void ShowQuickAccessWelcome()
     {
         if (_quickAccessWelcomeShown || IsRarePreviewAvailable) return;
         if (_commandPaletteOverlay is { IsVisible: true }) return;
-        if (_quickAccessMessage is not null) return;
         _quickAccessWelcomeShown = true;
         _quickAccessWelcomeText ??= this.FindControl<TextBlock>("QuickAccessWelcomeText");
         if (_quickAccessWelcomeText is not { } welcome || _quickAccessSearchBox is not { } box) return;
         if (!string.IsNullOrEmpty(box.Text)) return;
         welcome.IsVisible = true;
-        StopQuickAccessPageTimer();
         NextQuickAccessPlaceholderVersion(box);
         _quickAccessIdleText = string.Empty;
-        _quickAccessPages = [];
-        _quickAccessPageIndex = 0;
         box.Opacity = 1d;
         box.PlaceholderText = string.Empty;
         _quickAccessWelcomeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessWelcomeSeconds) };
@@ -1173,6 +1001,7 @@ public partial class MainWindow
     private void ClearQuickAccessHint()
     {
         StopQuickAccessHintTimer();
+        QuickAccessHintEngine.ClearActive();
         _quickAccessActiveHintId = null;
         _quickAccessActiveHintText = string.Empty;
     }
@@ -1185,26 +1014,6 @@ public partial class MainWindow
             if (tab.IsDirty) count++;
         }
         return count;
-    }
-
-    private string? QuickAccessShortcutHint(string keybindId, string template)
-    {
-        if (!IsKeybindEnabled(keybindId)) return null;
-        var shortcut = ShortcutText(keybindId);
-        return shortcut.Length == 0 ? null : string.Format(template, shortcut);
-    }
-
-    private string? BuildQuickAccessInsightHint()
-    {
-        if (_quickAccessPendingShortcutId is not { } id) return null;
-        var command = _commandPaletteCommands.FirstOrDefault(item => string.Equals(item.Id, id, StringComparison.Ordinal));
-        if (command is null) return null;
-        var shortcut = ShortcutText(command.ShortcutId);
-        if (shortcut.Length == 0) return null;
-        var title = ShortenPaletteTitle(command.Title);
-        return _quickAccessPendingShortcutKind == "frequent"
-            ? $"Often used: {shortcut} for {title}"
-            : $"Next time: {shortcut} for {title}";
     }
 
     private QuickAccessActionHint? ResolveQuickAccessActionHint()
@@ -1236,11 +1045,6 @@ public partial class MainWindow
                     return hint;
             }
         }
-        foreach (var action in QuickActions)
-        {
-            if (QuickAccessActionHintFor(action.Id, shortcut, 3, extension) is { } hint)
-                return hint;
-        }
         return null;
     }
 
@@ -1249,11 +1053,10 @@ public partial class MainWindow
         var action = ResolveObservedQuickAction(actionId) ?? QuickActions.FirstOrDefault(item => item.Id == actionId);
         if (action is null || action.Title.Length == 0) return null;
         var title = action.Title.Length > 28 ? $"{action.Title[..27].TrimEnd()}…" : action.Title;
-        var token = tier switch { 2 => "exact", 1 => extension, 3 => "top", _ => "any" };
         var text = tier == 1
-            ? $"In {extension} files: {shortcut} runs {title}"
-            : $"{shortcut} runs {title}";
-        return new QuickAccessActionHint($"insight-action:{token}:{action.Id}", text);
+            ? $"Next time: {shortcut} runs {title} in {extension} files"
+            : $"Next time: {shortcut} runs {title} here";
+        return new QuickAccessActionHint($"next-time:action:{action.Id}", text, "QuickActions");
     }
 
     internal static int QuickAccessContextTier(string candidateContext, string currentContext, string extension)
@@ -1273,69 +1076,28 @@ public partial class MainWindow
         return candidateParts[0].Length == 0 ? 0 : -1;
     }
 
-    private void RememberQuickAccessQueryHint(string? query)
-    {
-        if (!UserInsight.IsPaletteLearningEnabled) return;
-        if (InsightUserIntelligence.NormalizeQuery(query) is not { } normalized) return;
-        var snapshot = UserInsight.GetSnapshot(DateTime.UtcNow);
-        var best = snapshot.QueryAssociations
-            .Where(entry => string.Equals(entry.Query, normalized, StringComparison.Ordinal))
-            .OrderByDescending(entry => entry.Strength)
-            .FirstOrDefault();
-        if (best is null) return;
-        var command = _commandPaletteCommands.FirstOrDefault(item => string.Equals(item.Id, best.CommandId, StringComparison.Ordinal));
-        if (command is null || ShortcutText(command.ShortcutId).Length == 0) return;
-        _quickAccessPendingShortcutId = command.Id;
-        _quickAccessPendingShortcutKind = "query";
-        _quickAccessPendingShortcutAtUtc = DateTime.UtcNow;
-        _quickAccessInsightSnapshot = null;
-        RefreshQuickAccessIdlePlaceholder();
-    }
-
-    private void RememberQuickAccessShortcutHint(PaletteCommand command)
-    {
-        _quickAccessPendingShortcutId = null;
-        _quickAccessPendingShortcutKind = string.Empty;
-        if (!UserInsight.IsPaletteLearningEnabled) return;
-        if (command.ShortcutId.Length == 0 || ShortcutText(command.ShortcutId).Length == 0) return;
-        _quickAccessPendingShortcutId = command.Id;
-        _quickAccessPendingShortcutAtUtc = DateTime.UtcNow;
-        _quickAccessPendingShortcutKind = UserInsight.GetPaletteCommandAdjustment(command.Id, DateTime.UtcNow) > 0
-            ? "frequent"
-            : "recent";
-        _quickAccessInsightSnapshot = null;
-        RefreshQuickAccessIdlePlaceholder();
-    }
-
     private void SetQuickAccessIdlePlaceholder(TextBox box, string text)
     {
-        var changed = !string.Equals(_quickAccessIdleText, text, StringComparison.Ordinal);
         _quickAccessIdleText = text;
-        if (changed || _quickAccessPages.Count == 0)
-        {
-            _quickAccessPages = BuildQuickAccessPages(box, text);
-            _quickAccessPageIndex = 0;
-            StartQuickAccessPageTimer();
-        }
-        ShowQuickAccessPage(box, CurrentQuickAccessPage(text));
+        ShowQuickAccessPlaceholder(box, text);
     }
 
-    private void ShowQuickAccessPage(TextBox box, string page)
+    private void ShowQuickAccessPlaceholder(TextBox box, string text)
     {
-        if (string.Equals(box.PlaceholderText, page, StringComparison.Ordinal))
+        if (string.Equals(box.PlaceholderText, text, StringComparison.Ordinal))
             return;
         if (!string.IsNullOrEmpty(box.Text))
         {
             NextQuickAccessPlaceholderVersion(box);
             box.Opacity = 1d;
-            box.PlaceholderText = page;
+            box.PlaceholderText = text;
             return;
         }
         var version = NextQuickAccessPlaceholderVersion(box);
         AnimationKit.PulseSwap(box, () =>
         {
             if (_quickAccessPlaceholderVersions.TryGetValue(box, out var latest) && latest != version) return;
-            box.PlaceholderText = page;
+            box.PlaceholderText = text;
         });
     }
 
@@ -1348,186 +1110,17 @@ public partial class MainWindow
         return version;
     }
 
-    private string CurrentQuickAccessPage(string text)
-    {
-        if (_quickAccessPages.Count == 0) return text;
-        _quickAccessPageIndex = Math.Clamp(_quickAccessPageIndex, 0, _quickAccessPages.Count - 1);
-        return _quickAccessPages[_quickAccessPageIndex];
-    }
-
-    private void StartQuickAccessPageTimer()
-    {
-        StopQuickAccessPageTimer();
-        SyncQuickAccessMessageDuration();
-        if (_quickAccessPages.Count < 2 || _quickAccessSearchBox is not { } box) return;
-        _quickAccessPageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessPageSeconds) };
-        _quickAccessPageTimer.Tick += (_, _) => AdvanceQuickAccessPage(box);
-        _quickAccessPageTimer.Start();
-    }
-
-    private void AdvanceQuickAccessPage(TextBox box)
-    {
-        if (_quickAccessPages.Count < 2)
-        {
-            StopQuickAccessPageTimer();
-            return;
-        }
-        if (_quickAccessWelcomeText is { IsVisible: true }) return;
-        if (_commandPaletteOverlay is { IsVisible: true }) return;
-        _quickAccessPageIndex = (_quickAccessPageIndex + 1) % _quickAccessPages.Count;
-        ShowQuickAccessPage(box, _quickAccessPages[_quickAccessPageIndex]);
-    }
-
-    private void StopQuickAccessPageTimer()
-    {
-        _quickAccessPageTimer?.Stop();
-        _quickAccessPageTimer = null;
-    }
-
-    private void SyncQuickAccessMessageDuration()
-    {
-        if (_quickAccessMessageTimer is null || _quickAccessPages.Count < 2) return;
-        var seconds = Math.Max(QuickAccessMessageSeconds, _quickAccessPages.Count * QuickAccessPageSeconds + 1);
-        _quickAccessMessageTimer.Interval = TimeSpan.FromSeconds(seconds);
-    }
-
     internal void NotifyQuickAccessMessage(string message)
     {
         var text = message?.Trim() ?? string.Empty;
         if (text.Length == 0) return;
-        DismissQuickAccessWelcome();
-        _quickAccessMessage = text;
-        _quickAccessMessageTimer?.Stop();
-        _quickAccessMessageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessMessageSeconds) };
-        _quickAccessMessageTimer.Tick += (_, _) =>
+        if (Dispatcher.UIThread.CheckAccess())
         {
-            _quickAccessMessageTimer?.Stop();
-            _quickAccessMessageTimer = null;
-            _quickAccessMessage = null;
-            RefreshQuickAccessIdlePlaceholder();
-        };
-        _quickAccessMessageTimer.Start();
-        RefreshQuickAccessIdlePlaceholder();
-    }
-
-    private void QuickAccessSearchBox_OnSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        if (sender is not TextBox box) return;
-        if (_quickAccessIdleText.Length == 0) return;
-        if (_quickAccessWelcomeText is { IsVisible: true }) return;
-        if (_commandPaletteOverlay is { IsVisible: true }) return;
-        _quickAccessPages = BuildQuickAccessPages(box, _quickAccessIdleText);
-        _quickAccessPageIndex = 0;
-        StartQuickAccessPageTimer();
-        ShowQuickAccessPage(box, CurrentQuickAccessPage(_quickAccessIdleText));
-    }
-
-    private List<string> BuildQuickAccessPages(TextBox box, string text)
-    {
-        var pages = new List<string>();
-        if (text.Length == 0) return pages;
-        var available = QuickAccessAvailableWidth(box);
-        if (available <= 0 || QuickAccessTextWidth(box, text) <= available)
-        {
-            pages.Add(text);
-            return pages;
+            ShowStatusBarMessage(text);
+            return;
         }
-
-        var sentences = new List<string>();
-        foreach (var piece in SplitQuickAccessSentences(text))
-        {
-            if (sentences.Count > 0 && (sentences[^1].Length < 8 || piece.Length < 8))
-            {
-                var merged = $"{sentences[^1]} {piece}";
-                if (QuickAccessTextWidth(box, merged) <= available)
-                {
-                    sentences[^1] = merged;
-                    continue;
-                }
-            }
-            sentences.Add(piece);
-        }
-
-        foreach (var sentence in sentences)
-        {
-            if (QuickAccessTextWidth(box, sentence) <= available)
-                pages.Add(sentence);
-            else
-                pages.AddRange(SplitQuickAccessWords(box, sentence, available));
-        }
-        return pages;
+        Dispatcher.UIThread.Post(() => ShowStatusBarMessage(text));
     }
-
-    private static double QuickAccessAvailableWidth(TextBox box)
-    {
-        var width = box.Bounds.Width - box.Padding.Left - box.Padding.Right - QuickAccessTextSlack;
-        return width > 40 ? width : 0;
-    }
-
-    private static double QuickAccessTextWidth(TextBox box, string text)
-    {
-        var layout = new TextLayout(
-            text,
-            new Typeface(box.FontFamily, box.FontStyle, box.FontWeight),
-            box.FontSize,
-            null,
-            TextAlignment.Left,
-            TextWrapping.NoWrap,
-            TextTrimming.None);
-        return layout.Width;
-    }
-
-    private static IEnumerable<string> SplitQuickAccessSentences(string text)
-    {
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] is not ('.' or '!' or '?')) continue;
-            if (i + 1 < text.Length && !char.IsWhiteSpace(text[i + 1])) continue;
-            var piece = text[start..(i + 1)].Trim();
-            if (piece.Length > 0) yield return piece;
-            start = i + 1;
-        }
-        var tail = text[start..].Trim();
-        if (tail.Length > 0) yield return tail;
-    }
-
-    private static List<string> SplitQuickAccessWords(TextBox box, string text, double available)
-    {
-        var pages = new List<string>();
-        var current = new System.Text.StringBuilder();
-        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (QuickAccessTextWidth(box, word) > available)
-            {
-                if (current.Length > 0)
-                {
-                    pages.Add(current.ToString());
-                    current.Clear();
-                }
-                pages.Add(FitQuickAccessWord(box, word, available));
-                continue;
-            }
-            var candidate = current.Length == 0 ? word : $"{current} {word}";
-            if (current.Length > 0 && QuickAccessTextWidth(box, candidate) > available)
-            {
-                pages.Add(current.ToString());
-                current.Clear();
-            }
-            if (current.Length > 0) current.Append(' ');
-            current.Append(word);
-        }
-        if (current.Length > 0) pages.Add(current.ToString());
-        return pages;
-    }
-
-    private static string FitQuickAccessWord(TextBox box, string word, double available)
-    {
-        var end = word.Length;
-        while (end > 1 && QuickAccessTextWidth(box, $"{word[..end]}…") > available) end--;
-        return end >= word.Length ? word : $"{word[..end]}…";
-    }
-
 
     private void CommandPalettePopupSearchBox_OnTextChanged(object? sender, TextChangedEventArgs e)
     {
@@ -1602,7 +1195,6 @@ public partial class MainWindow
         _commandPaletteSearchBox = _quickAccessSearchBox;
         _commandPaletteUsesOverlaySearchBox = false;
         UpdatePaletteShortcutText();
-        RememberQuickAccessQueryHint(paletteQuery);
         if (restoreFocus)
             ReleasePaletteFocus();
         Dispatcher.UIThread.Post(() => RefreshQuickAccessIdlePlaceholder(), DispatcherPriority.Input);
@@ -1644,6 +1236,8 @@ public partial class MainWindow
     {
         if (_suppressQuickAccessTextChanged)
             return;
+        if (!string.IsNullOrWhiteSpace((sender as TextBox)?.Text))
+            NoteQuickAccessHintIgnored();
         HideQuickAccessWelcome();
         UpdatePaletteShortcutText();
         if (_commandPaletteOverlay is { IsVisible: true })
@@ -3126,7 +2720,7 @@ public partial class MainWindow
             StartRarePreviewTimer();
         var palettePlaceholder = showRarePreview ? string.Empty : PlaceholderForMode(mode);
         if (string.IsNullOrEmpty(_commandPaletteSearchBox.Text))
-            ShowQuickAccessPage(_commandPaletteSearchBox, palettePlaceholder);
+            ShowQuickAccessPlaceholder(_commandPaletteSearchBox, palettePlaceholder);
 
         string? message = null;
         var totalMatches = 0;
@@ -3549,7 +3143,7 @@ public partial class MainWindow
             {
                 RecordPaletteCommandSelection(learnableId);
                 RecordPaletteQuerySelection(paletteQuery, learnableId);
-                RememberQuickAccessShortcutHint(command);
+                NoteQuickAccessCommandUsed(command.Id);
             }
             if (mode == PaletteMode.Commands && command.Id.Length > 0 && !QuickActionIdentity.IsObservedByExecution(command.Id))
                 RecordObservedAction(command.Id);
@@ -3567,6 +3161,20 @@ public partial class MainWindow
         if (enabled) _disabledKeybinds.Remove(id);
         else _disabledKeybinds.Add(id);
         SaveSettings();
+        RefreshQuickAccessHintsAfterKeybindChange();
+    }
+
+    internal void RefreshQuickAccessHintsAfterKeybindChange()
+        => RefreshQuickAccessHintsAfterSettingsChange();
+
+    internal void RefreshQuickAccessHintsAfterSettingsChange()
+    {
+        _quickAccessInsightSnapshot = null;
+        _quickAccessShortcutMapCache = null;
+        _quickAccessActionHintKey = null;
+        _quickAccessActionHint = null;
+        ClearQuickAccessHint();
+        RefreshQuickAccessIdlePlaceholder();
     }
 
     private static string FormatGesture(KeyGesture gesture)
@@ -3581,27 +3189,37 @@ public partial class MainWindow
         return string.Join("+", parts);
     }
 
-    private static string FormatKey(Key key) => key switch
+    internal static string EnterKeyLabel => OperatingSystem.IsMacOS() ? "Return" : "Enter";
+
+    private static string FormatKey(Key key)
     {
-        Key.OemComma => ",",
-        Key.OemPeriod => ".",
-        Key.Oem2 => "/",
-        Key.OemPlus => "=",
-        Key.OemMinus => "-",
-        Key.Oem3 => "`",
-        Key.OemPipe => "\\",
-        Key.D0 => "0",
-        Key.D1 => "1",
-        Key.D2 => "2",
-        Key.D3 => "3",
-        Key.D4 => "4",
-        Key.D5 => "5",
-        Key.D6 => "6",
-        Key.D7 => "7",
-        Key.D8 => "8",
-        Key.D9 => "9",
-        _ => key.ToString(),
-    };
+        if (key == Key.Enter || key == Key.Return)
+            return EnterKeyLabel;
+
+        return key switch
+        {
+            Key.OemComma => ",",
+            Key.OemPeriod => ".",
+            Key.Oem2 => "/",
+            Key.OemPlus => "=",
+            Key.OemMinus => "-",
+            Key.Oem3 => "`",
+            Key.OemPipe => "\\",
+            Key.D0 => "0",
+            Key.D1 => "1",
+            Key.D2 => "2",
+            Key.D3 => "3",
+            Key.D4 => "4",
+            Key.D5 => "5",
+            Key.D6 => "6",
+            Key.D7 => "7",
+            Key.D8 => "8",
+            Key.D9 => "9",
+            _ => key.ToString(),
+        };
+    }
+
+    public string FindNextMatchTooltip => $"Next match ({EnterKeyLabel})";
 
     private string ShortcutText(string id) =>
         _keybinds.TryGetValue(id, out var gesture) ? FormatGesture(gesture) : string.Empty;

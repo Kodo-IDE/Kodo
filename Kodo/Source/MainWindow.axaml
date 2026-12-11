@@ -1295,14 +1295,32 @@
                             BorderBrush="{Binding SurfaceBorderBrush}"
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                             Padding="24,18">
-                        <Grid ColumnDefinitions="*">
-                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <Border Classes="accentpill" Height="26" Background="{Binding AccentBrush}" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                            <Border Classes="iconwelllarge badge3d"
+                                    Background="{Binding AccentBrush}"
+                                    VerticalAlignment="Center">
+                                <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                        <svg:Svg Width="24" Height="24"
+                                                 CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                 Source="{x:Static kodo:KodoIcons.Atlas}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="10"
+                                        VerticalAlignment="Center">
                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
                                            FontWeight="SemiBold"
                                            Foreground="{Binding PrimaryTextBrush}"
                                            VerticalAlignment="Center"
                                            Text="Atlas" />
+                                <Border Classes="installedtag"
+                                        BorderBrush="{Binding SurfaceBorderBrush}"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Foreground="{Binding MutedTextBrush}" Text="Coming Soon" />
+                                </Border>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -1337,7 +1355,13 @@
                                    HorizontalAlignment="Center"
                                    TextAlignment="Center"
                                    Margin="0,20,0,0"
-                                   Text="Visual code exploration is coming." />
+                                   Text="Visual code exploration is coming to Kodo v2.5.0." />
+                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="0,8,0,0"
+                                   Text="Releases early 2027." />
                     </StackPanel>
                 </Grid>
             </DataTemplate>
@@ -2186,6 +2210,47 @@
                                 </StackPanel>
                             </Grid>
 
+                            <Border IsVisible="{Binding HasApiRequestsOutage}"
+                                    Background="{Binding ButtonBrush}"
+                                    BorderBrush="{Binding SurfaceBorderBrush}"
+                                    BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                    CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                    Padding="12,8">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   Text="{Binding ApiRequestsOutageTitle}" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding ApiRequestsOutageBody}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Classes="chrome"
+                                            Click="OpenGitHubStatusButton_OnClick"
+                                            Content="View GitHub Status"
+                                            VerticalAlignment="Center" />
+                                    <Button Grid.Column="2"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Foreground="{Binding MutedTextBrush}"
+                                            Padding="6,4"
+                                            VerticalAlignment="Center"
+                                            Click="DismissApiRequestsOutageButton_OnClick"
+                                            Focusable="False"
+                                            ToolTip.Tip="Dismiss this outage notification"
+                                            AutomationProperties.Name="Dismiss this outage notification">
+                                        <Viewbox Width="11" Height="11">
+                                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                      Source="{x:Static kodo:KodoIcons.XMark}" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Button>
+                                </Grid>
+                            </Border>
                         </StackPanel>
                     </Border>
 
@@ -4430,6 +4495,21 @@
                                                    TextWrapping="Wrap"
                                                    Text="Boost commands you pick, unless another result matches your search far better." />
                                     </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsQuickAccessHintsEnabled, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Show shortcut hints in Quick Access" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Suggests a shortcut in the Quick Access box as you work. Press Enter to run the hint that is showing." />
+                                    </StackPanel>
+                                    <Button Classes="chrome"
+                                            HorizontalAlignment="Left"
+                                            Content="Reset Hint History"
+                                            IsEnabled="{Binding HasQuickAccessHintData}"
+                                            Click="ResetQuickAccessHintHistoryButton_OnClick" />
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                Foreground="{Binding MutedTextBrush}"
                                                IsVisible="{Binding HasInsightCommandPaletteRows}"
@@ -9972,7 +10052,7 @@ ToolTip.Tip="{Binding Path}">
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="chromesmall" IsVisible="{Binding IsFindInFileSearchMode}" Click="FindNextButton_OnClick" ToolTip.Tip="Next match (Enter)" AutomationProperties.Name="Next match (Enter)">
+                            <Button Classes="chromesmall" IsVisible="{Binding IsFindInFileSearchMode}" Click="FindNextButton_OnClick" ToolTip.Tip="{Binding FindNextMatchTooltip}" AutomationProperties.Name="{Binding FindNextMatchTooltip}">
                                 <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                         <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronDown}" />

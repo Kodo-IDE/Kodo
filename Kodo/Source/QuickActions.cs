@@ -55,6 +55,7 @@ public partial class MainWindow
             SaveSettings();
             RefreshQuickActions();
             RefreshInsightDashboard();
+            RefreshQuickAccessHintsAfterSettingsChange();
             ShowStatusBarMessage(value ? "Quick Actions personalization enabled." : "Quick Actions personalization disabled.");
         }
     }
@@ -70,8 +71,36 @@ public partial class MainWindow
             SaveSettings();
             RefreshOpenCommandPaletteRanking();
             RefreshInsightDashboard();
+            RefreshQuickAccessHintsAfterSettingsChange();
             ShowStatusBarMessage(value ? "Command Palette personalization enabled." : "Command Palette personalization disabled.");
         }
+    }
+
+    public bool IsQuickAccessHintsEnabled
+    {
+        get => _isQuickAccessHintsEnabled;
+        set
+        {
+            if (_isQuickAccessHintsEnabled == value) return;
+            _isQuickAccessHintsEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            RefreshQuickAccessHintsAfterSettingsChange();
+            ShowStatusBarMessage(value ? "Quick Access hints enabled." : "Quick Access hints disabled.");
+        }
+    }
+
+    public bool HasQuickAccessHintData => UserInsight.HasHintData;
+
+    private async void ResetQuickAccessHintHistoryButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!await ShowConfirmationDialogAsync("Reset hint history", "Kodo will forget which hints it showed, learned and skipped, and start again from the beginning.", "Reset", "Cancel", isDestructive: true)) return;
+        UserInsight.ResetHintStates();
+        _insightSaveTimer.Stop();
+        OnPropertyChanged(nameof(HasQuickAccessHintData));
+        RefreshQuickAccessHintsAfterSettingsChange();
+        ShowStatusBarMessage("Hint history reset.");
+        await SaveInsightAsync();
     }
 
     public bool HasQuickActionLearningData => _userInsight?.HasQuickActionLearningData == true;
@@ -142,6 +171,7 @@ public partial class MainWindow
         OnPropertyChanged(nameof(HasQuickActionLearningData));
         RefreshQuickActions();
         RefreshInsightDashboard();
+        RefreshQuickAccessHintsAfterSettingsChange();
         ShowStatusBarMessage("Quick Actions learning reset.");
         await SaveInsightAsync();
     }
@@ -155,6 +185,7 @@ public partial class MainWindow
         OnPropertyChanged(nameof(HasPaletteLearningData));
         RefreshOpenCommandPaletteRanking();
         RefreshInsightDashboard();
+        RefreshQuickAccessHintsAfterSettingsChange();
         ShowStatusBarMessage("Command Palette learning reset.");
         await SaveInsightAsync();
     }
@@ -180,7 +211,6 @@ public partial class MainWindow
             focused.GetSelfAndVisualAncestors().Any(visual => ReferenceEquals(visual, activityBar)))
             return;
         RefreshQuickActions();
-        NotifyQuickAccessFocusChanged();
         RefreshQuickAccessIdlePlaceholder();
     }
 

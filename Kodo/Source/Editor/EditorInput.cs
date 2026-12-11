@@ -113,6 +113,7 @@ public partial class MainWindow
         }
         if (MatchesKeybind(e, "FindInFile"))
         {
+            NoteQuickAccessShortcutUsed("FindInFile");
             OpenSearchPanel(SearchMode.FindInFile);
             e.Handled = true;
             return;
@@ -174,7 +175,13 @@ public partial class MainWindow
 
         if (MatchesKeybind(e, "EditorGoBack")) { _ = NavigateEditorHistoryAsync(true); e.Handled = true; return true; }
         if (MatchesKeybind(e, "EditorGoForward")) { _ = NavigateEditorHistoryAsync(false); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "NextProblem")) { NavigateEditorDiagnostic(1); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "NextProblem"))
+        {
+            NavigateEditorDiagnostic(1);
+            if (HasDiagnostics) NoteQuickAccessShortcutUsed("NextProblem");
+            e.Handled = true;
+            return true;
+        }
         if (MatchesKeybind(e, "PreviousProblem")) { NavigateEditorDiagnostic(-1); e.Handled = true; return true; }
         if (MatchesKeybind(e, "MoveLineUp")) { EditorMoveLines(doc, textArea, -1); e.Handled = true; return true; }
         if (MatchesKeybind(e, "MoveLineDown")) { EditorMoveLines(doc, textArea, 1); e.Handled = true; return true; }
@@ -183,8 +190,15 @@ public partial class MainWindow
         if (MatchesKeybind(e, "DeleteLine")) { EditorDeleteLines(doc, textArea); e.Handled = true; return true; }
         if (MatchesKeybind(e, "InsertLineAbove")) { EditorInsertLine(doc, textArea, false); e.Handled = true; return true; }
         if (MatchesKeybind(e, "InsertLineBelow")) { EditorInsertLine(doc, textArea, true); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "ChangeAllOccurrences")) { EditorChangeAllOccurrencesMenuItem_OnClick(null, null!); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "GoToLine")) { _ = EditorGoToLineAsync(doc, textArea); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "ChangeAllOccurrences"))
+        {
+            EditorChangeAllOccurrencesMenuItem_OnClick(null, null!);
+            if (EditorTextBox?.TextArea?.Selection is { IsEmpty: false })
+                NoteQuickAccessShortcutUsed("ChangeAllOccurrences");
+            e.Handled = true;
+            return true;
+        }
+        if (MatchesKeybind(e, "GoToLine")) { _ = EditorGoToLineAsync(doc, textArea); NoteQuickAccessShortcutUsed("GoToLine"); e.Handled = true; return true; }
         if (MatchesKeybind(e, "SelectCurrentLine")) { EditorSelectCurrentLine(doc, textArea); e.Handled = true; return true; }
         if (MatchesKeybind(e, "ToggleHighlightCurrentLine")) { EditorToggleHighlightCurrentLine(); e.Handled = true; return true; }
         return false;

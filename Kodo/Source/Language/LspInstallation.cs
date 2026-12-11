@@ -512,7 +512,10 @@ internal static class LspInstallationManager
         var dotnetRt = await LspRuntimeDetector.DetectAsync("dotnet", cfg.RuntimeMinVersion ?? "6.0.0", ct).ConfigureAwait(false);
         if (!dotnetRt.Found) return new(InstallResultKind.RuntimeMissing, dotnetRt.Error ?? "dotnet SDK is required. Install from https://dotnet.microsoft.com/download", null);
         progress?.Report($"Installing {pkg} via dotnet...");
-        KodoDiagnostics.LogDebug($"LSP dotnet tool install {pkg}");
+        var sdkMajor = await DetectDotnetSdkMajorAsync(ct).ConfigureAwait(false);
+        var pinnedVersion = SelectDotnetToolVersion(cfg, sdkMajor);
+        var versionArgs = string.IsNullOrEmpty(pinnedVersion) ? string.Empty : $" --version {pinnedVersion}";
+        KodoDiagnostics.LogDebug($"LSP dotnet tool install {pkg} sdk={sdkMajor?.ToString() ?? "unknown"} version={pinnedVersion ?? "latest"}");
         try
         {
             var listPsi = new ProcessStartInfo { FileName = "dotnet", Arguments = "tool list --global", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
@@ -526,7 +529,10 @@ internal static class LspInstallationManager
                 await listErrTask.ConfigureAwait(false);
                 if (outTxt.Contains(pkg, StringComparison.OrdinalIgnoreCase))
                 {
-                    var updPsi = new ProcessStartInfo { FileName = "dotnet", Arguments = $"tool update --global {pkg}", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+                    var installedVersion = FindInstalledDotnetToolVersion(outTxt, pkg);
+                    if (!string.IsNullOrEmpty(pinnedVersion) && string.Equals(installedVersion, pinnedVersion, StringComparison.OrdinalIgnoreCase))
+                        return new(InstallResultKind.Success, $"{pkg} {pinnedVersion} is already installed via dotnet tool", null);
+                    var updPsi = new ProcessStartInfo { FileName = "dotnet", Arguments = $"tool update --global {pkg}{versionArgs}", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
                     using var updProc = new Process { StartInfo = updPsi };
                     if (updProc.Start())
                     {
@@ -540,7 +546,7 @@ internal static class LspInstallationManager
                     }
                 }
             }
-            var psi = new ProcessStartInfo { FileName = "dotnet", Arguments = $"tool install --global {pkg}", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            var psi = new ProcessStartInfo { FileName = "dotnet", Arguments = $"tool install --global {pkg}{versionArgs}", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             using var proc = new Process { StartInfo = psi };
             if (!proc.Start()) return new(InstallResultKind.Failed, "Failed to start dotnet", null);
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
@@ -550,7 +556,12 @@ internal static class LspInstallationManager
             var stderr = await stderrTask.ConfigureAwait(false);
             KodoDiagnostics.LogDebug($"dotnet tool install stdout: {stdout} stderr: {stderr} exit:{proc.ExitCode}");
             if (proc.ExitCode != 0)
-                return new(InstallResultKind.Failed, $"dotnet tool install failed (exit {proc.ExitCode}): {stderr.Trim()}", null);
+            {
+                var detail = stderr.Trim();
+                if (detail.Contains("DotnetToolSettings.xml", StringComparison.OrdinalIgnoreCase))
+                    return new(InstallResultKind.Failed, $"{pkg} {pinnedVersion ?? "latest"} cannot run on the installed .NET SDK ({sdkMajor?.ToString() ?? "unknown"}). The package needs a newer .NET SDK. Install a newer .NET SDK, or pin a version for this SDK in the extension manifest. {detail}", null);
+                return new(InstallResultKind.Failed, $"dotnet tool install failed (exit {proc.ExitCode}): {detail}", null);
+            }
             return new(InstallResultKind.Success, $"Installed {pkg} via dotnet tool", null);
         }
         catch (Exception ex) when (IsOffline(ex))
@@ -561,6 +572,68 @@ internal static class LspInstallationManager
         {
             KodoDiagnostics.LogDebug($"LSP dotnet install failed for {pkg}", ex);
             return new(InstallResultKind.Failed, $"Installation failed: {ex.Message}", null);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex DotnetToolVersionRegex = new(@"^[0-9A-Za-z][0-9A-Za-z.\-+*]*$", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static string? SelectDotnetToolVersion(LspConfiguration cfg, int? sdkMajor)
+    {
+        if (sdkMajor is not { } major || major <= 0) return null;
+        var key = major.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return TryGetVersionPin(cfg.PackageVersions, key, out var configured) ? configured : null;
+    }
+
+    private static bool TryGetVersionPin(Dictionary<string, string>? pins, string key, out string version)
+    {
+        version = string.Empty;
+        if (pins == null || !pins.TryGetValue(key, out var raw)) return false;
+        var trimmed = raw?.Trim() ?? string.Empty;
+        if (!DotnetToolVersionRegex.IsMatch(trimmed)) return false;
+        version = trimmed;
+        return true;
+    }
+
+    internal static string? FindInstalledDotnetToolVersion(string listOutput, string package)
+    {
+        if (string.IsNullOrWhiteSpace(listOutput) || string.IsNullOrWhiteSpace(package)) return null;
+        foreach (var line in listOutput.Split('\n'))
+        {
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) continue;
+            if (parts[0].Trim().Equals(package.Trim(), StringComparison.OrdinalIgnoreCase)) return parts[1].Trim();
+        }
+        return null;
+    }
+
+    private static async Task<int?> DetectDotnetSdkMajorAsync(CancellationToken ct)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo { FileName = "dotnet", Arguments = "--list-sdks", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            using var proc = new Process { StartInfo = psi };
+            if (!proc.Start()) return null;
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+            var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+            var text = await stdoutTask.ConfigureAwait(false);
+            await stderrTask.ConfigureAwait(false);
+            if (proc.ExitCode != 0) return null;
+            int? best = null;
+            foreach (var line in text.Split('\n'))
+            {
+                var trimmed = line.Trim();
+                var dot = trimmed.IndexOf('.');
+                if (dot <= 0) continue;
+                if (!int.TryParse(trimmed.AsSpan(0, dot), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var major)) continue;
+                if (best is null || major > best.Value) best = major;
+            }
+            return best;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("dotnet --list-sdks failed", ex);
+            return null;
         }
     }
 

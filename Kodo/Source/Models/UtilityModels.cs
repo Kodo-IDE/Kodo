@@ -76,7 +76,7 @@ public sealed class NewsItem
     public string Type { get; init; } = "News";
     public string ButtonText { get; init; } = string.Empty;
     public string ButtonLink { get; init; } = string.Empty;
-    public string Id { get; init; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
     public bool HasTitle => !string.IsNullOrWhiteSpace(Title);
     public bool HasBody => !string.IsNullOrWhiteSpace(Body);
     public bool HasUpdatedAt => !string.IsNullOrWhiteSpace(UpdatedAt);
@@ -84,7 +84,7 @@ public sealed class NewsItem
     public bool IsBanner => string.Equals(Type, "Banner", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(Type, "Banner-Crit", StringComparison.OrdinalIgnoreCase);
     public bool IsCriticalBanner => string.Equals(Type, "Banner-Crit", StringComparison.OrdinalIgnoreCase);
-    public bool ShowCloseButton => !IsCriticalBanner;
+    public bool ShowCloseButton => IsBanner;
     public string BannerPrefix => HasTitle ? $"{Title}: " : string.Empty;
     public string DismissalId => string.IsNullOrWhiteSpace(Id)
         ? $"{Title}|{UpdatedAt}|{(Type ?? string.Empty)}"

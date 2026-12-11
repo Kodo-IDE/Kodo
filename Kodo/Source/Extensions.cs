@@ -1100,6 +1100,17 @@ public partial class MainWindow
             packageName = pnEl.GetString();
         else if (lspElement.TryGetProperty("package", out var pkgEl) && pkgEl.ValueKind == JsonValueKind.String)
             packageName = pkgEl.GetString();
+        var packageVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (lspElement.TryGetProperty("packageVersions", out var pvEl) && pvEl.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var pvProp in pvEl.EnumerateObject())
+            {
+                if (pvProp.Value.ValueKind != JsonValueKind.String) continue;
+                var pvValue = pvProp.Value.GetString();
+                if (string.IsNullOrWhiteSpace(pvValue)) continue;
+                packageVersions[pvProp.Name.Trim()] = pvValue.Trim();
+            }
+        }
         string? downloadUrl = null;
         if (lspElement.TryGetProperty("downloadUrl", out var duEl) && duEl.ValueKind == JsonValueKind.String)
             downloadUrl = duEl.GetString();
@@ -1155,6 +1166,7 @@ public partial class MainWindow
             Version = version,
             InstallMethod = installMethod,
             PackageName = packageName,
+            PackageVersions = packageVersions,
             DownloadUrl = downloadUrl,
             Sha256 = sha256,
             Runtime = runtime,

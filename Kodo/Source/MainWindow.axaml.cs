@@ -36,6 +36,7 @@ using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -103,6 +104,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Kodo",
         "news-cache.json");
+    private const int AnnouncementIdLength = 20;
     private static readonly string LatestReleaseCachePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Kodo",
@@ -298,6 +300,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isFluent2ThemeEnabled;
     private Styles? _fluent2CompatStyles;
     private bool _isMinimapVisible = true;
+    private bool _isQuickAccessHintsEnabled = true;
     private bool _isInsightEnabled = true;
     private bool _isInsightCodeSuggestionsEnabled = true;
     private bool _isInsightDeadCodeEnabled = false;
@@ -1112,6 +1115,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isFluent2ThemeEnabled = settings.Fluent2ThemeEnabled;
         ApplyFluent2CompatStyles(_isFluent2ThemeEnabled);
         _isMinimapVisible = settings.MinimapVisible;
+        _isQuickAccessHintsEnabled = settings.CommandPaletteHintsEnabled;
         _isQuickActionsEnabled = settings.QuickActionsEnabled;
         InitializeInsightLearning(settings);
         _isStickyScrollEnabled = settings.StickyScrollEnabled;
@@ -1321,28 +1325,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _isRefreshingLatestRelease = false;
             RaiseMany(nameof(IsRefreshingLatestRelease), nameof(IsWhatsNewRefreshEnabled), nameof(RefreshLatestReleaseButtonText));
-            AnnounceAppUpdateIfAvailable();
         }
-    }
-
-    private void AnnounceAppUpdateIfAvailable()
-    {
-        if (!IsNewerVersionAvailable) return;
-        var tag = LatestReleaseTag;
-        if (string.IsNullOrWhiteSpace(tag) || string.Equals(tag, _announcedAppUpdateTag, StringComparison.OrdinalIgnoreCase))
-            return;
-        _announcedAppUpdateTag = tag;
-        NotifyAppNotice($"Kodo {tag} is available.");
     }
 
     private void NotifyAppNotice(string message)
     {
         if (Dispatcher.UIThread.CheckAccess())
         {
-            NotifyQuickAccessMessage(message);
+            ShowStatusBarMessage(message);
             return;
         }
-        Dispatcher.UIThread.Post(() => NotifyQuickAccessMessage(message));
+        Dispatcher.UIThread.Post(() => ShowStatusBarMessage(message));
     }
 
     private async Task FetchAnnouncementsAsync(bool forceNetwork)
@@ -1404,6 +1397,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 var items = ParseAnnouncementsMd(md);
                 if (items.Count > 0)
                 {
+                    AssignAnnouncementIds(items, LoadAnnouncementIdMap());
                     ApplyNewsItems(items);
                     SaveNewsCache();
                     return;
@@ -1447,7 +1441,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             NewsItems.Clear();
             ActiveNewsBanners.Clear();
-            if (items is null) return;
+            if (items is null)
+            {
+                RestoreGitHubStatusBanners();
+                return;
+            }
 
             foreach (var item in items)
             {
@@ -1462,6 +1460,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged(nameof(HasActiveNewsBanners));
             OnPropertyChanged(nameof(IsNewsContentVisible));
             OnPropertyChanged(nameof(IsNewsEmpty));
+            RestoreGitHubStatusBanners();
         }
         catch
         {
@@ -1491,6 +1490,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(IsNewsContentVisible));
         OnPropertyChanged(nameof(IsNewsEmpty));
         OnPropertyChanged(nameof(IsNewsRefreshEnabled));
+        RestoreGitHubStatusBanners();
     }
 
     private bool LoadCachedAnnouncements()
@@ -1718,6 +1718,85 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         items.Reverse();
         return items;
+    }
+
+    private static void AssignAnnouncementIds(List<NewsItem> items, IReadOnlyDictionary<string, string>? knownIds)
+    {
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            var explicitId = item.Id.Trim();
+            if (explicitId.Length == 0)
+                continue;
+            item.Id = explicitId;
+            usedIds.Add(explicitId);
+        }
+
+        foreach (var item in items)
+        {
+            if (item.Id.Length > 0)
+                continue;
+
+            var key = AnnouncementIdentityKey(item.Title, item.UpdatedAt, item.Type);
+            if (knownIds is not null && knownIds.TryGetValue(key, out var knownId) && usedIds.Add(knownId))
+            {
+                item.Id = knownId;
+                continue;
+            }
+
+            var id = CreateAnnouncementId(usedIds);
+            usedIds.Add(id);
+            item.Id = id;
+        }
+    }
+
+    private static string AnnouncementIdentityKey(string title, string updatedAt, string type) =>
+        $"{title}|{updatedAt}|{type}";
+
+    private static string CreateAnnouncementId(HashSet<string> usedIds)
+    {
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            var digits = new char[AnnouncementIdLength];
+            digits[0] = (char)('1' + RandomNumberGenerator.GetInt32(0, 9));
+            for (var index = 1; index < digits.Length; index++)
+                digits[index] = (char)('0' + RandomNumberGenerator.GetInt32(0, 10));
+
+            var candidate = new string(digits);
+            if (!usedIds.Contains(candidate))
+                return candidate;
+        }
+
+        var fallback = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+        return fallback.PadLeft(AnnouncementIdLength, '0')[^AnnouncementIdLength..];
+    }
+
+    private static IReadOnlyDictionary<string, string>? LoadAnnouncementIdMap()
+    {
+        try
+        {
+            if (!File.Exists(NewsCachePath))
+                return null;
+
+            var cached = JsonSerializer.Deserialize<List<NewsItem>>(File.ReadAllText(NewsCachePath));
+            if (cached is null || cached.Count == 0)
+                return null;
+
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var item in cached)
+            {
+                var id = item.Id.Trim();
+                if (id.Length == 0)
+                    continue;
+                map[AnnouncementIdentityKey(item.Title, item.UpdatedAt, item.Type)] = id;
+            }
+
+            return map;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task<ReleaseInfo?> FetchLatestReleaseInfoAsync(HttpClient? client = null)
@@ -2690,6 +2769,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var (width, delta) = GetFrameGeometry();
         var wasVisible = frame.IsVisible;
         frame.MinWidth = Math.Min(140, width);
+        frame.MaxWidth = width;
         frame.Width = width;
         frame.IsVisible = width >= 140;
         frame.RenderTransform = new TranslateTransform(delta, 0);
@@ -2999,7 +3079,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool _updateBannerDismissed;
     private bool _extensionUpdateBannerDismissed;
-    private string? _announcedAppUpdateTag;
 
     private static bool IsDevBuild => UpdateService.IsDevelopmentBuild;
 
@@ -6893,6 +6972,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             WordWrapEnabled = IsWordWrapEnabled,
             Fluent2ThemeEnabled = IsFluent2ThemeEnabled,
             MinimapVisible = IsMinimapVisible,
+            CommandPaletteHintsEnabled = IsQuickAccessHintsEnabled,
             QuickActionsEnabled = IsQuickActionsEnabled,
             QuickActionsLearningEnabled = IsQuickActionsLearningEnabled,
             PaletteLearningEnabled = IsPaletteLearningEnabled,
@@ -7162,6 +7242,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         Opened -= MainWindow_OnOpened;
         StartupTrace.Mark("window opened");
+        StartGitHubStatusMonitor();
         Dispatcher.UIThread.Post(() => StartupTrace.Mark("first render pass"), DispatcherPriority.Render);
         Dispatcher.UIThread.Post(LoadWindowIcon, DispatcherPriority.Background);
         StartupTrace.Mark("window icon deferred");
@@ -7737,7 +7818,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private async Task SaveAsync(bool allowPromptForPath = true) =>
+    private async Task<bool> SaveAsync(bool allowPromptForPath = true) =>
         await SaveAsync(allowPromptForPath, forcePromptForPath: false);
 
     private async Task<bool> SaveAsAsync() =>
@@ -8493,7 +8574,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
-        NotifyQuickAccessFocusChanged();
         RefreshQuickAccessIdlePlaceholder();
 
         if (shownPage is not null)
@@ -8657,6 +8737,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var savedCount = unsavedBefore - OpenTabs.Count(tab => tab.IsDirty);
             if (savedCount > 0 || failed > 0)
                 NotifyQuickAccessMessage(SaveAllSummaryMessage(savedCount, failed));
+            if (savedCount > 0 && failed == 0 && OpenTabs.All(tab => !tab.IsDirty))
+                NoteQuickAccessCommandUsed("cmd.save-all");
             if (!ReferenceEquals(_activeEditorPane, originalActivePane))
                 ActivateEditorPane(originalActivePane, focusEditor: false);
 
@@ -8972,6 +9054,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var item = sender is Button button ? button.Tag as NewsItem : null;
         if (item is not null)
         {
+            if (IsGitHubStatusBanner(item))
+            {
+                DismissGitHubStatusBanner(item.Id);
+                return;
+            }
             _dismissedAnnouncementBannerIds.Add(item.DismissalId);
             var toRemove = ActiveNewsBanners.Where(b => string.Equals(b.DismissalId, item.DismissalId, StringComparison.Ordinal)).ToList();
             foreach (var active in toRemove)
@@ -9123,12 +9210,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         var fixedShortcuts = new (string Gesture, string Description)[]
         {
-            ("Enter / F3",         "Next search match (in terminal)"),
-            ("Shift+Enter / Shift+F3", "Previous search match (in terminal)"),
+            ($"{EnterKeyLabel} / F3",         "Next search match (in terminal)"),
+            ($"Shift+{EnterKeyLabel} / Shift+F3", "Previous search match (in terminal)"),
             ("↑ / ↓; PgUp / PgDn", "Move through command palette results"),
-            ("Enter / Esc",        "Run the selected command / close the command palette"),
-            ("Enter / Esc",        "Apply the selected quick fix / dismiss quick fixes"),
-            ("Enter / ↑ / ↓ / Esc", "Open search results, move through them, or close search"),
+            ($"{EnterKeyLabel} / Esc",        "Run the selected command / close the command palette"),
+            ($"{EnterKeyLabel} / Esc",        "Apply the selected quick fix / dismiss quick fixes"),
+            ($"{EnterKeyLabel} / ↑ / ↓ / Esc", "Open search results, move through them, or close search"),
             ("Ctrl+Numpad + / - / 0", "Zoom in, out, or reset in the image viewer (numpad keys)"),
         };
 
@@ -9279,6 +9366,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 CancelCapture();
                 _keybinds[def.Id] = def.Default;
                 _disabledKeybinds.Remove(def.Id);
+                RefreshQuickAccessHintsAfterKeybindChange();
                 RefreshRow(def.Id);
                 SaveSettings(immediate: true);
             };
@@ -9380,6 +9468,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             var id = capturingId;
             _keybinds[id] = newGesture;
+            RefreshQuickAccessHintsAfterKeybindChange();
             RaiseMany(nameof(NewFileTooltip), nameof(OpenFileTooltip), nameof(OpenFolderTooltip), nameof(CloseFolderTooltip),
                 nameof(ToggleExplorerTooltip), nameof(OpenExtensionsTooltip), nameof(SaveTooltip), nameof(SaveAsTooltip),
                 nameof(ToggleTerminalTooltip), nameof(NewTerminalTooltip), nameof(FindInFileTooltip), nameof(FindInProjectTooltip),
@@ -11573,6 +11662,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void MainWindow_OnClosed(object? sender, EventArgs e)
     {
         StopGitSourceControl();
+        StopGitHubStatusMonitor();
         BookmarkService.Flush();
         _insightSaveTimer.Stop();
         try { UserInsight.Save(); }
@@ -11677,14 +11767,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        if ((e.Key == Key.Enter || e.Key == Key.Return) &&
+            IsQuickAccessSearchFocused &&
+            string.IsNullOrEmpty(_quickAccessSearchBox?.Text) &&
+            TryRunActiveQuickAccessHint())
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (MatchesKeybind(e, "CommandPalette"))
         {
+            NoteQuickAccessShortcutUsed("CommandPalette");
             e.Handled = true;
             ShowCommandPalette(commandsOnly: true);
             return;
         }
         else if (MatchesKeybind(e, "QuickAccess"))
         {
+            NoteQuickAccessShortcutUsed("QuickAccess");
             e.Handled = true;
             ShowCommandPalette();
             return;
@@ -11697,6 +11798,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "FindInFile"))
         {
+            if (CanShowFindInFile) NoteQuickAccessShortcutUsed("FindInFile");
             e.Handled = true;
             OpenSearchPanel(SearchMode.FindInFile);
             return;
@@ -11708,7 +11810,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (focused is not null &&
                 (ReferenceEquals(focused, TerminalHostControl) ||
                  focused.GetSelfAndVisualAncestors().Any(v => ReferenceEquals(v, TerminalHostControl))))
+            {
+                var terminalShortcut = KeybindDefinitions
+                    .FirstOrDefault(definition => definition.IsContextLocal && MatchesKeybind(e, definition.Id))?.Id;
+                if (terminalShortcut is not null) NoteQuickAccessShortcutUsed(terminalShortcut);
                 return;
+            }
         }
 
         var hasControl = (e.KeyModifiers & KeyModifiers.Control) == KeyModifiers.Control;
@@ -11743,6 +11850,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (MatchesKeybind(e, "NewFile"))
         {
             NewFile();
+            NoteQuickAccessShortcutUsed("NewFile");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "GoEditor"))
@@ -11776,12 +11884,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else if (MatchesKeybind(e, "Save"))
         {
             e.Handled = true;
-            await SaveAsync();
+            if (await SaveAsync()) NoteQuickAccessShortcutUsed("Save");
         }
         else if (MatchesKeybind(e, "OpenFile"))
         {
+            var activeBefore = ActiveEditorTab;
+            var tabCountBefore = OpenTabs.Count;
             e.Handled = true;
             await OpenFileAsync();
+            if (OpenTabs.Count > tabCountBefore || !ReferenceEquals(ActiveEditorTab, activeBefore))
+                NoteQuickAccessShortcutUsed("OpenFile");
         }
         else if (MatchesKeybind(e, "CloseFolder"))
         {
@@ -11791,8 +11903,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "OpenFolder"))
         {
+            var folderBefore = _currentFolderPath;
             e.Handled = true;
             await OpenFolderAsync();
+            if (!string.Equals(folderBefore, _currentFolderPath, StringComparison.Ordinal))
+                NoteQuickAccessShortcutUsed("OpenFolder");
         }
         else if (MatchesKeybind(e, "ToggleFileExplorer"))
         {
@@ -11808,27 +11923,38 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else if (MatchesKeybind(e, "ShowBookmarksPanel"))
         {
             ShowBookmarks();
+            if (HasBookmarks) NoteQuickAccessShortcutUsed("ShowBookmarksPanel");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "QuickActions"))
         {
+            var canRun = IsQuickActionsEnabled && QuickActions.Count > 0;
             OpenQuickActions();
+            if (canRun) NoteQuickAccessShortcutUsed("QuickActions");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "ToggleTerminal") || MatchesKeybind(e, "ToggleTerminalAlt"))
         {
             ToggleTerminalPanel();
+            if (IsTerminalSupported) NoteQuickAccessShortcutUsed("ToggleTerminal");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "NewTerminalSession"))
         {
-            if (CreateTerminalSession()) RecordObservedAction("cmd.new-terminal");
+            if (CreateTerminalSession())
+            {
+                RecordObservedAction("cmd.new-terminal");
+                NoteQuickAccessShortcutUsed("NewTerminalSession");
+            }
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "ToggleSplitEditor"))
         {
             if (CanToggleSplitEditor)
+            {
                 ToggleSplitEditorButton_OnClick(null, new RoutedEventArgs());
+                NoteQuickAccessShortcutUsed("ToggleSplitEditor");
+            }
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "FocusFirstEditorGroup"))
@@ -11859,7 +11985,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "GoToDefinition"))
         {
-            GoToDefinitionAtCaret();
+            GoToDefinitionAtCaret(() => NoteQuickAccessShortcutUsed("GoToDefinition"));
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "Cut"))

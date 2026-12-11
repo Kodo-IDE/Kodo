@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace Kodo.Insight;
 
-public sealed class InsightUserIntelligence
+public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 {
     private readonly InsightLearningStore _store;
 
@@ -109,7 +109,22 @@ public sealed class InsightUserIntelligence
     {
         _store.ResetQuickActions();
         _store.ResetPalette();
+        _store.ResetHintStates();
     }
+
+    public QuickAccessHintState? GetQuickAccessHintState(string id) => _store.GetHintState(id);
+
+    public bool HasHintData => _store.GetHintStates().Count > 0;
+
+    public void ResetHintStates() => _store.ResetHintStates();
+
+    public void RecordQuickAccessHintShown(string id, DateTime utcNow) => _store.RecordQuickAccessHintShown(id, utcNow);
+
+    public void RecordQuickAccessHintDismissed(string id, DateTime utcNow) => _store.RecordQuickAccessHintDismissed(id, utcNow);
+
+    public void RecordQuickAccessHintDiscovered(string id, DateTime utcNow) => _store.RecordQuickAccessHintDiscovered(id, utcNow);
+
+    public void RecordQuickAccessHintLearned(string id, DateTime utcNow) => _store.RecordQuickAccessHintLearned(id, utcNow);
 
     public void Save() => _store.Save();
 }
