@@ -929,6 +929,19 @@
             <Setter Property="Height" Value="{x:Static kodo:KodoDesignTokens.IconWellLargeSize}" />
             <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CardRadius}" />
         </Style>
+        <Style Selector="Border.iconwell > Viewbox, Border.iconwellmedium > Viewbox, Border.iconwelllarge > Viewbox">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Stretch" Value="Uniform" />
+        </Style>
+        <Style Selector="Border.iconwell > Image, Border.iconwellmedium > Image, Border.iconwelllarge > Image">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.iconwell > TextBlock, Border.iconwellmedium > TextBlock, Border.iconwelllarge > TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <Style Selector="Border.accentpill">
             <Setter Property="Width" Value="{x:Static kodo:KodoDesignTokens.AccentPillWidth}" />
             <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.AccentPillRadius}" />
