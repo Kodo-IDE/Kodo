@@ -2531,10 +2531,10 @@
                 </Grid>
             </DataTemplate>
 
-            <DataTemplate x:Key="ExtensionsPageTemplate" x:DataType="kodo:MainWindow">
-                <Grid x:Name="ExtensionsPageGrid"
-                      IsVisible="{Binding IsExtensionsPageVisible}"
-                      IsHitTestVisible="{Binding IsExtensionsPageVisible}"
+            <DataTemplate x:Key="MarketplacePageTemplate" x:DataType="kodo:MainWindow">
+                <Grid x:Name="MarketplacePageGrid"
+                      IsVisible="{Binding IsMarketplacePageVisible}"
+                      IsHitTestVisible="{Binding IsMarketplacePageVisible}"
                       Background="{Binding EditorBackgroundBrush}"
                       RowDefinitions="Auto,*">
                     <Border Grid.Row="0"
@@ -6812,7 +6812,7 @@
                                 </Canvas>
                             </Viewbox>
                         </Button>
-                        <Button Classes="activity" Classes.active="{Binding IsExtensionsPageVisible}" Click="ExtensionsButton_OnClick" AutomationProperties.Name="{Binding OpenExtensionsTooltip}"
+                        <Button Classes="activity" Classes.active="{Binding IsMarketplacePageVisible}" Click="ExtensionsButton_OnClick" AutomationProperties.Name="{Binding OpenExtensionsTooltip}"
                                 ToolTip.Tip="{Binding OpenExtensionsTooltip}">
                             <Viewbox Width="20" Height="20"
                                      HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -10929,7 +10929,7 @@ ToolTip.Tip="{Binding Path}">
 
             <Panel x:Name="TutorialPageHost" IsVisible="{Binding IsTutorialPageVisible}" IsHitTestVisible="{Binding IsTutorialPageVisible}" />
 
-            <Panel x:Name="ExtensionsPageHost" IsVisible="{Binding IsExtensionsPageVisible}" IsHitTestVisible="{Binding IsExtensionsPageVisible}" />
+            <Panel x:Name="MarketplacePageHost" IsVisible="{Binding IsMarketplacePageVisible}" IsHitTestVisible="{Binding IsMarketplacePageVisible}" />
 
 
             <Panel x:Name="SettingsPageHost" IsVisible="{Binding IsSettingsPageVisible}" IsHitTestVisible="{Binding IsSettingsPageVisible}" />

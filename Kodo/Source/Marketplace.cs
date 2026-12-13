@@ -2076,7 +2076,7 @@ public partial class MainWindow
     private void ExtensionsButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        OpenExtensionsPage(showMarketplaceTab: false, forceRefresh: false);
+        OpenMarketplacePage(showMarketplaceTab: false, forceRefresh: false);
     }
 
     private async void RefreshExtensionsButton_OnClick(object? sender, RoutedEventArgs e) =>
@@ -2091,7 +2091,7 @@ public partial class MainWindow
 
     private void OpenMarketplaceButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        OpenExtensionsPage(showMarketplaceTab: true, forceRefresh: true);
+        OpenMarketplacePage(showMarketplaceTab: true, forceRefresh: true);
     }
 
     private void DismissExtensionUpdateBanner_OnClick(object? sender, RoutedEventArgs e)
@@ -2104,10 +2104,10 @@ public partial class MainWindow
     {
         _extensionUpdateBannerDismissed = true;
         OnPropertyChanged(nameof(IsExtensionUpdateBannerVisible));
-        OpenExtensionsPage(showMarketplaceTab: true, forceRefresh: false);
+        OpenMarketplacePage(showMarketplaceTab: true, forceRefresh: false);
     }
 
-    private void OpenExtensionsPage(bool showMarketplaceTab, bool forceRefresh)
+    private void OpenMarketplacePage(bool showMarketplaceTab, bool forceRefresh)
     {
         NavigateTo(AppPage.Extensions);
         if (showMarketplaceTab) IsLanguagesTabSelected = true;
@@ -2353,13 +2353,13 @@ public partial class MainWindow
         if (isOffline && !_offlineNoticeShown)
         {
             _offlineNoticeShown = true;
-            if (!IsExtensionsPageVisible)
+            if (!IsMarketplacePageVisible)
                 NotifyAppNotice("You're offline. Marketplace and update checks are paused.");
         }
         else if (!isOffline && hasInternetConnection && _offlineNoticeShown)
         {
             _offlineNoticeShown = false;
-            if (!IsExtensionsPageVisible)
+            if (!IsMarketplacePageVisible)
                 NotifyAppNotice("Back online.");
         }
     }

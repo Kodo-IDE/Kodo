@@ -283,7 +283,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string _developerOptionsStatusText = string.Empty;
     private bool _isRefreshingLatestRelease;
     private bool _isSettingsPageVisible;
-    private bool _isExtensionsPageVisible;
+    private bool _isMarketplacePageVisible;
     private bool _isAtlasPageVisible;
     private bool _isTutorialPageVisible;
     private bool _tutorialOpenedFromSettings;
@@ -2511,13 +2511,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    public bool IsExtensionsPageVisible
+    public bool IsMarketplacePageVisible
     {
-        get => _isExtensionsPageVisible;
+        get => _isMarketplacePageVisible;
         set
         {
-            if (_isExtensionsPageVisible == value) return;
-            _isExtensionsPageVisible = value;
+            if (_isMarketplacePageVisible == value) return;
+            _isMarketplacePageVisible = value;
             OnPropertyChanged();
             RaiseMany(EditorPageVisibilityDependents);
         }
@@ -2843,7 +2843,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }, DispatcherPriority.Background);
     }
 
-    public bool IsEditorPageVisible => !IsHomePageVisible && !IsSettingsPageVisible && !IsExtensionsPageVisible && !IsAtlasPageVisible && !IsTutorialPageVisible && !IsWhatsNewPageVisible;
+    public bool IsEditorPageVisible => !IsHomePageVisible && !IsSettingsPageVisible && !IsMarketplacePageVisible && !IsAtlasPageVisible && !IsTutorialPageVisible && !IsWhatsNewPageVisible;
 
     public bool IsHomeOrEditorPageVisible => IsHomePageVisible || IsEditorPageVisible || IsAtlasPageVisible;
 
@@ -6748,7 +6748,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private (string? filePath, string? folderPath, int tabCount,
              bool untitled, bool imagePreview, bool settings, bool extensions, bool home, bool atlas) GetDiscordPresenceKey() =>
         (_currentFilePath, _currentFolderPath, OpenTabs.Count,
-         _hasUntitledDocument, HasImagePreview, _isSettingsPageVisible, _isExtensionsPageVisible,
+         _hasUntitledDocument, HasImagePreview, _isSettingsPageVisible, _isMarketplacePageVisible,
          _isHomePageVisible, _isAtlasPageVisible);
 
     private string GetDiscordPresenceDetails()
@@ -6762,7 +6762,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         if (_isSettingsPageVisible) return "Tweaking settings";
-        if (_isExtensionsPageVisible) return "Browsing extensions";
+        if (_isMarketplacePageVisible) return "Browsing extensions";
         if (_isAtlasPageVisible) return "Exploring Atlas";
         if (_isHomePageVisible) return "On the home screen";
         if (_isTutorialPageVisible) return "Following the tutorial";
@@ -7281,11 +7281,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         isCorrupted || isImagePreview ? null : CreateOffThreadDocument(content);
 
     private bool _settingsPageBuilt;
-    private bool _extensionsPageBuilt;
+    private bool _marketplacePageBuilt;
     private bool _tutorialPageBuilt;
     private bool _atlasPageBuilt;
     private Control? _settingsPageRoot;
-    private Control? _extensionsPageRoot;
+    private Control? _marketplacePageRoot;
     private Control? _tutorialPageRoot;
     private Control? _atlasPageRoot;
 
@@ -8217,7 +8217,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var birthday = IsKodoBirthday ? " 🎂" : string.Empty;
 
         if (_isSettingsPageVisible) return "Settings";
-        if (_isExtensionsPageVisible) return "Extensions";
+        if (_isMarketplacePageVisible) return "Extensions";
         if (_isAtlasPageVisible) return "Atlas";
         if (_isTutorialPageVisible) return "Tutorial";
         if (_isHomePageVisible) return $"Kodo{birthday}";
@@ -8626,7 +8626,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_isHomePageVisible == newHome &&
             _isSettingsPageVisible == newSettings &&
-            _isExtensionsPageVisible == newExtensions &&
+            _isMarketplacePageVisible == newExtensions &&
             _isTutorialPageVisible == newTutorial &&
             _isWhatsNewPageVisible == newWhatsNew &&
             _isAtlasPageVisible == newAtlas)
@@ -8638,7 +8638,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             InitializeKeyboardShortcuts();
         }
         if (newExtensions)
-            BuildLazyPage("ExtensionsPageHost", "ExtensionsPageTemplate", ref _extensionsPageBuilt, ref _extensionsPageRoot);
+            BuildLazyPage("MarketplacePageHost", "MarketplacePageTemplate", ref _marketplacePageBuilt, ref _marketplacePageRoot);
         if (newTutorial)
             BuildLazyPage("TutorialPageHost", "TutorialPageTemplate", ref _tutorialPageBuilt, ref _tutorialPageRoot);
         if (newAtlas)
@@ -8649,7 +8649,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         _isHomePageVisible = newHome;
         _isSettingsPageVisible = newSettings;
-        _isExtensionsPageVisible = newExtensions;
+        _isMarketplacePageVisible = newExtensions;
         _isTutorialPageVisible = newTutorial;
         _isWhatsNewPageVisible = newWhatsNew;
         _isAtlasPageVisible = newAtlas;
@@ -8672,11 +8672,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         HideDiagnosticPopup();
         IsSearchPanelVisible = false;
 
-        var shownPage = newSettings ? "SettingsPageHost" : newExtensions ? "ExtensionsPageHost" : newAtlas ? "AtlasPageHost" : newTutorial ? "TutorialPageHost" : null;
+        var shownPage = newSettings ? "SettingsPageHost" : newExtensions ? "MarketplacePageHost" : newAtlas ? "AtlasPageHost" : newTutorial ? "TutorialPageHost" : null;
         if (shownPage is not null && this.FindControl<Control>(shownPage) is { } pagePreset)
             AnimationKit.PresetFade(pagePreset, 10);
 
-        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsExtensionsPageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
+        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsMarketplacePageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
         RefreshQuickAccessIdlePlaceholder();
 
@@ -11957,12 +11957,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 TryFinishTutorial();
                 e.Handled = true;
             }
-            else if (IsExtensionsPageVisible && IsExtensionDetailOpen)
+            else if (IsMarketplacePageVisible && IsExtensionDetailOpen)
             {
                 SelectedMarketplaceExtension = null;
                 e.Handled = true;
             }
-            else if (IsSettingsPageVisible || IsExtensionsPageVisible || IsWhatsNewPageVisible || IsAtlasPageVisible)
+            else if (IsSettingsPageVisible || IsMarketplacePageVisible || IsWhatsNewPageVisible || IsAtlasPageVisible)
             {
                 NavigateTo(AppPage.Editor);
                 FocusEditor();

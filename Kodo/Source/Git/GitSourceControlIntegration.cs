@@ -209,7 +209,7 @@ internal sealed class GitSourceControlIntegration
             if (_panelOpen) _ = RefreshRepositoryAsync();
         }
         else if (e.PropertyName is nameof(MainWindow.IsHomePageVisible) or nameof(MainWindow.IsEditorPageVisible)
-                 or nameof(MainWindow.IsSettingsPageVisible) or nameof(MainWindow.IsExtensionsPageVisible)
+                 or nameof(MainWindow.IsSettingsPageVisible) or nameof(MainWindow.IsMarketplacePageVisible)
                  or nameof(MainWindow.IsTutorialPageVisible) or nameof(MainWindow.IsWhatsNewPageVisible)
                  or nameof(MainWindow.IsAtlasPageVisible))
         {
