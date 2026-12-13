@@ -1040,6 +1040,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OpenTabs.CollectionChanged += OpenTabs_CollectionChanged;
         TerminalSessions.CollectionChanged += TerminalSessions_CollectionChanged;
         TerminalHostControl.WorkingDirectoryChanged += TerminalHostControl_OnWorkingDirectoryChanged;
+        TerminalHostControl.TextScaleChanged += TerminalHostControl_OnTextScaleChanged;
+        TerminalHostControl.SearchRequested += TerminalHostControl_OnSearchRequested;
+        TerminalHostControl.SearchStateChanged += TerminalHostControl_OnSearchStateChanged;
         TerminalHostControl.DetachedSessionExited += TerminalHostControl_OnDetachedSessionExited;
         FileTreeItems.CollectionChanged += FileTreeItems_CollectionChanged;
         _fileTreeRefreshTimer.Tick += FileTreeRefreshTimer_OnTick;
@@ -1185,6 +1188,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _terminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 200, 200000);
         TerminalHostControl.MaxScrollbackLines = _terminalScrollbackLines;
         _terminalPanelHeight = TerminalShellSupport.NormalizeTerminalPanelHeight(settings.TerminalPanelHeight);
+        _terminalZoom = NormalizeTerminalZoom(settings.TerminalZoom);
+        TerminalHostControl.TextScale = _terminalZoom;
         _terminalSidebarWidth = TerminalShellSupport.NormalizeTerminalSidebarWidth(settings.TerminalSidebarWidth);
         _explorerPanelWidth = NormalizeExplorerPanelWidth(settings.ExplorerPanelWidth);
         _atlasSidebarWidth = NormalizeAtlasSidebarWidth(settings.AtlasSidebarWidth);
@@ -6091,6 +6096,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void TerminalSessions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (e.Action == NotifyCollectionChangedAction.Move)
+        {
+            RefreshTerminalWindows();
+            SaveSettings();
+            return;
+        }
+
         if (e.NewItems is not null)
         {
             foreach (var item in e.NewItems.OfType<TerminalSession>())
@@ -7006,6 +7018,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             PreferredTerminalShellId = SelectedTerminalShell?.Id,
             TerminalVisible = IsTerminalVisible,
             TerminalPanelHeight = TerminalPanelHeight,
+            TerminalZoom = _terminalZoom,
             TerminalSidebarWidth = TerminalSidebarWidth,
             ExplorerPanelWidth = ExplorerPanelWidth,
             AtlasSidebarWidth = AtlasSidebarWidth,
@@ -8833,8 +8846,305 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             IsTerminalVisible = false;
     }
 
+    private bool _isTerminalFindVisible;
+    private string _terminalFindText = string.Empty;
+
+    public bool IsTerminalFindVisible
+    {
+        get => _isTerminalFindVisible;
+        private set
+        {
+            if (_isTerminalFindVisible == value) return;
+            _isTerminalFindVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string TerminalFindText
+    {
+        get => _terminalFindText;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (_terminalFindText == text) return;
+            _terminalFindText = text;
+            OnPropertyChanged();
+            TerminalHostControl.SetSearchQuery(_terminalFindText);
+            OnPropertyChanged(nameof(TerminalFindCounterText));
+        }
+    }
+
+    public string TerminalFindCounterText
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(_terminalFindText)) return string.Empty;
+            var count = TerminalHostControl.SearchMatchCount;
+            if (count == 0) return "No results";
+            var index = Math.Clamp(TerminalHostControl.SearchMatchIndex, 0, count - 1);
+            return $"{index + 1}/{count}";
+        }
+    }
+
+    private void TerminalHostControl_OnSearchRequested(object? sender, EventArgs e) => OpenTerminalFind();
+
+    private void TerminalHostControl_OnSearchStateChanged(object? sender, EventArgs e) =>
+        OnPropertyChanged(nameof(TerminalFindCounterText));
+
+    private void OpenTerminalFind()
+    {
+        if (!IsTerminalSupported) return;
+        IsTerminalFindVisible = true;
+        TerminalHostControl.BeginSearch();
+        if (!string.IsNullOrEmpty(_terminalFindText))
+            TerminalHostControl.SetSearchQuery(_terminalFindText);
+        OnPropertyChanged(nameof(TerminalFindCounterText));
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (this.FindControl<TextBox>("TerminalFindTextBox") is not { } box) return;
+            box.Focus();
+            box.SelectAll();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void CloseTerminalFind()
+    {
+        if (!_isTerminalFindVisible) return;
+        IsTerminalFindVisible = false;
+        TerminalHostControl.EndSearch();
+        OnPropertyChanged(nameof(TerminalFindCounterText));
+        FocusActiveTerminal();
+    }
+
+    private void TerminalFindTextBox_OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Enter:
+                TerminalHostControl.SearchNext(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                CloseTerminalFind();
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void TerminalFindPreviousButton_OnClick(object? sender, RoutedEventArgs e) =>
+        TerminalHostControl.SearchNext(backwards: true);
+
+    private void TerminalFindNextButton_OnClick(object? sender, RoutedEventArgs e) =>
+        TerminalHostControl.SearchNext();
+
+    private void TerminalFindCloseButton_OnClick(object? sender, RoutedEventArgs e) => CloseTerminalFind();
+
+    private const double TerminalDragThreshold = 6;
+    private const double MinTerminalZoom = 0.75;
+    private const double MaxTerminalZoom = 1.75;
+    private double _terminalZoom = 1;
+
+    public string TerminalZoomPercentText => $"{Math.Round(_terminalZoom * 100)}%";
+
+    private static double NormalizeTerminalZoom(double value) =>
+        double.IsFinite(value) ? Math.Clamp(Math.Round(value * 20) / 20, MinTerminalZoom, MaxTerminalZoom) : 1;
+
+    private void ZoomTerminalIn() => SetTerminalZoom(TerminalHostControl.TextScale + 0.1);
+
+    private void ZoomTerminalOut() => SetTerminalZoom(TerminalHostControl.TextScale - 0.1);
+
+    private void ResetTerminalZoom() => SetTerminalZoom(1);
+
+    private void TerminalHostControl_OnTextScaleChanged(object? sender, EventArgs e)
+    {
+        var scale = TerminalHostControl.TextScale;
+        if (Math.Abs(scale - _terminalZoom) < 0.001)
+            return;
+        _terminalZoom = scale;
+        OnPropertyChanged(nameof(TerminalZoomPercentText));
+        SaveSettings();
+    }
+
+    private void SetTerminalZoom(double value)
+    {
+        var normalized = NormalizeTerminalZoom(value);
+        if (Math.Abs(normalized - _terminalZoom) < 0.001)
+            return;
+        _terminalZoom = normalized;
+        TerminalHostControl.TextScale = _terminalZoom;
+        OnPropertyChanged(nameof(TerminalZoomPercentText));
+        ShowStatusBarMessage($"Terminal zoom: {TerminalZoomPercentText}");
+        SaveSettings();
+    }
+    private TerminalSession? _terminalDragSession;
+    private Border? _terminalDragRow;
+    private Point _terminalDragOrigin;
+    private bool _terminalDragActive;
+    private bool _terminalDragSuppressClick;
+    private Cursor? _terminalDragPreviousCursor;
+
+    private void InitializeTerminalTabReordering()
+    {
+        AddHandler(InputElement.PointerPressedEvent, TerminalDrag_OnPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(InputElement.PointerMovedEvent, TerminalDrag_OnPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(InputElement.PointerReleasedEvent, TerminalDrag_OnPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
+
+    private void TerminalDrag_OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        CancelTerminalDrag();
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed || e.Source is not Visual source)
+            return;
+        if (this.FindControl<ItemsControl>("TerminalSessionList") is not { } list)
+            return;
+
+        var chain = source.GetSelfAndVisualAncestors().ToList();
+        if (!chain.Any(visual => ReferenceEquals(visual, list)))
+            return;
+        if (chain.OfType<TextBox>().Any() || chain.OfType<Button>().Any(button => button.Classes.Contains("tabclose")))
+            return;
+
+        var row = chain.OfType<Border>().FirstOrDefault(border =>
+            border.Classes.Contains("openeditorrow") && border.DataContext is TerminalSession);
+        if (row?.DataContext is not TerminalSession session)
+            return;
+
+        _terminalDragSession = session;
+        _terminalDragRow = row;
+        _terminalDragOrigin = point.Position;
+        _terminalDragActive = false;
+    }
+
+    private void TerminalDrag_OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_terminalDragSession is null)
+            return;
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            CancelTerminalDrag();
+            return;
+        }
+        if (!_terminalDragActive)
+        {
+            if (Math.Abs(point.Position.X - _terminalDragOrigin.X) < TerminalDragThreshold &&
+                Math.Abs(point.Position.Y - _terminalDragOrigin.Y) < TerminalDragThreshold)
+                return;
+            _terminalDragActive = true;
+            _terminalDragPreviousCursor = Cursor;
+            Cursor = new Cursor(StandardCursorType.SizeAll);
+            if (_terminalDragRow is not null)
+                _terminalDragRow.Opacity = 0.45;
+        }
+        UpdateTerminalDropIndicator(e);
+    }
+
+    private void TerminalDrag_OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_terminalDragSession is not { } session)
+            return;
+        var wasActive = _terminalDragActive;
+        var index = wasActive ? GetTerminalInsertIndex(e) : -1;
+        CancelTerminalDrag();
+        if (!wasActive || index < 0)
+            return;
+
+        _terminalDragSuppressClick = true;
+        Dispatcher.UIThread.Post(() => _terminalDragSuppressClick = false, DispatcherPriority.Background);
+        ReorderTerminalSession(session, index);
+    }
+
+    private void CancelTerminalDrag()
+    {
+        if (_terminalDragActive)
+            Cursor = _terminalDragPreviousCursor;
+        if (_terminalDragRow is not null)
+            _terminalDragRow.Opacity = 1;
+        _terminalDragSession = null;
+        _terminalDragRow = null;
+        _terminalDragActive = false;
+        _terminalDragPreviousCursor = null;
+        if (this.FindControl<Border>("TerminalTabInsertIndicator") is { } indicator)
+            indicator.IsVisible = false;
+    }
+
+    private void UpdateTerminalDropIndicator(PointerEventArgs e)
+    {
+        if (this.FindControl<ItemsControl>("TerminalSessionList") is not { } list ||
+            this.FindControl<Border>("TerminalTabInsertIndicator") is not { } indicator)
+            return;
+
+        var position = e.GetPosition(list);
+        if (position.X < -8 || position.X > list.Bounds.Width + 8 || position.Y < -4 || position.Y > list.Bounds.Height + 4)
+        {
+            indicator.IsVisible = false;
+            return;
+        }
+
+        var y = 0d;
+        var found = false;
+        foreach (var border in list.GetVisualDescendants().OfType<Border>())
+        {
+            if (!border.Classes.Contains("openeditorrow") || border.DataContext is not TerminalSession)
+                continue;
+            if (border.TranslatePoint(new Point(0, 0), list) is not { } origin)
+                continue;
+            y = origin.Y;
+            found = true;
+            if (position.Y <= origin.Y + border.Bounds.Height / 2)
+                break;
+            y = origin.Y + border.Bounds.Height;
+        }
+        if (!found)
+            return;
+
+        indicator.Margin = new Thickness(8, 8 + Math.Max(0, y - 1), 8, 0);
+        indicator.IsVisible = true;
+    }
+
+    private int GetTerminalInsertIndex(PointerEventArgs e)
+    {
+        if (this.FindControl<ItemsControl>("TerminalSessionList") is not { } list)
+            return -1;
+        var position = e.GetPosition(list);
+        var rows = new List<(double Top, double Height)>();
+        foreach (var border in list.GetVisualDescendants().OfType<Border>())
+        {
+            if (!border.Classes.Contains("openeditorrow") || border.DataContext is not TerminalSession)
+                continue;
+            if (border.TranslatePoint(new Point(0, 0), list) is not { } origin)
+                continue;
+            rows.Add((origin.Y, border.Bounds.Height));
+        }
+        if (rows.Count == 0)
+            return -1;
+        rows.Sort((left, right) => left.Top.CompareTo(right.Top));
+        var index = 0;
+        while (index < rows.Count && position.Y > rows[index].Top + rows[index].Height / 2)
+            index++;
+        return index;
+    }
+
+    private void ReorderTerminalSession(TerminalSession session, int insertIndex)
+    {
+        var from = TerminalSessions.IndexOf(session);
+        if (from < 0)
+            return;
+        if (insertIndex > from)
+            insertIndex--;
+        var pinnedCount = TerminalSessions.Count(candidate => candidate.IsPinned);
+        insertIndex = session.IsPinned
+            ? Math.Clamp(insertIndex, 0, Math.Max(0, pinnedCount - 1))
+            : Math.Clamp(Math.Max(insertIndex, pinnedCount), 0, TerminalSessions.Count - 1);
+        if (insertIndex == from)
+            return;
+        TerminalSessions.Move(from, insertIndex);
+    }
+
     private void OpenTerminalSessionButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        if (_terminalDragSuppressClick) return;
         if (sender is Button { Tag: TerminalSession session })
         {
             ActiveTerminalSession = session;

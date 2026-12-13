@@ -62,6 +62,7 @@ internal sealed class AppSettings
     public string? PreferredTerminalShellId { get; set; }
     public bool TerminalVisible { get; set; }
     public double TerminalPanelHeight { get; set; } = DefaultTerminalPanelHeight;
+    public double TerminalZoom { get; set; } = 1;
     public double TerminalSidebarWidth { get; set; } = DefaultTerminalSidebarWidth;
     public int TerminalScrollbackLines { get; set; } = 5000;
     public double ExplorerPanelWidth { get; set; } = DefaultExplorerPanelWidth;
