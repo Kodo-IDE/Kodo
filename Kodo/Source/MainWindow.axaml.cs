@@ -297,7 +297,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isFileTreeExpanded;
     private bool _isStatusBarFilePathVisible = true;
     private bool _isWordWrapEnabled;
-    private bool _isFluent2ThemeEnabled;
     private Styles? _fluent2CompatStyles;
     private bool _isMinimapVisible = true;
     private bool _isQuickAccessHintsEnabled = true;
@@ -1114,8 +1113,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         KodoDiagnostics.VerboseLoggingEnabled = _isVerboseLoggingEnabled;
         _isStatusBarFilePathVisible = settings.StatusBarFilePathVisible;
         _isWordWrapEnabled = settings.WordWrapEnabled;
-        _isFluent2ThemeEnabled = settings.Fluent2ThemeEnabled;
-        ApplyFluent2CompatStyles(_isFluent2ThemeEnabled);
+        ApplyFluent2CompatStyles();
         _isMinimapVisible = settings.MinimapVisible;
         _isQuickAccessHintsEnabled = settings.CommandPaletteHintsEnabled;
         _isQuickActionsEnabled = settings.QuickActionsEnabled;
@@ -3866,36 +3864,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    public bool IsFluent2ThemeEnabled
+    private void ApplyFluent2CompatStyles()
     {
-        get => _isFluent2ThemeEnabled;
-        set
-        {
-            if (_isFluent2ThemeEnabled == value)
-                return;
-
-            _isFluent2ThemeEnabled = value;
-            RaiseMany(nameof(IsFluent2ThemeEnabled), nameof(IsFluentThemeEngineActive), nameof(IsFluent2ThemeEngineActive));
-            SaveSettings();
-        }
-    }
-
-    public bool IsFluentThemeEngineActive => !IsFluent2ThemeEnabled;
-
-    public bool IsFluent2ThemeEngineActive => IsFluent2ThemeEnabled;
-
-    private void ApplyFluent2CompatStyles(bool enabled)
-    {
-        if (enabled)
-        {
-            _fluent2CompatStyles ??= (Styles)AvaloniaXamlLoader.Load(new Uri("avares://Kodo/Fluent2Compat.axaml"));
-            if (!Styles.Contains(_fluent2CompatStyles))
-                Styles.Add(_fluent2CompatStyles);
-            return;
-        }
-
-        if (_fluent2CompatStyles is not null)
-            Styles.Remove(_fluent2CompatStyles);
+        _fluent2CompatStyles ??= (Styles)AvaloniaXamlLoader.Load(new Uri("avares://Kodo/Fluent2Compat.axaml"));
+        if (!Styles.Contains(_fluent2CompatStyles))
+            Styles.Add(_fluent2CompatStyles);
     }
 
     private static void SuppressNativeSearchPanel(TextEditor editor)
@@ -3908,55 +3881,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             panel.Close();
             panel.Uninstall();
         };
-    }
-
-    private async void ThemeEngineButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string engine })
-            return;
-
-        var useFluent2 = string.Equals(engine, "Fluent2", StringComparison.OrdinalIgnoreCase);
-        if (useFluent2 == IsFluent2ThemeEnabled)
-            return;
-
-        var confirmed = await ShowConfirmationDialogAsync(
-            "Restart required",
-            $"Kodo needs to restart to switch to the {engine} theme engine. Save your work before restarting.",
-            confirmLabel: "Restart");
-
-        if (!confirmed)
-            return;
-
-        IsFluent2ThemeEnabled = useFluent2;
-        SaveSettings(immediate: true, synchronous: true);
-
-        _isConfirmedClose = true;
-        _suppressSettingsSave = true;
-        _settingsSaveDebounceTimer.Stop();
-
-        var exeFileName = OperatingSystem.IsWindows() ? "Kodo.exe" : "Kodo";
-        var exePath = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
-            exePath = Path.Combine(AppContext.BaseDirectory, exeFileName);
-
-        if (File.Exists(exePath))
-        {
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = exePath,
-                    Arguments = "--relaunch",
-                    UseShellExecute = true,
-                });
-                Environment.Exit(0);
-            }
-            catch { }
-        }
-
-        _isConfirmedClose = false;
-        _suppressSettingsSave = false;
-        ShowStatusBarMessage("Kodo could not restart itself. Restart it manually to apply the theme engine.");
     }
 
     public bool IsStickyScrollEnabled
@@ -7046,7 +6970,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             VerboseLoggingEnabled = IsVerboseLoggingEnabled,
             StatusBarFilePathVisible = IsStatusBarFilePathVisible,
             WordWrapEnabled = IsWordWrapEnabled,
-            Fluent2ThemeEnabled = IsFluent2ThemeEnabled,
             MinimapVisible = IsMinimapVisible,
             CommandPaletteHintsEnabled = IsQuickAccessHintsEnabled,
             QuickActionsEnabled = IsQuickActionsEnabled,

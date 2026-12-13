@@ -52,19 +52,16 @@ internal static class DialogHeader
             VerticalAlignment = VerticalAlignment.Center,
             Child = BuildImage(svg, iconColor, glyph),
         };
-        if (SettingsStore.Current.Fluent2ThemeEnabled)
-            badgeBorder.Bind(Border.BoxShadowProperty, new Binding(nameof(Border.Background))
-            {
-                Source = badgeBorder,
-                Converter = DepthShadowConverter.Instance,
-            });
+        badgeBorder.Bind(Border.BoxShadowProperty, new Binding(nameof(Border.Background))
+        {
+            Source = badgeBorder,
+            Converter = DepthShadowConverter.Instance,
+        });
         return badgeBorder;
     }
 
     public static Control WithDepth(Button button)
     {
-        if (!SettingsStore.Current.Fluent2ThemeEnabled)
-            return button;
         button.Classes.Add("depth");
         var inset = button.Margin;
         button.Margin = default;
