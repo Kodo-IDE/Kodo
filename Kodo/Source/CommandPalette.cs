@@ -120,6 +120,7 @@ public partial class MainWindow
     private bool _isCommandPaletteRarePreviewVisible = RarePreviewEnabledThisSession;
 
     internal const double MinCommandPaletteWidth = 320;
+    internal const double MinQuickAccessFrameWidth = 140;
     internal const double MaxCommandPaletteWidth = 760;
 
     internal static double NormalizeCommandPaletteWidth(double value) =>
@@ -162,26 +163,58 @@ public partial class MainWindow
         if (frame?.Parent is not Panel host || host.Bounds.Width <= 0 ||
             Content is not Grid root || root.Bounds.Width <= 0)
             return (CommandPaletteWidth, 0);
-        if (string.Equals(host.Name, "AtlasHeaderPaletteHost", StringComparison.Ordinal))
-            return (Math.Min(CommandPaletteWidth, host.Bounds.Width), 0);
         if (host.TranslatePoint(new Point(0, 0), root) is not { } origin)
             return (CommandPaletteWidth, 0);
 
         var windowCenter = root.Bounds.Width / 2 - origin.X;
         var delta = windowCenter - host.Bounds.Width / 2;
+        if (string.Equals(host.Name, "AtlasHeaderPaletteHost", StringComparison.Ordinal))
+            return AtlasFrameGeometry(host, windowCenter, delta);
+
         var brandRight = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarBrandPanel"));
         var toolbarWidth = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarRightToolbarStack"));
         if (brandRight <= 0 || toolbarWidth <= 0)
             return (_lastQuickAccessFrameWidth > 0 ? _lastQuickAccessFrameWidth : CommandPaletteWidth, delta);
 
         var buttonsLeft = host.Bounds.Width - toolbarWidth;
-
-        const double gap = 12;
-        var leftRoom = (windowCenter - brandRight - gap) * 2;
-        var rightRoom = (buttonsLeft - windowCenter - gap) * 2;
-        var width = Math.Max(0, Math.Min(CommandPaletteWidth, Math.Min(leftRoom, rightRoom)));
+        var width = CenteredFrameWidth(CommandPaletteWidth, windowCenter, brandRight, buttonsLeft);
         _lastQuickAccessFrameWidth = width;
         return (width, delta);
+    }
+
+    private (double Width, double Delta) AtlasFrameGeometry(Panel host, double windowCenter, double delta)
+    {
+        var fallback = Math.Min(CommandPaletteWidth, host.Bounds.Width);
+        if (_atlasPageRoot is null || host.Parent is not Grid header)
+            return (fallback, 0);
+
+        var brand = FindNamedDescendant<Control>(_atlasPageRoot, "AtlasHeaderBrand");
+        var actions = FindNamedDescendant<Control>(_atlasPageRoot, "AtlasHeaderActions");
+        if (brand is null || actions is null || brand.Bounds.Width <= 0 || actions.Bounds.Width <= 0)
+            return (fallback, 0);
+
+        var offset = host.Bounds.X;
+        var brandRight = brand.Bounds.Right + header.ColumnSpacing - offset;
+        var actionsLeft = actions.Bounds.X - header.ColumnSpacing - offset;
+        var width = Math.Min(CenteredFrameWidth(CommandPaletteWidth, windowCenter, brandRight, actionsLeft), host.Bounds.Width);
+        if (width < MinQuickAccessFrameWidth)
+            return (fallback, 0);
+        return (width, delta);
+    }
+
+    private double FrameResultsTop(double frameTop, double frameHeight)
+    {
+        var topBar = this.FindControl<Grid>("TopBarGrid")?.Parent as Border;
+        var anchor = topBar is null ? frameTop : Math.Min(frameTop, topBar.Padding.Top);
+        return anchor + frameHeight + 20;
+    }
+
+    internal static double CenteredFrameWidth(double requested, double windowCenter, double leftEdge, double rightEdge)
+    {
+        const double gap = 12;
+        var leftRoom = (windowCenter - leftEdge - gap) * 2;
+        var rightRoom = (rightEdge - windowCenter - gap) * 2;
+        return Math.Max(0, Math.Min(requested, Math.Min(leftRoom, rightRoom)));
     }
 
     private void MoveQuickAccessPaletteToAtlasHeader()
@@ -197,6 +230,7 @@ public partial class MainWindow
         host.Children.Add(frame);
         frame.HorizontalAlignment = HorizontalAlignment.Center;
         CenterQuickAccessSearchFrame();
+        RefreshOpenCommandPaletteLayout();
     }
 
     private void RestoreQuickAccessPaletteHome()
@@ -211,6 +245,14 @@ public partial class MainWindow
         Grid.SetColumnSpan(frame, 3);
         frame.HorizontalAlignment = HorizontalAlignment.Center;
         CenterQuickAccessSearchFrame();
+        RefreshOpenCommandPaletteLayout();
+    }
+
+    private void RefreshOpenCommandPaletteLayout()
+    {
+        if (_commandPaletteOverlay is not { IsVisible: true })
+            return;
+        Dispatcher.UIThread.Post(() => _commandPaletteSyncLayout?.Invoke(), DispatcherPriority.Loaded);
     }
 
     private static T? FindNamedDescendant<T>(Control root, string name) where T : Control
@@ -494,7 +536,7 @@ public partial class MainWindow
                 if (frameOrigin is { } origin)
                 {
                     var left = Math.Clamp(origin.X + frame.Bounds.Width / 2 - card.Width / 2, 8, Math.Max(8, overlay.Bounds.Width - card.Width - 8));
-                    resultsTop = Math.Max(8, origin.Y + frame.Bounds.Height + 20);
+                    resultsTop = Math.Max(8, FrameResultsTop(origin.Y, frame.Bounds.Height));
                     card.Margin = new Thickness(left, resultsTop, 0, 0);
                 }
             }

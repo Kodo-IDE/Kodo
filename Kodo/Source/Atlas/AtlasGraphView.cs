@@ -14,6 +14,9 @@ internal sealed class AtlasGraphView : Control
 {
     private const double MinScale = 0.06;
     private const double MaxScale = 2.6;
+    private const double FocusMaxScale = 1.6;
+    private const double WheelZoomStep = 1.12;
+    private const double FastWheelZoomStep = 1.35;
     private const double DetailScale = 0.5;
     private const double DragThreshold = 4;
     private const double FolderWidth = 264;
@@ -47,6 +50,7 @@ internal sealed class AtlasGraphView : Control
     private readonly HashSet<string> _filterVisible = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FormattedText> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _icons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _childCounts = new(StringComparer.Ordinal);
 
     private AtlasGraph? _graph;
     private string? _rootId;
@@ -157,6 +161,7 @@ internal sealed class AtlasGraphView : Control
         _hoverId = null;
         _labels.Clear();
         _icons.Clear();
+        _childCounts.Clear();
         _filterMatches.Clear();
         _filterVisible.Clear();
         if (graph is not null && !string.IsNullOrEmpty(rootId))
@@ -205,6 +210,13 @@ internal sealed class AtlasGraphView : Control
         InvalidateVisual();
     }
 
+    public void ClearSymbolsUnavailable(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        if (!_symbolsUnavailable.Remove(id)) return;
+        RefreshLayout();
+    }
+
     public int ApplyFilter(string? text)
     {
         _filterMatches.Clear();
@@ -246,6 +258,7 @@ internal sealed class AtlasGraphView : Control
             _layout = AtlasLayoutResult.Empty;
             _entries = [];
             _expandable.Clear();
+            _childCounts.Clear();
             InvalidateVisual();
             return;
         }
@@ -253,6 +266,7 @@ internal sealed class AtlasGraphView : Control
         var filter = _filterMatches.Count > 0 ? _filterVisible : null;
         _layout = AtlasLayoutEngine.Compute(_graph, _rootId!, _expanded, filter);
         _entries = _layout.Entries.ToArray();
+        CacheChildCounts();
         RebuildExpandable();
         InvalidateVisual();
     }
@@ -273,6 +287,30 @@ internal sealed class AtlasGraphView : Control
         _offsetX = size.Width / 2 - entry.X * _scale;
         _offsetY = size.Height / 2 - entry.Y * _scale;
         _needsFit = false;
+        InvalidateVisual();
+    }
+
+    public void FocusOn(string? id)
+    {
+        var bounds = AtlasLayoutFocus.SubtreeBounds(_layout, id);
+        if (!bounds.HasValue) return;
+
+        var size = Bounds.Size;
+        if (size.Width < 1 || size.Height < 1) return;
+
+        var contentWidth = Math.Max(1, bounds.Width + FolderWidth + 96);
+        var contentHeight = Math.Max(1, bounds.Height + FolderHeight + 96);
+        _scale = Math.Clamp(
+            Math.Min(size.Width / contentWidth, size.Height / contentHeight),
+            MinScale,
+            FocusMaxScale);
+
+        var centerX = (bounds.MinX + bounds.MaxX) / 2;
+        var centerY = (bounds.MinY + bounds.MaxY) / 2;
+        _offsetX = size.Width / 2 - centerX * _scale;
+        _offsetY = size.Height / 2 - centerY * _scale;
+        _needsFit = false;
+        ScaleChanged?.Invoke(_scale);
         InvalidateVisual();
     }
 
@@ -418,7 +456,8 @@ internal sealed class AtlasGraphView : Control
 
         var position = e.GetPosition(this);
         var world = ScreenToWorld(position);
-        var factor = delta > 0 ? 1.12 : 1 / 1.12;
+        var step = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? FastWheelZoomStep : WheelZoomStep;
+        var factor = delta > 0 ? step : 1 / step;
         _scale = Math.Clamp(_scale * factor, MinScale, MaxScale);
         _offsetX = position.X - world.X * _scale;
         _offsetY = position.Y - world.Y * _scale;
@@ -625,10 +664,9 @@ internal sealed class AtlasGraphView : Control
         var label = GetLabel(entry.Id, node, dimmed);
         context.DrawText(label, new Point(rect.X + LabelOffset(node.Kind), rect.Y + (rect.Height - label.Height) / 2));
 
-        if (node.Kind != AtlasNodeKind.Folder || _graph is null) return;
+        if (node.Kind is not (AtlasNodeKind.Folder or AtlasNodeKind.File)) return;
 
-        var childCount = _graph.GetChildren(node.Id).Count;
-        if (childCount == 0) return;
+        if (!_childCounts.TryGetValue(node.Id, out var childCount) || childCount == 0) return;
 
         var countText = new FormattedText(
             childCount.ToString(CultureInfo.CurrentCulture),
@@ -658,7 +696,7 @@ internal sealed class AtlasGraphView : Control
             node.Kind == AtlasNodeKind.Symbol ? KodoDesignTokens.SmallFontSize : KodoDesignTokens.BodyFontSize,
             dimmed ? _muted : _text)
         {
-            MaxTextWidth = Math.Max(24, width - LabelOffset(node.Kind) - (node.Kind == AtlasNodeKind.Folder ? 30 : 10)),
+            MaxTextWidth = Math.Max(24, width - LabelOffset(node.Kind) - (node.Kind == AtlasNodeKind.File ? 26 : 30)),
             Trimming = TextTrimming.CharacterEllipsis
         };
 
@@ -692,14 +730,24 @@ internal sealed class AtlasGraphView : Control
         {
             if (string.Equals(entry.Id, _rootId, StringComparison.Ordinal)) continue;
             if (!_graph.TryGetNode(entry.Id, out var node)) continue;
+            var hasChildren = _childCounts.TryGetValue(node.Id, out var childCount) && childCount > 0;
             var canExpand = node.Kind switch
             {
-                AtlasNodeKind.Folder => _graph.GetChildren(node.Id).Count > 0,
+                AtlasNodeKind.Folder => hasChildren,
                 AtlasNodeKind.File => !_symbolsUnavailable.Contains(node.Id),
                 _ => false
             };
             if (canExpand) _expandable.Add(entry.Id);
         }
+    }
+
+    private void CacheChildCounts()
+    {
+        _childCounts.Clear();
+        if (_graph is null) return;
+
+        foreach (var entry in _entries)
+            _childCounts[entry.Id] = _graph.GetChildren(entry.Id).Count;
     }
 
     private (AtlasNode? Node, bool Chevron) HitTest(Point screenPoint)
