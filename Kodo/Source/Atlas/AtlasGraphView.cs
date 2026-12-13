@@ -26,6 +26,7 @@ internal sealed class AtlasGraphView : Control
     private const double SymbolWidth = 180;
     private const double SymbolHeight = 24;
     private const double SymbolBadgeSize = 14;
+    private const double SymbolIconSize = 10;
     private const double IconSlotLeft = 6;
     private const double IconSlotWidth = 32;
     private const double IconSlotHeight = 15;
@@ -50,6 +51,7 @@ internal sealed class AtlasGraphView : Control
     private readonly HashSet<string> _filterVisible = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FormattedText> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _icons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IImage> _symbolImages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _childCounts = new(StringComparer.Ordinal);
 
     private AtlasGraph? _graph;
@@ -81,6 +83,7 @@ internal sealed class AtlasGraphView : Control
     private IImage? _folderIcon;
     private IImage? _folderOpenIcon;
     private IBrush _symbolBadge = new SolidColorBrush(KodoDesignTokens.TokenGold, 0.22);
+    private Color _symbolColor = KodoDesignTokens.TokenGold;
     private IBrush _folderAccent = new SolidColorBrush(KodoDesignTokens.TokenBlue);
     private IBrush _selectionGlow = new SolidColorBrush(KodoDesignTokens.AccentColor, 0.16);
     private IPen _folderPen = new Pen(new SolidColorBrush(KodoDesignTokens.TokenBlue), 1.1);
@@ -131,6 +134,8 @@ internal sealed class AtlasGraphView : Control
         _fileFill = new SolidColorBrush(surface);
         _symbolFill = new SolidColorBrush(background);
         _symbolBadge = new SolidColorBrush(symbolColor, 0.16);
+        _symbolColor = symbolColor;
+        _symbolImages.Clear();
         _folderIcon = CreateSvgIcon(KodoIcons.Folder, muted);
         _folderOpenIcon = CreateSvgIcon(KodoIcons.FolderOpen, accent);
         _folderAccent = new SolidColorBrush(folderColor);
@@ -270,6 +275,8 @@ internal sealed class AtlasGraphView : Control
         RebuildExpandable();
         InvalidateVisual();
     }
+
+    public AtlasNode? NodeAt(Point point) => HitTest(point).Node;
 
     public void Select(string? id)
     {
@@ -587,13 +594,14 @@ internal sealed class AtlasGraphView : Control
             var badge = new Rect(slot.X, rect.Y + (rect.Height - SymbolBadgeSize) / 2, SymbolBadgeSize, SymbolBadgeSize);
             context.DrawRectangle(_symbolBadge, null, badge, 3, 3);
 
-            var kindGlyph = ResolveGlyph(entry, node);
-            if (kindGlyph.Length == 0) return;
+            var kindImage = SymbolImageFor(node.SymbolKind);
+            if (kindImage is null) return;
 
-            var kindText = new FormattedText(kindGlyph, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, UiTypeface, 7.5, _muted);
-            context.DrawText(kindText, new Point(
-                badge.X + (badge.Width - kindText.Width) / 2,
-                badge.Y + (badge.Height - kindText.Height) / 2));
+            context.DrawImage(kindImage, new Rect(
+                badge.X + (badge.Width - SymbolIconSize) / 2,
+                badge.Y + (badge.Height - SymbolIconSize) / 2,
+                SymbolIconSize,
+                SymbolIconSize));
             return;
         }
 
@@ -645,13 +653,18 @@ internal sealed class AtlasGraphView : Control
         return source is null ? null : new Avalonia.Svg.Skia.SvgImage { Source = source };
     }
 
+    private IImage? SymbolImageFor(int kind)
+    {
+        var svg = AtlasSymbolKinds.Icon(kind);
+        if (_symbolImages.TryGetValue(svg, out var cached)) return cached;
+
+        var image = CreateSvgIcon(svg, _symbolColor);
+        if (image is not null) _symbolImages[svg] = image;
+        return image;
+    }
+
     private string ResolveGlyph(AtlasLayoutNode entry, AtlasNode node)
     {
-        if (node.Kind == AtlasNodeKind.Symbol)
-        {
-            return AtlasSymbolKinds.Glyph(node.SymbolKind);
-        }
-
         if (_icons.TryGetValue(entry.Id, out var cached)) return cached;
 
         var glyph = IconProvider?.Invoke(node) ?? string.Empty;

@@ -34,6 +34,8 @@ public partial class MainWindow
     private const double MaxAtlasSidebarWidth = 560;
     private const string EditorShowInAtlasMenuItemName = "EditorShowInAtlasMenuItem";
     private const string TabShowInAtlasMenuItemName = "TabShowInAtlasMenuItem";
+    private const string EditorRevealFolderInAtlasMenuItemName = "EditorRevealFolderInAtlasMenuItem";
+    private const string TabRevealFolderInAtlasMenuItemName = "TabRevealFolderInAtlasMenuItem";
     private static readonly TimeSpan AtlasRefreshDelay = TimeSpan.FromMilliseconds(650);
     private static readonly TimeSpan AtlasSymbolRefreshDelay = TimeSpan.FromMilliseconds(900);
 
@@ -85,6 +87,8 @@ public partial class MainWindow
     private bool _isAtlasSelectionOpenable;
     private bool _atlasShowTips = true;
     private bool _atlasShowGrid = true;
+    private bool _atlasShowLegend = true;
+    private bool _confirmAtlasRebuild;
     private bool _atlasRevealActiveFileOnOpen;
     private int _atlasAutoExpandDepth = AppSettings.DefaultAtlasAutoExpandDepth;
     private bool _atlasRevealPending;
@@ -265,6 +269,30 @@ public partial class MainWindow
         }
     }
 
+    public bool IsAtlasLegendVisible
+    {
+        get => _atlasShowLegend;
+        set
+        {
+            if (_atlasShowLegend == value) return;
+            _atlasShowLegend = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public bool ConfirmAtlasRebuild
+    {
+        get => _confirmAtlasRebuild;
+        set
+        {
+            if (_confirmAtlasRebuild == value) return;
+            _confirmAtlasRebuild = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
     public bool RevealAtlasActiveFileOnOpen
     {
         get => _atlasRevealActiveFileOnOpen;
@@ -371,6 +399,9 @@ public partial class MainWindow
         _atlasView.ExpandRequested += AtlasView_OnExpandRequested;
         _atlasView.SelectionChanged += AtlasView_OnSelectionChanged;
         _atlasView.ScaleChanged += scale => AtlasZoomText = $"{Math.Round(scale * 100)}%";
+        _atlasView.PointerPressed += AtlasView_OnPointerPressedForContextMenu;
+        _atlasView.ContextMenu = new ContextMenu();
+        _atlasView.ContextMenu.Opening += AtlasGraphContextMenu_OnOpening;
         host.Children.Add(_atlasView);
         _atlasPageInitialized = true;
 
@@ -1440,7 +1471,7 @@ public partial class MainWindow
                 AtlasSymbolList.Add(new AtlasSidebarSymbol(
                     symbol.Label,
                     kind,
-                    AtlasSymbolKinds.Glyph(symbol.SymbolKind),
+                    AtlasSymbolKinds.Icon(symbol.SymbolKind),
                     $"{kind} at line {symbol.Line + 1}",
                     symbol.Id));
             }
@@ -1525,13 +1556,21 @@ public partial class MainWindow
         OnPropertyChanged(nameof(AtlasStatusText));
     }
 
-    private void AtlasRefreshButton_OnClick(object? sender, RoutedEventArgs e)
+    private async void AtlasRefreshButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_currentFolderPath))
         {
             SetAtlasStatus("Open a folder to build its project map.");
             return;
         }
+
+        if (ConfirmAtlasRebuild &&
+            !await ShowConfirmationDialogAsync(
+                "Rebuild the Atlas map",
+                "Kodo reads the folder again and rebuilds the map. Symbols load again as you expand files.",
+                "Rebuild",
+                "Cancel"))
+            return;
 
         UpdateAtlasProject(force: true);
     }
@@ -1541,6 +1580,185 @@ public partial class MainWindow
     private void AtlasZoomInButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.ZoomIn();
 
     private void AtlasZoomOutButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.ZoomOut();
+
+    private void AtlasView_OnPointerPressedForContextMenu(object? sender, PointerPressedEventArgs e)
+    {
+        if (_atlasView is null) return;
+        if (!e.GetCurrentPoint(_atlasView).Properties.IsRightButtonPressed) return;
+
+        var node = _atlasView.NodeAt(e.GetPosition(_atlasView));
+        if (node is null) return;
+
+        _atlasView.Select(node.Id);
+        UpdateAtlasSelectionText(node);
+    }
+
+    private void AtlasGraphContextMenu_OnOpening(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_atlasView?.ContextMenu is not { } menu) return;
+
+        menu.Items.Clear();
+        if (_atlasSelectedNode is { } node)
+        {
+            switch (node.Kind)
+            {
+                case AtlasNodeKind.Folder:
+                    menu.Items.Add(CreateAtlasMenuItem(
+                        _atlasExpanded.Contains(node.Id) ? "Collapse Folder" : "Expand Folder",
+                        () => ToggleAtlasExpansion(node.Id)));
+                    break;
+                case AtlasNodeKind.File:
+                    menu.Items.Add(CreateAtlasMenuItem("Open in Editor", () => NavigateToAtlasFile(node)));
+                    menu.Items.Add(CreateAtlasMenuItem("Expand Symbols", () => AtlasView_OnExpandRequested(node), File.Exists(node.FullPath)));
+                    break;
+                default:
+                    menu.Items.Add(CreateAtlasMenuItem("Open Symbol in Editor", () => NavigateToAtlasSymbol(node)));
+                    break;
+            }
+
+            menu.Items.Add(CreateAtlasMenuItem("Focus Map Here", () => _atlasView?.FocusOn(node.Id)));
+
+            var path = node.FullPath;
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                var nodePath = path!;
+                if (node.Kind != AtlasNodeKind.Symbol)
+                    menu.Items.Add(CreateAtlasMenuItem(
+                        RevealInFileManagerText,
+                        () => _ = OpenPathInSystemExplorer(nodePath, selectItem: node.Kind == AtlasNodeKind.File)));
+
+                menu.Items.Add(new Separator());
+                menu.Items.Add(CreateAtlasMenuItem("Copy Name", () => _ = CopyAtlasTextAsync(node.Label, $"Copied the name of {node.Label}.")));
+                menu.Items.Add(CreateAtlasMenuItem("Copy Path", () => _ = CopyAtlasTextAsync(nodePath, $"Copied the path of {node.Label}.")));
+                menu.Items.Add(CreateAtlasMenuItem("Copy Relative Path", () => _ = CopyAtlasTextAsync(RelativeAtlasPath(nodePath), $"Copied the relative path of {node.Label}.")));
+            }
+
+            menu.Items.Add(new Separator());
+        }
+
+        menu.Items.Add(CreateAtlasMenuItem("Fit Map in View", () => _atlasView?.FitToView()));
+        menu.Items.Add(CreateAtlasMenuItem("Zoom In", () => _atlasView?.ZoomIn()));
+        menu.Items.Add(CreateAtlasMenuItem("Zoom Out", () => _atlasView?.ZoomOut()));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateAtlasMenuItem("Expand All Folders", ExpandAtlasMap, _atlasGraph is not null));
+        menu.Items.Add(CreateAtlasMenuItem("Collapse to Root", CollapseAtlasMap, _atlasGraph is not null));
+        menu.Items.Add(CreateAtlasMenuItem("Rebuild Map", () => UpdateAtlasProject(force: true), IsFolderOpen));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateAtlasMenuItem(
+            IsAtlasGridVisible ? "Hide Dot Grid" : "Show Dot Grid",
+            () => IsAtlasGridVisible = !IsAtlasGridVisible));
+        menu.Items.Add(CreateAtlasMenuItem("Atlas Settings", OpenAtlasSettings));
+    }
+
+    private static MenuItem CreateAtlasMenuItem(string header, Action action, bool isEnabled = true)
+    {
+        var item = new MenuItem { Header = header, IsEnabled = isEnabled };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private void OpenAtlasSettings()
+    {
+        NavigateTo(AppPage.Settings);
+        Dispatcher.UIThread.Post(() => ActivateSettingsSection("atlas"), DispatcherPriority.Loaded);
+    }
+
+    private async Task CopyAtlasTextAsync(string? text, string status)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null)
+        {
+            SetAtlasStatus("The clipboard is not available.");
+            return;
+        }
+
+        try
+        {
+            await clipboard.SetTextAsync(text);
+            SetAtlasStatus(status);
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Atlas could not copy text", ex);
+            SetAtlasStatus("The text could not be copied.");
+        }
+    }
+
+    private async Task CopySelectedAtlasPathAsync()
+    {
+        if (_atlasSelectedNode is not { FullPath: { Length: > 0 } path } node)
+        {
+            SetAtlasStatus("Select a node with a path to copy it.");
+            return;
+        }
+
+        await CopyAtlasTextAsync(path, $"Copied the path of {node.Label}.");
+    }
+
+    private async void AtlasProjectRevealMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_atlasProjectRoot) || !Directory.Exists(_atlasProjectRoot))
+        {
+            SetAtlasStatus("Open a folder to reveal it.");
+            return;
+        }
+
+        await OpenPathInSystemExplorer(_atlasProjectRoot, selectItem: false);
+    }
+
+    private async void AtlasProjectCopyPathMenuItem_OnClick(object? sender, RoutedEventArgs e) =>
+        await CopyAtlasTextAsync(_atlasProjectRoot, "Copied the project path.");
+
+    private void AtlasSettingsMenuItem_OnClick(object? sender, RoutedEventArgs e) => OpenAtlasSettings();
+
+    private string? AtlasSymbolFilePath(AtlasSidebarSymbol row)
+    {
+        if (_atlasGraph is null || !_atlasGraph.TryGetNode(row.NodeId, out var node)) return null;
+        if (FindAtlasContainingFile(node) is not { } fileId) return null;
+        return _atlasGraph.TryGetNode(fileId, out var file) ? file.FullPath : null;
+    }
+
+    private void AtlasSidebarSymbolContextOpen_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<AtlasSidebarSymbol>(sender) is not { } row) return;
+        if (_atlasGraph is null || !_atlasGraph.TryGetNode(row.NodeId, out var node)) return;
+
+        NavigateToAtlasSymbol(node);
+    }
+
+    private async void AtlasSidebarSymbolContextShowInAtlas_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<AtlasSidebarSymbol>(sender) is not { } row) return;
+        if (AtlasSymbolFilePath(row) is not { Length: > 0 } path)
+        {
+            SetAtlasStatus("This symbol is no longer part of the map.");
+            return;
+        }
+
+        await RevealInAtlasAsync(path);
+    }
+
+    private async void AtlasSidebarSymbolContextCopyName_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<AtlasSidebarSymbol>(sender) is not { } row) return;
+
+        await CopyAtlasTextAsync(row.Name, $"Copied the name of {row.Name}.");
+    }
+
+    private async void AtlasSidebarSymbolContextCopyPath_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<AtlasSidebarSymbol>(sender) is not { } row) return;
+        if (AtlasSymbolFilePath(row) is not { Length: > 0 } path)
+        {
+            SetAtlasStatus("This symbol is no longer part of the map.");
+            return;
+        }
+
+        await CopyAtlasTextAsync(path, $"Copied the path of {row.Name}.");
+    }
+
 
     private void AtlasCollapseAllButton_OnClick(object? sender, RoutedEventArgs e) => CollapseAtlasMap();
 
@@ -1854,7 +2072,10 @@ public partial class MainWindow
     private void EnsureEditorShowInAtlasMenuItem(ContextMenu menu)
     {
         if (menu.Items.OfType<MenuItem>().Any(item => string.Equals(item.Name, EditorShowInAtlasMenuItemName, StringComparison.Ordinal)))
+        {
+            EnsureEditorRevealFolderInAtlasMenuItem(menu);
             return;
+        }
 
         var item = new MenuItem
         {
@@ -1870,12 +2091,50 @@ public partial class MainWindow
             menu.Items.Add(item);
         else
             menu.Items.Insert(menu.Items.IndexOf(anchor) + 1, item);
+
+        EnsureEditorRevealFolderInAtlasMenuItem(menu);
+    }
+
+    private void EnsureEditorRevealFolderInAtlasMenuItem(ContextMenu menu)
+    {
+        if (menu.Items.OfType<MenuItem>().Any(item => string.Equals(item.Name, EditorRevealFolderInAtlasMenuItemName, StringComparison.Ordinal)))
+            return;
+
+        var item = new MenuItem
+        {
+            Name = EditorRevealFolderInAtlasMenuItemName,
+            Header = "Reveal Folder in Atlas",
+            IsEnabled = IsFolderOpen && !string.IsNullOrWhiteSpace(_currentFilePath)
+        };
+        item.Click += EditorRevealFolderInAtlasMenuItem_OnClick;
+
+        var anchor = menu.Items.OfType<MenuItem>().FirstOrDefault(existing =>
+            string.Equals(existing.Name, EditorShowInAtlasMenuItemName, StringComparison.Ordinal));
+        if (anchor is null)
+            menu.Items.Add(item);
+        else
+            menu.Items.Insert(menu.Items.IndexOf(anchor) + 1, item);
+    }
+
+    private async void EditorRevealFolderInAtlasMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_currentFilePath is not { Length: > 0 } path)
+        {
+            SetAtlasStatus("Open a file to reveal its folder in the map.");
+            return;
+        }
+
+        var directory = Path.GetDirectoryName(path);
+        await RevealInAtlasAsync(string.IsNullOrWhiteSpace(directory) ? path : directory);
     }
 
     private void EnsureTabShowInAtlasMenuItem(ContextMenu menu)
     {
         if (menu.Items.OfType<MenuItem>().Any(item => string.Equals(item.Name, TabShowInAtlasMenuItemName, StringComparison.Ordinal)))
+        {
+            EnsureTabRevealFolderInAtlasMenuItem(menu);
             return;
+        }
 
         var item = new MenuItem
         {
@@ -1893,6 +2152,40 @@ public partial class MainWindow
 
         var anchor = menu.Items.OfType<MenuItem>().FirstOrDefault(existing =>
             string.Equals(existing.Header?.ToString(), "Open to the Side", StringComparison.Ordinal));
+        if (anchor is null)
+            menu.Items.Add(item);
+        else
+            menu.Items.Insert(menu.Items.IndexOf(anchor) + 1, item);
+
+        EnsureTabRevealFolderInAtlasMenuItem(menu);
+    }
+
+    private void EnsureTabRevealFolderInAtlasMenuItem(ContextMenu menu)
+    {
+        if (menu.Items.OfType<MenuItem>().Any(item => string.Equals(item.Name, TabRevealFolderInAtlasMenuItemName, StringComparison.Ordinal)))
+            return;
+
+        var item = new MenuItem
+        {
+            Name = TabRevealFolderInAtlasMenuItemName,
+            Header = "Reveal Folder in Atlas",
+            IsEnabled = menu.DataContext is EditorTab { Path: { Length: > 0 } }
+        };
+        item.Click += (_, _) =>
+        {
+            if (menu.DataContext is EditorTab { Path: { Length: > 0 } path })
+            {
+                var directory = Path.GetDirectoryName(path);
+                _ = RevealInAtlasAsync(string.IsNullOrWhiteSpace(directory) ? path : directory);
+            }
+            else
+            {
+                SetAtlasStatus("This tab has no file on disk to show in the map.");
+            }
+        };
+
+        var anchor = menu.Items.OfType<MenuItem>().FirstOrDefault(existing =>
+            string.Equals(existing.Name, TabShowInAtlasMenuItemName, StringComparison.Ordinal));
         if (anchor is null)
             menu.Items.Add(item);
         else
