@@ -60,12 +60,12 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 | Feature                             | Description                                                                                             |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | 🧩 **Extension Marketplace**        | Install languages, themes, and **plugins** via `.kox` files and **compilers** via standalone installers |
-| 🔍 **Insight**                      | Code completion, error detection and dead-code highlighting, plus on-device learning for Quick Actions and Command Palette ordering, reviewable in Settings → Insight - configurable per file type |
+| 🔍 **Insight**                      | Code completion, error detection and dead-code highlighting, plus on-device learning for Quick Actions and Command Palette ordering |
 | 🔨 **Build / Run**                  | Compile and run projects from within Kodo with custom commands                                          |
 | 🧑‍💻 **Integrated Terminal**       | Run code from within Kodo, no extra terminal needed                                                     |
 | 🎨 **Themes**                       | Built-in Dark, Light, and System Default modes + custom extension themes                                |
 | 🗂️ **Smart File Icons**          | Project markers, repo files, READMEs and folder roles get their own Explorer labels; extensions can declare theirs too |
-| 📁 **Folder Support**               | Browse, auto-refresh, and resize the file explorer; rename inline; split vertically with Git Source Control           |
+| 📁 **Folder Support**               | Browse, auto-refresh, and resize the file explorer       |
 | 🔎 **Search**                       | Find in file, file-name search, and project-wide search (`Ctrl+Shift+F`)                                |
 | 📌 **Bookmarks**                    | Bookmark lines, label them, jump across files, and track them on the minimap                            |
 | 🧷 **Sticky Scroll**                | Nested classes and structures stay pinned at the top while you scroll                                    |
@@ -79,9 +79,9 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 | 🎨 **Color Picker & Smart Editing** | Built-in color picker, change-all-occurrences, auto-closing brackets, auto-indent                       |
 | 🖼️ **Image Preview**               | View image files directly in the editor, with zoom                                                      |
 | 🕓 **Recent Files**                 | Jump back into recent files from the home screen                                                        |
-| 🎮 **Discord Rich Presence**        | Show what you're working on in Discord (optional, toggle in Settings)                                   |
+| 🎮 **Discord Rich Presence**        | Show what you're working on in Discord                                |
 | ⚡ **Performance Mode**              | Disable live GitHub panels and debounce search for large projects                                       |
-| 🔄 **Background Auto-Updates**      | Kodo checks GitHub releases and keeps the app and extensions up to date (with progress bar)             |
+| 🔄 **Background Auto-Updates**      | Kodo checks GitHub releases and keeps the app and extensions up to date             |
 | 🚀 **Guided Tutorial**              | Short built-in walkthrough for first-time setup, revisitable from Settings                              |
 
 **Coming soon:** real-time collaborative editing · macOS support · experimental code optimization · and more!
