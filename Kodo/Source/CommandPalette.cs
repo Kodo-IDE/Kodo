@@ -204,8 +204,11 @@ public partial class MainWindow
 
     private double FrameResultsTop(double frameTop, double frameHeight)
     {
-        var topBar = this.FindControl<Grid>("TopBarGrid")?.Parent as Border;
-        var anchor = topBar is null ? frameTop : Math.Min(frameTop, topBar.Padding.Top);
+        var topBar = this.FindControl<Grid>("TopBarGrid");
+        var frame = this.FindControl<Border>("QuickAccessSearchFrame");
+        if (topBar is null || !ReferenceEquals(frame?.Parent, topBar))
+            return frameTop + frameHeight + 20;
+        var anchor = topBar.Parent is Border bar ? Math.Min(frameTop, bar.Padding.Top) : frameTop;
         return anchor + frameHeight + 20;
     }
 
