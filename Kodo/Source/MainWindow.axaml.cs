@@ -297,7 +297,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isFileTreeExpanded;
     private bool _isStatusBarFilePathVisible = true;
     private bool _isWordWrapEnabled;
-    private Styles? _fluent2CompatStyles;
+    private Styles? _themeStyles;
     private bool _isMinimapVisible = true;
     private bool _isQuickAccessHintsEnabled = true;
     private bool _isInsightEnabled = true;
@@ -1113,7 +1113,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         KodoDiagnostics.VerboseLoggingEnabled = _isVerboseLoggingEnabled;
         _isStatusBarFilePathVisible = settings.StatusBarFilePathVisible;
         _isWordWrapEnabled = settings.WordWrapEnabled;
-        ApplyFluent2CompatStyles();
+        ApplyThemeStyles();
         _isMinimapVisible = settings.MinimapVisible;
         _isQuickAccessHintsEnabled = settings.CommandPaletteHintsEnabled;
         _isQuickActionsEnabled = settings.QuickActionsEnabled;
@@ -3864,11 +3864,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void ApplyFluent2CompatStyles()
+    private void ApplyThemeStyles()
     {
-        _fluent2CompatStyles ??= (Styles)AvaloniaXamlLoader.Load(new Uri("avares://Kodo/Fluent2Compat.axaml"));
-        if (!Styles.Contains(_fluent2CompatStyles))
-            Styles.Add(_fluent2CompatStyles);
+        _themeStyles ??= (Styles)AvaloniaXamlLoader.Load(new Uri("avares://Kodo/ThemeStyles.axaml"));
+        if (!Styles.Contains(_themeStyles))
+            Styles.Add(_themeStyles);
     }
 
     private static void SuppressNativeSearchPanel(TextEditor editor)
