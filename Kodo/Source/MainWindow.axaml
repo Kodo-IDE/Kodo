@@ -1295,13 +1295,15 @@
                             Background="{Binding TopBarBrush}"
                             BorderBrush="{Binding SurfaceBorderBrush}"
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
-                            Padding="24,18">
+                            Padding="24,12">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-                            <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                            <Grid x:Name="AtlasHeaderBrand" Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
                                 <Border Classes="iconwelllarge badge3d"
+                                        Width="36"
+                                        Height="36"
                                         Background="{Binding AccentBrush}"
                                         VerticalAlignment="Center">
-                                    <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                             <svg:Svg Width="24" Height="24"
                                                      CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
@@ -1331,7 +1333,7 @@
                                    VerticalAlignment="Center"
                                    Margin="12,0" />
 
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <StackPanel x:Name="AtlasHeaderActions" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Border Classes="searchpill" Width="240" VerticalAlignment="Center">
                                     <TextBox x:Name="AtlasFilterBox"
                                              HorizontalAlignment="Stretch"
@@ -1442,6 +1444,7 @@
                                         <Button Classes="statusitem" Click="AtlasZoomInButton_OnClick" Content="+" ToolTip.Tip="Zoom in" />
                                         <Border Classes="statusDivider" />
                                         <Button Classes="statusitem" Click="AtlasFitButton_OnClick" Content="Fit" ToolTip.Tip="Fit the map in view" />
+                                        <Button Classes="statusitem" Click="AtlasFocusButton_OnClick" Content="Focus" ToolTip.Tip="Zoom the map to the selected node" />
                                         <Button Classes="statusitem" Click="AtlasRefreshButton_OnClick" Content="Rebuild" ToolTip.Tip="Rebuild the map from disk" />
                                     </StackPanel>
                                 </Grid>
@@ -1473,7 +1476,7 @@
                                         <TextBlock Classes="sidepanelheading" Text="OVERVIEW" />
                                     </StackPanel>
 
-                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
                                         <Border Classes="extstatchip">
                                             <StackPanel Spacing="2">
                                                 <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewFiles}" />
@@ -1486,16 +1489,10 @@
                                                 <TextBlock Classes="extstatlabel" Text="Folders" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Grid.Row="1" Classes="extstatchip">
+                                        <Border Grid.Column="2" Classes="extstatchip">
                                             <StackPanel Spacing="2">
                                                 <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewSymbols}" />
                                                 <TextBlock Classes="extstatlabel" Text="Symbols" />
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Grid.Row="1" Grid.Column="1" Classes="extstatchip">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewConnections}" />
-                                                <TextBlock Classes="extstatlabel" Text="Links" />
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -1525,6 +1522,10 @@
                                                            Foreground="{Binding MutedTextBrush}"
                                                            TextWrapping="Wrap"
                                                            Text="{Binding AtlasProjectPath}" />
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Text="{Binding AtlasExpansionText}" />
                                                 <Button Classes="chrome"
                                                         Content="Rebuild map"
                                                         HorizontalAlignment="Stretch"
@@ -1592,6 +1593,14 @@
                                                     HorizontalAlignment="Stretch"
                                                     Margin="0,2,0,0"
                                                     Click="AtlasOpenSelectionButton_OnClick" />
+
+                                            <Button Classes="chrome"
+                                                    Content="Copy path"
+                                                    IsVisible="{Binding IsAtlasSelectionVisible}"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,2,0,0"
+                                                    ToolTip.Tip="Copy the full path of the selected node"
+                                                    Click="AtlasCopyPathButton_OnClick" />
                                         </StackPanel>
                                     </Border>
 
@@ -2532,14 +2541,16 @@
                             Background="{Binding TopBarBrush}"
                             BorderBrush="{Binding SurfaceBorderBrush}"
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
-                            Padding="24,18">
+                            Padding="24,12">
                         <StackPanel Spacing="16">
                             <Grid ColumnDefinitions="*,Auto">
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
                                     <Border Classes="iconwelllarge badge3d"
+                                            Width="36"
+                                            Height="36"
                                             Background="{Binding AccentBrush}"
                                             VerticalAlignment="Center">
-                                        <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                                 <svg:Svg Width="24" Height="24"
                                                          CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
@@ -2547,7 +2558,10 @@
                                             </Canvas>
                                         </Viewbox>
                                     </Border>
-                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <StackPanel Grid.Column="1"
+                                                Orientation="Horizontal"
+                                                Spacing="10"
+                                                VerticalAlignment="Center">
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroLargeFontSize}"
                                                    FontWeight="SemiBold"
                                                    Foreground="{Binding PrimaryTextBrush}"
@@ -2555,9 +2569,9 @@
                                                    Text="Marketplace" />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
+                                                   TextWrapping="NoWrap"
                                                    TextTrimming="CharacterEllipsis"
-                                                   MaxLines="2"
+                                                   VerticalAlignment="Center"
                                                    Text="Enhance Kodo with syntax highlighting, plugins, themes, and compilers" />
                                     </StackPanel>
                                 </Grid>

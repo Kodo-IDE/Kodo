@@ -176,6 +176,19 @@ internal sealed class AtlasGraph
     public int RemoveRelationshipsFrom(string sourceId) =>
         _relationships.RemoveWhere(edge => string.Equals(edge.SourceId, sourceId, StringComparison.Ordinal));
 
+    public bool HasChildren(string? id) =>
+        !string.IsNullOrEmpty(id) && _children.TryGetValue(id, out var childIds) && childIds.Count > 0;
+
+    public int CountFilesWithSymbols()
+    {
+        var count = 0;
+        foreach (var node in _nodes.Values)
+            if (node.Kind == AtlasNodeKind.File && HasChildren(node.Id))
+                count++;
+
+        return count;
+    }
+
     public IReadOnlyList<AtlasNode> GetChildren(string? id)
     {
         if (string.IsNullOrEmpty(id) || !_children.TryGetValue(id, out var childIds) || childIds.Count == 0)

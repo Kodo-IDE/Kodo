@@ -1,9 +1,9 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using Kodo.Models;
 using Xunit;
 
 namespace Kodo.Tests;
@@ -176,5 +176,29 @@ public sealed class SmartFileIconsTests
         var icons = SmartFileIcons.BuildExtensionIcons([]);
         Assert.NotNull(icons);
         Assert.True(icons.Count >= 0);
+    }
+}
+
+public sealed class CommandPaletteGeometryTests
+{
+    [Fact]
+    public void RequestedWidth_IsKeptWhenBothSidesHaveRoom()
+    {
+        var width = MainWindow.CenteredFrameWidth(560, 700, 250, 1150);
+        Assert.Equal(560, width);
+    }
+
+    [Fact]
+    public void Width_IsClampedByTheNarrowerSide()
+    {
+        var width = MainWindow.CenteredFrameWidth(760, 700, 0, 800);
+        Assert.Equal(176, width);
+    }
+
+    [Fact]
+    public void Width_IsZeroWhenTheCenterLeavesNoRoom()
+    {
+        var width = MainWindow.CenteredFrameWidth(560, 700, 700, 700);
+        Assert.Equal(0, width);
     }
 }
