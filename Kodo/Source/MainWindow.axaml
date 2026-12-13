@@ -9436,6 +9436,33 @@
                                                 Padding="12,7"
                                                 AutomationProperties.Name="{Binding Path}"
 ToolTip.Tip="{Binding Path}">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Open"
+                                                              Tag="{Binding}"
+                                                              Click="RecentContextOpen_OnClick" />
+                                                    <MenuItem Header="Reveal in File Explorer"
+                                                              Tag="{Binding}"
+                                                              Click="RecentContextRevealInExplorer_OnClick" />
+                                                    <MenuItem Header="Reveal in Atlas"
+                                                              Tag="{Binding}"
+                                                              Click="RecentContextRevealInAtlas_OnClick" />
+                                                    <MenuItem Header="Copy Path"
+                                                              Tag="{Binding}"
+                                                              Click="RecentContextCopyPath_OnClick" />
+                                                    <MenuItem Header="Open in Terminal"
+                                                              IsVisible="{Binding #RootWindow.IsTerminalSupported}"
+                                                              Tag="{Binding}"
+                                                              Click="RecentContextOpenInTerminal_OnClick" />
+                                                    <Separator />
+                                                    <MenuItem Header="{Binding PinButtonText}"
+                                                              Tag="{Binding}"
+                                                              Click="RecentContextTogglePin_OnClick" />
+                                                    <MenuItem Header="Remove from Recent"
+                                                              Tag="{Binding}"
+                                                              Click="RecentContextRemove_OnClick" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
                                             <TextBlock Text="{Binding DisplayName}"
                                                        MaxWidth="240"
                                                        TextWrapping="NoWrap"
@@ -9623,6 +9650,33 @@ ToolTip.Tip="{Binding Path}">
                                                                 Padding="10,8"
                                                                 Margin="0,0,0,3"
                                                                 HorizontalContentAlignment="Stretch">
+                                                            <Button.ContextMenu>
+                                                                <ContextMenu>
+                                                                    <MenuItem Header="Open"
+                                                                              Tag="{Binding}"
+                                                                              Click="RecentContextOpen_OnClick" />
+                                                                    <MenuItem Header="Reveal in File Explorer"
+                                                                              Tag="{Binding}"
+                                                                              Click="RecentContextRevealInExplorer_OnClick" />
+                                                                    <MenuItem Header="Reveal in Atlas"
+                                                                              Tag="{Binding}"
+                                                                              Click="RecentContextRevealInAtlas_OnClick" />
+                                                                    <MenuItem Header="Copy Path"
+                                                                              Tag="{Binding}"
+                                                                              Click="RecentContextCopyPath_OnClick" />
+                                                                    <MenuItem Header="Open in Terminal"
+                                                                              IsVisible="{Binding #RootWindow.IsTerminalSupported}"
+                                                                              Tag="{Binding}"
+                                                                              Click="RecentContextOpenInTerminal_OnClick" />
+                                                                    <Separator />
+                                                                    <MenuItem Header="{Binding PinButtonText}"
+                                                                              Tag="{Binding}"
+                                                                              Click="RecentContextTogglePin_OnClick" />
+                                                                    <MenuItem Header="Remove from Recent"
+                                                                              Tag="{Binding}"
+                                                                              Click="RecentContextRemove_OnClick" />
+                                                                </ContextMenu>
+                                                            </Button.ContextMenu>
                                                             <ToolTip.Tip>
                                                                 <StackPanel Spacing="2">
                                                                     <TextBlock Text="{Binding DisplayName}"

@@ -1630,7 +1630,11 @@ public partial class MainWindow
     private async void RecentFileButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: RecentFileItem item }) return;
+        await OpenRecentItemAsync(item);
+    }
 
+    private async Task OpenRecentItemAsync(RecentFileItem item)
+    {
         if (item.IsFolder)
         {
             if (!Directory.Exists(item.Path))
@@ -1650,6 +1654,68 @@ public partial class MainWindow
             }
             await OpenFileFromPathAsync(item.Path);
         }
+    }
+
+    private async void RecentContextOpen_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        await OpenRecentItemAsync(item);
+    }
+
+    private async void RecentContextRevealInExplorer_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        if (!File.Exists(item.Path) && !Directory.Exists(item.Path))
+        {
+            await ShowNotFoundDialogAsync(item.Path, item.IsFolder);
+            return;
+        }
+        await OpenPathInSystemExplorer(item.Path, selectItem: !item.IsFolder);
+    }
+
+    private async void RecentContextRevealInAtlas_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        if (!File.Exists(item.Path) && !Directory.Exists(item.Path))
+        {
+            await ShowNotFoundDialogAsync(item.Path, item.IsFolder);
+            return;
+        }
+        await RevealInAtlasAsync(item.Path);
+    }
+
+    private void RecentContextCopyPath_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(item.Path);
+        ShowStatusBarMessage($"Copied path: {item.Path}");
+    }
+
+    private void RecentContextOpenInTerminal_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        var directory = item.IsFolder ? item.Path : Path.GetDirectoryName(item.Path);
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            _ = ShowNotFoundDialogAsync(item.Path, item.IsFolder);
+            return;
+        }
+        if (!CreateTerminalSession(workingDirectoryOverride: directory))
+            ShowStatusBarMessage("The integrated terminal is not available.");
+    }
+
+    private void RecentContextTogglePin_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        TogglePinnedRecentFile(item.Path);
+        ShowStatusBarMessage(item.IsPinned ? $"Pinned: {item.Path}" : $"Unpinned: {item.Path}");
+    }
+
+    private void RecentContextRemove_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        RemoveRecentFile(item.Path);
+        ShowStatusBarMessage($"Removed from Recent: {item.Path}");
     }
 
     private void TogglePinnedRecentFileButton_OnClick(object? sender, RoutedEventArgs e)
