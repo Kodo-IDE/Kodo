@@ -8874,11 +8874,48 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    public bool IsTerminalFindMatchCaseEnabled
+    {
+        get => TerminalHostControl.SearchMatchCase;
+        set
+        {
+            if (TerminalHostControl.SearchMatchCase == value) return;
+            TerminalHostControl.SearchMatchCase = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TerminalFindCounterText));
+        }
+    }
+
+    public bool IsTerminalFindWholeWordEnabled
+    {
+        get => TerminalHostControl.SearchWholeWord;
+        set
+        {
+            if (TerminalHostControl.SearchWholeWord == value) return;
+            TerminalHostControl.SearchWholeWord = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TerminalFindCounterText));
+        }
+    }
+
+    public bool IsTerminalFindRegexEnabled
+    {
+        get => TerminalHostControl.SearchUseRegex;
+        set
+        {
+            if (TerminalHostControl.SearchUseRegex == value) return;
+            TerminalHostControl.SearchUseRegex = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TerminalFindCounterText));
+        }
+    }
+
     public string TerminalFindCounterText
     {
         get
         {
             if (string.IsNullOrEmpty(_terminalFindText)) return string.Empty;
+            if (TerminalHostControl.SearchPatternInvalid) return "Invalid pattern";
             var count = TerminalHostControl.SearchMatchCount;
             if (count == 0) return "No results";
             var index = Math.Clamp(TerminalHostControl.SearchMatchIndex, 0, count - 1);
@@ -8938,6 +8975,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         TerminalHostControl.SearchNext();
 
     private void TerminalFindCloseButton_OnClick(object? sender, RoutedEventArgs e) => CloseTerminalFind();
+
+    private void TerminalFindMatchCaseButton_OnClick(object? sender, RoutedEventArgs e) =>
+        ToggleTerminalFindOption(() => IsTerminalFindMatchCaseEnabled = !IsTerminalFindMatchCaseEnabled);
+
+    private void TerminalFindWholeWordButton_OnClick(object? sender, RoutedEventArgs e) =>
+        ToggleTerminalFindOption(() => IsTerminalFindWholeWordEnabled = !IsTerminalFindWholeWordEnabled);
+
+    private void TerminalFindRegexButton_OnClick(object? sender, RoutedEventArgs e) =>
+        ToggleTerminalFindOption(() => IsTerminalFindRegexEnabled = !IsTerminalFindRegexEnabled);
+
+    private void ToggleTerminalFindOption(Action toggle)
+    {
+        toggle();
+        OnPropertyChanged(nameof(IsTerminalFindMatchCaseEnabled));
+        OnPropertyChanged(nameof(IsTerminalFindWholeWordEnabled));
+        OnPropertyChanged(nameof(IsTerminalFindRegexEnabled));
+        OnPropertyChanged(nameof(TerminalFindCounterText));
+        if (this.FindControl<TextBox>("TerminalFindTextBox") is { } box)
+        {
+            box.Focus();
+            box.SelectAll();
+        }
+    }
 
     private const double TerminalDragThreshold = 6;
     private const double MinTerminalZoom = 0.75;

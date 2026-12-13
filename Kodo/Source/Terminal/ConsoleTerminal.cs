@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -118,9 +119,12 @@ public sealed class ConsoleTerminal : Control
     private Color _searchCurrentBg = Color.FromArgb(190, 140, 0, 255);
     private bool _searchActive;
     private readonly StringBuilder _searchQuery = new();
-    private readonly List<(int AbsRow, int Col)> _searchMatches = new();
+    private readonly List<(int AbsRow, int Col, int Len)> _searchMatches = new();
     private int _searchIndex = -1;
     private int _searchRowCount;
+    private bool _searchMatchCase;
+    private bool _searchWholeWord;
+    private bool _searchUseRegex;
 
     private TerminalParseState _parseState = TerminalParseState.Ground;
     private readonly StringBuilder _csiParam = new();
@@ -1338,14 +1342,13 @@ public sealed class ConsoleTerminal : Control
             if (_searchActive && _searchMatches.Count > 0)
             {
                 searchHighlights = new();
-                var qLen = Math.Max(1, _searchQuery.Length);
-                foreach (var (absRowM, colM) in _searchMatches)
+                foreach (var (absRowM, colM, lenM) in _searchMatches)
                 {
                     var screenRowM = absRowM - scrollbackStart;
                     if (screenRowM < 0 || screenRowM >= _rows) continue;
                     if (!searchHighlights.TryGetValue(absRowM, out var list))
                         searchHighlights[absRowM] = list = new();
-                    list.Add((colM, qLen));
+                    list.Add((colM, lenM));
                 }
             }
 
@@ -1525,6 +1528,49 @@ public sealed class ConsoleTerminal : Control
 
     public int SearchMatchIndex => _searchIndex;
 
+    public bool SearchPatternInvalid { get; private set; }
+
+    public bool SearchMatchCase
+    {
+        get => _searchMatchCase;
+        set
+        {
+            if (_searchMatchCase == value) return;
+            _searchMatchCase = value;
+            RerunSearch();
+        }
+    }
+
+    public bool SearchWholeWord
+    {
+        get => _searchWholeWord;
+        set
+        {
+            if (_searchWholeWord == value) return;
+            _searchWholeWord = value;
+            RerunSearch();
+        }
+    }
+
+    public bool SearchUseRegex
+    {
+        get => _searchUseRegex;
+        set
+        {
+            if (_searchUseRegex == value) return;
+            _searchUseRegex = value;
+            RerunSearch();
+        }
+    }
+
+    private void RerunSearch()
+    {
+        if (_searchActive && _searchQuery.Length > 0)
+            RunSearch();
+        else
+            SearchStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void BeginSearch()
     {
         _searchActive = true;
@@ -1543,6 +1589,7 @@ public sealed class ConsoleTerminal : Control
         _searchQuery.Clear();
         _searchMatches.Clear();
         _searchIndex = -1;
+        SearchPatternInvalid = false;
         InvalidateVisual();
         SearchStateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1596,14 +1643,31 @@ public sealed class ConsoleTerminal : Control
     {
         _searchMatches.Clear();
         _searchIndex = -1;
+        SearchPatternInvalid = false;
 
         var query = _searchQuery.ToString();
         if (query.Length == 0)
         {
             _searchRowCount = TotalAbsRows;
             InvalidateVisual();
+            SearchStateChanged?.Invoke(this, EventArgs.Empty);
             return;
         }
+
+        Regex? regex = null;
+        if (_searchUseRegex)
+        {
+            try
+            {
+                regex = new Regex(query, RegexOptions.CultureInvariant | (_searchMatchCase ? RegexOptions.None : RegexOptions.IgnoreCase));
+            }
+            catch (ArgumentException)
+            {
+                SearchPatternInvalid = true;
+            }
+        }
+
+        var comparison = _searchMatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
         lock (_lock)
         {
@@ -1619,11 +1683,25 @@ public sealed class ConsoleTerminal : Control
                 }
 
                 var line = lineSb.ToString();
-                var idx = 0;
-                while ((idx = line.IndexOf(query, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
+                if (_searchUseRegex)
                 {
-                    _searchMatches.Add((absRow, idx));
-                    idx += Math.Max(1, query.Length);
+                    if (regex is null) continue;
+                    foreach (Match match in regex.Matches(line))
+                    {
+                        if (match.Length == 0) continue;
+                        if (!IsWholeWordMatch(line, match.Index, match.Length)) continue;
+                        _searchMatches.Add((absRow, match.Index, match.Length));
+                    }
+                }
+                else
+                {
+                    var idx = 0;
+                    while ((idx = line.IndexOf(query, idx, comparison)) >= 0)
+                    {
+                        if (IsWholeWordMatch(line, idx, query.Length))
+                            _searchMatches.Add((absRow, idx, query.Length));
+                        idx += Math.Max(1, query.Length);
+                    }
                 }
             }
             _searchRowCount = TotalAbsRows;
@@ -1640,6 +1718,17 @@ public sealed class ConsoleTerminal : Control
         InvalidateVisual();
         SearchStateChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    private bool IsWholeWordMatch(string line, int index, int length)
+    {
+        if (!_searchWholeWord) return true;
+        var end = index + length;
+        var before = index > 0 && IsSearchWordChar(line[index - 1]);
+        var after = end < line.Length && IsSearchWordChar(line[end]);
+        return !before && !after;
+    }
+
+    private static bool IsSearchWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     private void RefreshSearchMatches()
     {
@@ -1660,7 +1749,7 @@ public sealed class ConsoleTerminal : Control
     private void ScrollToMatch()
     {
         if (_searchIndex < 0 || _searchIndex >= _searchMatches.Count) return;
-        var (absRow, _) = _searchMatches[_searchIndex];
+        var (absRow, _, _) = _searchMatches[_searchIndex];
         var targetScreenRow = _rows / 2;
         _scrollOffset = Math.Clamp(_scrollback.Count + targetScreenRow - absRow, 0, _scrollback.Count);
     }
