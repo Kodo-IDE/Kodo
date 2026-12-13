@@ -1190,6 +1190,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _atlasSidebarWidth = NormalizeAtlasSidebarWidth(settings.AtlasSidebarWidth);
         _atlasShowTips = settings.AtlasShowTips;
         _atlasShowGrid = settings.AtlasShowGrid;
+        _atlasShowLegend = settings.AtlasShowLegend;
+        _confirmAtlasRebuild = settings.AtlasConfirmRebuild;
         _atlasRevealActiveFileOnOpen = settings.AtlasRevealActiveFileOnOpen;
         _atlasAutoExpandDepth = Math.Clamp(settings.AtlasAutoExpandDepth, 0, MaximumAtlasAutoExpandDepth);
         _commandPaletteWidth = NormalizeCommandPaletteWidth(settings.CommandPaletteWidth);
@@ -7009,6 +7011,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             AtlasSidebarWidth = AtlasSidebarWidth,
             AtlasShowTips = IsAtlasTipsVisible,
             AtlasShowGrid = IsAtlasGridVisible,
+            AtlasShowLegend = IsAtlasLegendVisible,
+            AtlasConfirmRebuild = ConfirmAtlasRebuild,
             AtlasRevealActiveFileOnOpen = RevealAtlasActiveFileOnOpen,
             AtlasAutoExpandDepth = AtlasAutoExpandDepthIndex,
             CommandPaletteWidth = CommandPaletteWidth,

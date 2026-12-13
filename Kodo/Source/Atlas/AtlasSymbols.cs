@@ -182,11 +182,15 @@ internal static class AtlasSymbolKinds
         return 0;
     }
 
-    public static string Glyph(int kind)
+    public static string Icon(int kind) => kind switch
     {
-        var label = Label(kind);
-        return label.Length == 0 ? "S" : char.ToUpperInvariant(label[0]).ToString();
-    }
+        1 or 2 or 3 or 4 => KodoIcons.SymbolNamespace,
+        5 or 10 or 11 or 19 or 23 or 26 => KodoIcons.SymbolType,
+        6 or 9 or 12 or 25 => KodoIcons.SymbolFunction,
+        7 or 20 or 22 or 24 => KodoIcons.SymbolProperty,
+        8 or 13 or 14 or 15 or 16 or 17 or 18 or 21 => KodoIcons.SymbolVariable,
+        _ => KodoIcons.SymbolKeyword
+    };
 
     public static string Label(int kind) => kind switch
     {
@@ -219,3 +223,5 @@ internal static class AtlasSymbolKinds
         _ => "symbol"
     };
 }
+
+public sealed record AtlasSidebarSymbol(string Name, string Kind, string Icon, string Detail, string NodeId);

@@ -68,6 +68,8 @@ internal sealed class AppSettings
     public double AtlasSidebarWidth { get; set; } = DefaultAtlasSidebarWidth;
     public bool AtlasShowTips { get; set; } = true;
     public bool AtlasShowGrid { get; set; } = true;
+    public bool AtlasShowLegend { get; set; } = true;
+    public bool AtlasConfirmRebuild { get; set; }
     public bool AtlasRevealActiveFileOnOpen { get; set; }
     public int AtlasAutoExpandDepth { get; set; } = DefaultAtlasAutoExpandDepth;
     public double CommandPaletteWidth { get; set; } = DefaultCommandPaletteWidth;

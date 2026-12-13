@@ -367,7 +367,13 @@ public partial class MainWindow
                 AddQuickAction(actions, "ProjectTerminal", "Open Project Terminal", KodoIcons.ProjectTerminal, Context("project"), 65);
             AddQuickAction(actions, "ProjectSearch", "Search Across Project", KodoIcons.ProjectSearch, Context("project"), 64);
             AddQuickAction(actions, "CopyProjectPath", "Copy Project Path", KodoIcons.CopyProjectPath, Context("project"), 63);
+            if (ActiveEditorTab is { IsUntitled: false })
+                AddQuickAction(actions, "AtlasRevealFile", "Reveal File in Atlas", KodoIcons.AtlasReveal, Context("project"), 62);
+            AddQuickAction(actions, "AtlasRebuildMap", "Rebuild Atlas Map", KodoIcons.AtlasRebuild, Context("project"), 61);
         }
+
+        if (hasDocument && _currentFilePath is { Length: > 0 })
+            AddQuickAction(actions, "AtlasFocusFile", "Focus Atlas on This File", KodoIcons.AtlasFocus, Context("editor"), 69);
 
         IReadOnlyList<DiscoveredQuickAction> discoveredActions = [];
         if (hasDocument || IsFolderOpen)
@@ -579,6 +585,18 @@ public partial class MainWindow
                 }
                 break;
             case "ProjectSearch": if (IsFolderOpen) OpenSearchPanel(SearchMode.ProjectSearch); break;
+            case "AtlasRevealFile":
+                if (ActiveEditorTab is { IsUntitled: false } atlasRevealTab && atlasRevealTab.Path is { Length: > 0 } atlasRevealPath)
+                    await RevealInAtlasAsync(atlasRevealPath);
+                break;
+            case "AtlasRebuildMap": UpdateAtlasProject(force: true); break;
+            case "AtlasFocusFile":
+                if (_currentFilePath is { Length: > 0 } atlasFocusPath)
+                {
+                    await RevealInAtlasAsync(atlasFocusPath);
+                    Dispatcher.UIThread.Post(() => _atlasView?.FocusOn(_atlasSelectedNode?.Id), DispatcherPriority.Loaded);
+                }
+                break;
             case "CopyProjectPath":
                 if (!string.IsNullOrWhiteSpace(_currentFolderPath) && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
                 {
