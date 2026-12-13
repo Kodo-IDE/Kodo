@@ -31,3 +31,26 @@ public static class QuickActionRunner
         return new QuickActionExecutionResult(true, null);
     }
 }
+
+public sealed class QuickActionExecution
+{
+    private QuickActionExecution(Guid id) => Id = id;
+
+    public Guid Id { get; }
+
+    public static QuickActionExecution Begin() => new(Guid.NewGuid());
+}
+
+public static class QuickActionObservation
+{
+    public static Action Wrap(string actionId, Action? onSuccess, Action<string, Guid> record, QuickActionExecution? execution = null)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+
+        return () =>
+        {
+            onSuccess?.Invoke();
+            record(actionId, execution?.Id ?? QuickActionExecution.Begin().Id);
+        };
+    }
+}
