@@ -512,3 +512,5 @@ internal static class WelcomeMessageBuilder
         return "night";
     }
 }
+
+internal sealed record HolidayEntry(string Name, string? Greeting);
