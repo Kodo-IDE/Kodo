@@ -16,7 +16,6 @@ public sealed class AppSettingsTests
         var settings = new AppSettings();
 
         Assert.Equal("Dark", settings.ThemeName);
-        Assert.False(settings.Fluent2ThemeEnabled);
         Assert.False(settings.AutoSaveEnabled);
         Assert.True(settings.ScreenReaderAnnouncementsEnabled);
         Assert.True(settings.StatusBarFilePathVisible);
@@ -55,7 +54,6 @@ public sealed class AppSettingsTests
         var settings = new AppSettings
         {
             ThemeName = "Light",
-            Fluent2ThemeEnabled = true,
             TabSize = 2,
             EditorFontSize = 18,
             EditorFontFamily = "JetBrains Mono",
@@ -69,7 +67,6 @@ public sealed class AppSettingsTests
         var restored = JsonSerializer.Deserialize<AppSettings>(json)!;
 
         Assert.Equal("Light", restored.ThemeName);
-        Assert.True(restored.Fluent2ThemeEnabled);
         Assert.Equal(2, restored.TabSize);
         Assert.Equal(18, restored.EditorFontSize);
         Assert.Equal("JetBrains Mono", restored.EditorFontFamily);

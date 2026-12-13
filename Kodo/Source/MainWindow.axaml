@@ -4265,45 +4265,6 @@
 
                                     <TextBlock Foreground="{Binding MutedTextBrush}"
                                                Text="{Binding ThemeStatusText}" />
-
-                                    <StackPanel Spacing="8">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <TextBlock Classes="settingsgroupheader"
-                                                       VerticalAlignment="Center"
-                                                       Text="THEME ENGINE" />
-                                            <Border Background="{Binding AccentBrush}"
-                                                    CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
-                                                    Padding="6,1"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="White"
-                                                           Text="BETA" />
-                                            </Border>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button Classes="searchmode"
-                                                    Classes.selected="{Binding IsFluentThemeEngineActive}"
-                                                    Click="ThemeEngineButton_OnClick"
-                                                    Tag="Fluent"
-                                                    AutomationProperties.Name="Use the Fluent theme engine"
-                                                    ToolTip.Tip="Use the Fluent theme engine (restart required)">
-                                                <TextBlock Text="Fluent" />
-                                            </Button>
-                                            <Button Classes="searchmode"
-                                                    Classes.selected="{Binding IsFluent2ThemeEngineActive}"
-                                                    Click="ThemeEngineButton_OnClick"
-                                                    Tag="Fluent2"
-                                                    AutomationProperties.Name="Use the Fluent2 theme engine (beta)"
-                                                    ToolTip.Tip="Use the Fluent2 theme engine (beta, restart required)">
-                                                <TextBlock Text="Fluent2 (BETA)" />
-                                            </Button>
-                                        </StackPanel>
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Fluent2 is Avalonia's next-generation theme and is in beta. Switching the theme engine requires restarting Kodo." />
-                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 
