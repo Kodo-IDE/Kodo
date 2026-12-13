@@ -48,6 +48,7 @@ internal static class DialogHeader
             Height = tile,
             CornerRadius = KodoDesignTokens.ControlRadius,
             Background = badge,
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Child = BuildImage(svg, iconColor, glyph),
         };
