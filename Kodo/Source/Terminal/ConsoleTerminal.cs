@@ -42,9 +42,37 @@ public sealed class ConsoleTerminal : Control
     private static readonly Color DefaultFg = Color.FromRgb(226, 228, 235);
     private static readonly Color DefaultBg = Color.FromRgb(18, 17, 24);
 
-    private const double CellW = 8.7;
-    private const double CellH = 19.0;
-    private const double FontSize = 13.5;
+    private const double BaseCellW = 8.7;
+    private const double BaseCellH = 19.0;
+    private const double BaseFontSize = 13.5;
+    private const double MinTextScale = 0.75;
+    private const double MaxTextScale = 1.75;
+
+    private double _textScale = 1.0;
+
+    public double TextScale
+    {
+        get => _textScale;
+        set
+        {
+            var normalized = Math.Clamp(Math.Round(value * 20) / 20, MinTextScale, MaxTextScale);
+            if (Math.Abs(normalized - _textScale) < 0.001) return;
+            _textScale = normalized;
+            if (HasLiveProcess)
+            {
+                var (cols, rows) = CalcSize();
+                Resize(cols, rows);
+            }
+            InvalidateVisual();
+            TextScaleChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public event EventHandler? TextScaleChanged;
+
+    private double CellWidth => BaseCellW * _textScale;
+    private double CellHeight => BaseCellH * _textScale;
+    private double TextFontSize => BaseFontSize * _textScale;
 
     private const uint WaitObject0 = 0;
 
@@ -92,6 +120,7 @@ public sealed class ConsoleTerminal : Control
     private readonly StringBuilder _searchQuery = new();
     private readonly List<(int AbsRow, int Col)> _searchMatches = new();
     private int _searchIndex = -1;
+    private int _searchRowCount;
 
     private TerminalParseState _parseState = TerminalParseState.Ground;
     private readonly StringBuilder _csiParam = new();
@@ -271,7 +300,7 @@ public sealed class ConsoleTerminal : Control
         var paste = new MenuItem { Header = "Paste", InputGesture = DefaultPaste };
         paste.Click += async (_, _) => await PasteFromClipboardAsync();
         var find = new MenuItem { Header = "Find", InputGesture = DefaultSearch };
-        find.Click += (_, _) => OpenSearch();
+        find.Click += (_, _) => SearchRequested?.Invoke(this, EventArgs.Empty);
         var selectAll = new MenuItem { Header = "Select All" };
         selectAll.Click += (_, _) => SelectAllOutput();
         var clearScrollback = new MenuItem { Header = "Clear Scrollback" };
@@ -282,7 +311,7 @@ public sealed class ConsoleTerminal : Control
         return menu;
     }
 
-    private void SelectAllOutput()
+    public void SelectAllOutput()
     {
         _selStart = (0, 0);
         _selEnd = (Math.Max(0, TotalAbsRows - 1), _cols);
@@ -296,7 +325,7 @@ public sealed class ConsoleTerminal : Control
         InvalidateVisual();
     }
 
-    private void ClearScrollback()
+    public void ClearScrollback()
     {
         lock (_lock)
         {
@@ -1142,7 +1171,7 @@ public sealed class ConsoleTerminal : Control
 
         if (MatchesTerminalKeybind(e, "TerminalSearch", DefaultSearch))
         {
-            OpenSearch();
+            SearchRequested?.Invoke(this, EventArgs.Empty);
             e.Handled = true;
             base.OnKeyDown(e);
             return;
@@ -1231,6 +1260,7 @@ public sealed class ConsoleTerminal : Control
         Focus();
 
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             var pos = PointToCell(e.GetPosition(this));
@@ -1238,6 +1268,9 @@ public sealed class ConsoleTerminal : Control
             _selecting = true;
             InvalidateVisual();
         }
+
+        if (_searchActive)
+            SearchRequested?.Invoke(this, EventArgs.Empty);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -1256,8 +1289,8 @@ public sealed class ConsoleTerminal : Control
 
     private (int Row, int Col) PointToCell(Point p)
     {
-        var screenRow = Math.Clamp((int)(p.Y / CellH), 0, _rows - 1);
-        var col = Math.Clamp((int)(p.X / CellW), 0, _cols - 1);
+        var screenRow = Math.Clamp((int)(p.Y / CellHeight), 0, _rows - 1);
+        var col = Math.Clamp((int)(p.X / CellWidth), 0, _cols - 1);
         return (ScreenRowToAbsRow(screenRow), col);
     }
 
@@ -1266,6 +1299,12 @@ public sealed class ConsoleTerminal : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        if ((e.KeyModifiers & KeyModifiers.Control) != 0)
+        {
+            TextScale = _textScale + (e.Delta.Y > 0 ? 0.05 : -0.05);
+            e.Handled = true;
+            return;
+        }
         var delta = (int)Math.Round(e.Delta.Y * WheelLinesPerNotch);
         if (delta == 0) return;
 
@@ -1316,11 +1355,11 @@ public sealed class ConsoleTerminal : Control
                     var cell = GetDisplayCell(r, c, scrollbackStart);
                     var absRow = ScreenRowToAbsRow(r);
 
-                    var x = (int)Math.Round(c * CellW);
-                    var x1 = (int)Math.Round((c + 1) * CellW);
-                    var y = r * CellH;
+                    var x = (int)Math.Round(c * CellWidth);
+                    var x1 = (int)Math.Round((c + 1) * CellWidth);
+                    var y = r * CellHeight;
                     var w = x1 - x;
-                    var rect = new Rect(x, y, w, CellH);
+                    var rect = new Rect(x, y, w, CellHeight);
 
                     var atCursor = isCursorVisible && r == _cursorRow && c == _cursorCol;
                     var selected = selRange is not null && IsCellSelected(absRow, c, selRange.Value);
@@ -1354,7 +1393,7 @@ public sealed class ConsoleTerminal : Control
                         fg = EnsureTerminalContrast(fg, bg);
                         var bold = cell.Bold;
 
-                        var ft = TerminalGlyphCache.Get(cell.Text, fg, bold, FontSize);
+                        var ft = TerminalGlyphCache.Get(cell.Text, fg, bold, TextFontSize);
 
                         ctx.DrawText(ft, new Point(x, y));
                     }
@@ -1363,50 +1402,13 @@ public sealed class ConsoleTerminal : Control
                     {
                         var fg = EnsureTerminalContrast(cell.Fg ?? _terminalForeground, bg);
                         ctx.DrawLine(PenCache.Get(fg),
-                            new Point(x, y + CellH - 2), new Point(x + w, y + CellH - 2));
+                            new Point(x, y + CellHeight - 2), new Point(x + w, y + CellHeight - 2));
                     }
                 }
 
             if (_scrollOffset > 0)
                 DrawScrollIndicator(ctx);
-
-            if (_searchActive)
-                DrawSearchBar(ctx);
         }
-    }
-
-    private void DrawSearchBar(DrawingContext ctx)
-    {
-        var label = $"Find: {_searchQuery}" +
-                    (_searchMatches.Count > 0 ? $"   {_searchIndex + 1}/{_searchMatches.Count}" : "   no matches");
-        var ft = TerminalGlyphCache.Get(label, _terminalForeground, false, FontSize);
-
-        const int pad = 6;
-        var maxWidth = Math.Max(0, Bounds.Width - 12);
-        if (ft.Width + pad * 2 > maxWidth)
-        {
-            var maxElements = Math.Max(1, (int)((maxWidth - pad * 2) / CellW));
-            var elements = System.Globalization.StringInfo.GetTextElementEnumerator(label);
-            var builder = new StringBuilder();
-            var elementCount = 0;
-            while (elementCount < maxElements - 1 && elements.MoveNext())
-            {
-                builder.Append(elements.GetTextElement());
-                elementCount++;
-            }
-            builder.Append('…');
-            label = builder.ToString();
-            ft = TerminalGlyphCache.Get(label, _terminalForeground, false, FontSize);
-        }
-
-        var w = Math.Min(ft.Width + pad * 2, maxWidth);
-        var h = ft.Height + pad * 2;
-        var rect = new Rect(Math.Max(6, Bounds.Width - w - 6), 6, w, h);
-
-        ctx.FillRectangle(BrushCache.Get(Color.FromArgb(245, _terminalBackground.R, _terminalBackground.G, _terminalBackground.B)), rect);
-        ctx.DrawRectangle(PenCache.Get(_cursorColor), rect);
-        using (ctx.PushClip(rect))
-            ctx.DrawText(ft, new Point(rect.X + pad, rect.Y + pad));
     }
 
     private TermCell GetDisplayCell(int screenRow, int col, int scrollbackStart)
@@ -1515,23 +1517,48 @@ public sealed class ConsoleTerminal : Control
         SendInput(_bracketedPasteMode ? $"\x1b[200~{text}\x1b[201~" : text);
     }
 
-    private void OpenSearch()
+    public event EventHandler? SearchRequested;
+
+    public event EventHandler? SearchStateChanged;
+
+    public int SearchMatchCount => _searchMatches.Count;
+
+    public int SearchMatchIndex => _searchIndex;
+
+    public void BeginSearch()
     {
         _searchActive = true;
         _searchQuery.Clear();
         _searchMatches.Clear();
         _searchIndex = -1;
+        _searchRowCount = 0;
+        Focus();
         InvalidateVisual();
+        SearchStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void CloseSearch()
+    public void EndSearch()
     {
         _searchActive = false;
         _searchQuery.Clear();
         _searchMatches.Clear();
         _searchIndex = -1;
         InvalidateVisual();
+        SearchStateChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    public void SetSearchQuery(string? query)
+    {
+        _searchActive = true;
+        _searchQuery.Clear();
+        if (!string.IsNullOrEmpty(query))
+            _searchQuery.Append(query);
+        RunSearch();
+    }
+
+    public void SearchNext(bool backwards = false) => JumpToMatch(backwards ? -1 : 1);
+
+    private void CloseSearch() => EndSearch();
 
     private void HandleSearchKeyDown(KeyEventArgs e)
     {
@@ -1542,49 +1569,83 @@ public sealed class ConsoleTerminal : Control
                 break;
             case Key.Enter:
             case Key.F3:
+            case Key.Down:
                 JumpToMatch(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
                 break;
+            case Key.Up:
+                JumpToMatch(-1);
+                break;
             case Key.Back:
-                if (_searchQuery.Length > 0) _searchQuery.Length--;
-                RunSearch();
+                if (_searchQuery.Length > 0)
+                {
+                    _searchQuery.Length--;
+                    RunSearch();
+                }
+                break;
+            case Key.F when e.KeyModifiers.HasFlag(KeyModifiers.Control):
+                _searchQuery.Clear();
+                _searchMatches.Clear();
+                _searchIndex = -1;
+                InvalidateVisual();
                 break;
         }
+        e.Handled = true;
     }
 
-    private void RunSearch()
+    private void RunSearch(int? preferredIndex = null, bool scrollToMatch = true)
     {
         _searchMatches.Clear();
         _searchIndex = -1;
 
         var query = _searchQuery.ToString();
-        if (query.Length == 0) { InvalidateVisual(); return; }
-
-        for (var absRow = 0; absRow < TotalAbsRows; absRow++)
+        if (query.Length == 0)
         {
-            var lineLen = ColsForAbsRow(absRow);
-            var lineSb = new StringBuilder(lineLen);
-            for (var col = 0; col < lineLen; col++)
-            {
-                var t = GetAbsCell(absRow, col).Text;
-                if (t == WideContinuation) continue;
-                lineSb.Append(string.IsNullOrEmpty(t) ? ' ' : t);
-            }
+            _searchRowCount = TotalAbsRows;
+            InvalidateVisual();
+            return;
+        }
 
-            var line = lineSb.ToString();
-            var idx = 0;
-            while ((idx = line.IndexOf(query, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
+        lock (_lock)
+        {
+            for (var absRow = 0; absRow < TotalAbsRows; absRow++)
             {
-                _searchMatches.Add((absRow, idx));
-                idx += Math.Max(1, query.Length);
+                var lineLen = ColsForAbsRow(absRow);
+                var lineSb = new StringBuilder(lineLen);
+                for (var col = 0; col < lineLen; col++)
+                {
+                    var t = GetAbsCell(absRow, col).Text;
+                    if (t == WideContinuation) continue;
+                    lineSb.Append(string.IsNullOrEmpty(t) ? ' ' : t);
+                }
+
+                var line = lineSb.ToString();
+                var idx = 0;
+                while ((idx = line.IndexOf(query, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
+                {
+                    _searchMatches.Add((absRow, idx));
+                    idx += Math.Max(1, query.Length);
+                }
             }
+            _searchRowCount = TotalAbsRows;
         }
 
         if (_searchMatches.Count > 0)
         {
-            _searchIndex = _searchMatches.Count - 1;
-            ScrollToMatch();
+            _searchIndex = preferredIndex is { } preferred
+                ? Math.Clamp(preferred, 0, _searchMatches.Count - 1)
+                : 0;
+            if (scrollToMatch)
+                ScrollToMatch();
         }
         InvalidateVisual();
+        SearchStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RefreshSearchMatches()
+    {
+        if (!_searchActive || _searchQuery.Length == 0) return;
+        if (TotalAbsRows == _searchRowCount) return;
+        RunSearch(Math.Max(0, _searchIndex), scrollToMatch: false);
     }
 
     private void JumpToMatch(int direction)
@@ -1593,6 +1654,7 @@ public sealed class ConsoleTerminal : Control
         _searchIndex = ((_searchIndex + direction) % _searchMatches.Count + _searchMatches.Count) % _searchMatches.Count;
         ScrollToMatch();
         InvalidateVisual();
+        SearchStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ScrollToMatch()
@@ -1606,8 +1668,8 @@ public sealed class ConsoleTerminal : Control
     private (int cols, int rows) CalcSize(Size? size = null)
     {
         var s = size ?? Bounds.Size;
-        var cols = Math.Max(10, (int)(s.Width / CellW));
-        var rows = Math.Max(3, (int)(s.Height / CellH));
+        var cols = Math.Max(10, (int)(s.Width / CellWidth));
+        var rows = Math.Max(3, (int)(s.Height / CellHeight));
         return (cols, rows);
     }
 
@@ -1655,6 +1717,8 @@ public sealed class ConsoleTerminal : Control
                 if (charCount <= 0) continue;
                 ProcessDecodedChars(chars, charCount);
                 Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
+                if (_searchActive)
+                    Dispatcher.UIThread.Post(RefreshSearchMatches, DispatcherPriority.Background);
             }
         }
         catch (OperationCanceledException) { }

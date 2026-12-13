@@ -8374,6 +8374,7 @@
                         BorderBrush="{Binding SurfaceBorderBrush}"
                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                         IsVisible="{Binding IsSharedEditorTabsVisible}">
+                    <Panel x:Name="SharedTabStripHost">
                     <ScrollViewer x:Name="EditorTabScrollViewer"
                                    AllowAutoHide="True"
                                    HorizontalScrollBarVisibility="Auto"
@@ -8540,6 +8541,15 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
+                        <Border x:Name="SharedTabInsertIndicator"
+                                Width="2"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Stretch"
+                                IsHitTestVisible="False"
+                                IsVisible="False"
+                                CornerRadius="1"
+                                Background="{Binding AccentBrush}" />
+                    </Panel>
                 </Border>
 
                 <Grid Grid.Row="2"
@@ -10243,6 +10253,18 @@ ToolTip.Tip="{Binding Path}">
                                                        Foreground="{Binding MutedTextBrush}"
                                                        VerticalAlignment="Center"
                                                        Text="TERMINAL" />
+                                            <Border IsVisible="{Binding HasTerminalSessions}"
+                                                    Background="{Binding ButtonBrush}"
+                                                    CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
+                                                    Padding="5,0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip.Tip="Open terminal sessions">
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           VerticalAlignment="Center"
+                                                           Text="{Binding TerminalSessionCount}" />
+                                            </Border>
                                         </StackPanel>
                                         <Button Grid.Column="2"
                                                 Classes="activity"
@@ -10344,7 +10366,9 @@ ToolTip.Tip="{Binding Path}">
                                               AllowAutoHide="True"
                                               HorizontalScrollBarVisibility="Disabled"
                                               VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding TerminalSessions}"
+                                    <Grid>
+                                    <ItemsControl x:Name="TerminalSessionList"
+                                                  ItemsSource="{Binding TerminalSessions}"
                                                   Margin="8">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="kodoModels:TerminalSession" x:CompileBindings="True">
@@ -10473,6 +10497,16 @@ ToolTip.Tip="{Binding Path}">
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <Border x:Name="TerminalTabInsertIndicator"
+                                            Height="2"
+                                            Margin="8,8,8,0"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Top"
+                                            IsHitTestVisible="False"
+                                            IsVisible="False"
+                                            CornerRadius="1"
+                                            Background="{Binding AccentBrush}" />
+                                    </Grid>
                                 </ScrollViewer>
                             </Grid>
                         </Border>
@@ -10493,7 +10527,82 @@ ToolTip.Tip="{Binding Path}">
                                 IsVisible="{Binding HasActiveTerminal}"
                                 Background="{Binding EditorBackgroundBrush}"
                                 ClipToBounds="True">
-                            <kodo:ConsoleTerminal x:Name="TerminalHostControl" Margin="0,6,0,0" />
+                            <Grid>
+                                <kodo:ConsoleTerminal x:Name="TerminalHostControl" Margin="0,6,0,0" />
+
+                                <Border IsVisible="{Binding IsTerminalFindVisible}"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Margin="0,12,18,0"
+                                        Padding="10"
+                                        Background="{Binding CardBrush}"
+                                        BorderBrush="{Binding SurfaceBorderBrush}"
+                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                        BoxShadow="0 8 32 0 #40000000">
+                                    <Grid ColumnDefinitions="Auto,220,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                                        <Border Grid.Column="0"
+                                                Padding="8,4"
+                                                VerticalAlignment="Center"
+                                                Background="{Binding ButtonBrush}"
+                                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Find" />
+                                        </Border>
+                                        <Border Grid.Column="1" Classes="searchpill">
+                                            <TextBox x:Name="TerminalFindTextBox"
+                                                     Text="{Binding TerminalFindText, Mode=TwoWay}"
+                                                     PlaceholderText="Type to find"
+                                                     KeyDown="TerminalFindTextBox_OnKeyDown"
+                                                     MinWidth="180" />
+                                        </Border>
+                                        <TextBlock Grid.Column="2"
+                                                   MinWidth="70"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   Text="{Binding TerminalFindCounterText}" />
+                                        <Button Grid.Column="3"
+                                                Classes="chromesmall"
+                                                Click="TerminalFindPreviousButton_OnClick"
+                                                ToolTip.Tip="Previous match"
+                                                AutomationProperties.Name="Previous match">
+                                            <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronUp}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+                                        <Button Grid.Column="4"
+                                                Classes="chromesmall"
+                                                Click="TerminalFindNextButton_OnClick"
+                                                ToolTip.Tip="Next match"
+                                                AutomationProperties.Name="Next match">
+                                            <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronDown}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+                                        <Button Grid.Column="5"
+                                                Classes="chrome"
+                                                Padding="6"
+                                                Click="TerminalFindCloseButton_OnClick"
+                                                ToolTip.Tip="Close (Escape)"
+                                                AutomationProperties.Name="Close terminal find">
+                                            <Viewbox Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.XMark}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </Grid>
                         </Border>
 
                         <Border Grid.Column="2"
