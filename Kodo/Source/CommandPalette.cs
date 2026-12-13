@@ -202,14 +202,21 @@ public partial class MainWindow
         return (width, delta);
     }
 
-    private double FrameResultsTop(double frameTop, double frameHeight)
+    private double FrameResultsTop(double frameTop, double frameHeight) =>
+        frameTop + frameHeight + 20;
+
+    private double TopBarResultsTop(Visual overlay)
     {
-        var topBar = this.FindControl<Grid>("TopBarGrid");
-        var frame = this.FindControl<Border>("QuickAccessSearchFrame");
-        if (topBar is null || !ReferenceEquals(frame?.Parent, topBar))
-            return frameTop + frameHeight + 20;
-        var anchor = topBar.Parent is Border bar ? Math.Min(frameTop, bar.Padding.Top) : frameTop;
-        return anchor + frameHeight + 20;
+        if (this.FindControl<Grid>("ContentRegionGrid") is not { } content) return 0;
+
+        foreach (var child in content.Children)
+        {
+            if (child is not Control control || Grid.GetRow(control) != 0) continue;
+            if (control.TranslatePoint(new Point(0, 0), overlay) is not { } origin) continue;
+            return origin.Y + control.Bounds.Height;
+        }
+
+        return 0;
     }
 
     internal static double CenteredFrameWidth(double requested, double windowCenter, double leftEdge, double rightEdge)
@@ -532,7 +539,7 @@ public partial class MainWindow
             var frameWidth = frame is null ? CommandPaletteWidth : GetEffectiveCommandPaletteWidth();
             var available = overlay.Bounds.Width > 0 ? Math.Max(1, overlay.Bounds.Width - 16) : frameWidth;
             card.Width = Math.Max(MinCommandPaletteWidth, Math.Min(frameWidth, available));
-            var resultsTop = useOverlaySearchBox ? 64d : 8d;
+            var resultsTop = useOverlaySearchBox ? 64d : Math.Max(8, TopBarResultsTop(overlay) + 20);
             if (frame is not null && overlay.Bounds.Width > 0)
             {
                 var frameOrigin = frame.TranslatePoint(new Point(0, 0), overlay);
@@ -573,6 +580,7 @@ public partial class MainWindow
         SyncLayout();
         PaletteTrace("layout synced");
         overlay.SizeChanged += (_, _) => SyncLayout();
+        overlay.LayoutUpdated += (_, _) => SyncLayout();
 
         card.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
         {
