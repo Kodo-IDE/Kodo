@@ -37,6 +37,7 @@ internal sealed class AtlasGraphView : Control
     private const double ChevronOffset = 10;
     private const double GridStep = 32;
     private const int MaximumGridDots = 6000;
+    private const double EdgeObstacleMargin = 4;
 
     private static readonly Typeface UiTypeface = Typeface.Default;
     private static readonly Typeface IconTypeface = new(new FontFamily("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,Monospace"));
@@ -646,6 +647,8 @@ internal sealed class AtlasGraphView : Control
         if (_graph is null || _layout.Entries.Count == 0) return;
         if (_relationshipFilter.HiddenCount == 4) return;
 
+        var obstacles = CollectEdgeObstacles(viewport);
+
         foreach (var relationship in _graph.Relationships)
         {
             if (!_relationshipFilter.IsVisible(relationship.Kind)) continue;
@@ -678,12 +681,95 @@ internal sealed class AtlasGraphView : Control
             if (dimmed) pen = _edgePen;
 
             if (isActive)
-                context.DrawLine(_selectionGlowPen, start, end);
+                DrawClippedEdge(context, _selectionGlowPen, start, end, obstacles, relationship.SourceId, relationship.TargetId);
 
-            context.DrawLine(pen, start, end);
+            DrawClippedEdge(context, pen, start, end, obstacles, relationship.SourceId, relationship.TargetId);
             DrawArrow(context, start, end, isActive || isHovered ? _arrowBrush : ArrowBrushFor(relationship.Kind));
         }
     }
+
+    private List<(string Id, Rect Rect)> CollectEdgeObstacles(Rect viewport)
+    {
+        var obstacles = new List<(string Id, Rect Rect)>();
+        if (_graph is null) return obstacles;
+
+        foreach (var entry in _entries)
+        {
+            if (!_graph.TryGetNode(entry.Id, out var node)) continue;
+            var rect = NodeRect(entry, node.Kind).Inflate(EdgeObstacleMargin);
+            if (!viewport.Intersects(rect)) continue;
+            obstacles.Add((entry.Id, rect));
+        }
+
+        return obstacles;
+    }
+
+    private static void DrawClippedEdge(
+        DrawingContext context,
+        IPen pen,
+        Point start,
+        Point end,
+        List<(string Id, Rect Rect)> obstacles,
+        string sourceId,
+        string targetId)
+    {
+        var left = Math.Min(start.X, end.X);
+        var top = Math.Min(start.Y, end.Y);
+        var bounds = new Rect(left, top, Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y)).Inflate(1);
+        List<(double From, double To)>? cuts = null;
+
+        foreach (var (id, rect) in obstacles)
+        {
+            if (string.Equals(id, sourceId, StringComparison.Ordinal) ||
+                string.Equals(id, targetId, StringComparison.Ordinal)) continue;
+            if (!rect.Intersects(bounds)) continue;
+            if (!TryClipSegmentToRect(start, end, rect, out var from, out var to)) continue;
+            (cuts ??= []).Add((from, to));
+        }
+
+        if (cuts is null)
+        {
+            context.DrawLine(pen, start, end);
+            return;
+        }
+
+        cuts.Sort((a, b) => a.From.CompareTo(b.From));
+        var cursor = 0d;
+        foreach (var (from, to) in cuts)
+        {
+            if (from > cursor)
+                context.DrawLine(pen, PointAlongSegment(start, end, cursor), PointAlongSegment(start, end, Math.Min(from, 1)));
+            cursor = Math.Max(cursor, to);
+            if (cursor >= 1) break;
+        }
+
+        if (cursor < 1)
+            context.DrawLine(pen, PointAlongSegment(start, end, cursor), end);
+    }
+
+    private static bool TryClipSegmentToRect(Point start, Point end, Rect rect, out double from, out double to)
+    {
+        from = 0;
+        to = 1;
+        return ClipSegmentAxis(start.X, end.X - start.X, rect.Left, rect.Right, ref from, ref to) &&
+               ClipSegmentAxis(start.Y, end.Y - start.Y, rect.Top, rect.Bottom, ref from, ref to) &&
+               from < to;
+    }
+
+    private static bool ClipSegmentAxis(double origin, double delta, double min, double max, ref double from, ref double to)
+    {
+        if (Math.Abs(delta) < 0.0001) return origin >= min && origin <= max;
+
+        var first = (min - origin) / delta;
+        var second = (max - origin) / delta;
+        if (first > second) (first, second) = (second, first);
+        from = Math.Max(from, first);
+        to = Math.Min(to, second);
+        return from < to;
+    }
+
+    private static Point PointAlongSegment(Point start, Point end, double t) =>
+        new(start.X + (end.X - start.X) * t, start.Y + (end.Y - start.Y) * t);
 
     private IPen PenFor(AtlasRelationKind kind) => kind switch
     {
