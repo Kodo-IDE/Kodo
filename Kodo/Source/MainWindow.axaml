@@ -10819,6 +10819,7 @@ ToolTip.Tip="{Binding Path}">
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
                                             <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       FontFamily="{x:Static kodo:Typefaces.Family}"
                                                        FontWeight="SemiBold"
                                                        Foreground="{Binding PrimaryTextBrush}"
                                                        Text="Find" />
@@ -10827,24 +10828,26 @@ ToolTip.Tip="{Binding Path}">
                                             <TextBox x:Name="TerminalFindTextBox"
                                                      Text="{Binding TerminalFindText, Mode=TwoWay}"
                                                      PlaceholderText="Type to find"
+                                                     FontFamily="{x:Static kodo:Typefaces.Family}"
                                                      KeyDown="TerminalFindTextBox_OnKeyDown"
                                                      MinWidth="180" />
                                         </Border>
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                             <Button Classes="chromesmall" Classes.selected="{Binding IsTerminalFindMatchCaseEnabled}" Click="TerminalFindMatchCaseButton_OnClick" ToolTip.Tip="Match case" AutomationProperties.Name="Match case">
-                                                <TextBlock Text="Aa" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
+                                                <TextBlock Text="Aa" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontFamily="{x:Static kodo:Typefaces.Family}" />
                                             </Button>
                                             <Button Classes="chromesmall" Classes.selected="{Binding IsTerminalFindWholeWordEnabled}" Click="TerminalFindWholeWordButton_OnClick" ToolTip.Tip="Whole word" AutomationProperties.Name="Whole word">
-                                                <TextBlock Text="W" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" />
+                                                <TextBlock Text="W" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" FontFamily="{x:Static kodo:Typefaces.Family}" />
                                             </Button>
                                             <Button Classes="chromesmall" Classes.selected="{Binding IsTerminalFindRegexEnabled}" Click="TerminalFindRegexButton_OnClick" ToolTip.Tip="Regular expression" AutomationProperties.Name="Regular expression">
-                                                <TextBlock Text=".*" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="Bold" />
+                                                <TextBlock Text=".*" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="Bold" FontFamily="{x:Static kodo:Typefaces.Family}" />
                                             </Button>
                                         </StackPanel>
                                         <TextBlock Grid.Column="3"
                                                    MinWidth="70"
                                                    VerticalAlignment="Center"
                                                    FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   FontFamily="{x:Static kodo:Typefaces.Family}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    Text="{Binding TerminalFindCounterText}" />
                                         <Button Grid.Column="4"
