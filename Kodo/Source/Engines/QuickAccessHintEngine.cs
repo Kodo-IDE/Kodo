@@ -46,11 +46,11 @@ public static class QuickAccessHintPolicies
 {
     public static QuickAccessHintPolicy For(QuickAccessHintKind kind) => kind switch
     {
-        QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(10), TimeSpan.FromHours(6), true, 90, 6),
-        QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(20), TimeSpan.FromDays(30), false, 60, 1),
-        QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(14), false, 50, 2),
-        QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(45), TimeSpan.FromDays(3), false, 30, 3),
-        _ => new(TimeSpan.FromMinutes(30), TimeSpan.FromHours(12), false, 20, 4),
+        QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(5), TimeSpan.FromHours(3), true, 90, 6),
+        QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(10), TimeSpan.FromDays(15), false, 60, 1),
+        QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(22.5), TimeSpan.FromDays(7), false, 50, 2),
+        QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(22.5), TimeSpan.FromDays(1.5), false, 30, 3),
+        _ => new(TimeSpan.FromMinutes(15), TimeSpan.FromHours(6), false, 20, 4),
     };
 }
 
@@ -161,8 +161,8 @@ public static class QuickAccessHintScoring
 
 public sealed class QuickAccessHintEngine
 {
-    public static readonly TimeSpan RelatedHintInterval = TimeSpan.FromHours(2);
-    public static readonly TimeSpan CrossCategoryQuietPeriod = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan RelatedHintInterval = TimeSpan.FromHours(1);
+    public static readonly TimeSpan CrossCategoryQuietPeriod = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan HintDisplayLifetime = TimeSpan.FromSeconds(8);
     public static readonly TimeSpan InterruptGracePeriod = TimeSpan.FromSeconds(4);
 
