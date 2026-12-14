@@ -1681,6 +1681,13 @@ public partial class MainWindow
             await ShowNotFoundDialogAsync(item.Path, item.IsFolder);
             return;
         }
+
+        var folder = item.IsFolder ? item.Path : Path.GetDirectoryName(item.Path);
+        var insideOpenFolder = !string.IsNullOrWhiteSpace(_currentFolderPath) &&
+                               IsPathInsideDirectory(item.Path, _currentFolderPath!);
+        if (!insideOpenFolder && !string.IsNullOrWhiteSpace(folder))
+            await OpenFolderFromPathAsync(folder);
+
         await RevealInAtlasAsync(item.Path);
     }
 
