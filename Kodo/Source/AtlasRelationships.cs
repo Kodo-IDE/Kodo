@@ -497,6 +497,8 @@ public partial class MainWindow
 
         if (string.IsNullOrWhiteSpace(symbol.FullPath)) return;
 
+        await EnsureAtlasLspClientAsync(symbol.FullPath, CancellationToken.None).ConfigureAwait(true);
+
         var service = RelationshipService;
         if (!service.CanFindReferences(symbol.FullPath))
         {
@@ -628,6 +630,8 @@ public partial class MainWindow
 
         if (string.IsNullOrWhiteSpace(symbol.FullPath)) return;
 
+        await EnsureAtlasLspClientAsync(symbol.FullPath, CancellationToken.None).ConfigureAwait(true);
+
         var service = RelationshipService;
         if (!service.CanFindCalls(symbol.FullPath))
         {
@@ -727,6 +731,8 @@ public partial class MainWindow
             ? node.FullPath
             : FindAtlasFileNode(node)?.FullPath;
         if (string.IsNullOrWhiteSpace(filePath) || _atlasGraph is null) return;
+
+        await EnsureAtlasLspClientAsync(filePath, CancellationToken.None).ConfigureAwait(true);
 
         var fileName = Path.GetFileName(filePath)!;
         var key = incoming ? $"deps-in|{AtlasIds.File(filePath!)}" : $"deps-out|{AtlasIds.File(filePath!)}";
@@ -1125,6 +1131,28 @@ public partial class MainWindow
         }
 
         return null;
+    }
+
+    private async Task<bool> EnsureAtlasLspClientAsync(string filePath, CancellationToken cancellationToken)
+    {
+        if (!LspEnabled || string.IsNullOrWhiteSpace(filePath)) return false;
+        if (ResolveLspConfigurationForFile(filePath) is null) return false;
+        if (GetLspClientForFile(filePath) is { IsInitialized: true }) return true;
+
+        SetAtlasStatus($"Loading language services for {Path.GetFileName(filePath)}...");
+        var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(true);
+        if (text is null) return false;
+
+        await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(true);
+
+        var openInEditor = OpenTabs.Any(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
+        if (!openInEditor)
+        {
+            try { await LspNotifyDidCloseAsync(filePath).ConfigureAwait(true); }
+            catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
+        }
+
+        return GetLspClientForFile(filePath) is { IsInitialized: true };
     }
 
     private void AtlasRelationshipRow_OnClick(object? sender, RoutedEventArgs e)
