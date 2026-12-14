@@ -1171,6 +1171,29 @@ public partial class MainWindow
 
     private void AtlasRelationshipRowContextShowInAtlas_OnClick(object? sender, RoutedEventArgs e) => AtlasRelationshipRow_OnClick(sender, e);
 
+    private void ClearAtlasRelationshipExploration()
+    {
+        if (_atlasGraph is null) return;
+        if (_atlasRelationshipNodes.Count == 0 && _atlasGraph.RelationshipCount == 0) return;
+
+        _atlasRelationshipRevision++;
+        _atlasRelationshipCancellation?.Cancel();
+        IsAtlasRelationshipBusy = false;
+
+        foreach (var id in _atlasRelationshipNodes.ToArray())
+            if (_atlasGraph.TryGetNode(id, out var node) && node.Kind == AtlasNodeKind.Symbol)
+                _atlasGraph.RemoveSubtree(id);
+
+        _atlasGraph.RemoveAllRelationships();
+        _atlasRelationshipNodes.Clear();
+        _atlasRelationshipExpansions.Clear();
+        _atlasReferenceResults.Clear();
+        _atlasCallResults.Clear();
+        _atlasView?.RefreshLayout();
+        UpdateAtlasOverview();
+        OnPropertyChanged(nameof(HasAtlasRelationships));
+    }
+
     private void ReturnToAtlasProjectMap()
     {
         if (_atlasGraph is null || _atlasView is null) return;
