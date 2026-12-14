@@ -8443,7 +8443,6 @@
                                            IsHitTestVisible="False"
                                            IsVisible="False"
                                            Foreground="{Binding PrimaryTextBrush}"
-                                           Opacity="0.6"
                                            FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}">
                                     <TextBlock.Inlines><Run Text="Welcome to "/><Run Text="Kodo"/><Run Text="!"/></TextBlock.Inlines>
                                 </TextBlock>

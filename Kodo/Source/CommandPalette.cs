@@ -1068,6 +1068,7 @@ public partial class MainWindow
         _quickAccessWelcomeText ??= this.FindControl<TextBlock>("QuickAccessWelcomeText");
         if (_quickAccessWelcomeText is not { } welcome || _quickAccessSearchBox is not { } box) return;
         if (!string.IsNullOrEmpty(box.Text)) return;
+        MatchQuickAccessPlaceholderStyle(welcome, box);
         welcome.IsVisible = true;
         NextQuickAccessPlaceholderVersion(box);
         _quickAccessIdleText = string.Empty;
@@ -1076,6 +1077,24 @@ public partial class MainWindow
         _quickAccessWelcomeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessWelcomeSeconds) };
         _quickAccessWelcomeTimer.Tick += (_, _) => HideQuickAccessWelcome();
         _quickAccessWelcomeTimer.Start();
+    }
+
+    private static void MatchQuickAccessPlaceholderStyle(TextBlock welcome, TextBox box)
+    {
+        if (box.PlaceholderForeground is { } brush)
+        {
+            welcome.Foreground = brush;
+            welcome.Opacity = 1d;
+            return;
+        }
+
+        foreach (var child in box.GetVisualDescendants())
+        {
+            if (child is not TextBlock { Name: "PART_Watermark" } watermark) continue;
+            if (watermark.Foreground is { } watermarkBrush) welcome.Foreground = watermarkBrush;
+            welcome.Opacity = watermark.Opacity;
+            return;
+        }
     }
 
     private void DismissQuickAccessWelcome()
