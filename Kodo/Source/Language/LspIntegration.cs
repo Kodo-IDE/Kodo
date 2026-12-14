@@ -18,6 +18,7 @@ namespace Kodo;
 
 public partial class MainWindow
 {
+    private static readonly bool LspTraceEnabled = Environment.GetEnvironmentVariable("KODO_LSP_TRACE") == "1";
     private readonly LspManager _lspManager = new();
     private readonly SemaphoreSlim _lspStartupGate = new(1, 1);
     private static StringComparer LspPathComparer => FileSystemPaths.Comparer;
@@ -1270,8 +1271,11 @@ public partial class MainWindow
             if (!forceIfNoPending && !_lspPendingTexts.ContainsKey(normalized) && !_lspPendingChanges.ContainsKey(normalized))
                 return;
         }
+        var traceClock = System.Diagnostics.Stopwatch.StartNew();
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "flush", $"state=start file={Path.GetFileName(normalized)}");
         if (Dispatcher.UIThread.CheckAccess()) _lspDidChangeTimer.Stop();
         await LspSyncDocumentAsync(normalized, () => text, force: true, forceSend: forceIfNoPending).ConfigureAwait(false);
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "flush", $"state=done file={Path.GetFileName(normalized)} elapsedMs={traceClock.ElapsedMilliseconds}");
     }
 
     private bool HasPendingLspDocumentSync(string filePath)
@@ -2526,7 +2530,10 @@ public partial class MainWindow
         if (activeDocument is null) return false;
         var requestVersion = activeDocument.Version;
         var (line, character) = LspPath.OffsetToLspPosition(activeDocument, offset, client.PositionEncoding);
+        var traceClock = System.Diagnostics.Stopwatch.StartNew();
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=start file={Path.GetFileName(filePath!)} line={line} char={character}");
         await FlushLspDocumentAsync(filePath, string.Empty).ConfigureAwait(false);
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=flushed elapsedMs={traceClock.ElapsedMilliseconds}");
         KodoDiagnostics.LogDebug($"LSP references request file={filePath} offset={offset}");
         var uri = FilePathToUri(filePath);
         var @params = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -2543,6 +2550,7 @@ public partial class MainWindow
             result = await client.SendRequestAsync("textDocument/references", @params, cts.Token).ConfigureAwait(false);
         }
         catch (Exception ex) { KodoDiagnostics.LogDebug($"LSP references failed for {filePath}", ex); return false; }
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=response elapsedMs={traceClock.ElapsedMilliseconds}");
         var requestIsCurrent = await Dispatcher.UIThread.InvokeAsync(() =>
             requestEditor is not null && ReferenceEquals(requestPane.ActiveTab, requestTab) &&
             ReferenceEquals(requestEditor.Document, activeDocument) && ReferenceEquals(activeDocument.Version, requestVersion) &&
@@ -2567,6 +2575,7 @@ public partial class MainWindow
         var firstLine = LspDiagnosticInt(LspDiagnosticChild(firstStart, "line"), 0);
         var firstCharacter = LspDiagnosticInt(LspDiagnosticChild(firstStart, "character"), 0);
         var firstEncoding = client.PositionEncoding;
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=open-start count={locations.Count}");
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             await OpenFileFromPathAsync(firstPath, requestPane);
@@ -2577,6 +2586,7 @@ public partial class MainWindow
             targetEditor.TextArea.Caret.BringCaretToView();
             targetEditor.Focus();
         });
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=opened elapsedMs={traceClock.ElapsedMilliseconds}");
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             ExtensionsStatusText = locations.Count == 1

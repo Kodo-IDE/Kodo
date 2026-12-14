@@ -6,6 +6,7 @@ using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -21,6 +22,7 @@ public partial class MainWindow
     private const long MaximumAtlasDependencyFileLength = 2_000_000;
     private const string DefinitionCapability = "textDocument/definition";
     private static readonly TimeSpan AtlasRelationshipRequestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan AtlasRelationshipSearchBudget = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan AtlasRelationshipSymbolCacheLifetime = TimeSpan.FromMinutes(2);
 
     private readonly AtlasRelationshipCache<AtlasReferencesResult> _atlasReferenceResults = new();
@@ -497,7 +499,10 @@ public partial class MainWindow
 
         if (string.IsNullOrWhiteSpace(symbol.FullPath)) return;
 
+        var traceClock = Stopwatch.StartNew();
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=start symbol={symbol.Label} file={Path.GetFileName(symbol.FullPath)}");
         await EnsureAtlasLspClientAsync(symbol.FullPath, CancellationToken.None).ConfigureAwait(true);
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=lsp-ready elapsedMs={traceClock.ElapsedMilliseconds}");
 
         var service = RelationshipService;
         if (!service.CanFindReferences(symbol.FullPath))
@@ -527,16 +532,26 @@ public partial class MainWindow
             var created = 0;
             var relationships = 0;
             var status = AtlasQueryStatus.Empty;
+            var searchWatch = Stopwatch.StartNew();
+            var truncated = false;
 
             while (pending.Count > 0 && expansions < AtlasRelationshipLimits.MaximumExpandedNodes)
             {
+                if (searchWatch.Elapsed > AtlasRelationshipSearchBudget)
+                {
+                    truncated = true;
+                    break;
+                }
+
                 var current = pending.Dequeue();
                 if (string.IsNullOrWhiteSpace(current.FullPath) || current.Kind != AtlasNodeKind.Symbol) continue;
 
                 var expansionKey = $"refs|{current.Id}";
                 if (_atlasRelationshipExpansions.Contains(expansionKey)) continue;
 
+                if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=query symbol={current.Label} pending={pending.Count} expansions={expansions} elapsedMs={traceClock.ElapsedMilliseconds}");
                 var result = await QueryAtlasReferencesCachedAsync(service, current, cancellation.Token).ConfigureAwait(true);
+                if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=result symbol={current.Label} status={result.Status} locations={result.Locations.Count} elapsedMs={traceClock.ElapsedMilliseconds}");
                 if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
 
                 if (result.Status is AtlasQueryStatus.Failed or AtlasQueryStatus.Unavailable or AtlasQueryStatus.Unsupported)
@@ -552,6 +567,12 @@ public partial class MainWindow
                 var plan = new AtlasRelationshipPlan();
                 foreach (var location in result.Locations)
                 {
+                    if (searchWatch.Elapsed > AtlasRelationshipSearchBudget)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
                     if (FileSystemPaths.Equals(location.FilePath, current.FullPath) &&
                         location.Line == current.Line && location.Character == current.Character)
                         continue;
@@ -600,10 +621,13 @@ public partial class MainWindow
                 created += applied.CreatedNodes;
                 relationships += applied.Relationships;
                 expansions++;
+                if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=applied symbol={current.Label} nodes={applied.CreatedNodes} links={applied.Relationships} elapsedMs={traceClock.ElapsedMilliseconds}");
             }
 
             if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
             FinishAtlasRelationshipExpansion(relationships > 0 ? AtlasQueryStatus.Success : status, created, relationships, AtlasRelationKind.References);
+            if (truncated)
+                SetAtlasStatus($"{AtlasStatusText} The search stopped early to keep Kodo responsive. Run it again on a related symbol to go deeper.");
         }
         catch (OperationCanceledException)
         {
@@ -1140,10 +1164,13 @@ public partial class MainWindow
         if (GetLspClientForFile(filePath) is { IsInitialized: true }) return true;
 
         SetAtlasStatus($"Loading language services for {Path.GetFileName(filePath)}...");
+        var traceClock = Stopwatch.StartNew();
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "lsp-ensure", $"state=start file={Path.GetFileName(filePath)}");
         var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(true);
         if (text is null) return false;
 
         await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(true);
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "lsp-ensure", $"state=opened file={Path.GetFileName(filePath)} elapsedMs={traceClock.ElapsedMilliseconds}");
 
         var openInEditor = OpenTabs.Any(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
         if (!openInEditor)
