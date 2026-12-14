@@ -559,12 +559,21 @@ internal static class AtlasRelationshipLabels
         var other = AtlasStateGuard.FindNode(graph, otherId);
         var detail = other switch
         {
-            { Kind: AtlasNodeKind.Symbol } symbol => $"{AtlasSymbolKinds.Label(symbol.SymbolKind)} at line {symbol.Line + 1}",
+            { Kind: AtlasNodeKind.Symbol } symbol => DescribeSymbolLocation(symbol),
             { Kind: AtlasNodeKind.File } file => file.FullPath ?? file.Label,
             _ => other?.Label ?? string.Empty
         };
+        if (string.IsNullOrEmpty(detail)) return string.Empty;
+        if (relationship.Occurrences <= 1) return detail;
 
-        var provenance = relationship.Provenance == AtlasProvenance.LanguageServer ? "language server" : "syntax analyzer";
-        return string.IsNullOrEmpty(detail) ? $"From the {provenance}" : $"{detail} - from the {provenance}";
+        return $"{detail} - {relationship.Occurrences} uses";
+    }
+
+    private static string DescribeSymbolLocation(AtlasNode symbol)
+    {
+        if (string.IsNullOrWhiteSpace(symbol.FullPath))
+            return $"{AtlasSymbolKinds.Label(symbol.SymbolKind)} at line {symbol.Line + 1}";
+
+        return $"{System.IO.Path.GetFileName(symbol.FullPath)} line {symbol.Line + 1}";
     }
 }
