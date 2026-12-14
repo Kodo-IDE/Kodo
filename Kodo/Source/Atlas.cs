@@ -92,6 +92,7 @@ public partial class MainWindow
     private bool _atlasRevealActiveFileOnOpen;
     private int _atlasAutoExpandDepth = AppSettings.DefaultAtlasAutoExpandDepth;
     private bool _atlasRevealPending;
+    private string? _atlasPendingRevealPath;
 
     public string AtlasStatusText => _atlasStatusText;
 
@@ -516,6 +517,7 @@ public partial class MainWindow
             SetAtlasStatus(DescribeAtlasIndex(outcome.Summary) + relationshipNote);
             RestoreAtlasLoadedSymbols(root, previousLoadedFiles);
             ApplyPendingAtlasActiveFileReveal();
+            ApplyPendingAtlasRevealPath();
         }
         catch (OperationCanceledException)
         {
@@ -1090,6 +1092,7 @@ public partial class MainWindow
         _atlasStructureDirty = false;
         _atlasStructureRefreshQueued = false;
         _atlasPendingPaths.Clear();
+        _atlasPendingRevealPath = null;
         _atlasExpanded.Clear();
         _atlasSymbolsRequested.Clear();
         _atlasSymbolFailures.Clear();
@@ -1871,7 +1874,16 @@ public partial class MainWindow
         }
 
         if (_atlasGraph is null)
+        {
+            if (_atlasIndexInProgress && FileSystemPaths.Equals(_atlasProjectRoot, root))
+            {
+                _atlasPendingRevealPath = path;
+                SetAtlasStatus($"Building the map, then revealing {Path.GetFileName(path)}...");
+                return;
+            }
+
             await IndexAtlasProjectAsync(root);
+        }
 
         ClearAtlasFilter();
         if (RevealAtlasPath(path)) return;
@@ -2049,6 +2061,18 @@ public partial class MainWindow
         _atlasRevealPending = true;
         if (_atlasGraph is not null && RevealAtlasPath(path))
             _atlasRevealPending = false;
+    }
+
+    private void ApplyPendingAtlasRevealPath()
+    {
+        if (_atlasPendingRevealPath is not { Length: > 0 } path) return;
+
+        _atlasPendingRevealPath = null;
+        if (_atlasGraph is null) return;
+
+        ClearAtlasFilter();
+        if (RevealAtlasPath(path)) return;
+        SetAtlasStatus($"{Path.GetFileName(path)} is not part of the open folder.");
     }
 
     private void ApplyPendingAtlasActiveFileReveal()
