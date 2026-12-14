@@ -60,7 +60,7 @@ public partial class MainWindow
     }
 
     public string InsightAnalysisDetailText =>
-        "Only days you actually use Kodo count, so time away does not move the count. Nothing is shown until the period ends. Clearing learning data starts the Analysis Period again.";
+        "Only days you actually use Kodo count, so time away does not move the count. Insight details appear after the period ends. Established Quick Actions preferences can still guide suggestions before then. Clearing learning data starts the Analysis Period again.";
 
     private bool _isInsightDashboardExpanded;
 

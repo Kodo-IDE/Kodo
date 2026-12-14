@@ -1,0 +1,1509 @@
+// Licensed under the GNU GPL-v3.0
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Kodo.Atlas;
+using Kodo.Models;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Kodo;
+
+public partial class MainWindow
+{
+    private const int MaximumAtlasDocumentSymbolCache = 128;
+    private const int MaximumAtlasRelationshipRows = 120;
+    private const long MaximumAtlasDependencyFileLength = 2_000_000;
+    private const string DefinitionCapability = "textDocument/definition";
+    private static readonly TimeSpan AtlasRelationshipRequestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan AtlasRelationshipSymbolCacheLifetime = TimeSpan.FromMinutes(2);
+
+    private readonly AtlasRelationshipCache<AtlasReferencesResult> _atlasReferenceResults = new();
+    private readonly AtlasRelationshipCache<AtlasCallResult> _atlasCallResults = new();
+    private readonly Dictionary<string, (DateTime StoredUtc, IReadOnlyList<AtlasParsedSymbol>? Symbols)> _atlasRelationshipSymbols = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _atlasRelationshipExpansions = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _atlasRelationshipNodes = new(StringComparer.Ordinal);
+    private AtlasRelationshipService? _atlasRelationshipService;
+    private CancellationTokenSource? _atlasRelationshipCancellation;
+    private int _atlasRelationshipRevision;
+    private bool _atlasRelationshipBusy;
+    private string _atlasRelationshipStatus = string.Empty;
+    private string _atlasRelationshipCount = string.Empty;
+    private bool _isAtlasRelationshipListVisible;
+    private bool _isAtlasRelationshipCountVisible;
+    private int _atlasRelationshipDepth = AppSettings.DefaultAtlasRelationshipDepth;
+    private bool _atlasShowReferenceRelationships = true;
+    private bool _atlasShowCallRelationships = true;
+    private bool _atlasShowDependencyRelationships = true;
+    private bool _atlasShowStructureEdges = true;
+
+    public ObservableCollection<AtlasRelationshipRow> AtlasRelationshipRows { get; } = new();
+
+    public bool IsAtlasRelationshipListVisible
+    {
+        get => _isAtlasRelationshipListVisible;
+        private set
+        {
+            if (_isAtlasRelationshipListVisible == value) return;
+            _isAtlasRelationshipListVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsAtlasRelationshipCountVisible
+    {
+        get => _isAtlasRelationshipCountVisible;
+        private set
+        {
+            if (_isAtlasRelationshipCountVisible == value) return;
+            _isAtlasRelationshipCountVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasRelationshipStatus
+    {
+        get => _atlasRelationshipStatus;
+        private set
+        {
+            if (string.Equals(_atlasRelationshipStatus, value, StringComparison.Ordinal)) return;
+            _atlasRelationshipStatus = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AtlasRelationshipCount
+    {
+        get => _atlasRelationshipCount;
+        private set
+        {
+            if (string.Equals(_atlasRelationshipCount, value, StringComparison.Ordinal)) return;
+            _atlasRelationshipCount = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsAtlasRelationshipBusy
+    {
+        get => _atlasRelationshipBusy;
+        private set
+        {
+            if (_atlasRelationshipBusy == value) return;
+            _atlasRelationshipBusy = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool CanAtlasFindReferences => IsAtlasSelectionVisible && _atlasSelectedNode is { Kind: AtlasNodeKind.Symbol };
+
+    public bool CanAtlasShowCalls => IsAtlasSelectionVisible && _atlasSelectedNode is { Kind: AtlasNodeKind.Symbol };
+
+    public bool CanAtlasExploreDependencies => IsAtlasSelectionVisible && _atlasSelectedNode is { Kind: AtlasNodeKind.File or AtlasNodeKind.Symbol };
+
+    public bool HasAtlasRelationships => _atlasGraph is not null && _atlasGraph.RelationshipCount > 0;
+
+    public int AtlasRelationshipDepthIndex
+    {
+        get => _atlasRelationshipDepth - 1;
+        set
+        {
+            var normalized = Math.Clamp(value, 0, AtlasRelationshipLimits.MaximumDepth - 1) + 1;
+            if (_atlasRelationshipDepth == normalized) return;
+            _atlasRelationshipDepth = normalized;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public bool IsAtlasReferencesVisible
+    {
+        get => _atlasShowReferenceRelationships;
+        set
+        {
+            if (_atlasShowReferenceRelationships == value) return;
+            _atlasShowReferenceRelationships = value;
+            OnPropertyChanged();
+            ApplyAtlasRelationshipFilter();
+            SaveSettings();
+        }
+    }
+
+    public bool IsAtlasCallsVisible
+    {
+        get => _atlasShowCallRelationships;
+        set
+        {
+            if (_atlasShowCallRelationships == value) return;
+            _atlasShowCallRelationships = value;
+            OnPropertyChanged();
+            ApplyAtlasRelationshipFilter();
+            SaveSettings();
+        }
+    }
+
+    public bool IsAtlasStructureVisible
+    {
+        get => _atlasShowStructureEdges;
+        set
+        {
+            if (_atlasShowStructureEdges == value) return;
+            _atlasShowStructureEdges = value;
+            OnPropertyChanged();
+            ApplyAtlasRelationshipFilter();
+            SaveSettings();
+        }
+    }
+
+    public bool IsAtlasDependenciesVisible
+    {
+        get => _atlasShowDependencyRelationships;
+        set
+        {
+            if (_atlasShowDependencyRelationships == value) return;
+            _atlasShowDependencyRelationships = value;
+            OnPropertyChanged();
+            ApplyAtlasRelationshipFilter();
+            SaveSettings();
+        }
+    }
+
+    private AtlasRelationshipService RelationshipService =>
+        _atlasRelationshipService ??= new AtlasRelationshipService(new AtlasRelationshipHost(this));
+
+    private AtlasRelationshipFilter CurrentRelationshipFilter =>
+        new(_atlasShowStructureEdges, _atlasShowReferenceRelationships, _atlasShowCallRelationships, _atlasShowDependencyRelationships);
+
+    private void ApplyAtlasRelationshipFilter()
+    {
+        _atlasView?.SetRelationshipFilter(CurrentRelationshipFilter);
+        RefreshAtlasRelationshipRows();
+        UpdateAtlasRelationshipSummary();
+    }
+
+    private void UpdateAtlasRelationshipSummary()
+    {
+        if (_atlasGraph is null)
+        {
+            SetAtlasStatus(DescribeAtlasContents());
+            return;
+        }
+
+        var hidden = _atlasView?.HiddenRelationshipCount ?? 0;
+        if (hidden == 0) return;
+
+        var shown = _atlasView?.VisibleRelationshipCount ?? 0;
+        SetAtlasStatus(shown == 0
+            ? "Every relationship is hidden by the relationship filters. Turn a filter back on to see the connections."
+            : $"{hidden} {(hidden == 1 ? "relationship is" : "relationships are")} hidden by the relationship filters.");
+    }
+
+    private void UpdateAtlasRelationshipSelection(AtlasNode? node)
+    {
+        OnPropertyChanged(nameof(CanAtlasFindReferences));
+        OnPropertyChanged(nameof(CanAtlasShowCalls));
+        OnPropertyChanged(nameof(CanAtlasExploreDependencies));
+        RefreshAtlasRelationshipRows();
+    }
+
+    private void RefreshAtlasRelationshipRows()
+    {
+        AtlasRelationshipRows.Clear();
+        var node = _atlasSelectedNode;
+        if (node is null || _atlasGraph is null)
+        {
+            IsAtlasRelationshipListVisible = false;
+            IsAtlasRelationshipCountVisible = false;
+            AtlasRelationshipCount = string.Empty;
+            AtlasRelationshipStatus = string.Empty;
+            return;
+        }
+
+        var relationships = _atlasGraph.GetRelationships(node.Id);
+        var rows = new List<AtlasRelationshipRow>();
+        foreach (var relationship in relationships)
+        {
+            var outgoing = string.Equals(relationship.SourceId, node.Id, StringComparison.Ordinal);
+            if (!CurrentRelationshipFilter.IsVisible(relationship.Kind)) continue;
+
+            var otherId = outgoing ? relationship.TargetId : relationship.SourceId;
+            if (AtlasStateGuard.FindNode(_atlasGraph, otherId) is not { } other) continue;
+
+            rows.Add(new AtlasRelationshipRow(
+                other.Label,
+                AtlasRelationKinds.Label(relationship.Kind, outgoing),
+                AtlasRelationshipLabels.Detail(_atlasGraph, relationship, outgoing),
+                AtlasRelationKinds.Icon(relationship.Kind),
+                other.Id,
+                outgoing));
+        }
+
+        rows.Sort((left, right) =>
+        {
+            var comparison = string.CompareOrdinal(left.Relationship, right.Relationship);
+            return comparison != 0 ? comparison : NaturalSortComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+        });
+
+        foreach (var row in rows.Take(MaximumAtlasRelationshipRows))
+            AtlasRelationshipRows.Add(row);
+
+        IsAtlasRelationshipListVisible = true;
+        IsAtlasRelationshipCountVisible = rows.Count > 0;
+        AtlasRelationshipCount = rows.Count.ToString("N0");
+        AtlasRelationshipStatus = rows.Count == 0
+            ? DescribeAtlasRelationshipHint(node)
+            : rows.Count > MaximumAtlasRelationshipRows
+                ? $"Showing {MaximumAtlasRelationshipRows:N0} of {rows.Count:N0} connections."
+                : $"From the {DescribeAtlasRelationOrigin(node)}.";
+    }
+
+    private string DescribeAtlasRelationOrigin(AtlasNode node)
+    {
+        if (_atlasGraph is null) return "map";
+        var relationships = _atlasGraph.GetRelationships(node.Id);
+        if (relationships.Count == 0) return "map";
+        return relationships.Any(relationship => relationship.Provenance == AtlasProvenance.LanguageServer)
+            ? "language server"
+            : "syntax analyzer";
+    }
+
+    private static string DescribeAtlasRelationshipHint(AtlasNode node) => node.Kind switch
+    {
+        AtlasNodeKind.Symbol => "Use Find references or the call actions to explore how this symbol connects.",
+        AtlasNodeKind.File => "Use Explore to load the files this file depends on, or the symbols it references.",
+        _ => "Select a file or symbol to explore its connections."
+    };
+
+    private void ResetAtlasRelationshipState()
+    {
+        _atlasRelationshipRevision++;
+        _atlasRelationshipCancellation?.Cancel();
+        _atlasRelationshipCancellation?.Dispose();
+        _atlasRelationshipCancellation = null;
+        _atlasRelationshipExpansions.Clear();
+        _atlasRelationshipNodes.Clear();
+        _atlasReferenceResults.Clear();
+        _atlasCallResults.Clear();
+        _atlasRelationshipSymbols.Clear();
+        AtlasRelationshipRows.Clear();
+        IsAtlasRelationshipBusy = false;
+        IsAtlasRelationshipListVisible = false;
+        IsAtlasRelationshipCountVisible = false;
+        AtlasRelationshipStatus = string.Empty;
+        AtlasRelationshipCount = string.Empty;
+        OnPropertyChanged(nameof(HasAtlasRelationships));
+    }
+
+    private void ClearAtlasRelationshipAnalysisCache()
+    {
+        _atlasReferenceResults.Clear();
+        _atlasCallResults.Clear();
+        _atlasRelationshipSymbols.Clear();
+        _atlasRelationshipExpansions.Clear();
+        RefreshAtlasRelationshipRows();
+    }
+
+    private void InvalidateAtlasRelationships(string? fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath))
+        {
+            ResetAtlasRelationshipState();
+            return;
+        }
+
+        _atlasRelationshipRevision++;
+        _atlasRelationshipCancellation?.Cancel();
+        IsAtlasRelationshipBusy = false;
+        _atlasReferenceResults.Clear();
+        _atlasCallResults.Clear();
+        _atlasRelationshipSymbols.Remove(fullPath);
+        _atlasRelationshipExpansions.Clear();
+        var removedNodes = RemoveAtlasRelationshipNodes(fullPath);
+        var removed = _atlasGraph?.RemoveRelationshipsForFile(fullPath) ?? 0;
+        if (removedNodes > 0)
+        {
+            _atlasView?.RefreshLayout();
+            UpdateAtlasOverview();
+        }
+
+        if (removed == 0 && removedNodes == 0) return;
+
+        RefreshAtlasRelationshipRows();
+        OnPropertyChanged(nameof(HasAtlasRelationships));
+    }
+
+    private int RemoveAtlasRelationshipNodes(string fullPath)
+    {
+        if (_atlasGraph is null) return 0;
+
+        var removed = 0;
+        foreach (var id in _atlasRelationshipNodes.ToArray())
+        {
+            if (!_atlasGraph.TryGetNode(id, out var node))
+            {
+                _atlasRelationshipNodes.Remove(id);
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(node.FullPath) || !FileSystemPaths.Equals(node.FullPath, fullPath)) continue;
+            removed += _atlasGraph.RemoveSubtree(id);
+            _atlasRelationshipNodes.Remove(id);
+        }
+
+        return removed;
+    }
+
+    private void FindAtlasReferencesButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("atlas:references");
+        _ = ExploreAtlasReferencesAsync();
+    }
+
+    private void AtlasCallersButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("atlas:callers");
+        _ = ExploreAtlasCallsAsync(incoming: true);
+    }
+
+    private void AtlasCallsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("atlas:called-methods");
+        _ = ExploreAtlasCallsAsync(incoming: false);
+    }
+
+    private void AtlasDependenciesButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("atlas:dependencies");
+        _ = ExploreAtlasDependenciesAsync(incoming: false);
+    }
+
+    private void AtlasDependantsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("atlas:referencing-files");
+        _ = ExploreAtlasDependenciesAsync(incoming: true);
+    }
+
+    private void AtlasExpandRelatedButton_OnClick(object? sender, RoutedEventArgs e) => _ = ExploreAtlasRelatedNodesAsync();
+
+    private void AtlasReturnToMapButton_OnClick(object? sender, RoutedEventArgs e) => ReturnToAtlasProjectMap();
+
+    private enum AtlasEditorQuickAction
+    {
+        References,
+        Callers,
+        CalledMethods,
+        Dependencies,
+        ReferencingFiles,
+    }
+
+    private async Task ExploreAtlasFromEditorAsync(AtlasEditorQuickAction action)
+    {
+        if (!IsFolderOpen || _currentFilePath is not { Length: > 0 } path) return;
+
+        if (action is AtlasEditorQuickAction.Dependencies or AtlasEditorQuickAction.ReferencingFiles)
+        {
+            await RevealInAtlasAsync(path).ConfigureAwait(true);
+            await ExploreAtlasDependenciesAsync(incoming: action == AtlasEditorQuickAction.ReferencingFiles).ConfigureAwait(true);
+            return;
+        }
+
+        if (await RevealEditorSymbolInAtlasAsync(path).ConfigureAwait(true) is null)
+        {
+            SetAtlasStatus("Place the caret on a symbol in this file to explore it in Atlas.");
+            return;
+        }
+
+        switch (action)
+        {
+            case AtlasEditorQuickAction.References:
+                await ExploreAtlasReferencesAsync().ConfigureAwait(true);
+                break;
+            case AtlasEditorQuickAction.Callers:
+                await ExploreAtlasCallsAsync(incoming: true).ConfigureAwait(true);
+                break;
+            case AtlasEditorQuickAction.CalledMethods:
+                await ExploreAtlasCallsAsync(incoming: false).ConfigureAwait(true);
+                break;
+        }
+    }
+
+    private async Task<AtlasNode?> RevealEditorSymbolInAtlasAsync(string path)
+    {
+        var caretLine = EditorTextBox?.TextArea?.Caret.Line ?? 0;
+        var caretColumn = EditorTextBox?.TextArea?.Caret.Column ?? 0;
+        var word = GetLanguageWordAtCaret();
+
+        await RevealInAtlasAsync(path).ConfigureAwait(true);
+        if (_atlasGraph is null || !_atlasGraph.TryGetNode(AtlasIds.File(path), out var fileNode)) return null;
+
+        if (_atlasGraph.GetChildren(fileNode.Id).Count == 0)
+            await LoadAtlasSymbolsAsync(fileNode, expandInGraph: false, allowRetry: true).ConfigureAwait(true);
+
+        var symbols = _atlasGraph.GetChildren(fileNode.Id)
+            .Where(node => node.Kind == AtlasNodeKind.Symbol)
+            .ToList();
+        if (symbols.Count == 0) return null;
+
+        var line = Math.Max(0, caretLine - 1);
+        var column = Math.Max(0, caretColumn - 1);
+        var symbol = symbols
+            .Where(node => node.Line == line)
+            .OrderBy(node => Math.Abs(node.Character - column))
+            .FirstOrDefault();
+        if (symbol is null && !string.IsNullOrWhiteSpace(word))
+            symbol = symbols
+                .Where(node => string.Equals(node.Label, word, StringComparison.Ordinal))
+                .OrderBy(node => Math.Abs(node.Line - line))
+                .FirstOrDefault();
+        if (symbol is null) return null;
+
+        _atlasView?.Select(symbol.Id);
+        UpdateAtlasSelectionText(symbol);
+        return symbol;
+    }
+
+    private async Task ExploreAtlasRelatedNodesAsync()
+    {
+        if (_atlasSelectedNode is not { } node) return;
+
+        switch (node.Kind)
+        {
+            case AtlasNodeKind.Symbol:
+                await ExploreAtlasReferencesAsync().ConfigureAwait(true);
+                break;
+            case AtlasNodeKind.File:
+                await ExploreAtlasDependenciesAsync(incoming: true).ConfigureAwait(true);
+                break;
+            default:
+                SetAtlasStatus("Folders hold their contents. Select a file or a symbol to explore relationships.");
+                break;
+        }
+    }
+
+    private static AtlasNode? AtlasRelationshipSourceNode(AtlasNode? node) =>
+        node is { Kind: AtlasNodeKind.File or AtlasNodeKind.Symbol } ? node : null;
+
+    private async Task ExploreAtlasReferencesAsync()
+    {
+        if (_atlasSelectedNode is not { Kind: AtlasNodeKind.Symbol } symbol)
+        {
+            SetAtlasStatus("Select a symbol to find its references.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(symbol.FullPath)) return;
+
+        var service = RelationshipService;
+        if (!service.CanFindReferences(symbol.FullPath))
+        {
+            SetAtlasStatus(DescribeAtlasReferenceCapability(symbol.FullPath));
+            return;
+        }
+
+        var key = $"refs|{symbol.Id}";
+        if (_atlasRelationshipExpansions.Contains(key))
+        {
+            SetAtlasStatus($"{symbol.Label} already shows its references. Expand a related symbol to go deeper.");
+            return;
+        }
+
+        var revision = BeginAtlasRelationshipRequest();
+        var cancellation = _atlasRelationshipCancellation!;
+        IsAtlasRelationshipBusy = true;
+        SetAtlasStatus($"Finding references to {symbol.Label}...");
+
+        try
+        {
+            var depth = _atlasRelationshipDepth;
+            var pending = new Queue<AtlasNode>();
+            pending.Enqueue(symbol);
+            var expansions = 0;
+            var created = 0;
+            var relationships = 0;
+            var status = AtlasQueryStatus.Empty;
+
+            while (pending.Count > 0 && expansions < AtlasRelationshipLimits.MaximumExpandedNodes)
+            {
+                var current = pending.Dequeue();
+                if (string.IsNullOrWhiteSpace(current.FullPath) || current.Kind != AtlasNodeKind.Symbol) continue;
+
+                var expansionKey = $"refs|{current.Id}";
+                if (_atlasRelationshipExpansions.Contains(expansionKey)) continue;
+
+                var result = await QueryAtlasReferencesCachedAsync(service, current, cancellation.Token).ConfigureAwait(true);
+                if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
+
+                if (result.Status is AtlasQueryStatus.Failed or AtlasQueryStatus.Unavailable or AtlasQueryStatus.Unsupported)
+                {
+                    status = result.Status;
+                    break;
+                }
+
+                _atlasRelationshipExpansions.Add(expansionKey);
+                status = result.Status;
+                if (result.Status != AtlasQueryStatus.Success) continue;
+
+                var plan = new AtlasRelationshipPlan();
+                foreach (var location in result.Locations)
+                {
+                    if (FileSystemPaths.Equals(location.FilePath, current.FullPath) &&
+                        location.Line == current.Line && location.Character == current.Character)
+                        continue;
+
+                    var container = await ResolveAtlasRelationshipContainerAsync(location.FilePath, location.Line, location.Character, cancellation.Token).ConfigureAwait(true);
+                    if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
+
+                    var related = EnsureAtlasRelationshipSymbol(plan, location, container, revision);
+                    if (related is null) continue;
+                    if (string.Equals(related.Id, current.Id, StringComparison.Ordinal)) continue;
+
+                    plan.AddRelationship(new AtlasRelationship(
+                        related.Id,
+                        current.Id,
+                        AtlasRelationKind.References,
+                        AtlasProvenance.LanguageServer,
+                        location.FilePath,
+                        location.Line,
+                        location.Character,
+                        current.FullPath,
+                        current.Line,
+                        current.Character,
+                        Revision: revision));
+
+                    if (!FileSystemPaths.Equals(location.FilePath, current.FullPath))
+                        plan.AddRelationship(new AtlasRelationship(
+                            AtlasIds.File(location.FilePath),
+                            AtlasIds.File(current.FullPath!),
+                            AtlasRelationKind.DependsOn,
+                            AtlasProvenance.LanguageServer,
+                            location.FilePath,
+                            location.Line,
+                            location.Character,
+                            current.FullPath,
+                            current.Line,
+                            current.Character,
+                            Revision: revision));
+
+                    if (depth > 1 && related.Kind == AtlasNodeKind.Symbol) pending.Enqueue(related);
+                    if (pending.Count > AtlasRelationshipLimits.MaximumExpandedNodes) break;
+                }
+
+                if (plan.CreatedNodeCount == 0 && plan.Relationships.Count == 0) continue;
+
+                var applied = ApplyAtlasRelationshipPlan(plan);
+                created += applied.CreatedNodes;
+                relationships += applied.Relationships;
+                expansions++;
+            }
+
+            if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
+            FinishAtlasRelationshipExpansion(relationships > 0 ? AtlasQueryStatus.Success : status, created, relationships, AtlasRelationKind.References);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Atlas reference exploration failed", ex);
+            if (IsAtlasRelationshipRequestCurrent(revision, cancellation))
+                SetAtlasStatus($"Atlas could not explore references: {ex.Message}");
+        }
+        finally
+        {
+            CompleteAtlasRelationshipRequest(revision);
+        }
+    }
+
+    private async Task ExploreAtlasCallsAsync(bool incoming)
+    {
+        if (_atlasSelectedNode is not { Kind: AtlasNodeKind.Symbol } symbol)
+        {
+            SetAtlasStatus("Select a function or method to explore its calls.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(symbol.FullPath)) return;
+
+        var service = RelationshipService;
+        if (!service.CanFindCalls(symbol.FullPath))
+        {
+            SetAtlasStatus(DescribeAtlasCallCapability(symbol.FullPath));
+            return;
+        }
+
+        var kindKey = incoming ? "callers" : "calls";
+        var key = $"{kindKey}|{symbol.Id}";
+        if (_atlasRelationshipExpansions.Contains(key))
+        {
+            SetAtlasStatus($"{symbol.Label} already shows its {(incoming ? "callers" : "calls")}.");
+            return;
+        }
+
+        var revision = BeginAtlasRelationshipRequest();
+        var cancellation = _atlasRelationshipCancellation!;
+        IsAtlasRelationshipBusy = true;
+        SetAtlasStatus(incoming ? $"Looking for callers of {symbol.Label}..." : $"Looking for methods {symbol.Label} calls...");
+
+        try
+        {
+            var result = await QueryAtlasCallsCachedAsync(service, symbol, incoming, cancellation.Token).ConfigureAwait(true);
+            if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
+
+            if (result.Status != AtlasQueryStatus.Success)
+            {
+                FinishAtlasRelationshipExpansion(result.Status, 0, 0, AtlasRelationKind.Calls);
+                return;
+            }
+
+            var plan = new AtlasRelationshipPlan();
+            foreach (var call in result.Items)
+            {
+                var location = new AtlasSymbolLocation(call.FilePath, call.Line, call.Character, call.Name, call.EndLine, call.EndCharacter, call.SymbolKind);
+                var otherNode = EnsureAtlasRelationshipSymbol(plan, location, null, revision);
+                if (otherNode is null) continue;
+
+                var sourceId = incoming ? otherNode.Id : symbol.Id;
+                var targetId = incoming ? symbol.Id : otherNode.Id;
+                plan.AddRelationship(new AtlasRelationship(
+                    sourceId,
+                    targetId,
+                    AtlasRelationKind.Calls,
+                    AtlasProvenance.LanguageServer,
+                    incoming ? call.FilePath : symbol.FullPath,
+                    incoming ? call.Line : symbol.Line,
+                    incoming ? call.Character : symbol.Character,
+                    incoming ? symbol.FullPath : call.FilePath,
+                    incoming ? symbol.Line : call.Line,
+                    incoming ? symbol.Character : call.Character,
+                    Revision: revision));
+
+                if (!string.IsNullOrWhiteSpace(symbol.FullPath) && !FileSystemPaths.Equals(call.FilePath, symbol.FullPath))
+                    plan.AddRelationship(new AtlasRelationship(
+                        incoming ? AtlasIds.File(call.FilePath) : AtlasIds.File(symbol.FullPath!),
+                        incoming ? AtlasIds.File(symbol.FullPath!) : AtlasIds.File(call.FilePath),
+                        AtlasRelationKind.DependsOn,
+                        AtlasProvenance.LanguageServer,
+                        call.FilePath,
+                        call.Line,
+                        call.Character,
+                        symbol.FullPath,
+                        symbol.Line,
+                        symbol.Character,
+                        Revision: revision));
+            }
+
+            var applied = ApplyAtlasRelationshipPlan(plan);
+            _atlasRelationshipExpansions.Add(key);
+            FinishAtlasRelationshipExpansion(
+                applied.Relationships > 0 ? AtlasQueryStatus.Success : AtlasQueryStatus.Empty,
+                applied.CreatedNodes,
+                applied.Relationships,
+                AtlasRelationKind.Calls);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Atlas call hierarchy exploration failed", ex);
+            if (IsAtlasRelationshipRequestCurrent(revision, cancellation))
+                SetAtlasStatus($"Atlas could not explore calls: {ex.Message}");
+        }
+        finally
+        {
+            CompleteAtlasRelationshipRequest(revision);
+        }
+    }
+
+    private async Task ExploreAtlasDependenciesAsync(bool incoming)
+    {
+        if (AtlasRelationshipSourceNode(_atlasSelectedNode) is not { } node) return;
+
+        var filePath = node.Kind == AtlasNodeKind.File
+            ? node.FullPath
+            : FindAtlasFileNode(node)?.FullPath;
+        if (string.IsNullOrWhiteSpace(filePath) || _atlasGraph is null) return;
+
+        var fileName = Path.GetFileName(filePath)!;
+        var key = incoming ? $"deps-in|{AtlasIds.File(filePath!)}" : $"deps-out|{AtlasIds.File(filePath!)}";
+        if (_atlasRelationshipExpansions.Contains(key))
+        {
+            SetAtlasStatus(incoming
+                ? $"{fileName} already shows the files that reference it."
+                : $"{fileName} already shows the files it depends on.");
+            return;
+        }
+
+        var revision = BeginAtlasRelationshipRequest();
+        var cancellation = _atlasRelationshipCancellation!;
+        IsAtlasRelationshipBusy = true;
+        SetAtlasStatus(incoming ? $"Finding files that reference {fileName}..." : $"Finding the files {fileName} depends on...");
+
+        try
+        {
+            var plan = new AtlasRelationshipPlan();
+            AtlasQueryStatus status;
+
+            if (incoming)
+                status = await CollectAtlasReferencingFilesAsync(plan, filePath!, revision, cancellation.Token).ConfigureAwait(true);
+            else
+                status = await CollectAtlasDependentFilesAsync(plan, filePath!, revision, cancellation.Token).ConfigureAwait(true);
+
+            if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
+
+            var applied = ApplyAtlasRelationshipPlan(plan);
+            if (status is AtlasQueryStatus.Success or AtlasQueryStatus.Empty) _atlasRelationshipExpansions.Add(key);
+            FinishAtlasRelationshipExpansion(
+                applied.Relationships > 0 ? AtlasQueryStatus.Success : status,
+                applied.CreatedNodes,
+                applied.Relationships,
+                AtlasRelationKind.DependsOn);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Atlas dependency exploration failed", ex);
+            if (IsAtlasRelationshipRequestCurrent(revision, cancellation))
+                SetAtlasStatus($"Atlas could not explore dependencies: {ex.Message}");
+        }
+        finally
+        {
+            CompleteAtlasRelationshipRequest(revision);
+        }
+    }
+
+    private async Task<AtlasQueryStatus> CollectAtlasReferencingFilesAsync(AtlasRelationshipPlan plan, string filePath, int revision, CancellationToken cancellationToken)
+    {
+        if (_atlasGraph is null) return AtlasQueryStatus.Unavailable;
+
+        var fileId = AtlasIds.File(filePath);
+        var symbols = _atlasGraph.GetChildren(fileId).Where(child => child.Kind == AtlasNodeKind.Symbol).ToList();
+        if (symbols.Count == 0 && _atlasGraph.TryGetNode(fileId, out var fileNode))
+        {
+            await LoadAtlasSymbolsAsync(fileNode, expandInGraph: false).ConfigureAwait(true);
+            if (revision != _atlasRelationshipRevision) return AtlasQueryStatus.Cancelled;
+            symbols = _atlasGraph.GetChildren(fileId).Where(child => child.Kind == AtlasNodeKind.Symbol).ToList();
+        }
+
+        if (symbols.Count == 0) return AtlasQueryStatus.Empty;
+        if (RelationshipService.CanFindReferences(filePath) == false) return AtlasQueryStatus.Unsupported;
+
+        var completed = false;
+        foreach (var symbol in symbols.Take(AtlasRelationshipLimits.MaximumDependencySymbols))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await QueryAtlasReferencesCachedAsync(RelationshipService, symbol, cancellationToken).ConfigureAwait(true);
+            if (result.Status is AtlasQueryStatus.Failed or AtlasQueryStatus.Unavailable or AtlasQueryStatus.Unsupported) continue;
+            completed = true;
+            if (result.Status != AtlasQueryStatus.Success) continue;
+
+            foreach (var location in result.Locations)
+            {
+                if (FileSystemPaths.Equals(location.FilePath, filePath)) continue;
+                if (string.IsNullOrWhiteSpace(location.FilePath)) continue;
+                if (!_atlasGraph.TryGetNode(AtlasIds.File(location.FilePath), out _)) continue;
+
+                var container = await ResolveAtlasRelationshipContainerAsync(location.FilePath, location.Line, location.Character, cancellationToken).ConfigureAwait(true);
+                var related = EnsureAtlasRelationshipSymbol(plan, location, container, revision);
+                if (related is null) continue;
+
+                plan.AddRelationship(new AtlasRelationship(
+                    related.Id,
+                    symbol.Id,
+                    AtlasRelationKind.References,
+                    AtlasProvenance.LanguageServer,
+                    location.FilePath,
+                    location.Line,
+                    location.Character,
+                    filePath,
+                    symbol.Line,
+                    symbol.Character,
+                    Revision: revision));
+
+                plan.AddRelationship(new AtlasRelationship(
+                    AtlasIds.File(location.FilePath),
+                    AtlasIds.File(filePath),
+                    AtlasRelationKind.DependsOn,
+                    AtlasProvenance.LanguageServer,
+                    location.FilePath,
+                    location.Line,
+                    location.Character,
+                    filePath,
+                    symbol.Line,
+                    symbol.Character,
+                    Revision: revision));
+            }
+        }
+
+        if (plan.Relationships.Count > 0) return AtlasQueryStatus.Success;
+        return completed ? AtlasQueryStatus.Empty : AtlasQueryStatus.Failed;
+    }
+
+    private async Task<AtlasQueryStatus> CollectAtlasDependentFilesAsync(AtlasRelationshipPlan plan, string filePath, int revision, CancellationToken cancellationToken)
+    {
+        if (_atlasGraph is null) return AtlasQueryStatus.Unavailable;
+        if (!LspEnabled) return AtlasQueryStatus.Unavailable;
+        if (GetLspClientForFile(filePath, DefinitionCapability) is null) return AtlasQueryStatus.Unavailable;
+        if (!File.Exists(filePath)) return AtlasQueryStatus.Failed;
+        if (new FileInfo(filePath).Length > MaximumAtlasDependencyFileLength) return AtlasQueryStatus.Unsupported;
+
+        string text;
+        try
+        {
+            text = await File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas could not read '{filePath}' for dependencies", ex);
+            return AtlasQueryStatus.Failed;
+        }
+
+        var candidates = CollectAtlasCandidateDeclarations();
+        var matches = await Task.Run(
+            () => AtlasSourceScan.FindIdentifiers(text, candidates, AtlasRelationshipLimits.MaximumIdentifiersPerFile),
+            cancellationToken).ConfigureAwait(true);
+        if (matches.Count == 0) return AtlasQueryStatus.Empty;
+
+        var positions = new List<(int Line, int Character, AtlasResolvedLocation Target)>();
+        var encoding = GetLspClientForFile(filePath, DefinitionCapability)?.PositionEncoding ?? "utf-16";
+        foreach (var match in matches)
+        {
+            var (line, character) = LspPath.OffsetToLspPosition(text, match.Offset, encoding);
+            positions.Add((line, character, match.Declaration));
+        }
+
+        var definitions = await QueryAtlasDefinitionsAsync(filePath, positions.Select(position => (position.Line, position.Character)).ToList(), cancellationToken).ConfigureAwait(true);
+        if (revision != _atlasRelationshipRevision) return AtlasQueryStatus.Cancelled;
+        if (definitions is null) return AtlasQueryStatus.Failed;
+
+        foreach (var (line, character, definition) in definitions)
+        {
+            if (string.IsNullOrWhiteSpace(definition.FilePath)) continue;
+            if (FileSystemPaths.Equals(definition.FilePath, filePath)) continue;
+            if (!_atlasGraph.TryGetNode(AtlasIds.File(definition.FilePath), out _)) continue;
+
+            plan.AddRelationship(new AtlasRelationship(
+                AtlasIds.File(filePath),
+                AtlasIds.File(definition.FilePath),
+                AtlasRelationKind.DependsOn,
+                AtlasProvenance.LanguageServer,
+                filePath,
+                line,
+                character,
+                definition.FilePath,
+                definition.Line,
+                definition.Character,
+                Revision: revision));
+        }
+
+        return plan.Relationships.Count > 0 ? AtlasQueryStatus.Success : AtlasQueryStatus.Empty;
+    }
+
+    private IReadOnlyList<AtlasDeclarationCandidate> CollectAtlasCandidateDeclarations()
+    {
+        var candidates = new List<AtlasDeclarationCandidate>();
+        if (_atlasGraph is null) return candidates;
+
+        foreach (var node in _atlasGraph.Nodes.Values)
+        {
+            if (node.Kind != AtlasNodeKind.Symbol) continue;
+            if (string.IsNullOrWhiteSpace(node.FullPath)) continue;
+            if (node.Label.Length < 3) continue;
+            candidates.Add(new AtlasDeclarationCandidate(
+                node.Label,
+                new AtlasResolvedLocation(
+                    node.FullPath!,
+                    node.Line,
+                    node.Character,
+                    node.Label,
+                    node.SymbolKind,
+                    node.EndLine,
+                    node.EndCharacter,
+                    node.Provenance)));
+            if (candidates.Count >= 4000) break;
+        }
+
+        return candidates;
+    }
+
+    private AtlasNode? EnsureAtlasRelationshipSymbol(
+        AtlasRelationshipPlan plan,
+        AtlasSymbolLocation location,
+        AtlasParsedSymbol? container,
+        int revision)
+    {
+        if (_atlasGraph is null) return null;
+        if (!_atlasGraph.TryGetNode(AtlasIds.File(location.FilePath), out var fileNode)) return null;
+
+        if (location.Name is null || string.IsNullOrWhiteSpace(location.Name))
+            return fileNode;
+
+        if (container is null)
+            return plan.ResolveSymbol(
+                _atlasGraph,
+                location.FilePath,
+                location.Line,
+                location.Character,
+                location.Name!,
+                location.SymbolKind,
+                location.EndLine,
+                location.EndCharacter,
+                AtlasProvenance.LanguageServer);
+
+        return plan.ResolveSymbol(
+            _atlasGraph,
+            location.FilePath,
+            container.Range.StartLine,
+            container.Range.StartCharacter,
+            container.Name,
+            container.Kind,
+            container.Range.EndLine,
+            container.Range.EndCharacter,
+            AtlasProvenance.LanguageServer);
+    }
+
+    private async Task<AtlasParsedSymbol?> ResolveAtlasRelationshipContainerAsync(string filePath, int line, int character, CancellationToken cancellationToken)
+    {
+        var symbols = await GetAtlasRelationshipSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
+        return AtlasSymbolLocator.FindContaining(symbols, line, character);
+    }
+
+    private async Task<IReadOnlyList<AtlasParsedSymbol>?> GetAtlasRelationshipSymbolsAsync(string filePath, CancellationToken cancellationToken)
+    {
+        if (_atlasRelationshipSymbols.TryGetValue(filePath, out var cached) &&
+            DateTime.UtcNow - cached.StoredUtc < AtlasRelationshipSymbolCacheLifetime)
+            return cached.Symbols;
+
+        var result = await FetchAtlasSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
+        var symbols = result.Symbols;
+        if (_atlasRelationshipSymbols.Count >= MaximumAtlasDocumentSymbolCache)
+            _atlasRelationshipSymbols.Clear();
+        _atlasRelationshipSymbols[filePath] = (DateTime.UtcNow, symbols);
+        return symbols;
+    }
+
+    private (int CreatedNodes, int Relationships) ApplyAtlasRelationshipPlan(AtlasRelationshipPlan plan)
+    {
+        if (_atlasGraph is null || _atlasView is null) return (0, 0);
+
+        var before = _atlasGraph.RelationshipCount;
+        plan.Apply(_atlasGraph);
+        foreach (var id in plan.CreatedNodeIds)
+            _atlasRelationshipNodes.Add(id);
+        foreach (var id in plan.ExpandIds)
+            _atlasExpanded.Add(id);
+
+        if (plan.CreatedNodeIds.Count == 0 && _atlasGraph.RelationshipCount == before)
+            return (0, 0);
+
+        _atlasView.SetExpanded(_atlasExpanded);
+        _atlasView.RefreshLayout();
+        UpdateAtlasOverview();
+        RefreshAtlasRelationshipRows();
+        OnPropertyChanged(nameof(HasAtlasRelationships));
+        return (plan.CreatedNodeIds.Count, Math.Max(0, _atlasGraph.RelationshipCount - before));
+    }
+
+    private void FinishAtlasRelationshipExpansion(AtlasQueryStatus status, int createdNodes, int relationships, AtlasRelationKind kind)
+    {
+        var label = AtlasRelationKinds.Title(kind);
+        var note = kind == AtlasRelationKind.DependsOn
+            ? " Atlas checks only the symbols already in the map, so the list can be incomplete."
+            : string.Empty;
+        switch (status)
+        {
+            case AtlasQueryStatus.Success when relationships > 0:
+                SetAtlasStatus(createdNodes == 0
+                    ? $"{relationships} {(relationships == 1 ? "connection" : "connections")} added from {label}.{note}"
+                    : $"{relationships} {(relationships == 1 ? "connection" : "connections")} and {createdNodes} related {(createdNodes == 1 ? "node" : "nodes")} added.{note}");
+                break;
+            case AtlasQueryStatus.Success:
+            case AtlasQueryStatus.Empty:
+                SetAtlasStatus($"No {label} were reported for this node.");
+                break;
+            case AtlasQueryStatus.Unsupported:
+                SetAtlasStatus($"Atlas could not explore {label}: the active language server does not support this request for the file type.");
+                break;
+            case AtlasQueryStatus.Unavailable:
+                SetAtlasStatus($"Atlas could not explore {label}: no language server is available for this file.");
+                break;
+            case AtlasQueryStatus.Failed:
+                SetAtlasStatus($"Atlas could not explore {label}: the language server request did not complete. Try again after the file is saved.");
+                break;
+            default:
+                break;
+        }
+
+        RefreshAtlasRelationshipRows();
+    }
+
+    private string DescribeAtlasReferenceCapability(string filePath)
+    {
+        if (!LspEnabled) return "Atlas needs language services for references. Turn them on in Settings, Language Servers.";
+        if (GetLspClientForFile(filePath, AtlasRelationshipService.ReferencesCapability) is null)
+            return $"{Path.GetFileName(filePath)} has no language server that supports references.";
+        return "The active language server does not support references for this file type. The structural map still works.";
+    }
+
+    private string DescribeAtlasCallCapability(string filePath)
+    {
+        if (!LspEnabled) return "Atlas needs language services for call hierarchy. Turn them on in Settings, Language Servers.";
+        if (GetLspClientForFile(filePath, AtlasRelationshipService.CallHierarchyCapability) is null)
+            return $"{Path.GetFileName(filePath)} has no language server that supports call hierarchy.";
+        return "The active language server does not support call hierarchy for this file type. The structural map still works.";
+    }
+
+    private int BeginAtlasRelationshipRequest()
+    {
+        _atlasRelationshipCancellation?.Cancel();
+        _atlasRelationshipCancellation?.Dispose();
+        _atlasRelationshipCancellation = new CancellationTokenSource();
+        _atlasRelationshipRevision++;
+        return _atlasRelationshipRevision;
+    }
+
+    private bool IsAtlasRelationshipRequestCurrent(int revision, CancellationTokenSource cancellation) =>
+        revision == _atlasRelationshipRevision && !cancellation.IsCancellationRequested && _atlasGraph is not null;
+
+    private void CompleteAtlasRelationshipRequest(int revision)
+    {
+        if (revision != _atlasRelationshipRevision) return;
+        IsAtlasRelationshipBusy = false;
+        RefreshAtlasRelationshipRows();
+    }
+
+    private async Task<AtlasReferencesResult> QueryAtlasReferencesCachedAsync(AtlasRelationshipService service, AtlasNode symbol, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(symbol.FullPath)) return AtlasReferencesResult.Failed("the symbol has no file");
+
+        var key = $"refs|{symbol.FullPath}|{symbol.Line}|{symbol.Character}";
+        if (_atlasReferenceResults.TryGet(key, out var cached)) return cached;
+
+        var result = await service.FindReferencesAsync(symbol.FullPath!, symbol.Line, symbol.Character, includeDeclaration: false, cancellationToken).ConfigureAwait(false);
+        if (result.Status == AtlasQueryStatus.Success || result.Status == AtlasQueryStatus.Empty)
+            _atlasReferenceResults.Set(key, result, symbol.FullPath);
+        return result;
+    }
+
+    private async Task<AtlasCallResult> QueryAtlasCallsCachedAsync(AtlasRelationshipService service, AtlasNode symbol, bool incoming, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(symbol.FullPath)) return new AtlasCallResult(AtlasQueryStatus.Failed, [], "the symbol has no file");
+
+        var key = $"{(incoming ? "callers" : "calls")}|{symbol.FullPath}|{symbol.Line}|{symbol.Character}";
+        if (_atlasCallResults.TryGet(key, out var cached)) return cached;
+
+        var result = incoming
+            ? await service.FindCallersAsync(symbol.FullPath!, symbol.Line, symbol.Character, cancellationToken).ConfigureAwait(false)
+            : await service.FindCallsAsync(symbol.FullPath!, symbol.Line, symbol.Character, incoming: false, cancellationToken).ConfigureAwait(false);
+        if (result.Status == AtlasQueryStatus.Success || result.Status == AtlasQueryStatus.Empty)
+            _atlasCallResults.Set(key, result, symbol.FullPath);
+        return result;
+    }
+
+    private AtlasNode? FindAtlasFileNode(AtlasNode node)
+    {
+        if (_atlasGraph is null) return null;
+        if (node.Kind == AtlasNodeKind.File) return node;
+
+        var current = node;
+        for (var guard = 0; guard < 32; guard++)
+        {
+            if (current.Kind == AtlasNodeKind.File) return current;
+            if (string.IsNullOrEmpty(current.ParentId)) return null;
+            if (!_atlasGraph.TryGetNode(current.ParentId, out var parent)) return null;
+            current = parent;
+        }
+
+        return null;
+    }
+
+    private void AtlasRelationshipRow_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<AtlasRelationshipRow>(sender) is not { } row) return;
+        if (_atlasGraph is null || !_atlasGraph.TryGetNode(row.NodeId, out var node)) return;
+
+        _atlasView?.Select(node.Id);
+        _atlasView?.CenterOn(node.Id);
+        UpdateAtlasSelectionText(node);
+        if (node.Kind == AtlasNodeKind.Symbol)
+            NavigateToAtlasSymbol(node);
+        else if (node.Kind == AtlasNodeKind.File)
+            NavigateToAtlasFile(node);
+    }
+
+    private void AtlasRelationshipRowContextShowInAtlas_OnClick(object? sender, RoutedEventArgs e) => AtlasRelationshipRow_OnClick(sender, e);
+
+    private void ReturnToAtlasProjectMap()
+    {
+        if (_atlasGraph is null || _atlasView is null) return;
+
+        _atlasRelationshipRevision++;
+        _atlasRelationshipCancellation?.Cancel();
+        IsAtlasRelationshipBusy = false;
+
+        foreach (var id in _atlasRelationshipNodes.ToArray())
+            if (_atlasGraph.TryGetNode(id, out var node) && node.Kind == AtlasNodeKind.Symbol)
+                _atlasGraph.RemoveSubtree(id);
+
+        _atlasGraph.RemoveAllRelationships();
+        _atlasRelationshipNodes.Clear();
+        _atlasRelationshipExpansions.Clear();
+        _atlasReferenceResults.Clear();
+        _atlasCallResults.Clear();
+        _atlasRelationshipSymbols.Clear();
+
+        var rootId = _atlasProjectRoot is null ? null : AtlasIds.Directory(_atlasProjectRoot);
+        CollapseAtlasMap();
+        if (rootId is not null)
+        {
+            _atlasView.Select(rootId);
+            _atlasView.FitToView();
+        }
+
+        UpdateAtlasOverview();
+        RefreshAtlasRelationshipRows();
+        OnPropertyChanged(nameof(HasAtlasRelationships));
+        SetAtlasStatus("Returned to the project map. Structural nodes are unchanged.");
+    }
+
+    private void AtlasToggleReferencesButton_OnClick(object? sender, RoutedEventArgs e) => IsAtlasReferencesVisible = !IsAtlasReferencesVisible;
+
+    private void AtlasToggleCallsButton_OnClick(object? sender, RoutedEventArgs e) => IsAtlasCallsVisible = !IsAtlasCallsVisible;
+
+    private void AtlasToggleDependenciesButton_OnClick(object? sender, RoutedEventArgs e) => IsAtlasDependenciesVisible = !IsAtlasDependenciesVisible;
+
+    private void FocusAtlasSelectedNode()
+    {
+        if (_atlasSelectedNode is not { } node)
+        {
+            SetAtlasStatus("Select a node to focus the map on it.");
+            return;
+        }
+
+        _atlasView?.FocusOn(node.Id);
+        SetAtlasStatus($"Focused the map on {node.Label}.");
+    }
+
+    private bool HasAtlasReferenceAnalysis(AtlasNode? node) =>
+        node is { Kind: AtlasNodeKind.Symbol, FullPath: { Length: > 0 } path } && RelationshipService.CanFindReferences(path);
+
+    private bool HasAtlasCallAnalysis(AtlasNode? node) =>
+        node is { Kind: AtlasNodeKind.Symbol, FullPath: { Length: > 0 } path } && RelationshipService.CanFindCalls(path);
+
+    private bool HasAtlasRelationshipAnalysis(AtlasNode? node)
+    {
+        if (node is not { FullPath: { Length: > 0 } path }) return false;
+        return LspEnabled &&
+               (GetLspClientForFile(path, AtlasRelationshipService.ReferencesCapability) is not null ||
+                GetLspClientForFile(path, DefinitionCapability) is not null);
+    }
+
+    private bool HasAtlasDependencyAnalysis(AtlasNode? node, bool incoming)
+    {
+        if (node is not { FullPath: { Length: > 0 } path }) return false;
+        var capability = incoming ? AtlasRelationshipService.ReferencesCapability : DefinitionCapability;
+        return LspEnabled && GetLspClientForFile(path, capability) is not null;
+    }
+
+    private bool? AtlasCaretMethodMatch(string path)
+    {
+        if (_atlasGraph is null || !_atlasGraph.TryGetNode(AtlasIds.File(path), out var fileNode)) return null;
+        var symbols = _atlasGraph.GetChildren(fileNode.Id)
+            .Where(node => node.Kind == AtlasNodeKind.Symbol)
+            .ToList();
+        if (symbols.Count == 0) return null;
+
+        var line = Math.Max(0, (EditorTextBox?.TextArea?.Caret.Line ?? 1) - 1);
+        var column = Math.Max(0, (EditorTextBox?.TextArea?.Caret.Column ?? 1) - 1);
+        var word = GetLanguageWordAtCaret();
+        var symbol = symbols
+            .Where(node => node.Line == line)
+            .OrderBy(node => Math.Abs(node.Character - column))
+            .FirstOrDefault();
+        if (symbol is null && !string.IsNullOrWhiteSpace(word))
+            symbol = symbols.FirstOrDefault(node => string.Equals(node.Label, word, StringComparison.Ordinal));
+        return symbol is null ? null : AtlasSymbolKinds.IsCallable(symbol.SymbolKind);
+    }
+
+    private bool AtlasPathHasReferenceAnalysis(string? path) =>
+        LspEnabled && !string.IsNullOrWhiteSpace(path) && RelationshipService.CanFindReferences(path);
+
+    private bool AtlasPathHasCallAnalysis(string? path) =>
+        LspEnabled && !string.IsNullOrWhiteSpace(path) && RelationshipService.CanFindCalls(path);
+
+    private bool AtlasPathHasDependencyAnalysis(string? path, bool incoming)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var capability = incoming ? AtlasRelationshipService.ReferencesCapability : DefinitionCapability;
+        return LspEnabled && GetLspClientForFile(path, capability) is not null;
+    }
+
+    private bool AtlasPathHasRelationshipAnalysis(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        return LspEnabled &&
+               (GetLspClientForFile(path, AtlasRelationshipService.ReferencesCapability) is not null ||
+                GetLspClientForFile(path, DefinitionCapability) is not null);
+    }
+
+    private async Task<AtlasReferencesResult> QueryAtlasLocationsAsync(
+        string filePath,
+        int line,
+        int character,
+        bool includeDeclaration,
+        string method,
+        CancellationToken cancellationToken)
+    {
+        var client = GetLspClientForFile(filePath, method);
+        if (client is null) return AtlasReferencesResult.Unsupported(AtlasRelationshipText.ReferencesUnsupported);
+
+        var wasOpen = IsLspDocumentOpen(filePath);
+        try
+        {
+            if (!wasOpen)
+            {
+                var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
+                if (text is null) return AtlasReferencesResult.Failed("the file could not be read");
+                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+            }
+
+            var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["textDocument"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["uri"] = FilePathToUri(filePath) },
+                ["position"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["line"] = Math.Max(0, line), ["character"] = Math.Max(0, character) }
+            };
+
+            if (string.Equals(method, "textDocument/references", StringComparison.Ordinal))
+                parameters["context"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["includeDeclaration"] = includeDeclaration };
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(AtlasRelationshipRequestTimeout);
+            var response = await client.SendRequestAsync(method, parameters, timeout.Token).ConfigureAwait(false);
+            if (response is null || response.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                return AtlasReferencesResult.Empty;
+
+            var locations = AtlasRelationshipParsing.ParseLocations(response.Value);
+            return locations.Count == 0
+                ? AtlasReferencesResult.Empty
+                : new AtlasReferencesResult(AtlasQueryStatus.Success, locations);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas '{method}' request failed for '{filePath}'", ex);
+            return AtlasReferencesResult.Failed(AtlasRelationshipText.RequestFailed);
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                try { await LspNotifyDidCloseAsync(filePath).ConfigureAwait(false); }
+                catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
+            }
+        }
+    }
+
+    private async Task<AtlasCallResult> QueryAtlasPrepareCallHierarchyAsync(string filePath, int line, int character, CancellationToken cancellationToken)
+    {
+        var client = GetLspClientForFile(filePath, AtlasRelationshipService.CallHierarchyCapability);
+        if (client is null) return new AtlasCallResult(AtlasQueryStatus.Unsupported, [], AtlasRelationshipText.CallsUnsupported);
+
+        var wasOpen = IsLspDocumentOpen(filePath);
+        try
+        {
+            if (!wasOpen)
+            {
+                var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
+                if (text is null) return new AtlasCallResult(AtlasQueryStatus.Failed, [], "the file could not be read");
+                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+            }
+
+            var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["textDocument"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["uri"] = FilePathToUri(filePath) },
+                ["position"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["line"] = Math.Max(0, line), ["character"] = Math.Max(0, character) }
+            };
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(AtlasRelationshipRequestTimeout);
+            var response = await client.SendRequestAsync("textDocument/prepareCallHierarchy", parameters, timeout.Token).ConfigureAwait(false);
+            if (response is null || response.Value.ValueKind is not JsonValueKind.Array)
+                return new AtlasCallResult(AtlasQueryStatus.Empty, []);
+
+            var items = AtlasRelationshipParsing.ParseCallItems(response.Value, incoming: false);
+            return items.Count == 0 ? new AtlasCallResult(AtlasQueryStatus.Empty, []) : new AtlasCallResult(AtlasQueryStatus.Success, items);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas call hierarchy prepare failed for '{filePath}'", ex);
+            return new AtlasCallResult(AtlasQueryStatus.Failed, [], AtlasRelationshipText.RequestFailed);
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                try { await LspNotifyDidCloseAsync(filePath).ConfigureAwait(false); }
+                catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
+            }
+        }
+    }
+
+    private async Task<AtlasCallResult> QueryAtlasCallHierarchyAsync(AtlasCallItem item, bool incoming, CancellationToken cancellationToken)
+    {
+        var method = incoming ? "callHierarchy/incomingCalls" : "callHierarchy/outgoingCalls";
+        var client = GetLspClientForFile(item.FilePath, method);
+        if (client is null) return new AtlasCallResult(AtlasQueryStatus.Unsupported, [], AtlasRelationshipText.CallsUnsupported);
+
+        var wasOpen = IsLspDocumentOpen(item.FilePath);
+        try
+        {
+            if (!wasOpen)
+            {
+                var text = await GetLspTargetTextAsync(item.FilePath, cancellationToken).ConfigureAwait(false);
+                if (text is null) return new AtlasCallResult(AtlasQueryStatus.Failed, [], "the file could not be read");
+                await LspNotifyDidOpenAsync(item.FilePath, text).ConfigureAwait(false);
+            }
+
+            var parameters = new Dictionary<string, object?>(StringComparer.Ordinal) { ["item"] = item.Raw };
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(AtlasRelationshipRequestTimeout);
+            var response = await client.SendRequestAsync(method, parameters, timeout.Token).ConfigureAwait(false);
+            if (response is null || response.Value.ValueKind is not JsonValueKind.Array)
+                return new AtlasCallResult(AtlasQueryStatus.Empty, []);
+
+            var items = AtlasRelationshipParsing.ParseCallItems(response.Value, incoming);
+            return items.Count == 0 ? new AtlasCallResult(AtlasQueryStatus.Empty, []) : new AtlasCallResult(AtlasQueryStatus.Success, items);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas '{method}' request failed for '{item.FilePath}'", ex);
+            return new AtlasCallResult(AtlasQueryStatus.Failed, [], AtlasRelationshipText.RequestFailed);
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                try { await LspNotifyDidCloseAsync(item.FilePath).ConfigureAwait(false); }
+                catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<(int Line, int Character, AtlasResolvedLocation Target)>?> QueryAtlasDefinitionsAsync(
+        string filePath,
+        IReadOnlyList<(int Line, int Character)> positions,
+        CancellationToken cancellationToken)
+    {
+        var client = GetLspClientForFile(filePath, "textDocument/definition");
+        if (client is null || positions.Count == 0) return null;
+
+        var wasOpen = IsLspDocumentOpen(filePath);
+        var results = new List<(int Line, int Character, AtlasResolvedLocation Target)>();
+        try
+        {
+            if (!wasOpen)
+            {
+                var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
+                if (text is null) return null;
+                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+            }
+
+            var failures = 0;
+            foreach (var (line, character) in positions)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["textDocument"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["uri"] = FilePathToUri(filePath) },
+                        ["position"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["line"] = Math.Max(0, line), ["character"] = Math.Max(0, character) }
+                    };
+
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(6));
+                    var response = await client.SendRequestAsync("textDocument/definition", parameters, timeout.Token).ConfigureAwait(false);
+                    if (response is null || response.Value.ValueKind is JsonValueKind.Null)
+                        continue;
+
+                    var locations = AtlasRelationshipParsing.ParseLocations(response.Value);
+                    if (locations.Count == 0) continue;
+
+                    var location = locations[0];
+                    results.Add((line, character, new AtlasResolvedLocation(
+                        location.FilePath,
+                        location.Line,
+                        location.Character,
+                        Path.GetFileNameWithoutExtension(location.FilePath),
+                        0,
+                        location.EndLine,
+                        location.EndCharacter,
+                        AtlasProvenance.LanguageServer)));
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    KodoDiagnostics.LogDebug($"Atlas definition request failed for '{filePath}'", ex);
+                    if (++failures >= 3) return results;
+                }
+            }
+
+            return results;
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                try { await LspNotifyDidCloseAsync(filePath).ConfigureAwait(false); }
+                catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
+            }
+        }
+    }
+
+    private sealed class AtlasRelationshipHost(MainWindow window) : IAtlasRelationshipHost
+    {
+        public bool AnalysisAvailable => window.LspEnabled;
+
+        public bool Supports(string capability, string filePath) =>
+            window.GetLspClientForFile(filePath, capability) is { IsInitialized: true };
+
+        public Task<AtlasReferencesResult> FindReferencesAsync(string filePath, int line, int character, bool includeDeclaration, CancellationToken cancellationToken) =>
+            window.QueryAtlasLocationsAsync(filePath, line, character, includeDeclaration, "textDocument/references", cancellationToken);
+
+        public Task<AtlasReferencesResult> FindDefinitionAsync(string filePath, int line, int character, CancellationToken cancellationToken) =>
+            window.QueryAtlasLocationsAsync(filePath, line, character, includeDeclaration: false, "textDocument/definition", cancellationToken);
+
+        public Task<AtlasCallResult> PrepareCallHierarchyAsync(string filePath, int line, int character, CancellationToken cancellationToken) =>
+            window.QueryAtlasPrepareCallHierarchyAsync(filePath, line, character, cancellationToken);
+
+        public Task<AtlasCallResult> IncomingCallsAsync(AtlasCallItem item, CancellationToken cancellationToken) =>
+            window.QueryAtlasCallHierarchyAsync(item, incoming: true, cancellationToken);
+
+        public Task<AtlasCallResult> OutgoingCallsAsync(AtlasCallItem item, CancellationToken cancellationToken) =>
+            window.QueryAtlasCallHierarchyAsync(item, incoming: false, cancellationToken);
+    }
+}

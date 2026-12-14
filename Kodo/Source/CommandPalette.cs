@@ -1997,6 +1997,17 @@ public partial class MainWindow
             new("Atlas: Collapse Map", "Navigation", "", () => { CollapseAtlasMap(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph fold fold all", Id: "cmd.atlas-collapse"),
             new("Atlas: Expand Map", "Navigation", "", () => { ExpandAtlasMap(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph unfold expand all", Id: "cmd.atlas-expand"),
             new("Atlas: Reveal Active Folder", "Navigation", "", () => RevealAtlasActiveFolderAsync(), () => IsFolderOpen && ActiveEditorTab is { IsUntitled: false }, Keywords: "project map graph locate show directory folder", Id: "cmd.atlas-reveal-active-folder"),
+            new("Atlas: Find References", "Navigation", "", () => { _ = ExploreAtlasReferencesAsync(); return Task.CompletedTask; }, () => IsFolderOpen && HasAtlasReferenceAnalysis(_atlasSelectedNode), Keywords: "project map graph references usages callers relationships", Id: "cmd.atlas-find-references"),
+            new("Atlas: Show Callers", "Navigation", "", () => { _ = ExploreAtlasCallsAsync(incoming: true); return Task.CompletedTask; }, () => IsFolderOpen && HasAtlasCallAnalysis(_atlasSelectedNode), Keywords: "project map graph call hierarchy incoming callers relationships", Id: "cmd.atlas-show-callers"),
+            new("Atlas: Show Called Methods", "Navigation", "", () => { _ = ExploreAtlasCallsAsync(incoming: false); return Task.CompletedTask; }, () => IsFolderOpen && HasAtlasCallAnalysis(_atlasSelectedNode), Keywords: "project map graph call hierarchy outgoing calls relationships", Id: "cmd.atlas-show-called-methods"),
+            new("Atlas: Explore Dependencies", "Navigation", "", () => { _ = ExploreAtlasDependenciesAsync(incoming: false); return Task.CompletedTask; }, () => IsFolderOpen && HasAtlasDependencyAnalysis(_atlasSelectedNode, incoming: false), Keywords: "project map graph dependencies imports files relationships", Id: "cmd.atlas-explore-dependencies"),
+            new("Atlas: Explore Referencing Files", "Navigation", "", () => { _ = ExploreAtlasDependenciesAsync(incoming: true); return Task.CompletedTask; }, () => IsFolderOpen && HasAtlasDependencyAnalysis(_atlasSelectedNode, incoming: true), Keywords: "project map graph dependants referencing files relationships", Id: "cmd.atlas-explore-referencing-files"),
+            new("Atlas: Expand Related Nodes", "Navigation", "", () => { _ = ExploreAtlasRelatedNodesAsync(); return Task.CompletedTask; }, () => IsFolderOpen && HasAtlasRelationshipAnalysis(_atlasSelectedNode), Keywords: "project map graph expand related relationships", Id: "cmd.atlas-expand-related"),
+            new("Atlas: Focus Selected Node", "Navigation", "", () => { FocusAtlasSelectedNode(); return Task.CompletedTask; }, () => IsFolderOpen && IsAtlasSelectionVisible, Keywords: "project map graph focus zoom selection", Id: "cmd.atlas-focus-selected"),
+            new("Atlas: Return to Project Map", "Navigation", "", () => { ReturnToAtlasProjectMap(); return Task.CompletedTask; }, () => IsFolderOpen && HasAtlasRelationships, Keywords: "project map graph reset relationships clear", Id: "cmd.atlas-return-to-map"),
+            new("Atlas: Toggle References", "Navigation", "", () => { IsAtlasReferencesVisible = !IsAtlasReferencesVisible; return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph filter references relationships", Id: "cmd.atlas-toggle-references"),
+            new("Atlas: Toggle Calls", "Navigation", "", () => { IsAtlasCallsVisible = !IsAtlasCallsVisible; return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph filter calls relationships", Id: "cmd.atlas-toggle-calls"),
+            new("Atlas: Toggle File Dependencies", "Navigation", "", () => { IsAtlasDependenciesVisible = !IsAtlasDependenciesVisible; return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph filter dependencies relationships", Id: "cmd.atlas-toggle-dependencies"),
             new("Atlas: Fit Map in View", "Navigation", "", () => { FitAtlasMap(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph zoom show all", Id: "cmd.atlas-fit-map"),
             new("Atlas: Zoom In", "Navigation", "", () => { _atlasView?.ZoomIn(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph closer bigger", Id: "cmd.atlas-zoom-in"),
             new("Atlas: Zoom Out", "Navigation", "", () => { _atlasView?.ZoomOut(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph farther smaller", Id: "cmd.atlas-zoom-out"),
@@ -3254,6 +3265,8 @@ public partial class MainWindow
             DismissCommandPalette(restoreFocus: false);
             ReleasePaletteFocus();
             await command.Execute();
+            if (QuickActionIdentity.ActionsForInteraction(command.Id).Count > 0)
+                RecordPassiveAction(command.Id);
             if (command.Confirm is { } confirm)
             {
                 var confirmation = confirm();

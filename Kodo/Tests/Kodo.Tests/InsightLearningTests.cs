@@ -1,9 +1,9 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo.Insight;
+using Kodo.Models;
 using System;
 using System.IO;
 using System.Linq;
-using Kodo.Insight;
-using Kodo.Models;
 using Xunit;
 
 namespace Kodo.Tests;
@@ -442,5 +442,179 @@ public sealed class InsightLearningStoreTests
         nested.Save();
 
         Assert.True(File.Exists(nested.FilePath));
+    }
+
+    [Fact]
+    public void PassiveRecording_IsWeakerThanExplicitSelection()
+    {
+        using var temp = new TempDirectory();
+        var passive = CreateStore(temp);
+        passive.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true, TimeSpan.Zero);
+        var passiveAdjustment = passive.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        var explicitStore = new InsightLearningStore(temp.Combine("explicit.json"));
+        explicitStore.RecordQuickActionSelection("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true);
+        var explicitAdjustment = explicitStore.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        Assert.True(passiveAdjustment > 0);
+        Assert.True(passiveAdjustment < explicitAdjustment);
+    }
+
+    [Fact]
+    public void PassiveRecording_GrowsWithRepeatedBehavior()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+
+        store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true, TimeSpan.Zero);
+        var once = store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        for (var i = 0; i < 9; i++)
+            store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true, TimeSpan.Zero);
+        var repeated = store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        Assert.True(repeated > once);
+        Assert.True(repeated <= InsightLearningStore.MaximumQuickActionAdjustment);
+    }
+
+    [Fact]
+    public void PassiveRecording_IsIgnoredWhenLearningDisabled()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+
+        store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: false, TimeSpan.Zero);
+
+        Assert.False(store.HasQuickActionData);
+        Assert.Equal(0, store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now));
+    }
+
+    [Fact]
+    public void PassivePreferences_SurviveSaveAndLoad()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        store.RecordQuickActionPassive("AtlasExploreDependencies", "editor|.cs", Now, learningEnabled: true, TimeSpan.Zero);
+        store.Save();
+
+        var loaded = InsightLearningStore.Load(store.FilePath);
+
+        Assert.True(loaded.HasQuickActionData);
+        Assert.True(loaded.GetQuickActionAdjustment("AtlasExploreDependencies", "editor|.cs", Now) > 0);
+        var preference = Assert.Single(loaded.GetQuickActionPreferences(Now));
+        Assert.True(preference.Strength > 0);
+    }
+
+    [Fact]
+    public void PassiveLearning_CanChangeRanking()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        QuickActionItem[] actions = [Action("AtlasShowCallers", 70), Action("Stable", 72)];
+
+        for (var i = 0; i < 5; i++)
+            store.RecordQuickActionPassive("AtlasShowCallers", "editor", Now, learningEnabled: true, TimeSpan.Zero);
+
+        var ranked = store.RankQuickActions(actions, learningEnabled: true, Now);
+
+        Assert.Equal("AtlasShowCallers", ranked[0].Id);
+    }
+
+    [Fact]
+    public void PassiveLearning_KeepsOtherActionsUnchanged()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+
+        store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true, TimeSpan.Zero);
+
+        Assert.True(store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now) > 0);
+        Assert.Equal(0, store.GetQuickActionAdjustment("AtlasShowCallers", "editor|.cs", Now));
+        Assert.Equal(0, store.GetQuickActionAdjustment("AtlasReferences", "symbol|.cs", Now));
+    }
+
+    [Fact]
+    public void PassiveRecording_RespectsPersistentCooldown()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        var cooldown = TimeSpan.FromSeconds(20);
+
+        Assert.True(store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true, cooldown));
+        var adjustment = store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(10));
+        Assert.False(store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(10), learningEnabled: true, cooldown));
+        Assert.Equal(adjustment, store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(10)));
+        Assert.True(store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(25), learningEnabled: true, cooldown));
+    }
+
+    [Fact]
+    public void PassiveCooldown_PersistsAcrossSaveAndLoad()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        var cooldown = TimeSpan.FromSeconds(20);
+        Assert.True(store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true, cooldown));
+        store.Save();
+
+        var loaded = InsightLearningStore.Load(store.FilePath);
+
+        Assert.False(loaded.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(10), learningEnabled: true, cooldown));
+        Assert.True(loaded.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(30), learningEnabled: true, cooldown));
+    }
+
+    [Fact]
+    public void EstablishedPersonalization_RequiresRepeatedHistoryAcrossDays()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        Assert.False(store.HasEstablishedQuickActionPersonalization);
+
+        store.RecordQuickActionSelection("QuickFix", "editor", Now, learningEnabled: true);
+        store.RecordQuickActionSelection("Rename", "editor", Now, learningEnabled: true);
+        store.RecordQuickActionSelection("Format", "editor", Now, learningEnabled: true);
+        Assert.False(store.HasEstablishedQuickActionPersonalization);
+
+        store.RecordQuickActionSelection("QuickFix", "editor", Now.AddDays(1), learningEnabled: true);
+
+        Assert.True(store.HasEstablishedQuickActionPersonalization);
+        Assert.False(store.IsAnalysisComplete);
+    }
+
+    [Fact]
+    public void EstablishedPersonalization_AllowsPassiveInfluenceBeforeAnalysisCompletes()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("early.json"));
+        insight.RecordQuickActionSelection(Action("QuickFix", 1), Now);
+        insight.RecordQuickActionSelection(Action("Rename", 1), Now);
+        insight.RecordQuickActionSelection(Action("Format", 1), Now);
+        insight.RecordQuickActionSelection(Action("QuickFix", 1), Now.AddDays(1));
+        Assert.False(insight.IsAnalysisComplete);
+
+        for (var i = 0; i < 5; i++)
+            Assert.True(insight.RecordQuickActionPassive(Action("AtlasShowCallers", 70), Now.AddDays(1).AddSeconds(i * 30)));
+
+        var ranked = insight.RankQuickActions(
+            [Action("AtlasShowCallers", 70), Action("Stable", 72)],
+            Now.AddDays(1).AddMinutes(5));
+
+        Assert.Equal("AtlasShowCallers", ranked[0].Id);
+    }
+
+    [Fact]
+    public void NewPersonalization_DoesNotInfluenceBeforeAnalysisCompletes()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("new.json"));
+        insight.RecordQuickActionSelection(Action("QuickFix", 1), Now);
+        for (var i = 0; i < 9; i++)
+            Assert.True(insight.RecordQuickActionPassive(Action("AtlasShowCallers", 70), Now.AddSeconds(i * 30)));
+
+        var ranked = insight.RankQuickActions(
+            [Action("AtlasShowCallers", 70), Action("Stable", 72)],
+            Now.AddMinutes(10));
+
+        Assert.Equal("Stable", ranked[0].Id);
+        Assert.False(insight.IsAnalysisComplete);
     }
 }

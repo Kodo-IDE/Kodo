@@ -263,6 +263,8 @@ public partial class MainWindow
         var actions = new List<QuickActionItem>();
         var hasDocument = IsQuickActionsEditorFocused() && IsTextEditorVisible && EditorTextBox?.Document is not null;
         var word = hasDocument ? GetLanguageWordAtCaret() : null;
+        var wordMasked = hasDocument && !string.IsNullOrWhiteSpace(word) && IsQuickActionCaretWordMasked();
+        var usableWord = QuickActionIdentity.IsUsableSymbolWord(word, wordMasked, CurrentLanguageExtension?.Keywords);
         var rules = CurrentLanguageExtension?.LangRules;
         var extension = hasDocument ? Path.GetExtension(_currentFilePath ?? string.Empty).ToLowerInvariant() : string.Empty;
         string Context(string category) => category == "project" ? "project" : $"{category}|{extension}";
@@ -331,8 +333,6 @@ public partial class MainWindow
 
         if (hasDocument && HasQuickActionLspCapability("textDocument/documentSymbol"))
             AddQuickAction(actions, "DocumentSymbols", "Show Document Symbols", KodoIcons.DocumentSymbols, Context("editor"), 79);
-        if (hasDocument && LspSignatureHelpEnabled && HasQuickActionLspCapability("textDocument/signatureHelp"))
-            AddQuickAction(actions, "SignatureHelp", "Show Signature Help", KodoIcons.SignatureHelp, Context("symbol"), 95);
 
         if (document is not null && EditorTextBox?.TextArea is { } lineArea)
         {
@@ -341,12 +341,9 @@ public partial class MainWindow
                 AddQuickAction(actions, "MoveLineUp", "Move Line Up", KodoIcons.MoveLineUp, Context("editor"), 84);
             if (lastLine > 0 && lastLine < document.LineCount)
                 AddQuickAction(actions, "MoveLineDown", "Move Line Down", KodoIcons.MoveLineDown, Context("editor"), 83);
-            AddQuickAction(actions, "DuplicateLineUp", "Duplicate Line Up", KodoIcons.DuplicateLineUp, Context("editor"), 82);
             AddQuickAction(actions, "DuplicateLineDown", "Duplicate Line Down", KodoIcons.DuplicateLineDown, Context("editor"), 81);
             if (document.TextLength > 0)
                 AddQuickAction(actions, "DeleteLine", "Delete Line", KodoIcons.DeleteLine, Context("editor"), 80);
-            AddQuickAction(actions, "InsertLineAbove", "Insert Line Above", KodoIcons.InsertLineAbove, Context("editor"), 78);
-            AddQuickAction(actions, "InsertLineBelow", "Insert Line Below", KodoIcons.InsertLineBelow, Context("editor"), 77);
         }
 
         if (hasDocument &&
@@ -356,8 +353,6 @@ public partial class MainWindow
             AddQuickAction(actions, "FindInFile", "Find in File", KodoIcons.FindInFile, Context("editor"), 75);
         if (hasDocument && IsSmartSyntaxEnabled())
             AddQuickAction(actions, "ToggleComment", "Toggle Line Comment", KodoIcons.ToggleComment, Context("editor"), 74);
-        if (hasDocument)
-            AddQuickAction(actions, "SelectLine", "Select Current Line", KodoIcons.SelectLine, Context("editor"), 71);
         if (hasDocument && ActiveRelativePath() is not null)
             AddQuickAction(actions, "ToggleBookmark", "Toggle Bookmark", KodoIcons.ToggleBookmark, Context("editor"), 70);
 
@@ -366,14 +361,24 @@ public partial class MainWindow
             if (IsTerminalSupported)
                 AddQuickAction(actions, "ProjectTerminal", "Open Project Terminal", KodoIcons.ProjectTerminal, Context("project"), 65);
             AddQuickAction(actions, "ProjectSearch", "Search Across Project", KodoIcons.ProjectSearch, Context("project"), 64);
-            AddQuickAction(actions, "CopyProjectPath", "Copy Project Path", KodoIcons.CopyProjectPath, Context("project"), 63);
             if (ActiveEditorTab is { IsUntitled: false })
                 AddQuickAction(actions, "AtlasRevealFile", "Reveal File in Atlas", KodoIcons.AtlasReveal, Context("project"), 62);
-            AddQuickAction(actions, "AtlasRebuildMap", "Rebuild Atlas Map", KodoIcons.AtlasRebuild, Context("project"), 61);
         }
 
-        if (hasDocument && _currentFilePath is { Length: > 0 })
-            AddQuickAction(actions, "AtlasFocusFile", "Focus Atlas on This File", KodoIcons.AtlasFocus, Context("editor"), 69);
+        if (hasDocument && _currentFilePath is { Length: > 0 } atlasPath)
+        {
+            if (usableWord && AtlasPathHasReferenceAnalysis(atlasPath))
+                AddQuickAction(actions, "AtlasReferences", "Find References in Atlas", KodoIcons.FindReferences, Context("symbol"), 89);
+            if (usableWord && AtlasPathHasCallAnalysis(atlasPath) && AtlasCaretMethodMatch(atlasPath) != false)
+            {
+                AddQuickAction(actions, "AtlasShowCallers", "Show Callers in Atlas", KodoIcons.ArrowUturnLeft, Context("symbol"), 88);
+                AddQuickAction(actions, "AtlasShowCalledMethods", "Show Called Methods in Atlas", KodoIcons.ArrowPath, Context("symbol"), 87);
+            }
+            if (AtlasPathHasDependencyAnalysis(atlasPath, incoming: false))
+                AddQuickAction(actions, "AtlasExploreDependencies", "Explore Dependencies in Atlas", KodoIcons.Atlas, Context("editor"), 68);
+            if (AtlasPathHasDependencyAnalysis(atlasPath, incoming: true))
+                AddQuickAction(actions, "AtlasExploreReferencingFiles", "Explore Referencing Files in Atlas", KodoIcons.AtlasReveal, Context("editor"), 67);
+        }
 
         IReadOnlyList<DiscoveredQuickAction> discoveredActions = [];
         if (hasDocument || IsFolderOpen)
@@ -383,9 +388,11 @@ public partial class MainWindow
                 QuickActionIdentity.CoveredCommandIds,
                 ex => KodoDiagnostics.LogWarning("A Quick Action command availability check failed.", ex));
 
+        var declaredActionIds = new HashSet<string>(actions.Select(action => action.Id), StringComparer.Ordinal);
         _discoveredQuickActions.Clear();
         foreach (var discovered in discoveredActions)
         {
+            if (QuickActionIdentity.IsCoveredByDeclaredAction(discovered.Item.Id, declaredActionIds)) continue;
             _discoveredQuickActions[discovered.Item.Id] = discovered;
             actions.Add(discovered.Item);
         }
@@ -465,6 +472,59 @@ public partial class MainWindow
 
         if (!_quickActionObservations.TryRecord(action.Id, executionId)) return;
         RecordQuickActionSelection(action.Id, action);
+    }
+
+    private void RecordPassiveAction(string interactionId)
+    {
+        if (!IsQuickActionsEnabled || !IsQuickActionsLearningEnabled || SafeModeSession.IsActive) return;
+        var actionIds = QuickActionIdentity.ActionsForInteraction(interactionId);
+        if (actionIds.Count == 0) return;
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => RecordPassiveAction(interactionId));
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var recorded = false;
+        foreach (var actionId in actionIds)
+        {
+            var action = ResolvePassiveQuickAction(actionId);
+            if (action is null) continue;
+            if (UserInsight.RecordQuickActionPassive(action, now)) recorded = true;
+        }
+
+        if (!recorded) return;
+        OnPropertyChanged(nameof(HasQuickActionLearningData));
+        ScheduleInsightSave();
+        RefreshQuickActions();
+    }
+
+    private bool IsQuickActionCaretWordMasked()
+    {
+        if (EditorTextBox?.Document is not { } document || EditorTextBox.TextArea is not { } area) return false;
+        var caret = Math.Clamp(area.Caret.Offset, 0, document.TextLength);
+        var start = Math.Max(0, caret - 1);
+        var end = Math.Min(document.TextLength, caret + 1);
+        return InsightEngine.HasMaskedCharacterBetween(document.Text, start, end, CurrentLanguageExtension);
+    }
+
+    private QuickActionItem? ResolvePassiveQuickAction(string actionId)
+    {
+        if (_observedQuickActions.Resolve(actionId) is { } observed) return observed;
+        if (QuickActions.FirstOrDefault(action => action.Id == actionId) is { } listed) return listed;
+        if (_discoveredQuickActions.TryGetValue(actionId, out var discovered)) return discovered.Item;
+
+        var sourcePath = _atlasSelectedNode?.FullPath;
+        if (string.IsNullOrWhiteSpace(sourcePath)) sourcePath = _currentFilePath;
+        var extension = Path.GetExtension(sourcePath ?? string.Empty).ToLowerInvariant();
+        var contextKey = actionId switch
+        {
+            "AtlasReferences" or "AtlasShowCallers" or "AtlasShowCalledMethods" => $"symbol|{extension}",
+            "AtlasExploreDependencies" or "AtlasExploreReferencingFiles" => $"editor|{extension}",
+            _ => "project",
+        };
+        return new QuickActionItem { Id = actionId, Title = actionId, ContextKey = contextKey, BaseRelevance = 0 };
     }
 
     private QuickActionItem? ResolveObservedQuickAction(string actionId)
@@ -554,7 +614,6 @@ public partial class MainWindow
             case "TypeDefinition": _ = NavigateToTypeDefinitionAsync(); break;
             case "Implementation": _ = NavigateToImplementationAsync(); break;
             case "DocumentSymbols": EditorDocumentSymbolsMenuItem_OnClick(null, new RoutedEventArgs()); break;
-            case "SignatureHelp": _ = ShowSignatureHelpAsync(); break;
             case "Rename": _ = RenameSymbolAsync(); break;
             case "Format": _ = FormatDocumentAsync(); break;
             case "FindInFile": if (EditorTextBox?.Document is not null) OpenSearchPanel(SearchMode.FindInFile); break;
@@ -562,17 +621,10 @@ public partial class MainWindow
                 if (EditorTextBox?.Document is { } commentDocument && EditorTextBox.TextArea is { } commentArea)
                     ToggleLineComment(commentDocument, commentArea, commentArea.Selection, commentArea.Caret);
                 break;
-            case "SelectLine":
-                if (EditorTextBox?.Document is { } selectDocument && EditorTextBox.TextArea is { } selectArea)
-                    EditorSelectCurrentLine(selectDocument, selectArea);
-                break;
             case "MoveLineUp": RunEditorLineAction(-1, duplicate: false, delete: false, insertBelow: null); break;
             case "MoveLineDown": RunEditorLineAction(1, duplicate: false, delete: false, insertBelow: null); break;
-            case "DuplicateLineUp": RunEditorLineAction(-1, duplicate: true, delete: false, insertBelow: null); break;
             case "DuplicateLineDown": RunEditorLineAction(1, duplicate: true, delete: false, insertBelow: null); break;
             case "DeleteLine": RunEditorLineAction(0, duplicate: false, delete: true, insertBelow: null); break;
-            case "InsertLineAbove": RunEditorLineAction(0, duplicate: false, delete: false, insertBelow: false); break;
-            case "InsertLineBelow": RunEditorLineAction(0, duplicate: false, delete: false, insertBelow: true); break;
             case "ToggleBookmark": if (ActiveRelativePath() is not null) ToggleBookmarkAtCaret(); break;
             case "ChangeOccurrences": if (EditorTextBox?.TextArea?.Selection is { IsEmpty: false }) EditorChangeAllOccurrencesMenuItem_OnClick(null, new RoutedEventArgs()); break;
             case "ProjectTerminal":
@@ -589,20 +641,25 @@ public partial class MainWindow
                 if (ActiveEditorTab is { IsUntitled: false } atlasRevealTab && atlasRevealTab.Path is { Length: > 0 } atlasRevealPath)
                     await RevealInAtlasAsync(atlasRevealPath);
                 break;
-            case "AtlasRebuildMap": UpdateAtlasProject(force: true); break;
-            case "AtlasFocusFile":
-                if (_currentFilePath is { Length: > 0 } atlasFocusPath)
-                {
-                    await RevealInAtlasAsync(atlasFocusPath);
-                    Dispatcher.UIThread.Post(() => _atlasView?.FocusOn(_atlasSelectedNode?.Id), DispatcherPriority.Loaded);
-                }
+            case "AtlasReferences":
+                RecordObservedAction(id);
+                await ExploreAtlasFromEditorAsync(AtlasEditorQuickAction.References);
                 break;
-            case "CopyProjectPath":
-                if (!string.IsNullOrWhiteSpace(_currentFolderPath) && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-                {
-                    await clipboard.SetTextAsync(_currentFolderPath);
-                    RecordObservedAction(id);
-                }
+            case "AtlasShowCallers":
+                RecordObservedAction(id);
+                await ExploreAtlasFromEditorAsync(AtlasEditorQuickAction.Callers);
+                break;
+            case "AtlasShowCalledMethods":
+                RecordObservedAction(id);
+                await ExploreAtlasFromEditorAsync(AtlasEditorQuickAction.CalledMethods);
+                break;
+            case "AtlasExploreDependencies":
+                RecordObservedAction(id);
+                await ExploreAtlasFromEditorAsync(AtlasEditorQuickAction.Dependencies);
+                break;
+            case "AtlasExploreReferencingFiles":
+                RecordObservedAction(id);
+                await ExploreAtlasFromEditorAsync(AtlasEditorQuickAction.ReferencingFiles);
                 break;
             default:
                 await ExecuteDiscoveredQuickActionAsync(id);

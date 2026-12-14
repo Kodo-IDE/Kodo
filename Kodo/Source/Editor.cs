@@ -1834,10 +1834,8 @@ public partial class MainWindow
     private async void EditorSignatureHelpMenuItem_OnClick(object? sender, RoutedEventArgs e)
         => await ShowSignatureHelpAsync();
 
-    private async Task ShowSignatureHelpAsync(Action? onSuccess = null)
+    private async Task ShowSignatureHelpAsync()
     {
-        var execution = QuickActionExecution.Begin();
-        onSuccess = WrapObservedAction("SignatureHelp", onSuccess, execution);
         if (!LspEnabled || !LspSignatureHelpEnabled) return;
         if (EditorTextBox?.Document is null) return;
         var filePath = _currentFilePath;
@@ -1911,7 +1909,6 @@ public partial class MainWindow
                 SignatureHelpPopup.VerticalOffset = 8;
             }
             SignatureHelpPopup.IsOpen = true;
-            if (hasSignature) onSuccess?.Invoke();
         });
     }
 

@@ -14,6 +14,9 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 {
     internal const int DocumentVersion = 6;
     public const int AnalysisPeriodDays = 5;
+    internal const int EstablishedQuickActionDays = 2;
+    internal const int EstablishedQuickActionObservations = 3;
+    public static readonly TimeSpan PassiveSignalCooldown = TimeSpan.FromSeconds(20);
     internal const int MaximumQuickActionEntries = 128;
     internal const int MaximumPaletteEntries = 256;
     internal const int MaximumModelParameters = 4096;
@@ -25,6 +28,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     internal const int MaximumQueryLength = 64;
     internal const double MaximumQueryWeight = 8;
     public const double MaximumQuickActionAdjustment = 30;
+    public const double PassiveSignalWeight = 0.35;
     public const double MaximumPaletteAdjustment = 1.5;
 
     public const double MaximumQueryAssociationAdjustment = 30;
@@ -83,6 +87,20 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         get
         {
             lock (_gate) return Math.Min(_analysisActiveDays.Count, AnalysisPeriodDays);
+        }
+    }
+
+    public bool HasEstablishedQuickActionPersonalization
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_analysisActiveDays.Count < EstablishedQuickActionDays) return false;
+                var observations = 0;
+                foreach (var parameter in _model.Values) observations += parameter.Observations;
+                return observations >= EstablishedQuickActionObservations;
+            }
         }
     }
 
@@ -164,6 +182,28 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
         lock (_gate) RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow);
         TrainPositiveChoice(trimmedId, learningFeatures, utcNow);
+    }
+
+    public bool RecordQuickActionPassive(string actionId, string contextKey, DateTime utcNow, bool learningEnabled, TimeSpan cooldown)
+    {
+        var trimmedId = actionId.Trim();
+        if (!learningEnabled || !TryGetPreferenceKey(trimmedId, contextKey, out var key)) return false;
+        var ticks = utcNow.ToUniversalTime().Ticks;
+
+        lock (_gate)
+        {
+            if (cooldown > TimeSpan.Zero &&
+                _quickActionPreferences.TryGetValue(key, out var existing) &&
+                existing.LastPassiveUtcTicks > 0 &&
+                ticks >= existing.LastPassiveUtcTicks &&
+                ticks - existing.LastPassiveUtcTicks < cooldown.Ticks)
+                return false;
+
+            RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow, amount: PassiveSignalWeight);
+            if (_quickActionPreferences.TryGetValue(key, out var updated)) updated.LastPassiveUtcTicks = ticks;
+            MarkAnalysisActivity(utcNow);
+            return true;
+        }
     }
 
     public IReadOnlyList<QuickActionItem> RankQuickActions(IEnumerable<QuickActionItem> availableActions, bool learningEnabled, DateTime utcNow, int maximum = 3)
@@ -712,17 +752,20 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
             {
                 Weight = Math.Min(maximumWeight, pair.Value.Weight),
                 LastUsedUtcTicks = pair.Value.LastUsedUtcTicks,
+                LastPassiveUtcTicks = pair.Value.LastPassiveUtcTicks > 0 && pair.Value.LastPassiveUtcTicks <= DateTime.MaxValue.Ticks
+                    ? pair.Value.LastPassiveUtcTicks
+                    : 0,
             };
         }
     }
 
-    private static void RecordPreference(Dictionary<string, Preference> preferences, int maximum, string key, DateTime utcNow, double maximumWeight = MaximumWeight)
+    private static void RecordPreference(Dictionary<string, Preference> preferences, int maximum, string key, DateTime utcNow, double maximumWeight = MaximumWeight, double amount = 1)
     {
         var ticks = utcNow.ToUniversalTime().Ticks;
         if (preferences.TryGetValue(key, out var existing))
         {
             var current = Decay(existing.Weight, existing.LastUsedUtcTicks, utcNow);
-            existing.Weight = Math.Min(maximumWeight, current + 1);
+            existing.Weight = Math.Min(maximumWeight, current + amount);
             existing.LastUsedUtcTicks = ticks;
             return;
         }
@@ -733,7 +776,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
             if (!string.IsNullOrEmpty(weakest.Key)) preferences.Remove(weakest.Key);
         }
 
-        preferences[key] = new Preference { Weight = 1, LastUsedUtcTicks = ticks };
+        preferences[key] = new Preference { Weight = Math.Min(maximumWeight, amount), LastUsedUtcTicks = ticks };
     }
 
     private static double GetPreferenceAdjustment(Dictionary<string, Preference> preferences, string key, DateTime utcNow, double cap)
@@ -899,6 +942,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         public Preference() { }
         public double Weight { get; set; }
         public long LastUsedUtcTicks { get; set; }
+        public long LastPassiveUtcTicks { get; set; }
     }
 
     private sealed class ModelParameter

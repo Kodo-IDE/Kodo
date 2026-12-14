@@ -407,6 +407,7 @@ public partial class MainWindow
 
         ApplyAtlasTheme();
         _atlasView.SetGridVisible(_atlasShowGrid);
+        _atlasView.SetRelationshipFilter(CurrentRelationshipFilter);
         UpdateAtlasProject(force: true);
         ArmAtlasActiveFileReveal();
     }
@@ -490,7 +491,9 @@ public partial class MainWindow
             var outcome = await AtlasProjectIndexer.IndexAsync(root, rules, AtlasIndexDefaults, cancellation.Token, progress).ConfigureAwait(true);
             if (generation != _atlasIndexGeneration || cancellation.IsCancellationRequested) return;
 
+            var clearedRelationships = _atlasGraph?.RelationshipCount ?? 0;
             _atlasGraph = outcome.Graph;
+            ResetAtlasRelationshipState();
             if (previousExpansion is null)
                 ResetAtlasExpansion(outcome.Graph, root);
             else
@@ -499,6 +502,7 @@ public partial class MainWindow
             if (_atlasView is not null)
             {
                 _atlasView.SetGraph(_atlasGraph, AtlasIds.Directory(root));
+                _atlasView.SetRelationshipFilter(CurrentRelationshipFilter);
                 _atlasView.SetExpanded(_atlasExpanded);
                 RestoreAtlasSelection(previousSelectionId);
                 _atlasView.FitToView();
@@ -508,7 +512,8 @@ public partial class MainWindow
                 UpdateAtlasSelectionText(null);
             UpdateAtlasOverview();
             UpdateAtlasEmptyState();
-            SetAtlasStatus(DescribeAtlasIndex(outcome.Summary));
+            var relationshipNote = clearedRelationships > 0 ? " Relationship edges were cleared by the rebuild." : string.Empty;
+            SetAtlasStatus(DescribeAtlasIndex(outcome.Summary) + relationshipNote);
             RestoreAtlasLoadedSymbols(root, previousLoadedFiles);
             ApplyPendingAtlasActiveFileReveal();
         }
@@ -1077,6 +1082,7 @@ public partial class MainWindow
         ResetAtlasSymbolState();
         _atlasGraph = null;
         _atlasProjectRoot = null;
+        ResetAtlasRelationshipState();
         AtlasProjectName = string.Empty;
         AtlasProjectPath = string.Empty;
         SetAtlasIndexing(false);
@@ -1112,6 +1118,7 @@ public partial class MainWindow
 
         if (changeType == WatcherChangeTypes.Changed)
         {
+            InvalidateAtlasRelationships(fullPath);
             var fileId = AtlasIds.File(fullPath);
             if (_atlasSymbolsRequested.Contains(fileId))
             {
@@ -1126,6 +1133,9 @@ public partial class MainWindow
         }
 
         if (changeType is not (WatcherChangeTypes.Created or WatcherChangeTypes.Deleted or WatcherChangeTypes.Renamed)) return;
+
+        InvalidateAtlasRelationships(fullPath);
+        if (!string.IsNullOrWhiteSpace(oldFullPath)) InvalidateAtlasRelationships(oldFullPath);
 
         _atlasPendingPaths.Add(fullPath);
         if (!string.IsNullOrWhiteSpace(oldFullPath) && IsPathInsideDirectory(oldFullPath, _atlasProjectRoot))
@@ -1382,6 +1392,11 @@ public partial class MainWindow
                 SetAtlasStatus($"Map updated: {added} nodes added, {removed} removed.");
 
             AtlasStateGuard.PruneMissing(_atlasGraph, _atlasExpanded);
+            _atlasReferenceResults.Clear();
+            _atlasCallResults.Clear();
+            _atlasRelationshipSymbols.Clear();
+            RefreshAtlasRelationshipRows();
+            OnPropertyChanged(nameof(HasAtlasRelationships));
             RevalidateAtlasSelection();
         }
         catch (OperationCanceledException)
@@ -1423,6 +1438,7 @@ public partial class MainWindow
             AtlasSelectionSubtitle = string.Empty;
             AtlasSelectionDetail = string.Empty;
             RefreshAtlasSymbolList(null);
+            UpdateAtlasRelationshipSelection(null);
             return;
         }
 
@@ -1445,6 +1461,7 @@ public partial class MainWindow
         };
 
         RefreshAtlasSymbolList(node);
+        UpdateAtlasRelationshipSelection(node);
     }
 
     private void RefreshAtlasSymbolList(AtlasNode? node)
@@ -1610,13 +1627,24 @@ public partial class MainWindow
                 case AtlasNodeKind.File:
                     menu.Items.Add(CreateAtlasMenuItem("Open in Editor", () => NavigateToAtlasFile(node)));
                     menu.Items.Add(CreateAtlasMenuItem("Expand Symbols", () => AtlasView_OnExpandRequested(node), File.Exists(node.FullPath)));
+                    menu.Items.Add(new Separator());
+                    menu.Items.Add(CreateAtlasMenuItem("Explore Dependencies", () => { RecordPassiveAction("atlas:dependencies"); _ = ExploreAtlasDependenciesAsync(incoming: false); }, HasAtlasDependencyAnalysis(node, incoming: false)));
+                    menu.Items.Add(CreateAtlasMenuItem("Explore Referencing Files", () => { RecordPassiveAction("atlas:referencing-files"); _ = ExploreAtlasDependenciesAsync(incoming: true); }, HasAtlasDependencyAnalysis(node, incoming: true)));
+                    menu.Items.Add(CreateAtlasMenuItem("Expand Related Nodes", () => _ = ExploreAtlasRelatedNodesAsync(), HasAtlasRelationshipAnalysis(node)));
                     break;
                 default:
                     menu.Items.Add(CreateAtlasMenuItem("Open Symbol in Editor", () => NavigateToAtlasSymbol(node)));
+                    menu.Items.Add(new Separator());
+                    menu.Items.Add(CreateAtlasMenuItem("Find References", () => { RecordPassiveAction("atlas:references"); _ = ExploreAtlasReferencesAsync(); }, HasAtlasReferenceAnalysis(node)));
+                    menu.Items.Add(CreateAtlasMenuItem("Show Callers", () => { RecordPassiveAction("atlas:callers"); _ = ExploreAtlasCallsAsync(incoming: true); }, HasAtlasCallAnalysis(node)));
+                    menu.Items.Add(CreateAtlasMenuItem("Show Called Methods", () => { RecordPassiveAction("atlas:called-methods"); _ = ExploreAtlasCallsAsync(incoming: false); }, HasAtlasCallAnalysis(node)));
+                    menu.Items.Add(CreateAtlasMenuItem("Show Related Files", () => { RecordPassiveAction("atlas:referencing-files"); _ = ExploreAtlasDependenciesAsync(incoming: true); }, HasAtlasDependencyAnalysis(node, incoming: true)));
+                    menu.Items.Add(CreateAtlasMenuItem("Expand Related Nodes", () => _ = ExploreAtlasRelatedNodesAsync(), HasAtlasRelationshipAnalysis(node)));
                     break;
             }
 
             menu.Items.Add(CreateAtlasMenuItem("Focus Map Here", () => _atlasView?.FocusOn(node.Id)));
+            menu.Items.Add(CreateAtlasMenuItem("Return to Project Map", ReturnToAtlasProjectMap, _atlasGraph?.RelationshipCount > 0));
 
             var path = node.FullPath;
             if (!string.IsNullOrWhiteSpace(path))

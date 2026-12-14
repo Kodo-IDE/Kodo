@@ -53,7 +53,8 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     private bool PaletteLearningActive => IsLearningEnabled && IsPaletteLearningEnabled;
 
-    private bool QuickActionsInfluenceActive => QuickActionsLearningActive && IsAnalysisComplete;
+    private bool QuickActionsInfluenceActive =>
+        QuickActionsLearningActive && (IsAnalysisComplete || _store.HasEstablishedQuickActionPersonalization);
 
     private bool PaletteInfluenceActive => PaletteLearningActive && IsAnalysisComplete;
 
@@ -64,6 +65,9 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public void RecordQuickActionSelection(QuickActionItem selected, DateTime utcNow) =>
         _store.RecordQuickActionSelection(selected.Id, selected.ContextKey, utcNow, QuickActionsLearningActive, selected.LearningFeatures);
+
+    public bool RecordQuickActionPassive(QuickActionItem selected, DateTime utcNow) =>
+        _store.RecordQuickActionPassive(selected.Id, selected.ContextKey, utcNow, QuickActionsLearningActive, InsightLearningStore.PassiveSignalCooldown);
 
     public double GetPaletteCommandAdjustment(string commandId, DateTime utcNow) =>
         PaletteInfluenceActive ? _store.GetPaletteAdjustment(commandId, utcNow) : 0;
