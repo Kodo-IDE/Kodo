@@ -1617,6 +1617,7 @@ public partial class MainWindow
             }
             Dispatcher.UIThread.Post(() =>
             {
+                ClearAtlasRelationshipAnalysisCache();
                 _ = UpdateErrorHighlightingSafelyAsync();
                 _ = ReopenLspDocumentsAfterExitAsync(documents);
             });
@@ -1638,6 +1639,7 @@ public partial class MainWindow
             .ToList();
 
         await _lspManager.ShutdownAllAsync("restart requested");
+        ClearAtlasRelationshipAnalysisCache();
         if (documents.Count > 0)
             await ReopenLspDocumentsAfterExitAsync(documents);
 

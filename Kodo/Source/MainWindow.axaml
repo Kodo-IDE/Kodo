@@ -1362,6 +1362,45 @@
                                         <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                             <svg:Svg Width="24" Height="24"
                                                      CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.AtlasReveal}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Button>
+                                <Button Classes="chromesmall"
+                                        Classes.selected="{Binding IsAtlasReferencesVisible}"
+                                        Click="AtlasToggleReferencesButton_OnClick"
+                                        ToolTip.Tip="Show or hide reference relationships"
+                                        AutomationProperties.Name="Show or hide reference relationships">
+                                    <Viewbox Width="14" Height="14">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.FindReferences}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Button>
+                                <Button Classes="chromesmall"
+                                        Classes.selected="{Binding IsAtlasCallsVisible}"
+                                        Click="AtlasToggleCallsButton_OnClick"
+                                        ToolTip.Tip="Show or hide call relationships"
+                                        AutomationProperties.Name="Show or hide call relationships">
+                                    <Viewbox Width="14" Height="14">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.SymbolFunction}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Button>
+                                <Button Classes="chromesmall"
+                                        Classes.selected="{Binding IsAtlasDependenciesVisible}"
+                                        Click="AtlasToggleDependenciesButton_OnClick"
+                                        ToolTip.Tip="Show or hide file dependency relationships"
+                                        AutomationProperties.Name="Show or hide file dependency relationships">
+                                    <Viewbox Width="14" Height="14">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
                                                      Source="{x:Static kodo:KodoIcons.DocumentSymbols}" />
                                         </Canvas>
                                     </Viewbox>
@@ -1627,6 +1666,70 @@
                                                     Margin="0,2,0,0"
                                                     ToolTip.Tip="Copy the full path of the selected node"
                                                     Click="AtlasCopyPathButton_OnClick" />
+
+                                            <Button Classes="chrome"
+                                                    Content="Find references"
+                                                    IsVisible="{Binding CanAtlasFindReferences}"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,4,0,0"
+                                                    ToolTip.Tip="Add the symbols that reference this one to the map"
+                                                    Click="FindAtlasReferencesButton_OnClick" />
+
+                                            <Grid ColumnDefinitions="*,*"
+                                                  ColumnSpacing="6"
+                                                  IsVisible="{Binding CanAtlasShowCalls}"
+                                                  Margin="0,2,0,0">
+                                                <Button Classes="chrome"
+                                                        Content="Callers"
+                                                        HorizontalAlignment="Stretch"
+                                                        ToolTip.Tip="Add the symbols that call this one to the map"
+                                                        Click="AtlasCallersButton_OnClick" />
+                                                <Button Grid.Column="1"
+                                                        Classes="chrome"
+                                                        Content="Calls"
+                                                        HorizontalAlignment="Stretch"
+                                                        ToolTip.Tip="Add the symbols this one calls to the map"
+                                                        Click="AtlasCallsButton_OnClick" />
+                                            </Grid>
+
+                                            <Grid ColumnDefinitions="*,*"
+                                                  ColumnSpacing="6"
+                                                  IsVisible="{Binding CanAtlasExploreDependencies}"
+                                                  Margin="0,2,0,0">
+                                                <Button Classes="chrome"
+                                                        Content="Depends on"
+                                                        HorizontalAlignment="Stretch"
+                                                        ToolTip.Tip="Add the files this node depends on"
+                                                        Click="AtlasDependenciesButton_OnClick" />
+                                                <Button Grid.Column="1"
+                                                        Classes="chrome"
+                                                        Content="Used by"
+                                                        HorizontalAlignment="Stretch"
+                                                        ToolTip.Tip="Add the files that depend on this node"
+                                                        Click="AtlasDependantsButton_OnClick" />
+                                            </Grid>
+
+                                            <Button Classes="chrome"
+                                                    Content="Expand related nodes"
+                                                    IsVisible="{Binding CanAtlasExploreDependencies}"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,2,0,0"
+                                                    ToolTip.Tip="Explore the relationships that fit the selected node"
+                                                    Click="AtlasExpandRelatedButton_OnClick" />
+
+                                            <Button Classes="chrome"
+                                                    Content="Return to project map"
+                                                    IsVisible="{Binding HasAtlasRelationships}"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,2,0,0"
+                                                    ToolTip.Tip="Remove the explored relationship nodes and show the project map again"
+                                                    Click="AtlasReturnToMapButton_OnClick" />
+
+                                            <TextBlock IsVisible="{Binding IsAtlasRelationshipBusy}"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                       Foreground="{Binding AccentBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Reading relationships..." />
                                         </StackPanel>
                                     </Border>
 
@@ -1724,6 +1827,94 @@
                                         </ItemsControl>
                                     </StackPanel>
 
+                                    <StackPanel IsVisible="{Binding IsAtlasRelationshipListVisible}" Spacing="8">
+                                        <Border Height="1"
+                                                Background="{Binding SurfaceBorderBrush}"
+                                                Opacity="0.6" />
+
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <Border Classes="accentpill" Height="16" Background="{Binding AccentBrush}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Classes="sidepanelheading"
+                                                       VerticalAlignment="Center"
+                                                       Text="RELATIONSHIPS" />
+                                            <Border Grid.Column="2"
+                                                    Classes="installedtag"
+                                                    IsVisible="{Binding IsAtlasRelationshipCountVisible}"
+                                                    BorderBrush="{Binding SurfaceBorderBrush}"
+                                                    Padding="7,1">
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           Text="{Binding AtlasRelationshipCount}" />
+                                            </Border>
+                                        </Grid>
+
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding AtlasRelationshipStatus}" />
+
+                                        <ItemsControl ItemsSource="{Binding AtlasRelationshipRows}">
+                                            <ItemsControl.ItemContainerTheme>
+                                                <ControlTheme TargetType="ContentPresenter">
+                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    <Setter Property="Padding" Value="0,1" />
+                                                </ControlTheme>
+                                            </ItemsControl.ItemContainerTheme>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="atlas:AtlasRelationshipRow">
+                                                    <Button Classes="fileitem"
+                                                            Padding="5,3"
+                                                            Tag="{Binding}"
+                                                            ToolTip.Tip="{Binding Detail}"
+                                                            AutomationProperties.Name="{Binding Detail}"
+                                                            Click="AtlasRelationshipRow_OnClick">
+                                                        <Button.ContextMenu>
+                                                            <ContextMenu>
+                                                                <MenuItem Header="Show in Atlas"
+                                                                          Tag="{Binding}"
+                                                                          Click="AtlasRelationshipRowContextShowInAtlas_OnClick" />
+                                                            </ContextMenu>
+                                                        </Button.ContextMenu>
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                            <Grid Width="18" Height="18" VerticalAlignment="Center">
+                                                                <Border CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
+                                                                        Background="{Binding $parent[ItemsControl].((kodo:MainWindow)DataContext).AccentBrush}"
+                                                                        Opacity="0.14" />
+                                                                <Viewbox Width="13"
+                                                                         Height="13"
+                                                                         HorizontalAlignment="Center"
+                                                                         VerticalAlignment="Center">
+                                                                    <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}"
+                                                                            Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                                        <svg:Svg Width="24"
+                                                                                 Height="24"
+                                                                                 Source="{Binding Icon}"
+                                                                                 CurrentColor="{Binding $parent[ItemsControl].((kodo:MainWindow)DataContext).AccentBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" />
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Grid>
+                                                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}"
+                                                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Detail}"
+                                                                           FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                                           Foreground="{Binding $parent[ItemsControl].((kodo:MainWindow)DataContext).MutedTextBrush}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="2"
+                                                                       Text="{Binding Relationship}"
+                                                                       FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                                       Foreground="{Binding $parent[ItemsControl].((kodo:MainWindow)DataContext).MutedTextBrush}"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
                                     <StackPanel IsVisible="{Binding IsAtlasTipsVisible}" Spacing="8">
                                         <Border Height="1"
                                                 Background="{Binding SurfaceBorderBrush}"
@@ -1778,13 +1969,32 @@
                                         <TextBlock Classes="sidepanelheading" Text="Symbol" />
                                     </StackPanel>
 
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18" Height="2" Background="{Binding AccentBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Calls" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18"
+                                                Height="2"
+                                                Background="{Binding MutedTextBrush}"
+                                                Opacity="0.7"
+                                                VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="References" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18" Height="2" Background="{Binding AtlasFileBrush}" Opacity="0.8" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="File dependency" />
+                                    </StackPanel>
+
                                     <TextBlock Margin="0,2,0,0"
                                                IsVisible="{Binding IsAtlasLegendVisible}"
                                                FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                LineHeight="18"
-                                               Text="Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Drag the background to pan and scroll to zoom." />
+                                               Text="Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Relationship edges point from the source to the target. Drag the background to pan and scroll to zoom." />
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>
@@ -5205,6 +5415,66 @@
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="How many folder levels open on their own when a map is built. Applies the next time the map is rebuilt." />
+                                    </StackPanel>
+
+                                    <TextBlock Classes="settingsgroupheader"
+                                               Text="RELATIONSHIPS" />
+                                    <StackPanel Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Exploration depth" />
+                                            <ComboBox Width="160"
+                                                      SelectedIndex="{Binding AtlasRelationshipDepthIndex, Mode=TwoWay}">
+                                                <ComboBoxItem Content="One level" />
+                                                <ComboBoxItem Content="Two levels" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="How many relationship steps one expansion follows. Two levels add the relationships of the nodes it finds." />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsAtlasStructureVisible, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Show containment edges" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Draw the lines that connect a folder, file or symbol to what it holds." />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsAtlasReferencesVisible, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Show reference edges" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Draw the lines between a symbol and the symbols that reference it." />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsAtlasCallsVisible, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Show call edges" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Draw the lines between a caller and the function it calls." />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding IsAtlasDependenciesVisible, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Show file dependency edges" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Draw the lines between files that depend on other files." />
                                     </StackPanel>
 
                                     <TextBlock Classes="settingsgroupheader"

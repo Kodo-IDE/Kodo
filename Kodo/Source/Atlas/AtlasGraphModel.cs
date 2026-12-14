@@ -17,7 +17,9 @@ internal enum AtlasEdgeKind
 {
     Contains,
     Declares,
-    References
+    References,
+    Calls,
+    DependsOn
 }
 
 internal enum AtlasProvenance
@@ -62,11 +64,16 @@ internal sealed class AtlasGraph
     private readonly Dictionary<string, AtlasNode> _nodes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _children = new(StringComparer.Ordinal);
     private readonly HashSet<AtlasEdge> _relationships = [];
+    private readonly Dictionary<string, AtlasRelationship> _relationshipData = new(StringComparer.Ordinal);
     private int _folderCount;
     private int _fileCount;
     private int _symbolCount;
 
     public IReadOnlyDictionary<string, AtlasNode> Nodes => _nodes;
+
+    public IReadOnlyCollection<AtlasRelationship> Relationships => _relationshipData.Values;
+
+    public int RelationshipCount => _relationshipData.Count;
 
     public int NodeCount => _nodes.Count;
 
@@ -93,6 +100,7 @@ internal sealed class AtlasGraph
         _nodes.Clear();
         _children.Clear();
         _relationships.Clear();
+        _relationshipData.Clear();
         _folderCount = 0;
         _fileCount = 0;
         _symbolCount = 0;
@@ -162,22 +170,141 @@ internal sealed class AtlasGraph
         }
 
         _relationships.RemoveWhere(edge => !_nodes.ContainsKey(edge.SourceId) || !_nodes.ContainsKey(edge.TargetId));
+        PruneRelationshipData();
         return collected.Count;
     }
 
-    public bool AddRelationship(AtlasEdge edge)
+    public bool AddRelationship(AtlasEdge edge) => AddRelationship(edge, null);
+
+    public bool AddRelationship(AtlasEdge edge, AtlasRelationship? data)
     {
         if (edge.Kind == AtlasEdgeKind.Contains) return false;
         if (string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal)) return false;
         if (!_nodes.ContainsKey(edge.SourceId) || !_nodes.ContainsKey(edge.TargetId)) return false;
+
+        var relationship = data ?? new AtlasRelationship(edge.SourceId, edge.TargetId, AtlasRelationKinds.FromEdgeKind(edge.Kind), edge.Provenance);
+        if (!AtlasRelationKinds.IsSemantic(edge.Kind)) return false;
+
+        if (_relationshipData.TryGetValue(relationship.Key, out var existing))
+        {
+            _relationshipData[relationship.Key] = existing.Merge(relationship);
+            return false;
+        }
+
+        _relationshipData[relationship.Key] = relationship;
         return _relationships.Add(edge);
     }
 
-    public int RemoveRelationshipsFrom(string sourceId) =>
-        _relationships.RemoveWhere(edge => string.Equals(edge.SourceId, sourceId, StringComparison.Ordinal));
+    public IReadOnlyList<AtlasRelationship> GetRelationships(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return [];
+
+        var results = new List<AtlasRelationship>();
+        foreach (var relationship in _relationshipData.Values)
+            if (string.Equals(relationship.SourceId, id, StringComparison.Ordinal) ||
+                string.Equals(relationship.TargetId, id, StringComparison.Ordinal))
+                results.Add(relationship);
+
+        return results;
+    }
+
+    public int RemoveRelationshipsForFile(string? fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath)) return 0;
+
+        var removed = 0;
+        foreach (var relationship in _relationshipData.Values.ToArray())
+        {
+            var touchesFile = AtlasRelationshipTouchesFile(relationship, fullPath!);
+            if (!touchesFile) continue;
+
+            _relationshipData.Remove(relationship.Key);
+            _relationships.RemoveWhere(edge => string.Equals(edge.SourceId, relationship.SourceId, StringComparison.Ordinal) &&
+                                               string.Equals(edge.TargetId, relationship.TargetId, StringComparison.Ordinal) &&
+                                               AtlasRelationKinds.FromEdgeKind(edge.Kind) == relationship.Kind);
+            removed++;
+        }
+
+        return removed;
+    }
+
+    private bool AtlasRelationshipTouchesFile(AtlasRelationship relationship, string fullPath) =>
+        (!string.IsNullOrEmpty(relationship.SourceFile) && FileSystemPaths.Equals(relationship.SourceFile, fullPath)) ||
+        (!string.IsNullOrEmpty(relationship.TargetFile) && FileSystemPaths.Equals(relationship.TargetFile, fullPath)) ||
+        NodeTouchesFile(relationship.SourceId, fullPath) ||
+        NodeTouchesFile(relationship.TargetId, fullPath);
+
+    private bool NodeTouchesFile(string nodeId, string fullPath) =>
+        _nodes.TryGetValue(nodeId, out var node) && !string.IsNullOrEmpty(node.FullPath) && FileSystemPaths.Equals(node.FullPath, fullPath);
+
+    private void PruneRelationshipData()
+    {
+        if (_relationshipData.Count == 0) return;
+
+        foreach (var relationship in _relationshipData.Values.ToArray())
+            if (!_nodes.ContainsKey(relationship.SourceId) || !_nodes.ContainsKey(relationship.TargetId))
+                _relationshipData.Remove(relationship.Key);
+    }
+
+    public void RemoveAllRelationships()
+    {
+        _relationships.Clear();
+        _relationshipData.Clear();
+    }
+
+    public int RemoveRelationshipsFrom(string sourceId) => RemoveRelationshipsWhere(edge => string.Equals(edge.SourceId, sourceId, StringComparison.Ordinal));
+
+    public int RemoveRelationshipsTo(string targetId) => RemoveRelationshipsWhere(edge => string.Equals(edge.TargetId, targetId, StringComparison.Ordinal));
+
+    private int RemoveRelationshipsWhere(Predicate<AtlasEdge> predicate)
+    {
+        var removed = _relationships.RemoveWhere(predicate);
+        if (removed > 0) PruneRelationshipData();
+        return removed;
+    }
 
     public bool HasChildren(string? id) =>
         !string.IsNullOrEmpty(id) && _children.TryGetValue(id, out var childIds) && childIds.Count > 0;
+
+    public AtlasNode? FindContainingSymbol(string fileId, int line, int character)
+    {
+        if (!_nodes.ContainsKey(fileId)) return null;
+
+        AtlasNode? best = null;
+        foreach (var child in GetChildren(fileId))
+        {
+            if (child.Kind != AtlasNodeKind.Symbol) continue;
+            if (child.Line > line || (child.EndLine > 0 && child.EndLine < line)) continue;
+            if (child.Line == line && child.Character > character) continue;
+            if (best is null || child.Line > best.Line || (child.Line == best.Line && child.Character > best.Character))
+                best = child;
+        }
+
+        return best;
+    }
+
+    public AtlasNode? FindSymbolAt(string fileId, int line, int character)
+    {
+        if (!_nodes.ContainsKey(fileId)) return null;
+        return FindSymbolAtCore(fileId, line, character, depth: 0);
+    }
+
+    private AtlasNode? FindSymbolAtCore(string parentId, int line, int character, int depth)
+    {
+        if (depth > 64) return null;
+
+        foreach (var child in GetChildren(parentId))
+        {
+            if (child.Kind != AtlasNodeKind.Symbol) continue;
+            if (child.Line == line && child.Character == character) return child;
+
+            if (child.Line <= line && child.EndLine >= line)
+                if (FindSymbolAtCore(child.Id, line, character, depth + 1) is { } nested)
+                    return nested;
+        }
+
+        return null;
+    }
 
     public int CountFilesWithSymbols()
     {

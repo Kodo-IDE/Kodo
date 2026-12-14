@@ -1,8 +1,9 @@
 // Licensed under the GNU GPL-v3.0
-using System;
-using System.Collections.Generic;
+using Kodo.Atlas;
 using Kodo.Models;
 using Kodo.QuickActions;
+using System;
+using System.Collections.Generic;
 using Xunit;
 
 namespace Kodo.Tests;
@@ -53,11 +54,105 @@ public sealed class QuickActionIdentityTests
     }
 
     [Fact]
-    public void CoveredCommandIds_ContainsEveryAliasKey()
+    public void CoveredCommandIds_ContainsAliasesAndSuppressedCommands()
     {
         Assert.Contains("cmd.quick-fix", QuickActionIdentity.CoveredCommandIds);
         Assert.Contains("ToggleLineComment", QuickActionIdentity.CoveredCommandIds);
+        Assert.Contains("cmd.atlas-rebuild", QuickActionIdentity.CoveredCommandIds);
+        Assert.Contains("cmd.atlas-expand-related", QuickActionIdentity.CoveredCommandIds);
         Assert.DoesNotContain("cmd.new-terminal", QuickActionIdentity.CoveredCommandIds);
+    }
+
+    [Theory]
+    [InlineData("atlas:references", "AtlasReferences")]
+    [InlineData("atlas:callers", "AtlasShowCallers")]
+    [InlineData("atlas:called-methods", "AtlasShowCalledMethods")]
+    [InlineData("atlas:dependencies", "AtlasExploreDependencies")]
+    [InlineData("atlas:referencing-files", "AtlasExploreReferencingFiles")]
+    [InlineData("cmd.atlas-show-callers", "AtlasShowCallers")]
+    public void ActionsForInteraction_MapsSpecificAtlasSignals(string interactionId, string expectedActionId)
+    {
+        Assert.Equal(new[] { expectedActionId }, QuickActionIdentity.ActionsForInteraction(interactionId));
+    }
+
+    [Theory]
+    [InlineData("cmd.atlas-find-references", "AtlasReferences")]
+    [InlineData("cmd.atlas-show-callers", "AtlasShowCallers")]
+    [InlineData("cmd.atlas-show-called-methods", "AtlasShowCalledMethods")]
+    [InlineData("cmd.atlas-explore-dependencies", "AtlasExploreDependencies")]
+    [InlineData("cmd.atlas-explore-referencing-files", "AtlasExploreReferencingFiles")]
+    public void ForCommand_MapsAtlasCommandsToDedicatedActions(string commandId, string expected)
+    {
+        Assert.Equal(expected, QuickActionIdentity.ForCommand(commandId));
+        Assert.DoesNotContain(commandId, QuickActionIdentity.CoveredCommandIds);
+        Assert.False(QuickActionIdentity.IsObservedByExecution(commandId));
+    }
+
+    [Fact]
+    public void IsCoveredByDeclaredAction_SuppressesOnlyPresentMappedActions()
+    {
+        HashSet<string> declared = ["AtlasShowCallers"];
+
+        Assert.True(QuickActionIdentity.IsCoveredByDeclaredAction("cmd.atlas-show-callers", declared));
+        Assert.False(QuickActionIdentity.IsCoveredByDeclaredAction("cmd.atlas-find-references", declared));
+        Assert.False(QuickActionIdentity.IsCoveredByDeclaredAction("cmd.custom", declared));
+        Assert.False(QuickActionIdentity.IsCoveredByDeclaredAction(null, declared));
+    }
+
+    [Fact]
+    public void ActionsForInteraction_MapsAtlasDiscoverySignalsToNavigationOnly()
+    {
+        var actions = QuickActionIdentity.ActionsForInteraction(" activity:atlas ");
+
+        Assert.Equal(new[] { "AtlasRevealFile" }, actions);
+        Assert.Equal(actions, QuickActionIdentity.ActionsForInteraction("cmd.open-atlas"));
+        Assert.DoesNotContain("AtlasReferences", actions);
+        Assert.DoesNotContain("AtlasShowCallers", actions);
+        Assert.DoesNotContain("AtlasExploreDependencies", actions);
+    }
+
+    [Fact]
+    public void ActionsForInteraction_RejectsUnknownOrBlankInput()
+    {
+        Assert.Empty(QuickActionIdentity.ActionsForInteraction(null));
+        Assert.Empty(QuickActionIdentity.ActionsForInteraction("   "));
+        Assert.Empty(QuickActionIdentity.ActionsForInteraction("activity:unknown"));
+    }
+}
+
+public sealed class QuickActionEligibilityTests
+{
+    [Theory]
+    [InlineData("Save", false, true)]
+    [InlineData("class", false, false)]
+    [InlineData("CLASS", false, false)]
+    [InlineData("", false, false)]
+    [InlineData(null, false, false)]
+    [InlineData("Save", true, false)]
+    public void IsUsableSymbolWord_FiltersKeywordsAndMaskedText(string? word, bool inCommentOrString, bool expected)
+    {
+        Assert.Equal(expected, QuickActionIdentity.IsUsableSymbolWord(word, inCommentOrString, ["class", "public"]));
+    }
+
+    [Theory]
+    [InlineData("var method = 1;", 4, false)]
+    [InlineData("// method", 3, true)]
+    [InlineData("var s = \"method\";", 9, true)]
+    public void MaskedText_DistinguishesCodeFromCommentsAndStrings(string text, int offset, bool expected)
+    {
+        Assert.Equal(expected, InsightEngine.HasMaskedCharacterBetween(text, offset, offset + 1, null));
+    }
+
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(9, true)]
+    [InlineData(12, true)]
+    [InlineData(25, true)]
+    [InlineData(5, false)]
+    [InlineData(13, false)]
+    public void AtlasSymbolKinds_IdentifiesCallableSymbols(int kind, bool expected)
+    {
+        Assert.Equal(expected, AtlasSymbolKinds.IsCallable(kind));
     }
 }
 

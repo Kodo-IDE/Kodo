@@ -342,7 +342,7 @@ public partial class MainWindow
             direction > 0 ? last + 1 : first,
             direction > 0 ? last + span : first + span - 1);
         EditorInvalidateEditorLayers(textArea);
-        RecordObservedAction(direction > 0 ? "DuplicateLineDown" : "DuplicateLineUp");
+        if (direction > 0) RecordObservedAction("DuplicateLineDown");
     }
 
     private void EditorDeleteLines(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea)
@@ -408,7 +408,6 @@ public partial class MainWindow
 
         SetCaretOffsetSafely(caret, doc, offset + Environment.NewLine.Length);
         EditorInvalidateEditorLayers(textArea);
-        RecordObservedAction(below ? "InsertLineBelow" : "InsertLineAbove");
     }
 
     private Task EditorGoToLineAsync(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea)
@@ -421,7 +420,6 @@ public partial class MainWindow
     {
         var line = document.GetLineByOffset(Math.Clamp(textArea.Caret.Offset, 0, document.TextLength));
         textArea.Selection = AvaloniaEdit.Editing.Selection.Create(textArea, line.Offset, line.Offset + line.TotalLength);
-        RecordObservedAction("SelectLine");
     }
 
     private bool _isHighlightCurrentLineEnabled = true;

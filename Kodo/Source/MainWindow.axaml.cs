@@ -19,6 +19,7 @@ using AvaloniaEdit;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
+using Kodo.Atlas;
 using Kodo.Editor;
 using Kodo.Models;
 using System;
@@ -1199,6 +1200,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _confirmAtlasRebuild = settings.AtlasConfirmRebuild;
         _atlasRevealActiveFileOnOpen = settings.AtlasRevealActiveFileOnOpen;
         _atlasAutoExpandDepth = Math.Clamp(settings.AtlasAutoExpandDepth, 0, MaximumAtlasAutoExpandDepth);
+        _atlasRelationshipDepth = settings.AtlasRelationshipDepth is >= 1 and <= AtlasRelationshipLimits.MaximumDepth
+            ? settings.AtlasRelationshipDepth
+            : AppSettings.DefaultAtlasRelationshipDepth;
+        _atlasShowStructureEdges = settings.AtlasShowStructure;
+        _atlasShowReferenceRelationships = settings.AtlasShowReferences;
+        _atlasShowCallRelationships = settings.AtlasShowCalls;
+        _atlasShowDependencyRelationships = settings.AtlasShowDependencies;
         _commandPaletteWidth = NormalizeCommandPaletteWidth(settings.CommandPaletteWidth);
         _userCountry = string.IsNullOrWhiteSpace(settings.UserCountry)
             ? DetectCountryCode()
@@ -3685,8 +3693,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsSidebarPanelVisible =>
         IsFileExplorerVisible || IsGitSourceControlPanelOpen || IsBookmarksPanelOpen;
 
-    private void GitSourceControlActivityButton_OnClick(object? sender, RoutedEventArgs e) =>
-        _gitSourceControlIntegration?.ToggleSourcePanelFromHost();
+    private void GitSourceControlActivityButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_gitSourceControlIntegration is null) return;
+        _gitSourceControlIntegration.ToggleSourcePanelFromHost();
+    }
 
     public bool IsDeveloperOptionsVisible
     {
@@ -7028,6 +7039,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             AtlasConfirmRebuild = ConfirmAtlasRebuild,
             AtlasRevealActiveFileOnOpen = RevealAtlasActiveFileOnOpen,
             AtlasAutoExpandDepth = AtlasAutoExpandDepthIndex,
+            AtlasRelationshipDepth = _atlasRelationshipDepth,
+            AtlasShowStructure = IsAtlasStructureVisible,
+            AtlasShowReferences = IsAtlasReferencesVisible,
+            AtlasShowCalls = IsAtlasCallsVisible,
+            AtlasShowDependencies = IsAtlasDependenciesVisible,
             CommandPaletteWidth = CommandPaletteWidth,
             HasCompletedTutorial = _hasCompletedTutorial,
             AccentColorMode = _accentColorMode,
@@ -9346,6 +9362,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void AtlasButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
+        RecordPassiveAction("activity:atlas");
         NavigateTo(AppPage.Atlas);
     }
 
@@ -12299,6 +12316,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "OpenAtlas"))
         {
+            RecordPassiveAction("activity:atlas");
             NavigateTo(AppPage.Atlas);
             NoteQuickAccessShortcutUsed("OpenAtlas");
             e.Handled = true;
@@ -12308,6 +12326,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             e.Handled = true;
             if (ActiveEditorTab is { IsUntitled: false } revealTab && !string.IsNullOrWhiteSpace(revealTab.Path))
             {
+                RecordPassiveAction("activity:atlas");
                 await RevealInAtlasAsync(revealTab.Path);
                 NoteQuickAccessShortcutUsed("AtlasRevealActiveFile");
             }

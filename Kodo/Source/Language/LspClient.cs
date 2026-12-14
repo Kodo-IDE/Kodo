@@ -108,6 +108,9 @@ internal sealed class LspClient : IDisposable
         if (ServerCapabilities is not JsonElement caps || caps.ValueKind != JsonValueKind.Object) return false;
         if (method == "codeAction/resolve")
             return SupportsCodeActionResolve(caps);
+        if (method is "textDocument/prepareCallHierarchy" or "callHierarchy/incomingCalls" or "callHierarchy/outgoingCalls")
+            return caps.TryGetProperty("callHierarchyProvider", out var callHierarchy) &&
+                   callHierarchy.ValueKind is JsonValueKind.True or JsonValueKind.Object;
         if (method == "textDocument/didSave")
             return SupportsDidSaveNotification(caps);
         var property = method switch

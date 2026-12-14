@@ -13,6 +13,7 @@ internal sealed class AppSettings
     public const double DefaultExplorerPanelWidth = 260;
     public const double DefaultAtlasSidebarWidth = 300;
     public const int DefaultAtlasAutoExpandDepth = 1;
+    public const int DefaultAtlasRelationshipDepth = 1;
     public const double DefaultCommandPaletteWidth = 520;
 
     public string ThemeName { get; set; } = "Dark";
@@ -73,6 +74,11 @@ internal sealed class AppSettings
     public bool AtlasConfirmRebuild { get; set; }
     public bool AtlasRevealActiveFileOnOpen { get; set; }
     public int AtlasAutoExpandDepth { get; set; } = DefaultAtlasAutoExpandDepth;
+    public int AtlasRelationshipDepth { get; set; } = DefaultAtlasRelationshipDepth;
+    public bool AtlasShowStructure { get; set; } = true;
+    public bool AtlasShowReferences { get; set; } = true;
+    public bool AtlasShowCalls { get; set; } = true;
+    public bool AtlasShowDependencies { get; set; } = true;
     public double CommandPaletteWidth { get; set; } = DefaultCommandPaletteWidth;
     public List<string> OpenTabPaths { get; set; } = [];
     public string? ActiveTabPath { get; set; }

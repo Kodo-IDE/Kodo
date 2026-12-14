@@ -1,6 +1,7 @@
 // Licensed under the GNU GPL-v3.0
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Kodo.QuickActions;
 
@@ -48,8 +49,64 @@ public static class QuickActionIdentity
         "cmd.search-in-current-folder",
     };
 
+    private static readonly Dictionary<string, string> ActionAliases = new(StringComparer.Ordinal)
+    {
+        ["cmd.atlas-find-references"] = "AtlasReferences",
+        ["cmd.atlas-show-callers"] = "AtlasShowCallers",
+        ["cmd.atlas-show-called-methods"] = "AtlasShowCalledMethods",
+        ["cmd.atlas-explore-dependencies"] = "AtlasExploreDependencies",
+        ["cmd.atlas-explore-referencing-files"] = "AtlasExploreReferencingFiles",
+    };
+
+    private static readonly Dictionary<string, string[]> InteractionActions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["activity:atlas"] = ["AtlasRevealFile"],
+        ["cmd.open-atlas"] = ["AtlasRevealFile"],
+        ["atlas:references"] = ["AtlasReferences"],
+        ["atlas:callers"] = ["AtlasShowCallers"],
+        ["atlas:called-methods"] = ["AtlasShowCalledMethods"],
+        ["atlas:dependencies"] = ["AtlasExploreDependencies"],
+        ["atlas:referencing-files"] = ["AtlasExploreReferencingFiles"],
+        ["cmd.atlas-find-references"] = ["AtlasReferences"],
+        ["cmd.atlas-show-callers"] = ["AtlasShowCallers"],
+        ["cmd.atlas-show-called-methods"] = ["AtlasShowCalledMethods"],
+        ["cmd.atlas-explore-dependencies"] = ["AtlasExploreDependencies"],
+        ["cmd.atlas-explore-referencing-files"] = ["AtlasExploreReferencingFiles"],
+    };
+
+    private static readonly HashSet<string> SuppressedQuickActionCommandIds = new(StringComparer.Ordinal)
+    {
+        "cmd.atlas-rebuild",
+        "cmd.atlas-expand-related",
+    };
+
     public static IReadOnlySet<string> CoveredCommandIds { get; } =
-        new HashSet<string>(CommandAliases.Keys, StringComparer.Ordinal);
+        new HashSet<string>(CommandAliases.Keys.Concat(SuppressedQuickActionCommandIds), StringComparer.Ordinal);
+
+    public static bool IsUsableSymbolWord(string? word, bool inCommentOrString, IReadOnlyCollection<string>? languageKeywords)
+    {
+        if (inCommentOrString || string.IsNullOrWhiteSpace(word)) return false;
+        var trimmed = word.Trim();
+        if (languageKeywords is null) return true;
+        foreach (var keyword in languageKeywords)
+        {
+            if (string.Equals(keyword, trimmed, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    public static bool IsCoveredByDeclaredAction(string? commandId, IReadOnlySet<string> declaredActionIds)
+    {
+        if (string.IsNullOrWhiteSpace(commandId) || declaredActionIds.Count == 0) return false;
+        var mappedId = ForCommand(commandId);
+        return !string.Equals(mappedId, commandId.Trim(), StringComparison.Ordinal) && declaredActionIds.Contains(mappedId);
+    }
+
+    public static IReadOnlyList<string> ActionsForInteraction(string? interactionId)
+    {
+        if (string.IsNullOrWhiteSpace(interactionId)) return Array.Empty<string>();
+        return InteractionActions.TryGetValue(interactionId.Trim(), out var actionIds) ? actionIds : Array.Empty<string>();
+    }
 
     public static bool IsAliased(string? commandId) =>
         !string.IsNullOrWhiteSpace(commandId) && CommandAliases.ContainsKey(commandId.Trim());
@@ -65,6 +122,7 @@ public static class QuickActionIdentity
     {
         if (string.IsNullOrWhiteSpace(commandId)) return string.Empty;
         var trimmed = commandId.Trim();
-        return CommandAliases.TryGetValue(trimmed, out var actionId) ? actionId : trimmed;
+        if (CommandAliases.TryGetValue(trimmed, out var actionId)) return actionId;
+        return ActionAliases.TryGetValue(trimmed, out actionId) ? actionId : trimmed;
     }
 }

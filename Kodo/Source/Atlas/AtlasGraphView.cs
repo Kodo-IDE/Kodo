@@ -49,6 +49,8 @@ internal sealed class AtlasGraphView : Control
     private readonly HashSet<string> _expandable = new(StringComparer.Ordinal);
     private readonly HashSet<string> _filterMatches = new(StringComparer.Ordinal);
     private readonly HashSet<string> _filterVisible = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _connected = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Point Start, Point End, AtlasRelationship Relationship)> _edgeGeometry = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FormattedText> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _icons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IImage> _symbolImages = new(StringComparer.Ordinal);
@@ -61,6 +63,8 @@ internal sealed class AtlasGraphView : Control
     private AtlasLayoutNode[] _entries = [];
     private string? _selectedId;
     private string? _hoverId;
+    private string? _hoverEdgeKey;
+    private AtlasRelationshipFilter _relationshipFilter = AtlasRelationshipFilter.All;
     private bool _needsFit;
     private bool _showGrid = true;
     private bool _isPointerDown;
@@ -94,6 +98,13 @@ internal sealed class AtlasGraphView : Control
     private IPen _edgePen = new Pen(new SolidColorBrush(Colors.Gray, 0.45), 1);
     private IPen _activeEdgePen = new Pen(new SolidColorBrush(KodoDesignTokens.AccentColor, 0.9), 1.4);
     private IPen _symbolEdgePen = new Pen(new SolidColorBrush(KodoDesignTokens.TokenGold, 0.45), 1, new DashStyle([3, 3], 0));
+    private IPen _referenceEdgePen = new Pen(new SolidColorBrush(Colors.Gray, 0.7), 1, new DashStyle([4, 3], 0));
+    private IPen _callEdgePen = new Pen(new SolidColorBrush(KodoDesignTokens.AccentColor, 0.75), 1.3);
+    private IPen _dependencyEdgePen = new Pen(new SolidColorBrush(KodoDesignTokens.TokenTeal, 0.7), 1.2, new DashStyle([7, 4], 0));
+    private IPen _activeRelationshipPen = new Pen(new SolidColorBrush(KodoDesignTokens.AccentColor, 0.95), 1.9);
+    private IPen _relatedPen = new Pen(new SolidColorBrush(KodoDesignTokens.AccentColor, 0.65), 1.2, new DashStyle([2, 2], 0));
+    private IBrush _arrowBrush = new SolidColorBrush(KodoDesignTokens.AccentColor, 0.8);
+    private IPen _selectionGlowPen = new Pen(new SolidColorBrush(KodoDesignTokens.AccentColor, 0.18), 5);
 
     public AtlasGraphView()
     {
@@ -114,9 +125,39 @@ internal sealed class AtlasGraphView : Control
 
     public event Action<double>? ScaleChanged;
 
+    public event Action<AtlasRelationship>? RelationshipActivated;
+
+    public event Action<AtlasRelationship?>? RelationshipHovered;
+
     public Func<AtlasNode, string>? IconProvider { get; set; }
 
     public AtlasNode? SelectedNode => _graph is not null && _graph.TryGetNode(_selectedId, out var node) ? node : null;
+
+    public AtlasRelationshipFilter RelationshipFilter => _relationshipFilter;
+
+    public int RelationshipCount => _graph?.RelationshipCount ?? 0;
+
+    public int VisibleRelationshipCount
+    {
+        get
+        {
+            if (_graph is null) return 0;
+            var count = 0;
+            foreach (var relationship in _graph.Relationships)
+                if (_relationshipFilter.IsVisible(relationship.Kind)) count++;
+            return count;
+        }
+    }
+
+    public int HiddenRelationshipCount => Math.Max(0, RelationshipCount - VisibleRelationshipCount);
+
+    public void SetRelationshipFilter(AtlasRelationshipFilter filter)
+    {
+        if (_relationshipFilter.Equals(filter)) return;
+        _relationshipFilter = filter;
+        RefreshConnected();
+        InvalidateVisual();
+    }
 
     public void SetTheme(Color background, Color surface, Color border, Color text, Color muted, Color accent, bool lightTheme)
     {
@@ -148,6 +189,13 @@ internal sealed class AtlasGraphView : Control
         _edgePen = new Pen(_edgeBrush, 1);
         _activeEdgePen = new Pen(new SolidColorBrush(accent, 0.9), 1.4);
         _symbolEdgePen = new Pen(new SolidColorBrush(symbolColor, 0.45), 1, new DashStyle([3, 3], 0));
+        _referenceEdgePen = new Pen(new SolidColorBrush(muted, 0.65), 1, new DashStyle([4, 3], 0));
+        _callEdgePen = new Pen(new SolidColorBrush(accent, 0.8), 1.3);
+        _dependencyEdgePen = new Pen(new SolidColorBrush(AtlasColors.File(lightTheme), 0.7), 1.2, new DashStyle([7, 4], 0));
+        _activeRelationshipPen = new Pen(new SolidColorBrush(accent, 0.95), 1.9);
+        _relatedPen = new Pen(new SolidColorBrush(accent, 0.6), 1.2, new DashStyle([2, 2], 0));
+        _arrowBrush = new SolidColorBrush(accent, 0.8);
+        _selectionGlowPen = new Pen(new SolidColorBrush(accent, 0.18), 5);
 
         _labels.Clear();
         InvalidateVisual();
@@ -164,11 +212,15 @@ internal sealed class AtlasGraphView : Control
         _symbolsUnavailable.Clear();
         _selectedId = null;
         _hoverId = null;
+        _hoverEdgeKey = null;
+        ToolTip.SetTip(this, null);
         _labels.Clear();
         _icons.Clear();
         _childCounts.Clear();
         _filterMatches.Clear();
         _filterVisible.Clear();
+        _connected.Clear();
+        _edgeGeometry.Clear();
         if (graph is not null && !string.IsNullOrEmpty(rootId))
             _expanded.Add(rootId!);
 
@@ -273,6 +325,7 @@ internal sealed class AtlasGraphView : Control
         _entries = _layout.Entries.ToArray();
         CacheChildCounts();
         RebuildExpandable();
+        RefreshConnected();
         InvalidateVisual();
     }
 
@@ -282,8 +335,24 @@ internal sealed class AtlasGraphView : Control
     {
         if (string.Equals(_selectedId, id, StringComparison.Ordinal)) return;
         _selectedId = id;
+        RefreshConnected();
         SelectionChanged?.Invoke(SelectedNode);
         InvalidateVisual();
+    }
+
+    private void RefreshConnected()
+    {
+        _connected.Clear();
+        if (_graph is null || string.IsNullOrEmpty(_selectedId)) return;
+
+        foreach (var relationship in _graph.GetRelationships(_selectedId))
+        {
+            if (!_relationshipFilter.IsVisible(relationship.Kind)) continue;
+            var otherId = string.Equals(relationship.SourceId, _selectedId, StringComparison.Ordinal)
+                ? relationship.TargetId
+                : relationship.SourceId;
+            if (!string.Equals(otherId, _selectedId, StringComparison.Ordinal)) _connected.Add(otherId);
+        }
     }
 
     public void CenterOn(string id)
@@ -373,6 +442,7 @@ internal sealed class AtlasGraphView : Control
         using (context.PushTransform(Matrix.CreateScale(_scale, _scale) * Matrix.CreateTranslation(_offsetX, _offsetY)))
         {
             DrawEdges(context, viewport);
+            DrawRelationshipEdges(context, viewport);
             DrawNodes(context, viewport);
         }
     }
@@ -425,7 +495,17 @@ internal sealed class AtlasGraphView : Control
             InvalidateVisual();
         }
 
-        Cursor = hover is null ? Cursor.Default : HandCursor;
+        AtlasRelationship? edge = null;
+        if (hover is null) TryHitRelationship(position, out edge);
+        var edgeKey = edge?.Key;
+        if (!string.Equals(edgeKey, _hoverEdgeKey, StringComparison.Ordinal))
+        {
+            _hoverEdgeKey = edgeKey;
+            UpdateRelationshipToolTip(edge);
+            InvalidateVisual();
+        }
+
+        Cursor = hover is null && edgeKey is null ? Cursor.Default : HandCursor;
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -440,9 +520,21 @@ internal sealed class AtlasGraphView : Control
         Cursor = Cursor.Default;
         if (wasPanning) return;
 
-        var hit = HitTest(e.GetPosition(this));
+        var position = e.GetPosition(this);
+        var hit = HitTest(position);
         if (hit.Node is null)
         {
+            if (TryHitRelationship(position, out var relationship) && relationship is not null)
+            {
+                RelationshipActivated?.Invoke(relationship);
+                var targetId = string.Equals(relationship.SourceId, _selectedId, StringComparison.Ordinal)
+                    ? relationship.TargetId
+                    : relationship.SourceId;
+                Select(targetId);
+                CenterOn(targetId);
+                return;
+            }
+
             Select(null);
             return;
         }
@@ -519,6 +611,7 @@ internal sealed class AtlasGraphView : Control
     private void DrawEdges(DrawingContext context, Rect viewport)
     {
         if (_graph is null) return;
+        if (!_relationshipFilter.ShowStructure) return;
 
         foreach (var entry in _entries)
         {
@@ -544,6 +637,86 @@ internal sealed class AtlasGraphView : Control
                 ? _activeEdgePen
                 : node.Kind == AtlasNodeKind.Symbol ? _symbolEdgePen : _edgePen;
             context.DrawLine(pen, start, end);
+        }
+    }
+
+    private void DrawRelationshipEdges(DrawingContext context, Rect viewport)
+    {
+        _edgeGeometry.Clear();
+        if (_graph is null || _layout.Entries.Count == 0) return;
+        if (_relationshipFilter.HiddenCount == 4) return;
+
+        foreach (var relationship in _graph.Relationships)
+        {
+            if (!_relationshipFilter.IsVisible(relationship.Kind)) continue;
+            if (!_layout.ById.TryGetValue(relationship.SourceId, out var sourceEntry)) continue;
+            if (!_layout.ById.TryGetValue(relationship.TargetId, out var targetEntry)) continue;
+            if (!_graph.TryGetNode(relationship.SourceId, out var sourceNode)) continue;
+            if (!_graph.TryGetNode(relationship.TargetId, out var targetNode)) continue;
+
+            var sourceRect = NodeRect(sourceEntry, sourceNode.Kind);
+            var targetRect = NodeRect(targetEntry, targetNode.Kind);
+            var bounds = sourceRect.Union(targetRect);
+            if (!viewport.Intersects(bounds.Inflate(24))) continue;
+
+            var sourceCenter = new Point(sourceEntry.X, sourceEntry.Y);
+            var targetCenter = new Point(targetEntry.X, targetEntry.Y);
+            if (AtlasEdgeGeometry.Trim(sourceCenter, targetCenter, sourceRect, 3) is not { } start) continue;
+            if (AtlasEdgeGeometry.Trim(targetCenter, sourceCenter, targetRect, 3) is not { } end) continue;
+
+            var key = relationship.Key;
+            _edgeGeometry[key] = (start, end, relationship);
+
+            var isActive = string.Equals(relationship.SourceId, _selectedId, StringComparison.Ordinal) ||
+                           string.Equals(relationship.TargetId, _selectedId, StringComparison.Ordinal);
+            var isHovered = string.Equals(key, _hoverEdgeKey, StringComparison.Ordinal);
+            var dimmed = _filterMatches.Count > 0 &&
+                         !_filterMatches.Contains(relationship.SourceId) &&
+                         !_filterMatches.Contains(relationship.TargetId);
+
+            var pen = isActive || isHovered ? _activeRelationshipPen : PenFor(relationship.Kind);
+            if (dimmed) pen = _edgePen;
+
+            if (isActive)
+                context.DrawLine(_selectionGlowPen, start, end);
+
+            context.DrawLine(pen, start, end);
+            DrawArrow(context, start, end, isActive || isHovered ? _arrowBrush : ArrowBrushFor(relationship.Kind));
+        }
+    }
+
+    private IPen PenFor(AtlasRelationKind kind) => kind switch
+    {
+        AtlasRelationKind.Calls => _callEdgePen,
+        AtlasRelationKind.DependsOn => _dependencyEdgePen,
+        _ => _referenceEdgePen
+    };
+
+    private IBrush ArrowBrushFor(AtlasRelationKind kind) => kind switch
+    {
+        AtlasRelationKind.Calls => _callEdgePen.Brush ?? _edgeBrush,
+        AtlasRelationKind.DependsOn => _dependencyEdgePen.Brush ?? _edgeBrush,
+        _ => _referenceEdgePen.Brush ?? _edgeBrush
+    };
+
+    private static void DrawArrow(DrawingContext context, Point start, Point end, IBrush brush)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        if (length < 16) return;
+
+        var ux = dx / length;
+        var uy = dy / length;
+        const double size = 7;
+        var tip = end;
+        var basePoint = new Point(end.X - ux * size, end.Y - uy * size);
+        var left = new Point(basePoint.X - uy * size * 0.55, basePoint.Y + ux * size * 0.55);
+        var right = new Point(basePoint.X + uy * size * 0.55, basePoint.Y - ux * size * 0.55);
+        using (context.PushOpacity(0.9))
+        {
+            context.DrawLine(new Pen(brush, 1.4), tip, left);
+            context.DrawLine(new Pen(brush, 1.4), tip, right);
         }
     }
 
@@ -577,6 +750,9 @@ internal sealed class AtlasGraphView : Control
 
             if (_expandable.Contains(entry.Id))
                 DrawExpansionDot(context, rect, entry, node);
+
+            if (!isSelected && _connected.Contains(entry.Id))
+                context.DrawRectangle(null, _relatedPen, rect.Inflate(4), radius + 4, radius + 4);
 
             if (isSelected)
                 context.DrawRectangle(null, _selectionPen, rect, radius, radius);
@@ -763,6 +939,66 @@ internal sealed class AtlasGraphView : Control
             _childCounts[entry.Id] = _graph.GetChildren(entry.Id).Count;
     }
 
+    private bool TryHitRelationship(Point screenPoint, out AtlasRelationship? relationship)
+    {
+        relationship = null;
+        if (_graph is null || _edgeGeometry.Count == 0) return false;
+
+        var world = ScreenToWorld(screenPoint);
+        var tolerance = Math.Max(4, 8 / _scale);
+        var best = double.MaxValue;
+        foreach (var pair in _edgeGeometry)
+        {
+            var distance = DistanceToSegment(world, pair.Value.Start, pair.Value.End);
+            if (distance > tolerance || distance >= best) continue;
+
+            best = distance;
+            relationship = pair.Value.Relationship;
+        }
+
+        return relationship is not null;
+    }
+
+    private static double DistanceToSegment(Point point, Point start, Point end)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared < 0.0001) return Distance(point, start);
+
+        var t = Math.Clamp(((point.X - start.X) * dx + (point.Y - start.Y) * dy) / lengthSquared, 0, 1);
+        return Distance(point, new Point(start.X + dx * t, start.Y + dy * t));
+    }
+
+    private void UpdateRelationshipToolTip(AtlasRelationship? relationship)
+    {
+        if (relationship is null)
+        {
+            ToolTip.SetTip(this, null);
+            RelationshipHovered?.Invoke(null);
+            return;
+        }
+
+        ToolTip.SetTip(this, DescribeRelationship(relationship));
+        RelationshipHovered?.Invoke(relationship);
+    }
+
+    private string DescribeRelationship(AtlasRelationship relationship)
+    {
+        if (_graph is null) return AtlasRelationKinds.Label(relationship.Kind, true);
+
+        var source = AtlasStateGuard.FindNode(_graph, relationship.SourceId);
+        var target = AtlasStateGuard.FindNode(_graph, relationship.TargetId);
+        var from = source?.Label ?? "node";
+        var to = target?.Label ?? "node";
+        return relationship.Kind switch
+        {
+            AtlasRelationKind.Calls => $"{from} calls {to}",
+            AtlasRelationKind.DependsOn => $"{from} depends on {to}",
+            _ => $"{from} references {to}"
+        };
+    }
+
     private (AtlasNode? Node, bool Chevron) HitTest(Point screenPoint)
     {
         if (_graph is null) return (null, false);
@@ -821,5 +1057,26 @@ internal sealed class AtlasGraphView : Control
         var dx = a.X - b.X;
         var dy = a.Y - b.Y;
         return Math.Sqrt(dx * dx + dy * dy);
+    }
+}
+
+internal static class AtlasEdgeGeometry
+{
+    public static Point? Trim(Point center, Point toward, Rect bounds, double gap)
+    {
+        var dx = toward.X - center.X;
+        var dy = toward.Y - center.Y;
+        if (Math.Abs(dx) < 0.001 && Math.Abs(dy) < 0.001) return null;
+
+        var t = double.MaxValue;
+        if (Math.Abs(dx) > 0.001)
+            t = Math.Min(t, ((dx > 0 ? bounds.Right : bounds.Left) - center.X) / dx);
+        if (Math.Abs(dy) > 0.001)
+            t = Math.Min(t, ((dy > 0 ? bounds.Bottom : bounds.Top) - center.Y) / dy);
+        if (t == double.MaxValue || t < 0) return null;
+
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        var extended = t + gap / length;
+        return new Point(center.X + dx * extended, center.Y + dy * extended);
     }
 }
