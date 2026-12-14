@@ -671,7 +671,13 @@ public partial class MainWindow
             _ = LoadAtlasSymbolsAsync(node, allowRetry: true);
     }
 
-    private void AtlasView_OnSelectionChanged(AtlasNode? node) => UpdateAtlasSelectionText(node);
+    private void AtlasView_OnSelectionChanged(AtlasNode? node)
+    {
+        if (node is null)
+            ClearAtlasRelationshipExploration();
+
+        UpdateAtlasSelectionText(node);
+    }
 
     private void ToggleAtlasExpansion(string id)
     {
