@@ -37,7 +37,9 @@ internal sealed class AtlasGraphView : Control
     private const double ChevronOffset = 10;
     private const double GridStep = 32;
     private const int MaximumGridDots = 6000;
-    private const double EdgeObstacleMargin = 4;
+    private const double EdgeObstacleMargin = 6;
+    private const double EdgeLaneGap = 10;
+    private const double EdgeCornerRadius = 8;
 
     private static readonly Typeface UiTypeface = Typeface.Default;
     private static readonly Typeface IconTypeface = new(new FontFamily("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,Monospace"));
@@ -51,7 +53,7 @@ internal sealed class AtlasGraphView : Control
     private readonly HashSet<string> _filterMatches = new(StringComparer.Ordinal);
     private readonly HashSet<string> _filterVisible = new(StringComparer.Ordinal);
     private readonly HashSet<string> _connected = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (Point Start, Point End, AtlasRelationship Relationship)> _edgeGeometry = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (List<Point> Path, AtlasRelationship Relationship)> _edgeGeometry = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FormattedText> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _icons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IImage> _symbolImages = new(StringComparer.Ordinal);
@@ -668,7 +670,8 @@ internal sealed class AtlasGraphView : Control
             if (AtlasEdgeGeometry.Trim(targetCenter, sourceCenter, targetRect, 3) is not { } end) continue;
 
             var key = relationship.Key;
-            _edgeGeometry[key] = (start, end, relationship);
+            var path = ResolveRelationshipPath(start, end, obstacles, relationship.SourceId, relationship.TargetId);
+            _edgeGeometry[key] = (path, relationship);
 
             var isActive = string.Equals(relationship.SourceId, _selectedId, StringComparison.Ordinal) ||
                            string.Equals(relationship.TargetId, _selectedId, StringComparison.Ordinal);
@@ -681,10 +684,10 @@ internal sealed class AtlasGraphView : Control
             if (dimmed) pen = _edgePen;
 
             if (isActive)
-                DrawClippedEdge(context, _selectionGlowPen, start, end, obstacles, relationship.SourceId, relationship.TargetId);
+                DrawRelationshipPath(context, _selectionGlowPen, path);
 
-            DrawClippedEdge(context, pen, start, end, obstacles, relationship.SourceId, relationship.TargetId);
-            DrawArrow(context, start, end, isActive || isHovered ? _arrowBrush : ArrowBrushFor(relationship.Kind));
+            DrawRelationshipPath(context, pen, path);
+            DrawArrow(context, path[^2], end, isActive || isHovered ? _arrowBrush : ArrowBrushFor(relationship.Kind));
         }
     }
 
@@ -704,47 +707,123 @@ internal sealed class AtlasGraphView : Control
         return obstacles;
     }
 
-    private static void DrawClippedEdge(
-        DrawingContext context,
-        IPen pen,
+    private static List<Point> ResolveRelationshipPath(
         Point start,
         Point end,
         List<(string Id, Rect Rect)> obstacles,
         string sourceId,
         string targetId)
     {
-        var left = Math.Min(start.X, end.X);
-        var top = Math.Min(start.Y, end.Y);
-        var bounds = new Rect(left, top, Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y)).Inflate(1);
-        List<(double From, double To)>? cuts = null;
-
+        var blockers = new List<Rect>();
+        var others = new List<Rect>();
+        var bounds = SegmentBounds(start, end).Inflate(1);
         foreach (var (id, rect) in obstacles)
         {
             if (string.Equals(id, sourceId, StringComparison.Ordinal) ||
                 string.Equals(id, targetId, StringComparison.Ordinal)) continue;
+            others.Add(rect);
             if (!rect.Intersects(bounds)) continue;
-            if (!TryClipSegmentToRect(start, end, rect, out var from, out var to)) continue;
-            (cuts ??= []).Add((from, to));
+            if (!TryClipSegmentToRect(start, end, rect, out _, out _)) continue;
+            blockers.Add(rect);
         }
 
-        if (cuts is null)
+        var straight = new List<Point>(2) { start, end };
+        if (blockers.Count == 0) return straight;
+
+        var top = double.MaxValue;
+        var bottom = double.MinValue;
+        foreach (var rect in blockers)
         {
-            context.DrawLine(pen, start, end);
+            top = Math.Min(top, rect.Top);
+            bottom = Math.Max(bottom, rect.Bottom);
+        }
+
+        var above = BuildEdgeLanePath(start, end, top - EdgeLaneGap);
+        var below = BuildEdgeLanePath(start, end, bottom + EdgeLaneGap);
+        var aboveClear = !PathTouchesAny(above, others);
+        var belowClear = !PathTouchesAny(below, others);
+        if (aboveClear && belowClear) return PathLength(above) <= PathLength(below) ? above : below;
+        if (aboveClear) return above;
+        if (belowClear) return below;
+
+        return straight;
+    }
+
+    private static List<Point> BuildEdgeLanePath(Point start, Point end, double laneY)
+    {
+        return
+        [
+            start,
+            new Point(start.X, laneY),
+            new Point(end.X, laneY),
+            end
+        ];
+    }
+
+    private static double PathLength(List<Point> path)
+    {
+        var total = 0.0;
+        for (var index = 1; index < path.Count; index++)
+            total += Distance(path[index - 1], path[index]);
+        return total;
+    }
+
+    private static bool PathTouchesAny(List<Point> path, List<Rect> blockers)
+    {
+        for (var index = 1; index < path.Count; index++)
+        {
+            var bounds = SegmentBounds(path[index - 1], path[index]).Inflate(1);
+            foreach (var rect in blockers)
+            {
+                if (!rect.Intersects(bounds)) continue;
+                if (TryClipSegmentToRect(path[index - 1], path[index], rect, out _, out _)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void DrawRelationshipPath(DrawingContext context, IPen pen, List<Point> path)
+    {
+        if (path.Count <= 2)
+        {
+            context.DrawLine(pen, path[0], path[^1]);
             return;
         }
 
-        cuts.Sort((a, b) => a.From.CompareTo(b.From));
-        var cursor = 0d;
-        foreach (var (from, to) in cuts)
+        var geometry = new StreamGeometry();
+        using (var geometryContext = geometry.Open())
         {
-            if (from > cursor)
-                context.DrawLine(pen, PointAlongSegment(start, end, cursor), PointAlongSegment(start, end, Math.Min(from, 1)));
-            cursor = Math.Max(cursor, to);
-            if (cursor >= 1) break;
+            geometryContext.BeginFigure(path[0], isFilled: false);
+            for (var index = 1; index < path.Count - 1; index++)
+            {
+                var corner = path[index];
+                geometryContext.LineTo(PointToward(path[index - 1], corner, EdgeCornerRadius));
+                geometryContext.QuadraticBezierTo(corner, PointToward(path[index + 1], corner, EdgeCornerRadius));
+            }
+
+            geometryContext.LineTo(path[^1]);
+            geometryContext.EndFigure(isClosed: false);
         }
 
-        if (cursor < 1)
-            context.DrawLine(pen, PointAlongSegment(start, end, cursor), end);
+        context.DrawGeometry(null, pen, geometry);
+    }
+
+    private static Point PointToward(Point from, Point to, double distance)
+    {
+        var dx = to.X - from.X;
+        var dy = to.Y - from.Y;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        if (length < 0.001) return to;
+        var step = Math.Min(1, distance / length);
+        return new Point(from.X + dx * step, from.Y + dy * step);
+    }
+
+    private static Rect SegmentBounds(Point start, Point end)
+    {
+        var left = Math.Min(start.X, end.X);
+        var top = Math.Min(start.Y, end.Y);
+        return new Rect(left, top, Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
     }
 
     private static bool TryClipSegmentToRect(Point start, Point end, Rect rect, out double from, out double to)
@@ -767,9 +846,6 @@ internal sealed class AtlasGraphView : Control
         to = Math.Min(to, second);
         return from < to;
     }
-
-    private static Point PointAlongSegment(Point start, Point end, double t) =>
-        new(start.X + (end.X - start.X) * t, start.Y + (end.Y - start.Y) * t);
 
     private IPen PenFor(AtlasRelationKind kind) => kind switch
     {
@@ -1035,7 +1111,7 @@ internal sealed class AtlasGraphView : Control
         var best = double.MaxValue;
         foreach (var pair in _edgeGeometry)
         {
-            var distance = DistanceToSegment(world, pair.Value.Start, pair.Value.End);
+            var distance = DistanceToPath(world, pair.Value.Path);
             if (distance > tolerance || distance >= best) continue;
 
             best = distance;
@@ -1043,6 +1119,14 @@ internal sealed class AtlasGraphView : Control
         }
 
         return relationship is not null;
+    }
+
+    private static double DistanceToPath(Point point, List<Point> path)
+    {
+        var best = double.MaxValue;
+        for (var index = 1; index < path.Count; index++)
+            best = Math.Min(best, DistanceToSegment(point, path[index - 1], path[index]));
+        return best;
     }
 
     private static double DistanceToSegment(Point point, Point start, Point end)
