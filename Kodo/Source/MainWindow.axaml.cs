@@ -2804,7 +2804,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         frame.RenderTransform = new TranslateTransform(delta, 0);
         if (wasVisible != frame.IsVisible &&
             _commandPaletteOverlay is { IsVisible: true } &&
-            _commandPaletteUsesOverlaySearchBox != (!IsHomeOrEditorPageVisible || !frame.IsVisible))
+            _commandPaletteUsesOverlaySearchBox != (!IsQuickAccessFramePageVisible || !frame.IsVisible))
             ReopenCommandPaletteForLayout();
     }
 
@@ -8611,7 +8611,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isAtlasPageVisible = newAtlas;
 
         if (newAtlas)
-            MoveQuickAccessPaletteToAtlasHeader();
+            MoveQuickAccessPaletteToPageHeader(_atlasPageRoot, "AtlasHeaderPaletteHost");
+        else if (newSettings)
+            MoveQuickAccessPaletteToPageHeader(_settingsPageRoot, "SettingsHeaderPaletteHost");
+        else if (newExtensions)
+            MoveQuickAccessPaletteToPageHeader(_marketplacePageRoot, "MarketplaceHeaderPaletteHost");
         else
             RestoreQuickAccessPaletteHome();
 

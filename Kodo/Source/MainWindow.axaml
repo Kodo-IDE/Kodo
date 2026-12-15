@@ -2803,8 +2803,11 @@
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                             Padding="24,12">
                         <StackPanel Spacing="16">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                                <Grid x:Name="MarketplaceHeaderBrand"
+                                      ColumnDefinitions="Auto,*"
+                                      ColumnSpacing="14"
+                                      VerticalAlignment="Center">
                                     <Border Classes="iconwelllarge badge3d"
                                             Width="36"
                                             Height="36"
@@ -2827,16 +2830,19 @@
                                                    Foreground="{Binding PrimaryTextBrush}"
                                                    VerticalAlignment="Center"
                                                    Text="Marketplace" />
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="NoWrap"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center"
-                                                   Text="Enhance Kodo with syntax highlighting, plugins, themes, and compilers" />
                                     </StackPanel>
                                 </Grid>
 
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                <Panel x:Name="MarketplaceHeaderPaletteHost"
+                                       Grid.Column="1"
+                                       VerticalAlignment="Center"
+                                       Margin="8,0" />
+
+                                <StackPanel x:Name="MarketplaceHeaderActions"
+                                            Grid.Column="2"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            VerticalAlignment="Top">
                                     <Button Classes="chrome"
                                             Click="RefreshExtensionsButton_OnClick"
                                             IsEnabled="{Binding !IsRefreshingExtensions}"
@@ -4121,8 +4127,8 @@
                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                                 Padding="28,14">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                                <StackPanel Spacing="3" VerticalAlignment="Center">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+                                <StackPanel x:Name="SettingsHeaderBrand" Spacing="3" VerticalAlignment="Center">
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroFontSize}"
                                                FontWeight="SemiBold"
                                                Foreground="{Binding PrimaryTextBrush}"
@@ -4131,7 +4137,16 @@
                                                Foreground="{Binding MutedTextBrush}"
                                                Text="Search and change how Kodo works." />
                                 </StackPanel>
-                                <Border Grid.Column="1" Classes="searchpill" Width="320" VerticalAlignment="Center">
+                                <Panel x:Name="SettingsHeaderPaletteHost"
+                                       Grid.Column="1"
+                                       VerticalAlignment="Center"
+                                       Margin="12,0" />
+
+                                <Border x:Name="SettingsHeaderActions"
+                                        Grid.Column="2"
+                                        Classes="searchpill"
+                                        Width="320"
+                                        VerticalAlignment="Center">
                                     <TextBox x:Name="SettingsSearchTextBox"
                                              HorizontalAlignment="Stretch"
                                              Text="{Binding SettingsSearchText, Mode=TwoWay}"
