@@ -5934,17 +5934,17 @@
 
                                     <TextBlock Classes="settingsgroupheader"
                                                Margin="0,6,0,0"
-                                               Text="TABS" />
+                                               Text="SESSION" />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsRestoreOpenTabsOnLaunchEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
-                                                  Content="Restore tabs on launch" />
+                                                  Content="Restore session on launch" />
                                         <TextBlock Margin="24,0,0,0"
                                                    FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Reopen the files you had open when Kodo last closed." />
+                                                   Text="Reopen your folder, editor tabs, panes and Atlas map when Kodo last closed." />
                                     </StackPanel>
 
                                     <StackPanel Spacing="2">

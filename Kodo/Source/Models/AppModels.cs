@@ -79,6 +79,11 @@ internal sealed class AppSettings
     public bool AtlasShowReferences { get; set; } = true;
     public bool AtlasShowCalls { get; set; } = true;
     public bool AtlasShowDependencies { get; set; } = true;
+    public string? AtlasProjectRoot { get; set; }
+    public string? AtlasSelectedNodeId { get; set; }
+    public List<string> AtlasExpandedNodeIds { get; set; } = [];
+    public List<AtlasSavedEdge> AtlasCodebaseMapEdges { get; set; } = [];
+    public string? ActivePage { get; set; }
     public double CommandPaletteWidth { get; set; } = DefaultCommandPaletteWidth;
     public List<string> OpenTabPaths { get; set; } = [];
     public string? ActiveTabPath { get; set; }

@@ -195,7 +195,12 @@ internal sealed record SafeModeSettingsBaseline(
     List<string> PrimaryPaneTabPaths,
     List<string> SecondaryPaneTabPaths,
     bool ActivePaneIsSecondary,
-    string? LastOpenedFolderPath)
+    string? LastOpenedFolderPath,
+    string? ActivePage,
+    string? AtlasProjectRoot,
+    string? AtlasSelectedNodeId,
+    List<string> AtlasExpandedNodeIds,
+    List<AtlasSavedEdge> AtlasCodebaseMapEdges)
 {
     public static SafeModeSettingsBaseline Capture(AppSettings settings) => new(
         settings.RestoreOpenTabsOnLaunchEnabled,
@@ -220,7 +225,12 @@ internal sealed record SafeModeSettingsBaseline(
         [.. settings.PrimaryPaneTabPaths ?? []],
         [.. settings.SecondaryPaneTabPaths ?? []],
         settings.ActivePaneIsSecondary,
-        settings.LastOpenedFolderPath);
+        settings.LastOpenedFolderPath,
+        settings.ActivePage,
+        settings.AtlasProjectRoot,
+        settings.AtlasSelectedNodeId,
+        [.. settings.AtlasExpandedNodeIds ?? []],
+        [.. settings.AtlasCodebaseMapEdges ?? []]);
 
     public void ApplyTo(AppSettings settings)
     {
@@ -247,5 +257,10 @@ internal sealed record SafeModeSettingsBaseline(
         settings.SecondaryPaneTabPaths = [.. SecondaryPaneTabPaths];
         settings.ActivePaneIsSecondary = ActivePaneIsSecondary;
         settings.LastOpenedFolderPath = LastOpenedFolderPath;
+        settings.ActivePage = ActivePage;
+        settings.AtlasProjectRoot = AtlasProjectRoot;
+        settings.AtlasSelectedNodeId = AtlasSelectedNodeId;
+        settings.AtlasExpandedNodeIds = [.. AtlasExpandedNodeIds];
+        settings.AtlasCodebaseMapEdges = [.. AtlasCodebaseMapEdges];
     }
 }
