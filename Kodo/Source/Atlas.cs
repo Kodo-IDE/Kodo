@@ -66,6 +66,10 @@ public partial class MainWindow
     private bool _atlasProjectEmpty;
     private bool _atlasPageInitialized;
     private string _atlasStatusText = "Open a folder to build its project map.";
+    private int _atlasProgressDepth;
+    private bool _atlasProgressIndeterminate;
+    private double _atlasProgress;
+    private string _atlasProgressStatus = string.Empty;
     private string _atlasExpansionText = string.Empty;
     private bool _isAtlasSelectionVisible;
     private string _atlasSelectionTitle = string.Empty;
@@ -95,6 +99,14 @@ public partial class MainWindow
     private string? _atlasPendingRevealPath;
 
     public string AtlasStatusText => _atlasStatusText;
+
+    public bool IsAtlasBusy => _atlasProgressDepth > 0;
+
+    public bool IsAtlasProgressIndeterminate => _atlasProgressIndeterminate;
+
+    public double AtlasProgress => _atlasProgress;
+
+    public string AtlasProgressStatus => _atlasProgressStatus;
 
     public bool IsAtlasSelectionVisible
     {
@@ -376,6 +388,16 @@ public partial class MainWindow
 
     public IBrush AtlasSymbolBrush => new SolidColorBrush(AtlasColors.Symbol(IsLightThemeActive));
 
+    public IBrush AtlasReferenceLinkBrush => new SolidColorBrush(AtlasColors.ReferenceLink(IsLightThemeActive));
+
+    public IBrush AtlasTypeLinkBrush => new SolidColorBrush(AtlasColors.TypeLink(IsLightThemeActive));
+
+    public IBrush AtlasFunctionLinkBrush => new SolidColorBrush(AtlasColors.FunctionLink(IsLightThemeActive));
+
+    public IBrush AtlasDataLinkBrush => new SolidColorBrush(AtlasColors.DataLink(IsLightThemeActive));
+
+    public IBrush AtlasModuleLinkBrush => new SolidColorBrush(AtlasColors.ModuleLink(IsLightThemeActive));
+
     private void EnsureAtlasPage()
     {
         if (_atlasPageInitialized)
@@ -428,6 +450,11 @@ public partial class MainWindow
         OnPropertyChanged(nameof(AtlasFolderBrush));
         OnPropertyChanged(nameof(AtlasFileBrush));
         OnPropertyChanged(nameof(AtlasSymbolBrush));
+        OnPropertyChanged(nameof(AtlasReferenceLinkBrush));
+        OnPropertyChanged(nameof(AtlasTypeLinkBrush));
+        OnPropertyChanged(nameof(AtlasFunctionLinkBrush));
+        OnPropertyChanged(nameof(AtlasDataLinkBrush));
+        OnPropertyChanged(nameof(AtlasModuleLinkBrush));
     }
 
     private void UpdateAtlasProject(bool force)
@@ -484,6 +511,7 @@ public partial class MainWindow
         _atlasRetryableSymbolFailures.Clear();
         RefreshAtlasExtensionIcons();
         SetAtlasStatus($"Indexing {Path.GetFileName(root)}...");
+        BeginAtlasProgress($"Indexing {Path.GetFileName(root)}...");
 
         try
         {
@@ -535,6 +563,8 @@ public partial class MainWindow
                 SetAtlasIndexing(false);
                 AtlasIndexProgressText = string.Empty;
             }
+
+            EndAtlasProgress();
         }
     }
 
@@ -817,6 +847,7 @@ public partial class MainWindow
         var generation = _atlasIndexGeneration;
         var revision = _atlasSymbolRequests.Begin(fileId);
         SetAtlasStatus($"Reading symbols for {node.Label}...");
+        BeginAtlasProgress($"Reading symbols for {node.Label}...");
 
         try
         {
@@ -872,6 +903,7 @@ public partial class MainWindow
         finally
         {
             _atlasSymbolRequests.Complete(fileId, revision);
+            EndAtlasProgress();
         }
     }
 
@@ -1091,6 +1123,7 @@ public partial class MainWindow
         _atlasGraph = null;
         _atlasProjectRoot = null;
         ResetAtlasRelationshipState();
+        ClearAtlasCodebaseMap();
         AtlasProjectName = string.Empty;
         AtlasProjectPath = string.Empty;
         SetAtlasIndexing(false);
@@ -2007,6 +2040,50 @@ public partial class MainWindow
         var files = progress.Files == 1 ? "1 file" : $"{progress.Files:N0} files";
         var folders = progress.Folders == 1 ? "1 folder" : $"{progress.Folders:N0} folders";
         AtlasIndexProgressText = $"{files} in {folders} so far";
+        SetAtlasProgressStatus($"Indexing: {files} in {folders} so far");
+    }
+
+    private void BeginAtlasProgress(string status, bool indeterminate = true, double value = 0)
+    {
+        _atlasProgressDepth++;
+        _atlasProgressIndeterminate = indeterminate;
+        _atlasProgress = Math.Clamp(value, 0, 100);
+        _atlasProgressStatus = status;
+        OnPropertyChanged(nameof(IsAtlasBusy));
+        OnPropertyChanged(nameof(IsAtlasProgressIndeterminate));
+        OnPropertyChanged(nameof(AtlasProgress));
+        OnPropertyChanged(nameof(AtlasProgressStatus));
+    }
+
+    private void SetAtlasProgress(double value, string? status = null)
+    {
+        var normalized = Math.Clamp(value, 0, 100);
+        if (Math.Abs(_atlasProgress - normalized) >= 0.01)
+        {
+            _atlasProgress = normalized;
+            OnPropertyChanged(nameof(AtlasProgress));
+        }
+
+        if (status is not null) SetAtlasProgressStatus(status);
+    }
+
+    private void SetAtlasProgressStatus(string status)
+    {
+        if (string.Equals(_atlasProgressStatus, status, StringComparison.Ordinal)) return;
+        _atlasProgressStatus = status;
+        OnPropertyChanged(nameof(AtlasProgressStatus));
+    }
+
+    private void EndAtlasProgress()
+    {
+        if (_atlasProgressDepth == 0) return;
+
+        _atlasProgressDepth--;
+        if (_atlasProgressDepth > 0) return;
+
+        _atlasProgressIndeterminate = false;
+        OnPropertyChanged(nameof(IsAtlasBusy));
+        OnPropertyChanged(nameof(IsAtlasProgressIndeterminate));
     }
 
     private static double NormalizeAtlasSidebarWidth(double value) =>

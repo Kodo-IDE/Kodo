@@ -1527,6 +1527,20 @@
                                         <TextBlock Classes="sidepanelheading" Text="OVERVIEW" />
                                     </StackPanel>
 
+                                    <StackPanel IsVisible="{Binding IsAtlasBusy}" Spacing="6">
+                                        <ProgressBar Height="4"
+                                                     Minimum="0"
+                                                     Maximum="100"
+                                                     IsIndeterminate="{Binding IsAtlasProgressIndeterminate}"
+                                                     Value="{Binding AtlasProgress}"
+                                                     Foreground="{Binding AccentBrush}"
+                                                     Background="{Binding ButtonBrush}" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding AtlasProgressStatus}" />
+                                    </StackPanel>
+
                                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
                                         <Border Classes="extstatchip">
                                             <StackPanel Spacing="2">
@@ -1595,6 +1609,12 @@
                                                         HorizontalAlignment="Stretch"
                                                         Margin="0,4,0,0"
                                                         Click="AtlasRefreshButton_OnClick" />
+                                                <Button Classes="chrome"
+                                                        Content="Map Codebase"
+                                                        HorizontalAlignment="Stretch"
+                                                        Margin="0,2,0,0"
+                                                        ToolTip.Tip="Map symbol links for every file in this project. Click again to stop."
+                                                        Click="AtlasMapCodebaseButton_OnClick" />
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
@@ -1941,7 +1961,7 @@
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    LineHeight="17"
-                                                   Text="Scroll to zoom, and drag the canvas to pan." />
+                                                   Text="Scroll to zoom, drag the canvas to pan, and drag a node to move it." />
                                     </StackPanel>
 
                                     <Border Height="1"
@@ -1968,22 +1988,55 @@
                                         <TextBlock Classes="sidepanelheading" Text="Symbol" />
                                     </StackPanel>
 
+                                    <TextBlock Margin="0,4,0,0"
+                                               IsVisible="{Binding IsAtlasLegendVisible}"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               Text="MAP LINKS" />
+
                                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
-                                        <Border Width="18" Height="2" Background="{Binding AccentBrush}" VerticalAlignment="Center" />
+                                        <Border Width="18" Height="2" Background="{Binding AtlasTypeLinkBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Type use" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18" Height="2" Background="{Binding AtlasFunctionLinkBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Function use" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18" Height="2" Background="{Binding AtlasDataLinkBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Data use" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18" Height="2" Background="{Binding AtlasModuleLinkBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Module use" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18" Height="2" Background="{Binding AtlasReferenceLinkBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="sidepanelheading" Text="Symbol use" />
+                                    </StackPanel>
+
+                                    <TextBlock Margin="0,4,0,0"
+                                               IsVisible="{Binding IsAtlasLegendVisible}"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               Text="FOCUS LINKS" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Border Width="18" Height="2" Background="{Binding AtlasFunctionLinkBrush}" VerticalAlignment="Center" />
                                         <TextBlock Classes="sidepanelheading" Text="Calls" />
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
-                                        <Border Width="18"
-                                                Height="2"
-                                                Background="{Binding MutedTextBrush}"
-                                                Opacity="0.7"
-                                                VerticalAlignment="Center" />
+                                        <Border Width="18" Height="2" Background="{Binding AtlasDataLinkBrush}" VerticalAlignment="Center" />
                                         <TextBlock Classes="sidepanelheading" Text="References" />
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
-                                        <Border Width="18" Height="2" Background="{Binding AtlasFileBrush}" Opacity="0.8" VerticalAlignment="Center" />
+                                        <Border Width="18" Height="2" Background="{Binding AtlasModuleLinkBrush}" VerticalAlignment="Center" />
                                         <TextBlock Classes="sidepanelheading" Text="File dependency" />
                                     </StackPanel>
 
@@ -1993,7 +2046,7 @@
                                                Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                LineHeight="18"
-                                               Text="Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Relationship edges point from the source to the target. Drag the background to pan and scroll to zoom." />
+                                               Text="Map links use the colour of the symbol a file uses, and thicker lines mean more uses. Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Drag a node to move it, drag the background to pan, and scroll to zoom." />
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>

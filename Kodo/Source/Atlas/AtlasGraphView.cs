@@ -37,9 +37,22 @@ internal sealed class AtlasGraphView : Control
     private const double ChevronOffset = 10;
     private const double GridStep = 32;
     private const int MaximumGridDots = 6000;
-    private const double EdgeObstacleMargin = 6;
-    private const double EdgeLaneGap = 10;
-    private const double EdgeCornerRadius = 8;
+    private const double EdgeClearance = 10;
+    private const int MaximumCrossingNodes = 600;
+    private const int MaximumCrossingRelationships = 200;
+
+    private enum AtlasNodeMove
+    {
+        Down,
+        Up,
+        Right,
+        Left,
+    }
+    private const double CodebaseMapSpreadX = 1.3;
+    private const double CodebaseMapSpreadY = 1.4;
+    private const double CodebaseMapMinimumScale = 0.2;
+    private const int MaximumCodebaseMapEdges = 2000;
+    private const int CodebaseMapWeightLevels = 3;
 
     private static readonly Typeface UiTypeface = Typeface.Default;
     private static readonly Typeface IconTypeface = new(new FontFamily("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,Monospace"));
@@ -54,6 +67,11 @@ internal sealed class AtlasGraphView : Control
     private readonly HashSet<string> _filterVisible = new(StringComparer.Ordinal);
     private readonly HashSet<string> _connected = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (List<Point> Path, AtlasRelationship Relationship)> _edgeGeometry = new(StringComparer.Ordinal);
+    private readonly List<AtlasMapLink> _codebaseMap = new();
+    private readonly List<(List<Point> Path, Rect Bounds, string Tooltip)> _codebaseMapHitPaths = new();
+    private readonly Dictionary<string, Point> _manualPositions = new(StringComparer.Ordinal);
+    private StreamGeometry?[] _codebaseMapGeometries = [];
+    private bool _codebaseMapGeometryDirty = true;
     private readonly Dictionary<string, FormattedText> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _icons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IImage> _symbolImages = new(StringComparer.Ordinal);
@@ -67,11 +85,15 @@ internal sealed class AtlasGraphView : Control
     private string? _selectedId;
     private string? _hoverId;
     private string? _hoverEdgeKey;
+    private string? _hoverMapLinkTooltip;
     private AtlasRelationshipFilter _relationshipFilter = AtlasRelationshipFilter.All;
     private bool _needsFit;
     private bool _showGrid = true;
     private bool _isPointerDown;
     private bool _isPanning;
+    private bool _isDraggingNode;
+    private string? _dragNodeId;
+    private Point _dragOffsetWorld;
     private Point _pressPoint;
     private Point _lastPanPoint;
     private int _pressClickCount;
@@ -91,6 +113,7 @@ internal sealed class AtlasGraphView : Control
     private IImage? _folderOpenIcon;
     private IBrush _symbolBadge = new SolidColorBrush(KodoDesignTokens.TokenGold, 0.22);
     private Color _symbolColor = KodoDesignTokens.TokenGold;
+    private IBrush _fileGlyph = Brushes.Gray;
     private IBrush _folderAccent = new SolidColorBrush(KodoDesignTokens.TokenBlue);
     private IBrush _selectionGlow = new SolidColorBrush(KodoDesignTokens.AccentColor, 0.16);
     private IPen _folderPen = new Pen(new SolidColorBrush(KodoDesignTokens.TokenBlue), 1.1);
@@ -108,6 +131,7 @@ internal sealed class AtlasGraphView : Control
     private IPen _relatedPen = new Pen(new SolidColorBrush(KodoDesignTokens.AccentColor, 0.65), 1.2, new DashStyle([2, 2], 0));
     private IBrush _arrowBrush = new SolidColorBrush(KodoDesignTokens.AccentColor, 0.8);
     private IPen _selectionGlowPen = new Pen(new SolidColorBrush(KodoDesignTokens.AccentColor, 0.18), 5);
+    private IPen[] _codebaseMapPens = [];
 
     public AtlasGraphView()
     {
@@ -169,36 +193,53 @@ internal sealed class AtlasGraphView : Control
         _muted = new SolidColorBrush(muted);
 
         var folderColor = AtlasColors.Folder(lightTheme);
+        var fileColor = AtlasColors.File(lightTheme);
         var symbolColor = AtlasColors.Symbol(lightTheme);
         var borderColor = border;
 
         _gridBrush = new SolidColorBrush(borderColor, 0.22);
         _edgeBrush = new SolidColorBrush(borderColor, 0.55);
-        _folderFill = new SolidColorBrush(surface);
-        _fileFill = new SolidColorBrush(surface);
-        _symbolFill = new SolidColorBrush(background);
-        _symbolBadge = new SolidColorBrush(symbolColor, 0.16);
+        _folderFill = new SolidColorBrush(folderColor, 0.18);
+        _fileFill = new SolidColorBrush(fileColor, 0.14);
+        _symbolFill = new SolidColorBrush(symbolColor, 0.12);
+        _symbolBadge = new SolidColorBrush(symbolColor, 0.22);
         _symbolColor = symbolColor;
+        _fileGlyph = new SolidColorBrush(fileColor);
         _symbolImages.Clear();
-        _folderIcon = CreateSvgIcon(KodoIcons.Folder, muted);
+        _folderIcon = CreateSvgIcon(KodoIcons.Folder, folderColor);
         _folderOpenIcon = CreateSvgIcon(KodoIcons.FolderOpen, accent);
         _folderAccent = new SolidColorBrush(folderColor);
         _selectionGlow = new SolidColorBrush(accent, 0.18);
-        _folderPen = new Pen(new SolidColorBrush(borderColor), 1);
-        _filePen = new Pen(new SolidColorBrush(borderColor), 1);
-        _symbolPen = new Pen(new SolidColorBrush(borderColor), 1, new DashStyle([3, 3], 0));
+        _folderPen = new Pen(new SolidColorBrush(folderColor, 0.8), 1.2);
+        _filePen = new Pen(new SolidColorBrush(fileColor, 0.75), 1.2);
+        _symbolPen = new Pen(new SolidColorBrush(symbolColor, 0.8), 1, new DashStyle([3, 3], 0));
         _selectionPen = new Pen(new SolidColorBrush(accent), 1.5);
         _hoverPen = new Pen(new SolidColorBrush(text, 0.6), 1.2);
         _edgePen = new Pen(_edgeBrush, 1);
         _activeEdgePen = new Pen(new SolidColorBrush(accent, 0.9), 1.4);
-        _symbolEdgePen = new Pen(new SolidColorBrush(symbolColor, 0.45), 1, new DashStyle([3, 3], 0));
-        _referenceEdgePen = new Pen(new SolidColorBrush(muted, 0.65), 1, new DashStyle([4, 3], 0));
-        _callEdgePen = new Pen(new SolidColorBrush(accent, 0.8), 1.3);
-        _dependencyEdgePen = new Pen(new SolidColorBrush(AtlasColors.File(lightTheme), 0.7), 1.2, new DashStyle([7, 4], 0));
+        _symbolEdgePen = new Pen(new SolidColorBrush(symbolColor, 0.55), 1, new DashStyle([3, 3], 0));
+        _referenceEdgePen = new Pen(new SolidColorBrush(AtlasColors.DataLink(lightTheme), 0.85), 1, new DashStyle([4, 3], 0));
+        _callEdgePen = new Pen(new SolidColorBrush(AtlasColors.FunctionLink(lightTheme), 0.9), 1.4);
+        _dependencyEdgePen = new Pen(new SolidColorBrush(AtlasColors.ModuleLink(lightTheme), 0.85), 1.2, new DashStyle([7, 4], 0));
         _activeRelationshipPen = new Pen(new SolidColorBrush(accent, 0.95), 1.9);
-        _relatedPen = new Pen(new SolidColorBrush(accent, 0.6), 1.2, new DashStyle([2, 2], 0));
-        _arrowBrush = new SolidColorBrush(accent, 0.8);
-        _selectionGlowPen = new Pen(new SolidColorBrush(accent, 0.18), 5);
+        _relatedPen = new Pen(new SolidColorBrush(accent, 0.65), 1.2, new DashStyle([2, 2], 0));
+        _arrowBrush = new SolidColorBrush(accent, 0.85);
+        _selectionGlowPen = new Pen(new SolidColorBrush(accent, 0.2), 5);
+        var linkColors = new[]
+        {
+            AtlasColors.ReferenceLink(lightTheme),
+            AtlasColors.TypeLink(lightTheme),
+            AtlasColors.FunctionLink(lightTheme),
+            AtlasColors.DataLink(lightTheme),
+            AtlasColors.ModuleLink(lightTheme),
+        };
+        var linkOpacities = new[] { 0.45, 0.62, 0.8 };
+        var linkWidths = new[] { 1.0, 1.7, 2.5 };
+        _codebaseMapPens = new IPen[linkColors.Length * CodebaseMapWeightLevels];
+        for (var kindIndex = 0; kindIndex < linkColors.Length; kindIndex++)
+            for (var weightIndex = 0; weightIndex < CodebaseMapWeightLevels; weightIndex++)
+                _codebaseMapPens[kindIndex * CodebaseMapWeightLevels + weightIndex] =
+                    new Pen(new SolidColorBrush(linkColors[kindIndex], linkOpacities[weightIndex]), linkWidths[weightIndex]);
 
         _labels.Clear();
         InvalidateVisual();
@@ -208,6 +249,7 @@ internal sealed class AtlasGraphView : Control
     {
         _graph = graph;
         _rootId = rootId;
+        _codebaseMapGeometryDirty = true;
         _rootPath = rootId is not null && rootId.StartsWith("dir:", StringComparison.Ordinal)
             ? rootId[4..].Replace('/', System.IO.Path.DirectorySeparatorChar)
             : null;
@@ -216,6 +258,8 @@ internal sealed class AtlasGraphView : Control
         _selectedId = null;
         _hoverId = null;
         _hoverEdgeKey = null;
+        _hoverMapLinkTooltip = null;
+        _codebaseMapHitPaths.Clear();
         ToolTip.SetTip(this, null);
         _labels.Clear();
         _icons.Clear();
@@ -224,6 +268,9 @@ internal sealed class AtlasGraphView : Control
         _filterVisible.Clear();
         _connected.Clear();
         _edgeGeometry.Clear();
+        _manualPositions.Clear();
+        _dragNodeId = null;
+        _isDraggingNode = false;
         if (graph is not null && !string.IsNullOrEmpty(rootId))
             _expanded.Add(rootId!);
 
@@ -326,6 +373,10 @@ internal sealed class AtlasGraphView : Control
         var filter = _filterMatches.Count > 0 ? _filterVisible : null;
         _layout = AtlasLayoutEngine.Compute(_graph, _rootId!, _expanded, filter);
         _entries = _layout.Entries.ToArray();
+        if (_codebaseMap.Count > 0) SpreadEntriesForCodebaseMap();
+        ApplyManualPositions();
+        AvoidRelationshipCrossings();
+        _codebaseMapGeometryDirty = true;
         CacheChildCounts();
         RebuildExpandable();
         RefreshConnected();
@@ -444,6 +495,7 @@ internal sealed class AtlasGraphView : Control
         using (context.PushClip(new Rect(size)))
         using (context.PushTransform(Matrix.CreateScale(_scale, _scale) * Matrix.CreateTranslation(_offsetX, _offsetY)))
         {
+            DrawCodebaseMap(context);
             DrawEdges(context, viewport);
             DrawRelationshipEdges(context, viewport);
             DrawNodes(context, viewport);
@@ -460,9 +512,18 @@ internal sealed class AtlasGraphView : Control
         var hit = HitTest(point.Position);
         _isPointerDown = true;
         _isPanning = false;
+        _isDraggingNode = false;
+        _dragNodeId = null;
         _pressPoint = point.Position;
         _lastPanPoint = point.Position;
         _pressClickCount = e.ClickCount;
+        if (point.Properties.IsLeftButtonPressed && hit.Node is not null && !hit.Chevron &&
+            _layout.ById.TryGetValue(hit.Node.Id, out var entry))
+        {
+            _dragNodeId = hit.Node.Id;
+            var world = ScreenToWorld(point.Position);
+            _dragOffsetWorld = new Point(world.X - entry.X, world.Y - entry.Y);
+        }
         e.Pointer.Capture(this);
         e.Handled = true;
     }
@@ -474,10 +535,25 @@ internal sealed class AtlasGraphView : Control
 
         if (_isPointerDown)
         {
-            if (!_isPanning && Distance(position, _pressPoint) > DragThreshold)
+            if (!_isPanning && !_isDraggingNode && Distance(position, _pressPoint) > DragThreshold)
             {
-                _isPanning = true;
+                if (_dragNodeId is not null)
+                {
+                    _isDraggingNode = true;
+                    Select(_dragNodeId);
+                }
+                else
+                {
+                    _isPanning = true;
+                }
                 Cursor = GrabCursor;
+            }
+
+            if (_isDraggingNode && _dragNodeId is not null)
+            {
+                DragNodeTo(_dragNodeId, position);
+                InvalidateVisual();
+                return;
             }
 
             if (_isPanning)
@@ -499,12 +575,16 @@ internal sealed class AtlasGraphView : Control
         }
 
         AtlasRelationship? edge = null;
-        if (hover is null) TryHitRelationship(position, out edge);
+        string? mapLinkTooltip = null;
+        if (hover is null && !TryHitRelationship(position, out edge))
+            TryHitCodebaseMapLink(position, out mapLinkTooltip);
         var edgeKey = edge?.Key;
-        if (!string.Equals(edgeKey, _hoverEdgeKey, StringComparison.Ordinal))
+        if (!string.Equals(edgeKey, _hoverEdgeKey, StringComparison.Ordinal) ||
+            !string.Equals(mapLinkTooltip, _hoverMapLinkTooltip, StringComparison.Ordinal))
         {
             _hoverEdgeKey = edgeKey;
-            UpdateRelationshipToolTip(edge);
+            _hoverMapLinkTooltip = mapLinkTooltip;
+            UpdateRelationshipToolTip(edge, mapLinkTooltip);
             InvalidateVisual();
         }
 
@@ -519,9 +599,16 @@ internal sealed class AtlasGraphView : Control
         _isPointerDown = false;
         e.Pointer.Capture(null);
         var wasPanning = _isPanning;
+        var wasDraggingNode = _isDraggingNode;
         _isPanning = false;
+        _isDraggingNode = false;
+        _dragNodeId = null;
         Cursor = Cursor.Default;
-        if (wasPanning) return;
+        if (wasPanning || wasDraggingNode)
+        {
+            e.Handled = true;
+            return;
+        }
 
         var position = e.GetPosition(this);
         var hit = HitTest(position);
@@ -611,6 +698,116 @@ internal sealed class AtlasGraphView : Control
         }
     }
 
+    public void SetCodebaseMap(IReadOnlyList<AtlasMapLink> edges)
+    {
+        _codebaseMap.Clear();
+        _codebaseMap.AddRange(edges);
+        _codebaseMapGeometryDirty = true;
+        RefreshLayout();
+    }
+
+    public void ClearCodebaseMap()
+    {
+        if (_codebaseMap.Count == 0) return;
+        _codebaseMap.Clear();
+        _codebaseMapGeometryDirty = true;
+        RefreshLayout();
+    }
+
+    private void SpreadEntriesForCodebaseMap()
+    {
+        if (_entries.Length == 0) return;
+
+        var spread = new AtlasLayoutNode[_entries.Length];
+        for (var index = 0; index < _entries.Length; index++)
+        {
+            var entry = _entries[index];
+            spread[index] = entry with { X = entry.X * CodebaseMapSpreadX, Y = entry.Y * CodebaseMapSpreadY };
+        }
+
+        _entries = spread;
+        _layout = AtlasLayoutResult.Create(_entries);
+    }
+
+    private void DrawCodebaseMap(DrawingContext context)
+    {
+        if (_codebaseMap.Count == 0 || _graph is null || _layout.Entries.Count == 0) return;
+        if (_scale < CodebaseMapMinimumScale) return;
+
+        EnsureCodebaseMapGeometry();
+
+        for (var index = 0; index < _codebaseMapGeometries.Length; index++)
+        {
+            var geometry = _codebaseMapGeometries[index];
+            if (geometry is null || index >= _codebaseMapPens.Length) continue;
+            context.DrawGeometry(null, _codebaseMapPens[index], geometry);
+        }
+    }
+
+    private void EnsureCodebaseMapGeometry()
+    {
+        if (!_codebaseMapGeometryDirty) return;
+        _codebaseMapGeometries = BuildCodebaseMapGeometries();
+        _codebaseMapGeometryDirty = false;
+    }
+
+    private StreamGeometry?[] BuildCodebaseMapGeometries()
+    {
+        _codebaseMapHitPaths.Clear();
+        var kindCount = Enum.GetValues<AtlasMapLinkKind>().Length;
+        var buckets = new List<List<Point>>[kindCount * CodebaseMapWeightLevels];
+        if (_graph is not null && _layout.Entries.Count > 0)
+        {
+            var drawn = 0;
+            foreach (var link in _codebaseMap)
+            {
+                if (drawn >= MaximumCodebaseMapEdges) break;
+                if (!_layout.ById.TryGetValue(link.SourceId, out var sourceEntry)) continue;
+                if (!_layout.ById.TryGetValue(link.TargetId, out var targetEntry)) continue;
+                if (!_graph.TryGetNode(link.SourceId, out var sourceNode)) continue;
+                if (!_graph.TryGetNode(link.TargetId, out var targetNode)) continue;
+
+                var sourceRect = NodeRect(sourceEntry, sourceNode.Kind);
+                var targetRect = NodeRect(targetEntry, targetNode.Kind);
+                var sourceCenter = new Point(sourceEntry.X, sourceEntry.Y);
+                var targetCenter = new Point(targetEntry.X, targetEntry.Y);
+                if (AtlasEdgeGeometry.Trim(sourceCenter, targetCenter, sourceRect, 3) is not { } start) continue;
+                if (AtlasEdgeGeometry.Trim(targetCenter, sourceCenter, targetRect, 3) is not { } end) continue;
+
+                var lateral = ((int)link.Kind - 2.5) * 8.0;
+                var path = BuildRelationshipCurve(start, end, lateral);
+                var weightIndex = link.Weight <= 1 ? 0 : link.Weight <= 4 ? 1 : 2;
+                var bucketIndex = (int)link.Kind * CodebaseMapWeightLevels + weightIndex;
+                (buckets[bucketIndex] ??= []).Add(path);
+                _codebaseMapHitPaths.Add((path, PathBounds(path), $"{sourceNode.Label} links to {targetNode.Label}"));
+                drawn++;
+            }
+        }
+
+        var geometries = new StreamGeometry?[buckets.Length];
+        for (var index = 0; index < buckets.Length; index++)
+        {
+            var paths = buckets[index];
+            if (paths is null || paths.Count == 0) continue;
+
+            var geometry = new StreamGeometry();
+            using (var geometryContext = geometry.Open())
+            {
+                foreach (var path in paths)
+                {
+                    geometryContext.BeginFigure(path[0], isFilled: false);
+                    for (var pointIndex = 1; pointIndex < path.Count; pointIndex++)
+                        geometryContext.LineTo(path[pointIndex]);
+                    geometryContext.EndFigure(isClosed: false);
+                }
+            }
+
+            geometries[index] = geometry;
+        }
+
+        return geometries;
+    }
+
     private void DrawEdges(DrawingContext context, Rect viewport)
     {
         if (_graph is null) return;
@@ -649,8 +846,6 @@ internal sealed class AtlasGraphView : Control
         if (_graph is null || _layout.Entries.Count == 0) return;
         if (_relationshipFilter.HiddenCount == 4) return;
 
-        var obstacles = CollectEdgeObstacles(viewport);
-
         foreach (var relationship in _graph.Relationships)
         {
             if (!_relationshipFilter.IsVisible(relationship.Kind)) continue;
@@ -670,7 +865,7 @@ internal sealed class AtlasGraphView : Control
             if (AtlasEdgeGeometry.Trim(targetCenter, sourceCenter, targetRect, 3) is not { } end) continue;
 
             var key = relationship.Key;
-            var path = ResolveRelationshipPath(start, end, obstacles, relationship.SourceId, relationship.TargetId);
+            var path = BuildRelationshipCurve(start, end, relationship.Kind);
             _edgeGeometry[key] = (path, relationship);
 
             var isActive = string.Equals(relationship.SourceId, _selectedId, StringComparison.Ordinal) ||
@@ -691,140 +886,194 @@ internal sealed class AtlasGraphView : Control
         }
     }
 
-    private List<(string Id, Rect Rect)> CollectEdgeObstacles(Rect viewport)
+    private void AvoidRelationshipCrossings()
     {
-        var obstacles = new List<(string Id, Rect Rect)>();
-        if (_graph is null) return obstacles;
+        if (_graph is null || _entries.Length == 0) return;
+        if (_relationshipFilter.HiddenCount == 4) return;
+        if (_entries.Length > MaximumCrossingNodes) return;
+        if (_graph.RelationshipCount > MaximumCrossingRelationships) return;
 
-        foreach (var entry in _entries)
+        var entries = _entries.ToList();
+        var byId = new Dictionary<string, AtlasLayoutNode>(entries.Count, StringComparer.Ordinal);
+        foreach (var entry in entries) byId[entry.Id] = entry;
+
+        var moved = false;
+        for (var pass = 0; pass < 3; pass++)
         {
-            if (!_graph.TryGetNode(entry.Id, out var node)) continue;
-            var rect = NodeRect(entry, node.Kind).Inflate(EdgeObstacleMargin);
-            if (!viewport.Intersects(rect)) continue;
-            obstacles.Add((entry.Id, rect));
-        }
-
-        return obstacles;
-    }
-
-    private static List<Point> ResolveRelationshipPath(
-        Point start,
-        Point end,
-        List<(string Id, Rect Rect)> obstacles,
-        string sourceId,
-        string targetId)
-    {
-        var blockers = new List<Rect>();
-        var others = new List<Rect>();
-        var bounds = SegmentBounds(start, end).Inflate(1);
-        foreach (var (id, rect) in obstacles)
-        {
-            if (string.Equals(id, sourceId, StringComparison.Ordinal) ||
-                string.Equals(id, targetId, StringComparison.Ordinal)) continue;
-            others.Add(rect);
-            if (!rect.Intersects(bounds)) continue;
-            if (!TryClipSegmentToRect(start, end, rect, out _, out _)) continue;
-            blockers.Add(rect);
-        }
-
-        var straight = new List<Point>(2) { start, end };
-        if (blockers.Count == 0) return straight;
-
-        var top = double.MaxValue;
-        var bottom = double.MinValue;
-        foreach (var rect in blockers)
-        {
-            top = Math.Min(top, rect.Top);
-            bottom = Math.Max(bottom, rect.Bottom);
-        }
-
-        var above = BuildEdgeLanePath(start, end, top - EdgeLaneGap);
-        var below = BuildEdgeLanePath(start, end, bottom + EdgeLaneGap);
-        var aboveClear = !PathTouchesAny(above, others);
-        var belowClear = !PathTouchesAny(below, others);
-        if (aboveClear && belowClear) return PathLength(above) <= PathLength(below) ? above : below;
-        if (aboveClear) return above;
-        if (belowClear) return below;
-
-        return straight;
-    }
-
-    private static List<Point> BuildEdgeLanePath(Point start, Point end, double laneY)
-    {
-        return
-        [
-            start,
-            new Point(start.X, laneY),
-            new Point(end.X, laneY),
-            end
-        ];
-    }
-
-    private static double PathLength(List<Point> path)
-    {
-        var total = 0.0;
-        for (var index = 1; index < path.Count; index++)
-            total += Distance(path[index - 1], path[index]);
-        return total;
-    }
-
-    private static bool PathTouchesAny(List<Point> path, List<Rect> blockers)
-    {
-        for (var index = 1; index < path.Count; index++)
-        {
-            var bounds = SegmentBounds(path[index - 1], path[index]).Inflate(1);
-            foreach (var rect in blockers)
+            var passMoved = false;
+            foreach (var relationship in _graph.Relationships)
             {
-                if (!rect.Intersects(bounds)) continue;
-                if (TryClipSegmentToRect(path[index - 1], path[index], rect, out _, out _)) return true;
+                if (!_relationshipFilter.IsVisible(relationship.Kind)) continue;
+                if (!byId.TryGetValue(relationship.SourceId, out var sourceEntry)) continue;
+                if (!byId.TryGetValue(relationship.TargetId, out var targetEntry)) continue;
+                if (!_graph.TryGetNode(relationship.SourceId, out var sourceNode)) continue;
+                if (!_graph.TryGetNode(relationship.TargetId, out var targetNode)) continue;
+
+                var sourceRect = NodeRect(sourceEntry, sourceNode.Kind);
+                var targetRect = NodeRect(targetEntry, targetNode.Kind);
+                var sourceCenter = new Point(sourceEntry.X, sourceEntry.Y);
+                var targetCenter = new Point(targetEntry.X, targetEntry.Y);
+                if (AtlasEdgeGeometry.Trim(sourceCenter, targetCenter, sourceRect, 3) is not { } start) continue;
+                if (AtlasEdgeGeometry.Trim(targetCenter, sourceCenter, targetRect, 3) is not { } end) continue;
+                var path = BuildRelationshipCurve(start, end, relationship.Kind);
+
+                for (var index = 0; index < entries.Count; index++)
+                {
+                    var entry = entries[index];
+                    if (string.Equals(entry.Id, relationship.SourceId, StringComparison.Ordinal)) continue;
+                    if (string.Equals(entry.Id, relationship.TargetId, StringComparison.Ordinal)) continue;
+                    if (!_graph.TryGetNode(entry.Id, out var node)) continue;
+                    if (_manualPositions.ContainsKey(entry.Id)) continue;
+
+                    if (!TryMoveNodeOffPath(entry, node.Kind, path, entries, out var movedEntry)) continue;
+                    entries[index] = movedEntry;
+                    byId[entry.Id] = movedEntry;
+                    passMoved = true;
+                }
             }
+
+            if (!passMoved) break;
+            moved = true;
         }
 
-        return false;
+        if (!moved) return;
+        _entries = entries.ToArray();
+        _layout = AtlasLayoutResult.Create(_entries);
     }
 
-    private static void DrawRelationshipPath(DrawingContext context, IPen pen, List<Point> path)
+    private void ApplyManualPositions()
     {
-        if (path.Count <= 2)
+        if (_manualPositions.Count == 0 || _entries.Length == 0) return;
+
+        var changed = false;
+        for (var index = 0; index < _entries.Length; index++)
         {
-            context.DrawLine(pen, path[0], path[^1]);
+            var entry = _entries[index];
+            if (!_manualPositions.TryGetValue(entry.Id, out var position)) continue;
+            _entries[index] = entry with { X = position.X, Y = position.Y };
+            changed = true;
+        }
+
+        if (changed) _layout = AtlasLayoutResult.Create(_entries);
+    }
+
+    private void DragNodeTo(string id, Point screenPoint)
+    {
+        if (_graph is null) return;
+
+        var world = ScreenToWorld(screenPoint);
+        var x = world.X - _dragOffsetWorld.X;
+        var y = world.Y - _dragOffsetWorld.Y;
+        for (var index = 0; index < _entries.Length; index++)
+        {
+            if (!string.Equals(_entries[index].Id, id, StringComparison.Ordinal)) continue;
+            _entries[index] = _entries[index] with { X = x, Y = y };
+            _layout = AtlasLayoutResult.Create(_entries);
+            _manualPositions[id] = new Point(x, y);
+            _codebaseMapGeometryDirty = true;
             return;
         }
+    }
 
-        var geometry = new StreamGeometry();
-        using (var geometryContext = geometry.Open())
+    private bool TryMoveNodeOffPath(
+        AtlasLayoutNode entry, AtlasNodeKind kind, List<Point> path, List<AtlasLayoutNode> entries, out AtlasLayoutNode moved)
+    {
+        moved = entry;
+        var rect = NodeRect(entry, kind);
+        var overlap = PathOverlap(path, rect.Inflate(EdgeClearance));
+        if (overlap is null) return false;
+        var bounds = overlap.Value;
+
+        var found = false;
+        var best = entry;
+        var bestDistance = double.MaxValue;
+
+        TryCandidate(entry with { Y = entry.Y + (bounds.Bottom + EdgeClearance - rect.Top) }, AtlasNodeMove.Down);
+        TryCandidate(entry with { Y = entry.Y - (rect.Bottom - bounds.Top + EdgeClearance) }, AtlasNodeMove.Up);
+        TryCandidate(entry with { X = entry.X + (bounds.Right + EdgeClearance - rect.Left) }, AtlasNodeMove.Right);
+        TryCandidate(entry with { X = entry.X - (rect.Right - bounds.Left + EdgeClearance) }, AtlasNodeMove.Left);
+
+        moved = best;
+        return found;
+
+        void TryCandidate(AtlasLayoutNode candidate, AtlasNodeMove direction)
         {
-            geometryContext.BeginFigure(path[0], isFilled: false);
-            for (var index = 1; index < path.Count - 1; index++)
+            var resolved = PushAwayFromOverlaps(candidate, kind, entries, direction);
+            var resolvedRect = NodeRect(resolved, kind);
+            if (PathOverlap(path, resolvedRect.Inflate(EdgeClearance)) is not null) return;
+
+            var distance = Math.Abs(resolved.X - entry.X) + Math.Abs(resolved.Y - entry.Y);
+            if (distance < 0.5 || distance >= bestDistance) return;
+            bestDistance = distance;
+            best = resolved;
+            found = true;
+        }
+    }
+
+    private AtlasLayoutNode PushAwayFromOverlaps(
+        AtlasLayoutNode entry, AtlasNodeKind kind, List<AtlasLayoutNode> entries, AtlasNodeMove direction)
+    {
+        var rect = NodeRect(entry, kind);
+        var x = entry.X;
+        var y = entry.Y;
+        for (var guard = 0; guard < 64; guard++)
+        {
+            var pushed = false;
+            foreach (var other in entries)
             {
-                var corner = path[index];
-                geometryContext.LineTo(PointToward(path[index - 1], corner, EdgeCornerRadius));
-                geometryContext.QuadraticBezierTo(corner, PointToward(path[index + 1], corner, EdgeCornerRadius));
+                if (string.Equals(other.Id, entry.Id, StringComparison.Ordinal)) continue;
+                if (_graph is null || !_graph.TryGetNode(other.Id, out var otherNode)) continue;
+                var otherRect = NodeRect(other, otherNode.Kind);
+                if (!rect.Intersects(otherRect)) continue;
+
+                switch (direction)
+                {
+                    case AtlasNodeMove.Down:
+                        y = otherRect.Bottom + EdgeClearance + rect.Height / 2;
+                        break;
+                    case AtlasNodeMove.Up:
+                        y = otherRect.Top - EdgeClearance - rect.Height / 2;
+                        break;
+                    case AtlasNodeMove.Right:
+                        x = otherRect.Right + EdgeClearance + rect.Width / 2;
+                        break;
+                    default:
+                        x = otherRect.Left - EdgeClearance - rect.Width / 2;
+                        break;
+                }
+
+                rect = NodeRect(entry with { X = x, Y = y }, kind);
+                pushed = true;
             }
 
-            geometryContext.LineTo(path[^1]);
-            geometryContext.EndFigure(isClosed: false);
+            if (!pushed) break;
         }
 
-        context.DrawGeometry(null, pen, geometry);
+        return entry with { X = x, Y = y };
     }
 
-    private static Point PointToward(Point from, Point to, double distance)
+    private static Rect? PathOverlap(List<Point> path, Rect rect)
     {
-        var dx = to.X - from.X;
-        var dy = to.Y - from.Y;
-        var length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 0.001) return to;
-        var step = Math.Min(1, distance / length);
-        return new Point(from.X + dx * step, from.Y + dy * step);
+        var left = double.MaxValue;
+        var top = double.MaxValue;
+        var right = double.MinValue;
+        var bottom = double.MinValue;
+        for (var index = 1; index < path.Count; index++)
+        {
+            if (!TryClipSegmentToRect(path[index - 1], path[index], rect, out var from, out var to)) continue;
+            var first = Lerp(path[index - 1], path[index], from);
+            var second = Lerp(path[index - 1], path[index], to);
+            left = Math.Min(left, Math.Min(first.X, second.X));
+            top = Math.Min(top, Math.Min(first.Y, second.Y));
+            right = Math.Max(right, Math.Max(first.X, second.X));
+            bottom = Math.Max(bottom, Math.Max(first.Y, second.Y));
+        }
+
+        return right < left ? null : new Rect(left, top, right - left, bottom - top);
     }
 
-    private static Rect SegmentBounds(Point start, Point end)
-    {
-        var left = Math.Min(start.X, end.X);
-        var top = Math.Min(start.Y, end.Y);
-        return new Rect(left, top, Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
-    }
+    private static Point Lerp(Point start, Point end, double t) =>
+        new(start.X + (end.X - start.X) * t, start.Y + (end.Y - start.Y) * t);
 
     private static bool TryClipSegmentToRect(Point start, Point end, Rect rect, out double from, out double to)
     {
@@ -846,6 +1095,67 @@ internal sealed class AtlasGraphView : Control
         to = Math.Min(to, second);
         return from < to;
     }
+
+    private static List<Point> BuildRelationshipCurve(Point start, Point end, AtlasRelationKind kind) =>
+        BuildRelationshipCurve(start, end, ((int)kind - 1) * 12.0);
+
+    private static List<Point> BuildRelationshipCurve(Point start, Point end, double lateral)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var horizontal = Math.Abs(dx) >= Math.Abs(dy);
+        var span = horizontal ? Math.Abs(dx) : Math.Abs(dy);
+        var bend = Math.Clamp(span * 0.45, 32, 220);
+        Point first, second;
+        if (horizontal)
+        {
+            var direction = dx >= 0 ? 1 : -1;
+            first = new Point(start.X + bend * direction, start.Y + lateral);
+            second = new Point(end.X - bend * direction, end.Y + lateral);
+        }
+        else
+        {
+            var direction = dy >= 0 ? 1 : -1;
+            first = new Point(start.X + lateral, start.Y + bend * direction);
+            second = new Point(end.X + lateral, end.Y - bend * direction);
+        }
+
+        const int steps = 20;
+        var path = new List<Point>(steps + 1);
+        for (var step = 0; step <= steps; step++)
+            path.Add(CubicPoint(start, first, second, end, (double)step / steps));
+        return path;
+    }
+
+    private static Point CubicPoint(Point start, Point first, Point second, Point end, double t)
+    {
+        var inverse = 1 - t;
+        var a = inverse * inverse * inverse;
+        var b = 3 * inverse * inverse * t;
+        var c = 3 * inverse * t * t;
+        var d = t * t * t;
+        return new Point(
+            a * start.X + b * first.X + c * second.X + d * end.X,
+            a * start.Y + b * first.Y + c * second.Y + d * end.Y);
+    }
+
+    private static void DrawRelationshipPath(DrawingContext context, IPen pen, List<Point> path)
+    {
+        if (path.Count < 2) return;
+
+        var geometry = new StreamGeometry();
+        using (var geometryContext = geometry.Open())
+        {
+            geometryContext.BeginFigure(path[0], isFilled: false);
+            for (var index = 1; index < path.Count; index++)
+                geometryContext.LineTo(path[index]);
+
+            geometryContext.EndFigure(isClosed: false);
+        }
+
+        context.DrawGeometry(null, pen, geometry);
+    }
+
 
     private IPen PenFor(AtlasRelationKind kind) => kind switch
     {
@@ -975,7 +1285,7 @@ internal sealed class AtlasGraphView : Control
             FlowDirection.LeftToRight,
             IconTypeface,
             ExplorerIconFontSize,
-            _muted);
+            _fileGlyph);
         var scale = formatted.Width > slot.Width ? slot.Width / formatted.Width : 1;
         var x = slot.X + (slot.Width - formatted.Width * scale) / 2;
         var y = slot.Y + (slot.Height - formatted.Height * scale) / 2;
@@ -1140,11 +1450,52 @@ internal sealed class AtlasGraphView : Control
         return Distance(point, new Point(start.X + dx * t, start.Y + dy * t));
     }
 
-    private void UpdateRelationshipToolTip(AtlasRelationship? relationship)
+    private bool TryHitCodebaseMapLink(Point screenPoint, out string? tooltip)
+    {
+        tooltip = null;
+        if (_codebaseMap.Count == 0 || _graph is null || _layout.Entries.Count == 0) return false;
+        if (_scale < CodebaseMapMinimumScale) return false;
+
+        EnsureCodebaseMapGeometry();
+        if (_codebaseMapHitPaths.Count == 0) return false;
+
+        var world = ScreenToWorld(screenPoint);
+        var tolerance = Math.Max(4, 8 / _scale);
+        var best = double.MaxValue;
+        foreach (var entry in _codebaseMapHitPaths)
+        {
+            if (!entry.Bounds.Inflate(tolerance).Contains(world)) continue;
+            var distance = DistanceToPath(world, entry.Path);
+            if (distance > tolerance || distance >= best) continue;
+
+            best = distance;
+            tooltip = entry.Tooltip;
+        }
+
+        return tooltip is not null;
+    }
+
+    private static Rect PathBounds(List<Point> path)
+    {
+        var left = double.MaxValue;
+        var top = double.MaxValue;
+        var right = double.MinValue;
+        var bottom = double.MinValue;
+        foreach (var point in path)
+        {
+            left = Math.Min(left, point.X);
+            top = Math.Min(top, point.Y);
+            right = Math.Max(right, point.X);
+            bottom = Math.Max(bottom, point.Y);
+        }
+        return new Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+    }
+
+    private void UpdateRelationshipToolTip(AtlasRelationship? relationship, string? mapLinkTooltip = null)
     {
         if (relationship is null)
         {
-            ToolTip.SetTip(this, null);
+            ToolTip.SetTip(this, mapLinkTooltip);
             RelationshipHovered?.Invoke(null);
             return;
         }

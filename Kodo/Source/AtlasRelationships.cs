@@ -522,6 +522,7 @@ public partial class MainWindow
         var cancellation = _atlasRelationshipCancellation!;
         IsAtlasRelationshipBusy = true;
         SetAtlasStatus($"Finding references to {symbol.Label}...");
+        BeginAtlasProgress($"Finding references to {symbol.Label}...");
 
         try
         {
@@ -545,6 +546,7 @@ public partial class MainWindow
 
                 var current = pending.Dequeue();
                 if (string.IsNullOrWhiteSpace(current.FullPath) || current.Kind != AtlasNodeKind.Symbol) continue;
+                SetAtlasProgressStatus($"Finding references to {symbol.Label}: searched {expansions:N0} symbols...");
 
                 var expansionKey = $"refs|{current.Id}";
                 if (_atlasRelationshipExpansions.Contains(expansionKey)) continue;
@@ -641,6 +643,7 @@ public partial class MainWindow
         finally
         {
             CompleteAtlasRelationshipRequest(revision);
+            EndAtlasProgress();
         }
     }
 
@@ -675,6 +678,7 @@ public partial class MainWindow
         var cancellation = _atlasRelationshipCancellation!;
         IsAtlasRelationshipBusy = true;
         SetAtlasStatus(incoming ? $"Looking for callers of {symbol.Label}..." : $"Looking for methods {symbol.Label} calls...");
+        BeginAtlasProgress(incoming ? $"Looking for callers of {symbol.Label}..." : $"Looking for methods {symbol.Label} calls...");
 
         try
         {
@@ -744,6 +748,7 @@ public partial class MainWindow
         finally
         {
             CompleteAtlasRelationshipRequest(revision);
+            EndAtlasProgress();
         }
     }
 
@@ -772,6 +777,7 @@ public partial class MainWindow
         var cancellation = _atlasRelationshipCancellation!;
         IsAtlasRelationshipBusy = true;
         SetAtlasStatus(incoming ? $"Finding files that reference {fileName}..." : $"Finding the files {fileName} depends on...");
+        BeginAtlasProgress(incoming ? $"Finding files that reference {fileName}..." : $"Finding the files {fileName} depends on...");
 
         try
         {
@@ -805,6 +811,7 @@ public partial class MainWindow
         finally
         {
             CompleteAtlasRelationshipRequest(revision);
+            EndAtlasProgress();
         }
     }
 
@@ -1560,6 +1567,194 @@ public partial class MainWindow
                 catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
             }
         }
+    }
+
+    private readonly List<AtlasMapLink> _atlasCodebaseMapEdges = new();
+    private readonly HashSet<string> _atlasCodebaseMapKeys = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _atlasCodebaseMapCancellation;
+    private bool _atlasCodebaseMapInProgress;
+
+    private void AtlasMapCodebaseButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_atlasCodebaseMapInProgress)
+        {
+            _atlasCodebaseMapCancellation?.Cancel();
+            return;
+        }
+
+        _ = MapAtlasCodebaseAsync();
+    }
+
+    private async Task MapAtlasCodebaseAsync()
+    {
+        if (_atlasGraph is null)
+        {
+            SetAtlasStatus("Open a folder to map its files.");
+            return;
+        }
+
+        if (!LspEnabled)
+        {
+            SetAtlasStatus("Atlas needs language services to map the codebase. Turn them on in Settings, Language Servers.");
+            return;
+        }
+
+        var files = _atlasGraph.Nodes.Values
+            .Where(node => node.Kind == AtlasNodeKind.File && !string.IsNullOrWhiteSpace(node.FullPath))
+            .Select(node => node.FullPath!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (files.Count == 0)
+        {
+            SetAtlasStatus("This project has no files to map.");
+            return;
+        }
+
+        _atlasCodebaseMapCancellation?.Cancel();
+        _atlasCodebaseMapCancellation?.Dispose();
+        _atlasCodebaseMapCancellation = new CancellationTokenSource();
+        var cancellation = _atlasCodebaseMapCancellation;
+        _atlasCodebaseMapInProgress = true;
+        BeginAtlasProgress($"Mapping 0 of {files.Count:N0} files...", indeterminate: false);
+        SetAtlasStatus("Mapping the codebase. Click Map Codebase again to stop.");
+
+        var revision = BeginAtlasRelationshipRequest();
+        var links = new Dictionary<string, AtlasMapLink>(StringComparer.Ordinal);
+        var done = 0;
+        try
+        {
+            foreach (var filePath in files)
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    await EnsureAtlasLspClientAsync(filePath, cancellation.Token).ConfigureAwait(true);
+                }
+                catch (TimeoutException)
+                {
+                }
+
+                await CollectAtlasCodebaseFileEdgesAsync(links, filePath, cancellation.Token).ConfigureAwait(true);
+                done++;
+                SetAtlasProgress(100.0 * done / files.Count, $"Mapped {done:N0} of {files.Count:N0} files...");
+            }
+
+            if (revision != _atlasRelationshipRevision || _atlasGraph is null) return;
+            ReplaceAtlasCodebaseMap(links);
+            _atlasView?.SetCodebaseMap(_atlasCodebaseMapEdges);
+            var summary = string.Join(", ", Enum.GetValues<AtlasMapLinkKind>()
+                .Select(kind => (Kind: kind, Count: links.Values.Count(link => link.Kind == kind)))
+                .Where(item => item.Count > 0)
+                .Select(item => $"{item.Count:N0} {AtlasMapLinkKinds.Label(item.Kind)}"));
+            var detail = summary.Length == 0 ? string.Empty : $" ({summary})";
+            SetAtlasStatus($"Codebase map ready: {_atlasCodebaseMapEdges.Count:N0} links across {files.Count:N0} files{detail}.");
+        }
+        catch (OperationCanceledException)
+        {
+            if (revision == _atlasRelationshipRevision && _atlasGraph is not null)
+                SetAtlasStatus("Codebase mapping stopped.");
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Atlas codebase mapping failed", ex);
+            if (revision == _atlasRelationshipRevision && _atlasGraph is not null)
+                SetAtlasStatus($"Atlas could not map the codebase: {ex.Message}");
+        }
+        finally
+        {
+            _atlasCodebaseMapInProgress = false;
+            CompleteAtlasRelationshipRequest(revision);
+            EndAtlasProgress();
+        }
+    }
+
+    private async Task CollectAtlasCodebaseFileEdgesAsync(
+        Dictionary<string, AtlasMapLink> links,
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        if (_atlasGraph is null) return;
+        if (!RelationshipService.CanFindReferences(filePath)) return;
+
+        var symbols = await FetchAtlasLanguageServerSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
+        if (symbols.Symbols is not { Count: > 0 })
+            symbols = await TryAnalyzeAtlasSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
+        if (symbols.Symbols is not { Count: > 0 }) return;
+
+        var fileId = AtlasIds.File(filePath);
+        var positions = FlattenAtlasSymbolPositions(symbols.Symbols)
+            .Select((position, index) => (Position: position, Index: index))
+            .OrderBy(item => AtlasMapLinkKinds.SymbolPriority(item.Position.SymbolKind))
+            .ThenBy(item => item.Index)
+            .Take(AtlasRelationshipLimits.MaximumDependencySymbols)
+            .Select(item => item.Position)
+            .ToList();
+        foreach (var (line, character, symbolKind) in positions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var references = await RelationshipService
+                .FindReferencesAsync(filePath, line, character, includeDeclaration: false, cancellationToken)
+                .ConfigureAwait(true);
+            if (references.Status != AtlasQueryStatus.Success) continue;
+
+            var kind = AtlasMapLinkKinds.ForSymbolKind(symbolKind);
+            foreach (var location in references.Locations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(location.FilePath)) continue;
+                if (FileSystemPaths.Equals(location.FilePath, filePath)) continue;
+                if (_atlasGraph is null || !_atlasGraph.TryGetNode(AtlasIds.File(location.FilePath), out _)) continue;
+
+                AddAtlasCodebaseMapLink(links, AtlasIds.File(location.FilePath), fileId, kind);
+            }
+        }
+    }
+
+    private static IEnumerable<(int Line, int Character, int SymbolKind)> FlattenAtlasSymbolPositions(IReadOnlyList<AtlasParsedSymbol> symbols)
+    {
+        foreach (var symbol in symbols)
+        {
+            yield return (symbol.SelectionRange.StartLine, symbol.SelectionRange.StartCharacter, symbol.Kind);
+            foreach (var child in FlattenAtlasSymbolPositions(symbol.Children))
+                yield return child;
+        }
+    }
+
+    private static void AddAtlasCodebaseMapLink(
+        Dictionary<string, AtlasMapLink> links, string sourceId, string targetId, AtlasMapLinkKind kind)
+    {
+        if (string.Equals(sourceId, targetId, StringComparison.Ordinal)) return;
+        var key = AtlasCodebaseMapKey(sourceId, targetId, kind);
+        if (links.TryGetValue(key, out var existing))
+        {
+            links[key] = existing with { Weight = existing.Weight + 1 };
+            return;
+        }
+
+        links[key] = new AtlasMapLink(sourceId, targetId, kind, 1);
+    }
+
+    private static string AtlasCodebaseMapKey(string sourceId, string targetId, AtlasMapLinkKind kind) =>
+        string.Concat(sourceId, "\u001f", targetId, "\u001f", ((int)kind).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    private void ReplaceAtlasCodebaseMap(IReadOnlyDictionary<string, AtlasMapLink> links)
+    {
+        _atlasCodebaseMapEdges.Clear();
+        _atlasCodebaseMapKeys.Clear();
+        foreach (var link in links.Values)
+        {
+            var key = AtlasCodebaseMapKey(link.SourceId, link.TargetId, link.Kind);
+            if (!_atlasCodebaseMapKeys.Add(key)) continue;
+            _atlasCodebaseMapEdges.Add(link);
+        }
+    }
+
+    private void ClearAtlasCodebaseMap()
+    {
+        _atlasCodebaseMapCancellation?.Cancel();
+        _atlasCodebaseMapEdges.Clear();
+        _atlasCodebaseMapKeys.Clear();
+        _atlasView?.ClearCodebaseMap();
     }
 
     private sealed class AtlasRelationshipHost(MainWindow window) : IAtlasRelationshipHost
