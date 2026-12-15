@@ -1222,7 +1222,6 @@
         </Style>
 
         <Style Selector="TextBox.editor">
-            <Setter Property="Background" Value="{Binding EditorBackgroundBrush}" />
             <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Padding" Value="20,18" />
@@ -2330,15 +2329,86 @@
                                                                    Foreground="{Binding MutedTextBrush}"
                                                                    Text="INSTALLED THEME EXTENSIONS" />
 
-                                                        <ItemsControl ItemsSource="{Binding GroupedThemeExtensions}">
+                                                        <ItemsControl ItemsSource="{Binding StandaloneThemeExtensions}"
+                                                                      IsVisible="{Binding HasStandaloneThemeExtensions}">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate>
                                                                     <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10" />
                                                                 </ItemsPanelTemplate>
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="kodoModels:LoadedExtension" x:CompileBindings="True">
+                                                                    <Button Classes="chrome"
+                                                                            Background="{Binding #RootWindow.ButtonBrush}"
+                                                                            BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                                            Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                            Click="ThemeButton_OnClick"
+                                                                            Tag="{Binding ThemeCardThemeId}"
+                                                                            Width="170">
+                                                                        <ToolTip.Tip>
+                                                                            <StackPanel Spacing="2">
+                                                                                <TextBlock Text="{Binding ThemeCardDisplayName}"
+                                                                                           Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                                           FontWeight="SemiBold"
+                                                                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
+                                                                                <TextBlock Text="{Binding SourcePath}"
+                                                                                           Foreground="{Binding #RootWindow.MutedTextBrush}"
+                                                                                           FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                                                           Opacity="{x:Static kodo:KodoDesignTokens.StrongOpacity}" />
+                                                                            </StackPanel>
+                                                                        </ToolTip.Tip>
+                                                                        <StackPanel Spacing="8">
+                                                                            <Panel>
+                                                                                <Border Height="72"
+                                                                                        CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                                                                        Background="{Binding ThemeCardPreviewBackground}"
+                                                                                        BorderBrush="{Binding ThemeCardPreviewBorder}"
+                                                                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                                    <Border Width="32"
+                                                                                            Height="8"
+                                                                                            Margin="10"
+                                                                                            HorizontalAlignment="Left"
+                                                                                            VerticalAlignment="Top"
+                                                                                            CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                                            Background="{Binding ThemeCardAccent}" />
+                                                                                </Border>
+                                                                                <Border Height="72"
+                                                                                        CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                                                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
+                                                                                        BorderBrush="{Binding #RootWindow.AccentBrush}"
+                                                                                        IsVisible="{Binding IsActiveTheme}" />
+                                                                            </Panel>
+                                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                                                                <TextBlock Grid.Column="0"
+                                                                                           HorizontalAlignment="Center"
+                                                                                           Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                                           Text="{Binding ThemeCardDisplayName}"
+                                                                                           TextWrapping="Wrap"
+                                                                                           TextAlignment="Center" />
+                                                                                <TextBlock Grid.Column="1"
+                                                                                           FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                                                           Foreground="{Binding #RootWindow.AccentBrush}"
+                                                                                           VerticalAlignment="Center"
+                                                                                           Text="●"
+                                                                                           IsVisible="{Binding IsActiveTheme}" />
+                                                                            </Grid>
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+
+                                                        <ItemsControl ItemsSource="{Binding MultiThemeExtensionGroups}"
+                                                                      IsVisible="{Binding HasMultiThemeExtensionGroups}"
+                                                                      Margin="0,10,0,0">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <StackPanel Spacing="6" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="kodoModels:ThemeExtensionGroup" x:CompileBindings="True">
-                                                                    <StackPanel Spacing="6" MaxWidth="530">
+                                                                    <StackPanel Spacing="6">
 
                                                                         <Button Classes="chrome groupheader"
                                                                                 Click="ThemeGroupHeader_OnClick"
@@ -4127,23 +4197,14 @@
                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderBottomHairline}"
                                 Padding="28,14">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
-                                <StackPanel x:Name="SettingsHeaderBrand" Spacing="3" VerticalAlignment="Center">
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroFontSize}"
-                                               FontWeight="SemiBold"
-                                               Foreground="{Binding PrimaryTextBrush}"
-                                               Text="Configure Kodo" />
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               Text="Search and change how Kodo works." />
-                                </StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
                                 <Panel x:Name="SettingsHeaderPaletteHost"
-                                       Grid.Column="1"
+                                       Grid.Column="0"
                                        VerticalAlignment="Center"
-                                       Margin="12,0" />
+                                       Margin="0,0,12,0" />
 
                                 <Border x:Name="SettingsHeaderActions"
-                                        Grid.Column="2"
+                                        Grid.Column="1"
                                         Classes="searchpill"
                                         Width="320"
                                         VerticalAlignment="Center">
@@ -4419,15 +4480,83 @@
                                         <TextBlock Classes="settingsgroupheader"
                                                    Text="INSTALLED THEME EXTENSIONS" />
 
-                                        <ItemsControl ItemsSource="{Binding GroupedThemeExtensions}">
+                                        <ItemsControl ItemsSource="{Binding StandaloneThemeExtensions}"
+                                                      IsVisible="{Binding HasStandaloneThemeExtensions}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
                                                     <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10" />
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="kodoModels:LoadedExtension" x:CompileBindings="True">
+                                                    <Button Classes="chrome"
+                                                            Background="{Binding #RootWindow.ButtonBrush}"
+                                                            BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                            Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                            Click="ThemeButton_OnClick"
+                                                            Tag="{Binding ThemeCardThemeId}"
+                                                            Width="170">
+                                                        <ToolTip.Tip>
+                                                            <StackPanel Spacing="2">
+                                                                <TextBlock Text="{Binding ThemeCardDisplayName}"
+                                                                           FontWeight="SemiBold"
+                                                                           FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
+                                                                <TextBlock Text="{Binding SourcePath}"
+                                                                           FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                                           Opacity="{x:Static kodo:KodoDesignTokens.DividerOpacity}" />
+                                                            </StackPanel>
+                                                        </ToolTip.Tip>
+                                                        <StackPanel Spacing="8">
+                                                            <Panel>
+                                                                <Border Height="96"
+                                                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                                                        Background="{Binding ThemeCardPreviewBackground}"
+                                                                        BorderBrush="{Binding ThemeCardPreviewBorder}"
+                                                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}">
+                                                                    <Border Width="42"
+                                                                            Height="10"
+                                                                            Margin="12"
+                                                                            HorizontalAlignment="Left"
+                                                                            VerticalAlignment="Top"
+                                                                            CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                                            Background="{Binding ThemeCardAccent}" />
+                                                                </Border>
+                                                                <Border Height="96"
+                                                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
+                                                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}"
+                                                                        BorderBrush="{Binding #RootWindow.AccentBrush}"
+                                                                        IsVisible="{Binding IsActiveTheme}" />
+                                                            </Panel>
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                                                <TextBlock Grid.Column="0"
+                                                                           HorizontalAlignment="Center"
+                                                                           Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                           Text="{Binding ThemeCardDisplayName}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="1"
+                                                                           FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                                           Foreground="{Binding #RootWindow.AccentBrush}"
+                                                                           VerticalAlignment="Center"
+                                                                           Text="●"
+                                                                           IsVisible="{Binding IsActiveTheme}" />
+                                                            </Grid>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <ItemsControl ItemsSource="{Binding MultiThemeExtensionGroups}"
+                                                      IsVisible="{Binding HasMultiThemeExtensionGroups}"
+                                                      Margin="0,10,0,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Spacing="6" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="kodoModels:ThemeExtensionGroup" x:CompileBindings="True">
-                                                    <StackPanel Spacing="6" MaxWidth="530">
+                                                    <StackPanel Spacing="6">
 
                                                         <Button Classes="chrome groupheader"
                                                                 Click="ThemeGroupHeader_OnClick"
@@ -8417,7 +8546,7 @@
                                 Height="{x:Static kodo:KodoDesignTokens.LargeControlHeight}"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                Background="{Binding EditorBackgroundBrush}"
+                                Background="{Binding ButtonBrush}"
                                 BorderBrush="{Binding QuickAccessSearchBorderBrush}"
                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"

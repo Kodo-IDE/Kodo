@@ -171,7 +171,7 @@ public partial class MainWindow
         if (string.Equals(host.Name, "AtlasHeaderPaletteHost", StringComparison.Ordinal))
             return HeaderFrameGeometry(host, windowCenter, delta, "AtlasHeaderBrand", "AtlasHeaderActions");
         if (string.Equals(host.Name, "SettingsHeaderPaletteHost", StringComparison.Ordinal))
-            return HeaderFrameGeometry(host, windowCenter, delta, "SettingsHeaderBrand", "SettingsHeaderActions");
+            return HeaderFrameGeometry(host, windowCenter, delta, null, "SettingsHeaderActions");
         if (string.Equals(host.Name, "MarketplaceHeaderPaletteHost", StringComparison.Ordinal))
             return HeaderFrameGeometry(host, windowCenter, delta, "MarketplaceHeaderBrand", "MarketplaceHeaderActions");
 
@@ -187,19 +187,26 @@ public partial class MainWindow
     }
 
     private (double Width, double Delta) HeaderFrameGeometry(
-        Panel host, double windowCenter, double delta, string brandName, string actionsName)
+        Panel host, double windowCenter, double delta, string? brandName, string actionsName)
     {
         var fallback = Math.Min(CommandPaletteWidth, host.Bounds.Width);
         if (host.Parent is not Grid header)
             return (fallback, 0);
 
-        var brand = FindNamedDescendant<Control>(header, brandName);
         var actions = FindNamedDescendant<Control>(header, actionsName);
-        if (brand is null || actions is null || brand.Bounds.Width <= 0 || actions.Bounds.Width <= 0)
+        if (actions is null || actions.Bounds.Width <= 0)
             return (fallback, 0);
 
         var offset = host.Bounds.X;
-        var brandRight = brand.Bounds.Right + header.ColumnSpacing - offset;
+        var brandRight = 0.0;
+        if (brandName is not null)
+        {
+            var brand = FindNamedDescendant<Control>(header, brandName);
+            if (brand is null || brand.Bounds.Width <= 0)
+                return (fallback, 0);
+            brandRight = brand.Bounds.Right + header.ColumnSpacing - offset;
+        }
+
         var actionsLeft = actions.Bounds.X - header.ColumnSpacing - offset;
         var width = Math.Min(CenteredFrameWidth(CommandPaletteWidth, windowCenter, brandRight, actionsLeft), host.Bounds.Width);
         if (width < MinQuickAccessFrameWidth)
@@ -400,7 +407,7 @@ public partial class MainWindow
                 FontSize = 13,
                 Padding = new Thickness(10, 8),
                 Margin = new Thickness(4, 4, 4, 8),
-                Background = WindowBackgroundBrush,
+                Background = ButtonBrush,
                 Foreground = PrimaryTextBrush,
                 BorderBrush = SurfaceBorderBrush,
                 BorderThickness = new Thickness(1),

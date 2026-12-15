@@ -612,7 +612,7 @@ internal sealed class GitSourceControlIntegration
             Text = _commitMessageDraft
         };
         _commitMessage.KeyDown += CommitMessage_OnKeyDown;
-        TrackTheme(_commitMessage, TextBox.BackgroundProperty, "EditorBackgroundBrush", _fixedThemeSyncs);
+        TrackTheme(_commitMessage, TextBox.BackgroundProperty, "ButtonBrush", _fixedThemeSyncs);
         TrackTheme(_commitMessage, TextBox.ForegroundProperty, "PrimaryTextBrush", _fixedThemeSyncs);
         TrackTheme(_commitMessage, TextBox.BorderBrushProperty, "SurfaceBorderBrush", _fixedThemeSyncs);
         commitPanel.Children.Add(_commitMessage);
