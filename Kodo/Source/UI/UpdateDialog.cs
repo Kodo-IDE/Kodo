@@ -25,6 +25,7 @@ internal sealed class UpdateDialog : Window
     private readonly bool _isHotfixMode;
     private readonly TextBlock _statusText;
     private readonly ProgressBar _progressBar;
+    private readonly TextBlock _progressPercentText;
     private readonly Button _primaryButton;
     private readonly Button _laterButton;
     private bool _canClose = true;
@@ -70,6 +71,7 @@ internal sealed class UpdateDialog : Window
         notesLink.PointerPressed += (_, _) => OpenUrl(update.ReleaseNotesUrl);
 
         _progressBar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 0, Height = 8, IsVisible = false, Foreground = new SolidColorBrush(_accentColor), Background = new SolidColorBrush(_palette.BadgeBg), CornerRadius = new CornerRadius(4) };
+        _progressPercentText = new TextBlock { Text = "0%", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(_palette.Text), VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
 
         _laterButton = new Button { Content = "Later", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 8), Background = new SolidColorBrush(_palette.BadgeBg), Foreground = new SolidColorBrush(_palette.TextMuted), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.ControlRadius };
         _laterButton.Click += (_, _) => Close();
@@ -101,8 +103,24 @@ internal sealed class UpdateDialog : Window
         var headerDivider = DialogHeader.CreateDivider(new SolidColorBrush(_palette.Border));
         var footerDivider = DialogHeader.CreateDivider(new SolidColorBrush(_palette.Border));
 
-        var content = new StackPanel { Spacing = 12, Children = { headerRow, headerDivider, _statusText, notesLink, _progressBar, footerDivider, buttonRow } };
+        var progressRow = CreateProgressRow(_progressBar, _progressPercentText);
+        var content = new StackPanel { Spacing = 12, Children = { headerRow, headerDivider, _statusText, notesLink, progressRow, footerDivider, buttonRow } };
         Content = WithScrollableContent(new Border { Background = new SolidColorBrush(_palette.SurfaceDeep), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.CardRadius, Padding = new Thickness(20), Margin = new Thickness(16), Child = content });
+    }
+
+    private static Grid CreateProgressRow(ProgressBar bar, TextBlock percentText)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        row.Children.Add(bar);
+        Grid.SetColumn(percentText, 1);
+        row.Children.Add(percentText);
+        return row;
+    }
+
+    private void HideProgress()
+    {
+        _progressBar.IsVisible = false;
+        _progressPercentText.IsVisible = false;
     }
 
     private static Control WithScrollableContent(Control content) =>
@@ -178,6 +196,7 @@ internal sealed class UpdateDialog : Window
         notesLink.PointerPressed += (_, _) => OpenUrl(hotfix.ReleaseNotesUrl);
 
         _progressBar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 0, Height = 8, IsVisible = false, Foreground = new SolidColorBrush(_accentColor), Background = new SolidColorBrush(_palette.BadgeBg), CornerRadius = new CornerRadius(4) };
+        _progressPercentText = new TextBlock { Text = "0%", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(_palette.Text), VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
 
         _laterButton = new Button { Content = "Later", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 8), Background = new SolidColorBrush(_palette.BadgeBg), Foreground = new SolidColorBrush(_palette.TextMuted), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.ControlRadius };
         _laterButton.Click += (_, _) => Close();
@@ -207,7 +226,8 @@ internal sealed class UpdateDialog : Window
         var headerDivider = DialogHeader.CreateDivider(new SolidColorBrush(_palette.Border));
         var footerDivider = DialogHeader.CreateDivider(new SolidColorBrush(_palette.Border));
 
-        var content = new StackPanel { Spacing = 12, Children = { headerRow, headerDivider, _statusText, notesLink, _progressBar, footerDivider, buttonRow } };
+        var progressRow = CreateProgressRow(_progressBar, _progressPercentText);
+        var content = new StackPanel { Spacing = 12, Children = { headerRow, headerDivider, _statusText, notesLink, progressRow, footerDivider, buttonRow } };
         Content = WithScrollableContent(new Border { Background = new SolidColorBrush(_palette.SurfaceDeep), BorderBrush = new SolidColorBrush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = KodoDesignTokens.CardRadius, Padding = new Thickness(20), Margin = new Thickness(16), Child = content });
     }
 
@@ -231,7 +251,9 @@ internal sealed class UpdateDialog : Window
             _laterButton.IsEnabled = false;
             _statusText.Text = "Launching updater… Kodo will restart shortly.";
             _progressBar.IsVisible = true;
-            _progressBar.IsIndeterminate = true;
+            _progressBar.Value = 1;
+            _progressPercentText.Text = "100%";
+            _progressPercentText.IsVisible = true;
             await Task.Delay(300);
             try { UpdateService.PrepareAndLaunchUpdate(_stagedInstallerPath, _update!.Version, restartAfterUpdate: true, expectedSha256: _update!.Sha256); }
             catch (Exception ex)
@@ -255,13 +277,15 @@ internal sealed class UpdateDialog : Window
         _laterButton.IsEnabled = false;
         _primaryButton.Content = "Downloading…";
         _progressBar.IsVisible = true;
-        _progressBar.IsIndeterminate = false;
         _progressBar.Value = 0;
+        _progressPercentText.Text = "0%";
+        _progressPercentText.IsVisible = true;
         _statusText.Text = "Downloading the update…";
 
         var progress = new Progress<UpdateDownloadProgress>(p =>
         {
             _progressBar.Value = p.Fraction;
+            _progressPercentText.Text = MainWindow.FormatProgressPercent(p.Fraction * 100);
             _statusText.Text = p.Fraction >= 1.0 ? p.Label : $"Downloading… {p.Label}";
         });
 
@@ -271,6 +295,7 @@ internal sealed class UpdateDialog : Window
             _isDownloading = false;
             _isReady = true;
             _progressBar.Value = 1;
+            _progressPercentText.Text = "100%";
             if (_manualOnly)
             {
                 _statusText.Text = UpdateService.ManualInstallBlurb(_stagedInstallerPath);
@@ -286,7 +311,7 @@ internal sealed class UpdateDialog : Window
             _laterButton.Content = "Later";
             _canClose = true;
             await Task.Delay(400);
-            _progressBar.IsVisible = false;
+            HideProgress();
         }
         catch (Exception ex)
         {
@@ -297,7 +322,7 @@ internal sealed class UpdateDialog : Window
             _primaryButton.Content = "Retry";
             _primaryButton.IsEnabled = true;
             _laterButton.IsEnabled = true;
-            _progressBar.IsVisible = false;
+            HideProgress();
             _canClose = true;
             KodoDiagnostics.WriteDiagnosticLog("UpdateDialog.BeginDownloadAsync", ex, false, "Warning", "AutoUpdate");
         }
@@ -343,7 +368,9 @@ internal sealed class UpdateDialog : Window
             _laterButton.IsEnabled = false;
             _statusText.Text = "Launching updater… Kodo will restart shortly.";
             _progressBar.IsVisible = true;
-            _progressBar.IsIndeterminate = true;
+            _progressBar.Value = 1;
+            _progressPercentText.Text = "100%";
+            _progressPercentText.IsVisible = true;
             await Task.Delay(300);
             try { UpdateService.LaunchUpdaterAndExit(_stagedHotfixTxPath); }
             catch (Exception ex)
@@ -368,13 +395,15 @@ internal sealed class UpdateDialog : Window
         _laterButton.IsEnabled = false;
         _primaryButton.Content = "Downloading…";
         _progressBar.IsVisible = true;
-        _progressBar.IsIndeterminate = false;
         _progressBar.Value = 0;
+        _progressPercentText.Text = "0%";
+        _progressPercentText.IsVisible = true;
         _statusText.Text = "Downloading the hotfix…";
 
         var progress = new Progress<UpdateDownloadProgress>(p =>
         {
             _progressBar.Value = p.Fraction;
+            _progressPercentText.Text = MainWindow.FormatProgressPercent(p.Fraction * 100);
             _statusText.Text = p.Fraction >= 1.0 ? p.Label : $"Downloading… {p.Label}";
         });
 
@@ -387,18 +416,20 @@ internal sealed class UpdateDialog : Window
                 _isDownloading = false;
                 _isReady = true;
                 _progressBar.Value = 1;
+                _progressPercentText.Text = "100%";
                 _statusText.Text = "Critical hotfix package downloaded and checksum verified. Open its folder to install it.";
                 _primaryButton.Content = "Show in Folder";
                 _primaryButton.IsEnabled = true;
                 _laterButton.IsEnabled = true;
                 _canClose = true;
                 await Task.Delay(400);
-                _progressBar.IsVisible = false;
+                HideProgress();
                 return;
             }
             if (prepared.AlreadyInstalled || prepared.TransactionPath is null)
             {
                 _progressBar.Value = 1;
+                _progressPercentText.Text = "100%";
                 _statusText.Text = "This hotfix is already installed.";
                 _primaryButton.Content = "Close";
                 _primaryButton.IsEnabled = true;
@@ -406,13 +437,14 @@ internal sealed class UpdateDialog : Window
                 _canClose = true;
                 _isDownloading = false;
                 await Task.Delay(200);
-                _progressBar.IsVisible = false;
+                HideProgress();
                 return;
             }
             _stagedHotfixTxPath = prepared.TransactionPath;
             _isDownloading = false;
             _isReady = true;
             _progressBar.Value = 1;
+            _progressPercentText.Text = "100%";
             _statusText.Text = "Hotfix downloaded and verified. Ready to apply – choose Restart & Update when you're ready.";
             _primaryButton.Content = "Restart & Update";
             _primaryButton.IsEnabled = true;
@@ -420,7 +452,7 @@ internal sealed class UpdateDialog : Window
             _laterButton.Content = "Later";
             _canClose = true;
             await Task.Delay(400);
-            _progressBar.IsVisible = false;
+            HideProgress();
         }
         catch (Exception ex)
         {
@@ -433,7 +465,7 @@ internal sealed class UpdateDialog : Window
             _primaryButton.Content = "Retry";
             _primaryButton.IsEnabled = true;
             _laterButton.IsEnabled = true;
-            _progressBar.IsVisible = false;
+            HideProgress();
             _canClose = true;
             KodoDiagnostics.WriteDiagnosticLog("UpdateDialog.BeginHotfixDownloadAsync", ex, false, "Warning", "HotfixUpdate");
         }

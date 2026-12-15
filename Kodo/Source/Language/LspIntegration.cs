@@ -187,12 +187,12 @@ public partial class MainWindow
             var settingsSnapshot = BuildLspResolverSettings();
 
             LanguageServerSweep sweep;
-            using (BeginAppLoading("Checking language servers"))
+            using (var loading = BeginAppLoading("Checking language servers"))
                 sweep = await Task.Run(() => SweepLanguageServersAsync(extensionSnapshot, settingsSnapshot, status =>
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (IsRecheckingLanguageServers) LspRecheckStatusText = status;
-                    })));
+                    }), fraction => loading.Report(fraction)));
 
             if (sweep.Installable.Count > 0)
             {
@@ -215,12 +215,12 @@ public partial class MainWindow
                     InvalidateLspResolutionCaches();
                     extensionSnapshot = LoadedExtensions.ToList();
                     settingsSnapshot = BuildLspResolverSettings();
-                    using (BeginAppLoading("Checking language servers"))
+                    using (var loading = BeginAppLoading("Checking language servers"))
                         sweep = await Task.Run(() => SweepLanguageServersAsync(extensionSnapshot, settingsSnapshot, status =>
                             Dispatcher.UIThread.Post(() =>
                             {
                                 if (IsRecheckingLanguageServers) LspRecheckStatusText = status;
-                            })));
+                            }), fraction => loading.Report(fraction)));
                 }
             }
 
@@ -241,8 +241,11 @@ public partial class MainWindow
     private async Task<LanguageServerSweep> SweepLanguageServersAsync(
         IReadOnlyList<LoadedExtension> extensions,
         AppSettings settings,
-        Action<string>? reportProgress = null)
+        Action<string>? reportProgress = null,
+        Action<double>? reportFraction = null)
     {
+        var totalProviders = Math.Max(1, extensions.Sum(ext => ext.AllLspConfigurations.Count()));
+        var checkedProviders = 0;
         var ready = new List<string>();
         var installable = new List<(LoadedExtension Ext, LspConfiguration Cfg, LspResolution Res)>();
         var blockedByRuntime = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -260,6 +263,8 @@ public partial class MainWindow
                     return new LanguageServerSweep(ready, installable, blockedByRuntime, manualOnly, missing);
                 }
 
+                checkedProviders++;
+                reportFraction?.Invoke((double)checkedProviders / totalProviders);
                 reportProgress?.Invoke($"Checking {ext.Name} ({cfg.DisplayName ?? cfg.EffectiveProviderId})...");
                 LspResolution res;
                 using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(sweepCts.Token);
@@ -822,6 +827,7 @@ public partial class MainWindow
             if (shouldInstall)
             {
                 using var loading = BeginAppLoading($"Installing {providerName}");
+                loading.Report(0.02);
                 SetExtensionsStatus($"Installing {providerName}...");
                 lspExt.LspStatus = LspDependencyStatus.Installing;
                 if (!string.IsNullOrWhiteSpace(providerId))
@@ -831,9 +837,11 @@ public partial class MainWindow
                 }
                 var progress = new Progress<string>(SetExtensionsStatus);
                 var settings = BuildLspResolverSettings();
-                var result = await LspInstallationManager.InstallAsync(targetCfg, settings, progress).ConfigureAwait(false);
+                var fractionProgress = new Progress<double>(value => loading.Report(value));
+                var result = await LspInstallationManager.InstallAsync(targetCfg, settings, progress, fractionProgress: fractionProgress).ConfigureAwait(false);
                 if (result.Kind == LspInstallationManager.InstallResultKind.Success || result.Kind == LspInstallationManager.InstallResultKind.AlreadyInstalled)
                 {
+                    loading.Report(1);
                     SetExtensionsStatus($"{providerName} installed successfully.");
                     KodoDiagnostics.LogDebug($"LSP installed {providerName}: {result.InstalledPath}");
                     lspExt.LspStatus = LspDependencyStatus.Installed;
