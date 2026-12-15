@@ -46,11 +46,11 @@ public static class QuickAccessHintPolicies
 {
     public static QuickAccessHintPolicy For(QuickAccessHintKind kind) => kind switch
     {
-        QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(5), TimeSpan.FromHours(3), true, 90, 6),
-        QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(10), TimeSpan.FromDays(15), false, 60, 1),
-        QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(22.5), TimeSpan.FromDays(7), false, 50, 2),
-        QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(22.5), TimeSpan.FromDays(1.5), false, 30, 3),
-        _ => new(TimeSpan.FromMinutes(15), TimeSpan.FromHours(6), false, 20, 4),
+        QuickAccessHintKind.Diagnostic => new(TimeSpan.FromMinutes(3), TimeSpan.FromHours(3), true, 90, 6),
+        QuickAccessHintKind.Insight => new(TimeSpan.FromMinutes(6), TimeSpan.FromDays(15), false, 60, 1),
+        QuickAccessHintKind.NextTime => new(TimeSpan.FromMinutes(12), TimeSpan.FromDays(7), false, 50, 2),
+        QuickAccessHintKind.Discovery => new(TimeSpan.FromMinutes(12), TimeSpan.FromDays(1.5), false, 30, 3),
+        _ => new(TimeSpan.FromMinutes(8), TimeSpan.FromHours(6), false, 20, 4),
     };
 }
 
@@ -65,7 +65,7 @@ public interface IQuickAccessHintStateStore
 {
     QuickAccessHintState? GetQuickAccessHintState(string id);
     void RecordQuickAccessHintShown(string id, DateTime utcNow);
-    void RecordQuickAccessHintDismissed(string id, DateTime utcNow);
+    void RecordQuickAccessHintIgnored(string id, DateTime utcNow);
     void RecordQuickAccessHintDiscovered(string id, DateTime utcNow);
     void RecordQuickAccessHintLearned(string id, DateTime utcNow);
 }
@@ -106,7 +106,7 @@ public sealed record QuickAccessHintContext
 
 public static class QuickAccessHintScoring
 {
-    public const int MinimumUsefulness = 55;
+    public const int MinimumUsefulness = 48;
     public const double RelevanceWeight = 0.42;
     public const double BenefitWeight = 0.38;
     public const double DiscoveryWeight = 0.12;
@@ -114,32 +114,30 @@ public static class QuickAccessHintScoring
     public const int DiscoveredShortcutBonus = 8;
     public const double ImmediatePriority = 1000;
     public const double SuppressedScore = -1000;
-    public static readonly TimeSpan IgnoredCooldown = TimeSpan.FromHours(6);
+    public static readonly TimeSpan PassiveIgnoreCooldown = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan ImmediateRepeatCooldown = TimeSpan.FromSeconds(30);
-    public static readonly TimeSpan MaximumIgnoredCooldown = TimeSpan.FromDays(7);
+    public static readonly TimeSpan DiscoveredQuietPeriod = TimeSpan.FromDays(3);
 
-    public static TimeSpan IgnoredCooldownFor(int ignoreCount) =>
-        ignoreCount <= 0 ? TimeSpan.Zero
-        : TimeSpan.FromTicks(Math.Min(MaximumIgnoredCooldown.Ticks, IgnoredCooldown.Ticks * (1L << Math.Min(6, ignoreCount - 1))));
+    public static string? SuppressionReason(QuickAccessHintCandidate candidate, QuickAccessHintState? state, DateTime utcNow)
+    {
+        if (candidate.Text.Length == 0) return "empty";
+        if (state is null) return null;
+        if (state.LearnedAtUtc is not null) return "learned";
+        if (state.DismissedAtUtc is { } ignoredAt && utcNow - ignoredAt < PassiveIgnoreCooldown) return "ignored";
+        if (state.DiscoveredAtUtc is { } discoveredAt &&
+            candidate.ShortcutId.Length == 0 && utcNow - discoveredAt < DiscoveredQuietPeriod)
+            return "discovered";
+        var policy = QuickAccessHintPolicies.For(candidate.Kind);
+        if (state.ShownCount >= policy.MaximumShows) return "limit";
+        if (state.LastShownAtUtc is { } shownAt &&
+            utcNow - shownAt < (candidate.Immediate ? ImmediateRepeatCooldown : policy.RepeatCooldown))
+            return "cooldown";
+        return null;
+    }
 
     public static double Score(QuickAccessHintCandidate candidate, QuickAccessHintState? state, DateTime utcNow)
     {
-        if (candidate.Text.Length == 0) return SuppressedScore;
-        if (state is not null)
-        {
-            if (state.LearnedAtUtc is not null) return SuppressedScore;
-            if (state.DismissedAtUtc is { } dismissedAt &&
-                utcNow - dismissedAt < IgnoredCooldownFor(Math.Max(1, state.DismissCount)))
-                return SuppressedScore;
-            if (state.DiscoveredAtUtc is { } discoveredAt &&
-                candidate.ShortcutId.Length == 0 && utcNow - discoveredAt < TimeSpan.FromDays(3))
-                return SuppressedScore;
-            var policy = QuickAccessHintPolicies.For(candidate.Kind);
-            if (state.ShownCount >= policy.MaximumShows) return SuppressedScore;
-            if (state.LastShownAtUtc is { } shownAt &&
-                utcNow - shownAt < (candidate.Immediate ? ImmediateRepeatCooldown : policy.RepeatCooldown))
-                return SuppressedScore;
-        }
+        if (SuppressionReason(candidate, state, utcNow) is not null) return SuppressedScore;
 
         var score =
             candidate.Relevance * RelevanceWeight +
@@ -150,7 +148,6 @@ public static class QuickAccessHintScoring
         if (state is not null)
         {
             if (state.ShownCount > 0) score -= Math.Min(24, state.ShownCount * 6);
-            if (state.DismissCount > 0) score -= Math.Min(20, state.DismissCount * 10);
             if (state.DiscoveredAtUtc is not null)
                 score += candidate.ShortcutId.Length > 0 ? DiscoveredShortcutBonus : -10;
         }
@@ -162,7 +159,7 @@ public static class QuickAccessHintScoring
 public sealed class QuickAccessHintEngine
 {
     public static readonly TimeSpan RelatedHintInterval = TimeSpan.FromHours(1);
-    public static readonly TimeSpan CrossCategoryQuietPeriod = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan CrossCategoryQuietPeriod = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan HintDisplayLifetime = TimeSpan.FromSeconds(8);
     public static readonly TimeSpan InterruptGracePeriod = TimeSpan.FromSeconds(4);
 
@@ -178,6 +175,7 @@ public sealed class QuickAccessHintEngine
     private QuickAccessHintKind? _activeKind;
     private DateTime _activeShownAtUtc = DateTime.MinValue;
     private DateTime _lastAnyShownAtUtc = DateTime.MinValue;
+    private string? _lastLoggedDecision;
 
     public QuickAccessHintEngine(IQuickAccessHintStateStore store) => _store = store;
 
@@ -192,6 +190,7 @@ public sealed class QuickAccessHintEngine
         if (!context.HintsEnabled)
         {
             ClearActive();
+            LogDecision("hint=none reason=disabled");
             return null;
         }
 
@@ -206,6 +205,7 @@ public sealed class QuickAccessHintEngine
         if (context.PaletteOpen)
         {
             ClearActive();
+            LogDecision("hint=none reason=palette-open");
             return null;
         }
 
@@ -223,14 +223,17 @@ public sealed class QuickAccessHintEngine
             ClearActive();
         }
 
-        var best = SelectBest(candidates, candidates, context);
-        return best is { } choice ? Activate(choice.Candidate, choice.Score, context.UtcNow) : null;
+        var rejections = KodoDiagnostics.VerboseLoggingEnabled ? new Dictionary<string, int>(StringComparer.Ordinal) : null;
+        var best = SelectBest(candidates, candidates, context, rejections);
+        if (best is { } choice) return Activate(choice.Candidate, choice.Score, context.UtcNow);
+        if (rejections is { Count: > 0 }) LogDecision(DescribeRejections(rejections));
+        return null;
     }
 
     public bool NoteIgnored(DateTime utcNow)
     {
         if (_activeId is not { } id) return false;
-        _store.RecordQuickAccessHintDismissed(id, utcNow);
+        _store.RecordQuickAccessHintIgnored(id, utcNow);
         if (_activeKind is { } kind) _lastShownAtUtcByKind[kind] = utcNow;
         _lastAnyShownAtUtc = utcNow;
         _activeId = null;
@@ -301,25 +304,51 @@ public sealed class QuickAccessHintEngine
     }
 
     private (QuickAccessHintCandidate Candidate, double Score)? SelectBest(
-        IReadOnlyList<QuickAccessHintCandidate> pool, IReadOnlyList<QuickAccessHintCandidate> allCandidates, QuickAccessHintContext context)
+        IReadOnlyList<QuickAccessHintCandidate> pool, IReadOnlyList<QuickAccessHintCandidate> allCandidates,
+        QuickAccessHintContext context, Dictionary<string, int>? rejections = null)
     {
         var best = default(QuickAccessHintCandidate);
         var bestScore = double.NegativeInfinity;
         var bestRank = double.NegativeInfinity;
         foreach (var candidate in pool.OrderBy(item => item.Id, StringComparer.Ordinal))
         {
-            if (IsSuppressedByLearning(candidate, allCandidates, context.UtcNow)) continue;
+            if (IsSuppressedByLearning(candidate, allCandidates, context.UtcNow))
+            {
+                NoteRejection(rejections, "learned");
+                continue;
+            }
             if (!candidate.Immediate)
             {
                 if (WasGroupShownRecently(candidate.Group, context.UtcNow) &&
-                    !(candidate.Kind == QuickAccessHintKind.Diagnostic && candidate.Urgent)) continue;
-                if (WasKindShownTooRecently(candidate.Kind, context.UtcNow)) continue;
-                if (IsWithinCrossCategoryQuietPeriod(candidate, context.UtcNow)) continue;
+                    !(candidate.Kind == QuickAccessHintKind.Diagnostic && candidate.Urgent))
+                {
+                    NoteRejection(rejections, "group");
+                    continue;
+                }
+                if (WasKindShownTooRecently(candidate.Kind, context.UtcNow))
+                {
+                    NoteRejection(rejections, "kind");
+                    continue;
+                }
+                if (IsWithinCrossCategoryQuietPeriod(candidate, context.UtcNow))
+                {
+                    NoteRejection(rejections, "quiet");
+                    continue;
+                }
             }
-            var score = QuickAccessHintScoring.Score(candidate, StateOf(candidate.Id), context.UtcNow);
-            if (score <= QuickAccessHintScoring.SuppressedScore) continue;
+            var state = StateOf(candidate.Id);
+            if (QuickAccessHintScoring.SuppressionReason(candidate, state, context.UtcNow) is { } reason)
+            {
+                NoteRejection(rejections, reason);
+                continue;
+            }
+            var score = QuickAccessHintScoring.Score(candidate, state, context.UtcNow);
             score += ShortcutPressure(candidate);
-            if (!candidate.Immediate && score < QuickAccessHintScoring.MinimumUsefulness) continue;
+            if (!candidate.Immediate && score < QuickAccessHintScoring.MinimumUsefulness)
+            {
+                NoteRejection(rejections, "threshold");
+                continue;
+            }
             var rank = candidate.Immediate ? score + QuickAccessHintScoring.ImmediatePriority : score;
             if (rank <= bestRank) continue;
             best = candidate;
@@ -340,6 +369,7 @@ public sealed class QuickAccessHintEngine
         _lastShownAtUtcByKind[candidate.Kind] = utcNow;
         _lastAnyShownAtUtc = utcNow;
         _groupShownAtUtc[candidate.Group] = utcNow;
+        LogDecision($"hint=selected id={candidate.Id} kind={candidate.Kind} score={score:0.###}");
         return new QuickAccessHintSelection(candidate.Id, candidate.Text, score, candidate.ShortcutId, candidate.CommandId);
     }
 
@@ -382,8 +412,8 @@ public sealed class QuickAccessHintEngine
         if (state is not null)
         {
             if (state.LearnedAtUtc is not null) return true;
-            if (state.DismissedAtUtc is { } dismissedAt &&
-                utcNow - dismissedAt < QuickAccessHintScoring.IgnoredCooldownFor(Math.Max(1, state.DismissCount)))
+            if (state.DismissedAtUtc is { } ignoredAt &&
+                utcNow - ignoredAt < QuickAccessHintScoring.PassiveIgnoreCooldown)
                 return true;
         }
         return IsSuppressedByLearning(candidate, candidates, utcNow);
@@ -399,15 +429,29 @@ public sealed class QuickAccessHintEngine
             var state = StateOf(other.Id);
             if (state is null) continue;
             if (state.LearnedAtUtc is not null && other.Kind != QuickAccessHintKind.Diagnostic) return true;
-            if (state.DismissedAtUtc is { } dismissedAt &&
-                utcNow - dismissedAt < QuickAccessHintScoring.IgnoredCooldownFor(Math.Max(1, state.DismissCount)))
-                return true;
         }
         return false;
     }
 
     private bool WasGroupShownRecently(string group, DateTime utcNow) =>
         _groupShownAtUtc.TryGetValue(group, out var shownAt) && utcNow - shownAt < RelatedHintInterval;
+
+    private void LogDecision(string decision)
+    {
+        if (string.Equals(_lastLoggedDecision, decision, StringComparison.Ordinal)) return;
+        _lastLoggedDecision = decision;
+        KodoDiagnostics.LogDebug($"Quick Access {decision}");
+    }
+
+    private static void NoteRejection(Dictionary<string, int>? rejections, string reason)
+    {
+        if (rejections is null) return;
+        rejections[reason] = rejections.TryGetValue(reason, out var count) ? count + 1 : 1;
+    }
+
+    private static string DescribeRejections(Dictionary<string, int> rejections) =>
+        "hint=none rejected " + string.Join(", ",
+            rejections.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}:{pair.Value}"));
 }
 
 public static class QuickAccessHintCatalog
@@ -421,7 +465,7 @@ public static class QuickAccessHintCatalog
         if (!context.HasHintHistory)
             Add(new QuickAccessHintCandidate(
                 "hint-intro", "hint-intro", QuickAccessHintKind.Insight,
-                55, 95, 90, $"Hints appear here as you work. {context.ReturnKeyLabel} runs the one shown."));
+                55, 95, 90, $"Quick Access Hints appear here as you work. {context.ReturnKeyLabel} runs the one shown."));
 
         void Add(QuickAccessHintCandidate? candidate)
         {

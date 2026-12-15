@@ -419,7 +419,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         }
     }
 
-    public void RecordQuickAccessHintDismissed(string id, DateTime utcNow)
+    public void RecordQuickAccessHintIgnored(string id, DateTime utcNow)
     {
         if (!TryNormalizeHintId(id, out var key)) return;
         var ticks = utcNow.ToUniversalTime().Ticks;
