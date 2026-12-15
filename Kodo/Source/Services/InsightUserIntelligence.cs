@@ -124,7 +124,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public void RecordQuickAccessHintShown(string id, DateTime utcNow) => _store.RecordQuickAccessHintShown(id, utcNow);
 
-    public void RecordQuickAccessHintDismissed(string id, DateTime utcNow) => _store.RecordQuickAccessHintDismissed(id, utcNow);
+    public void RecordQuickAccessHintIgnored(string id, DateTime utcNow) => _store.RecordQuickAccessHintIgnored(id, utcNow);
 
     public void RecordQuickAccessHintDiscovered(string id, DateTime utcNow) => _store.RecordQuickAccessHintDiscovered(id, utcNow);
 

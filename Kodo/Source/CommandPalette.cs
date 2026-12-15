@@ -761,7 +761,7 @@ public partial class MainWindow
             ShowQuickAccessPlaceholder(paletteSearchBox, PlaceholderForMode(GetPaletteMode(paletteSearchBox.Text ?? string.Empty, out _)));
     }
 
-    private void RefreshQuickAccessIdlePlaceholder()
+    private void RefreshQuickAccessIdlePlaceholder(bool allowNewHint = true)
     {
         if (_quickAccessSearchBox is not { } box) return;
         if (IsRarePreviewAvailable)
@@ -778,7 +778,7 @@ public partial class MainWindow
             return;
         }
 
-        if (EvaluateQuickAccessHint() is { } hint)
+        if (allowNewHint && EvaluateQuickAccessHint() is { } hint)
         {
             ShowQuickAccessHint(box, hint);
             return;
@@ -926,7 +926,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            KodoDiagnostics.LogDebug($"Quick Access hint command '{command.Id}' failed.", ex);
+            KodoDiagnostics.LogDebug($"Quick Access Hint command '{command.Id}' failed.", ex);
         }
     }
 
@@ -949,7 +949,7 @@ public partial class MainWindow
         {
             StopQuickAccessHintTimer();
             ClearQuickAccessHint();
-            RefreshQuickAccessIdlePlaceholder();
+            RefreshQuickAccessIdlePlaceholder(allowNewHint: false);
         };
         _quickAccessHintTimer.Start();
     }

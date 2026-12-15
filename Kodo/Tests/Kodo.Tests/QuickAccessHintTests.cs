@@ -1,12 +1,12 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo.Insight;
+using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Kodo.Insight;
-using Kodo.Models;
 using Xunit;
 
 namespace Kodo.Tests;
@@ -28,7 +28,7 @@ public sealed class QuickAccessHintEngineTests
             LastShownAtUtc = utcNow,
         });
 
-        public void RecordQuickAccessHintDismissed(string id, DateTime utcNow) => Update(id, state => state with
+        public void RecordQuickAccessHintIgnored(string id, DateTime utcNow) => Update(id, state => state with
         {
             DismissCount = state.DismissCount + 1,
             DismissedAtUtc = utcNow,
@@ -203,32 +203,47 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void IgnoredHint_SuppressesLongerThanPassiveExposure()
+    public void PassiveIgnore_BlocksOnlyTheIgnoredHintForAMinute()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
-        var candidateA = Candidate("a", "a");
-        var candidateB = Candidate("b", "b");
-        Assert.NotNull(engine.Evaluate(Context(Now), [candidateA]));
+        var ignored = Candidate("ignored", "ignored");
+        var other = Candidate("other", "other", kind: QuickAccessHintKind.Discovery);
+        Assert.Equal("ignored", engine.Evaluate(Context(Now), [ignored])!.Id);
         Assert.True(engine.NoteIgnored(Now.AddSeconds(2)));
 
-        var duringCooldown = engine.Evaluate(Context(Now.AddHours(1)), [candidateA]);
-        var afterRepeatWindow = engine.Evaluate(Context(Now.AddHours(13)), [candidateA, candidateB]);
-        var afterCooldown = engine.Evaluate(Context(Now.AddDays(8)), [candidateA]);
+        Assert.Null(engine.Evaluate(Context(Now.AddSeconds(20)), [ignored]));
+        var otherSelection = engine.Evaluate(Context(Now.AddSeconds(25)), [other]);
 
-        Assert.Null(duringCooldown);
-        Assert.NotNull(afterRepeatWindow);
-        Assert.Equal("b", afterRepeatWindow!.Id);
-        Assert.Equal("a", afterCooldown!.Id);
+        Assert.Equal("other", otherSelection!.Id);
     }
 
     [Fact]
-    public void IgnoredHint_BacksOffLongerEachTime()
+    public void PassiveIgnore_ExpiresAfterOneMinute()
     {
-        Assert.Equal(TimeSpan.Zero, QuickAccessHintScoring.IgnoredCooldownFor(0));
-        Assert.Equal(TimeSpan.FromHours(6), QuickAccessHintScoring.IgnoredCooldownFor(1));
-        Assert.Equal(TimeSpan.FromHours(12), QuickAccessHintScoring.IgnoredCooldownFor(2));
-        Assert.Equal(TimeSpan.FromHours(24), QuickAccessHintScoring.IgnoredCooldownFor(3));
-        Assert.Equal(QuickAccessHintScoring.MaximumIgnoredCooldown, QuickAccessHintScoring.IgnoredCooldownFor(10));
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var immediate = Candidate("selection", "selection", immediate: true);
+        Assert.Equal("selection", engine.Evaluate(Context(Now), [immediate])!.Id);
+        Assert.True(engine.NoteIgnored(Now.AddSeconds(1)));
+
+        Assert.Null(engine.Evaluate(Context(Now.AddSeconds(50)), [immediate]));
+        Assert.Equal("selection", engine.Evaluate(Context(Now.AddSeconds(75)), [immediate])!.Id);
+    }
+
+    [Fact]
+    public void RepeatedPassiveIgnores_DoNotEscalateTheCooldown()
+    {
+        var store = new FakeStateStore();
+        var engine = new QuickAccessHintEngine(store);
+        var immediate = Candidate("selection", "selection", immediate: true);
+        var at = Now;
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("selection", engine.Evaluate(Context(at), [immediate])!.Id);
+            Assert.True(engine.NoteIgnored(at.AddSeconds(1)));
+            at = at.AddMinutes(2);
+        }
+
+        Assert.Equal(3, store.GetQuickAccessHintState("selection")!.ShownCount);
     }
 
     [Fact]
@@ -331,17 +346,19 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void DismissedGroup_SuppressesRelatedHints()
+    public void NaturalExpiry_IsNotTreatedAsAnIgnore()
     {
-        var engine = new QuickAccessHintEngine(new FakeStateStore());
-        var first = Candidate("group-a", "shared-group");
-        var second = Candidate("group-b", "shared-group");
-        Assert.NotNull(engine.Evaluate(Context(Now), [first]));
-        engine.NoteIgnored(Now.AddSeconds(1));
+        var store = new FakeStateStore();
+        var engine = new QuickAccessHintEngine(store);
+        var hint = Candidate("expiry", "expiry", immediate: true);
+        Assert.Equal("expiry", engine.Evaluate(Context(Now), [hint])!.Id);
 
-        var selection = engine.Evaluate(Context(Now.AddMinutes(31)), [first, second]);
+        engine.ClearActive();
 
-        Assert.Null(selection);
+        var state = store.GetQuickAccessHintState("expiry");
+        Assert.NotNull(state);
+        Assert.Null(state!.DismissedAtUtc);
+        Assert.Equal(1, state.ShownCount);
     }
 
     [Fact]
@@ -462,6 +479,19 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
+    public void OpenPalette_ClearsTheActiveHintAndShowsNothing()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var hint = Candidate("workflow", "workflow");
+        Assert.Equal("workflow", engine.Evaluate(Context(Now), [hint])!.Id);
+
+        var selection = engine.Evaluate(Context(Now.AddSeconds(3)) with { PaletteOpen = true }, [hint]);
+
+        Assert.Null(selection);
+        Assert.False(engine.HasActiveHint);
+    }
+
+    [Fact]
     public void DisabledHints_ProduceNothing()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
@@ -524,7 +554,7 @@ public sealed class QuickAccessHintEngineTests
         var path = temp.Combine("quick-actions-learning.json");
         var store = new InsightLearningStore(path);
         store.RecordQuickAccessHintShown("hint", Now);
-        store.RecordQuickAccessHintDismissed("hint", Now.AddMinutes(1));
+        store.RecordQuickAccessHintIgnored("hint", Now.AddMinutes(1));
         store.Save();
 
         var reloaded = InsightLearningStore.Load(path);
@@ -674,6 +704,31 @@ public sealed class QuickAccessHintEngineTests
         watch.Stop();
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"Catalog build took {watch.Elapsed}.");
+    }
+
+    [Fact]
+    public void Policies_UseTheTunedIntervals()
+    {
+        Assert.Equal(48, QuickAccessHintScoring.MinimumUsefulness);
+        Assert.Equal(TimeSpan.FromSeconds(20), QuickAccessHintEngine.CrossCategoryQuietPeriod);
+        Assert.Equal(TimeSpan.FromMinutes(1), QuickAccessHintScoring.PassiveIgnoreCooldown);
+        Assert.Equal(TimeSpan.FromHours(1), QuickAccessHintEngine.RelatedHintInterval);
+        Assert.Equal(TimeSpan.FromSeconds(8), QuickAccessHintEngine.HintDisplayLifetime);
+        Assert.Equal(TimeSpan.FromMinutes(3), QuickAccessHintPolicies.For(QuickAccessHintKind.Diagnostic).MinimumInterval);
+        Assert.Equal(TimeSpan.FromMinutes(6), QuickAccessHintPolicies.For(QuickAccessHintKind.Insight).MinimumInterval);
+        Assert.Equal(TimeSpan.FromMinutes(12), QuickAccessHintPolicies.For(QuickAccessHintKind.NextTime).MinimumInterval);
+        Assert.Equal(TimeSpan.FromMinutes(12), QuickAccessHintPolicies.For(QuickAccessHintKind.Discovery).MinimumInterval);
+        Assert.Equal(TimeSpan.FromMinutes(8), QuickAccessHintPolicies.For(QuickAccessHintKind.Workflow).MinimumInterval);
+    }
+
+    [Fact]
+    public void Candidates_JustAboveTheTunedThresholdAreSelected()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var borderline = Candidate("borderline", "borderline", benefit: 50, relevance: 60, discovery: 40);
+
+        Assert.True(QuickAccessHintScoring.Score(borderline, null, Now) >= QuickAccessHintScoring.MinimumUsefulness);
+        Assert.Equal("borderline", engine.Evaluate(Context(Now), [borderline])!.Id);
     }
 
     [Fact]

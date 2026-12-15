@@ -96,7 +96,7 @@ public partial class MainWindow
             OnPropertyChanged();
             SaveSettings();
             RefreshQuickAccessHintsAfterSettingsChange();
-            ShowStatusBarMessage(value ? "Quick Access hints enabled." : "Quick Access hints disabled.");
+            ShowStatusBarMessage(value ? "Quick Access Hints enabled." : "Quick Access Hints disabled.");
         }
     }
 
@@ -104,12 +104,12 @@ public partial class MainWindow
 
     private async void ResetQuickAccessHintHistoryButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ShowConfirmationDialogAsync("Reset hint history", "Kodo will forget which hints it showed, learned and skipped, and start again from the beginning.", "Reset", "Cancel", isDestructive: true)) return;
+        if (!await ShowConfirmationDialogAsync("Reset Quick Access Hint History", "Kodo will forget which Quick Access Hints it showed, learned and skipped, and start again from the beginning.", "Reset", "Cancel", isDestructive: true)) return;
         UserInsight.ResetHintStates();
         _insightSaveTimer.Stop();
         OnPropertyChanged(nameof(HasQuickAccessHintData));
         RefreshQuickAccessHintsAfterSettingsChange();
-        ShowStatusBarMessage("Hint history reset.");
+        ShowStatusBarMessage("Quick Access Hint history reset.");
         await SaveInsightAsync();
     }
 
