@@ -19,6 +19,7 @@ internal static class KodoIcons
     public static string Home { get; } = Load("home");
     public static string Pencil { get; } = Load("pencil");
     public static string GitHub { get; } = Load("github");
+    public static string Kodo { get; } = Load("kodo");
     public static string PagePlus { get; } = Load("page-plus");
     public static string ArrowDownTray { get; } = Load("arrow-down-tray");
     public static string FolderPlus { get; } = Load("folder-plus");
