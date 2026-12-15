@@ -1,6 +1,7 @@
 // Licensed under the GNU GPL-v3.0
 using Avalonia;
 using Kodo.Atlas;
+using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -618,5 +619,41 @@ public sealed class AtlasEdgeGeometryTests
     public void Trim_RejectsAPointAtTheCenter()
     {
         Assert.Null(AtlasEdgeGeometry.Trim(new Point(4, 4), new Point(4, 4), new Rect(0, 0, 8, 8), 3));
+    }
+}
+
+public sealed class AtlasMapLinkTests
+{
+    [Theory]
+    [InlineData(3, (int)AtlasMapLinkKind.Module)]
+    [InlineData(5, (int)AtlasMapLinkKind.Type)]
+    [InlineData(6, (int)AtlasMapLinkKind.Function)]
+    [InlineData(8, (int)AtlasMapLinkKind.Data)]
+    [InlineData(22, (int)AtlasMapLinkKind.Data)]
+    [InlineData(0, (int)AtlasMapLinkKind.Reference)]
+    public void ForSymbolKind_MapsSymbolKindsToLinkKinds(int symbolKind, int expected)
+    {
+        Assert.Equal((AtlasMapLinkKind)expected, AtlasMapLinkKinds.ForSymbolKind(symbolKind));
+    }
+
+    [Fact]
+    public void SymbolPriority_PrefersTypesThenFunctions()
+    {
+        Assert.Equal(0, AtlasMapLinkKinds.SymbolPriority(5));
+        Assert.Equal(1, AtlasMapLinkKinds.SymbolPriority(6));
+        Assert.Equal(2, AtlasMapLinkKinds.SymbolPriority(8));
+        Assert.Equal(3, AtlasMapLinkKinds.SymbolPriority(3));
+        Assert.Equal(4, AtlasMapLinkKinds.SymbolPriority(0));
+    }
+
+    [Fact]
+    public void SavedEdge_FromAnOlderFormat_HasNoVersion()
+    {
+        const string json = "{\"SourceId\":\"file:a\",\"TargetId\":\"file:b\"}";
+
+        var edge = JsonSerializer.Deserialize<AtlasSavedEdge>(json);
+
+        Assert.NotNull(edge);
+        Assert.Equal(0, edge!.Version);
     }
 }

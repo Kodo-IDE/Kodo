@@ -259,6 +259,15 @@ public sealed class RecentFileItem : INotifyPropertyChanged
     }
 }
 
+internal sealed record AtlasSavedEdge(string SourceId, string TargetId)
+{
+    public int Version { get; init; }
+
+    public int Kind { get; init; }
+
+    public int Weight { get; init; } = 1;
+}
+
 internal sealed record KeybindDefinition(string Id, string Description, KeyGesture Default, string Category, bool IsContextLocal = false);
 
 internal enum AppPage
