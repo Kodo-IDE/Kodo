@@ -33,6 +33,8 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool IsLearningEnabled { get; set; } = true;
 
+    public bool SkipAnalysisPeriod { get; set; }
+
     public bool HasQuickActionLearningData => _store.HasQuickActionData;
 
     public bool HasPaletteLearningData => _store.HasPaletteData;
@@ -41,7 +43,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool HasAnyLearningData => HasQuickActionLearningData || HasPaletteLearningData;
 
-    public bool IsAnalysisComplete => _store.IsAnalysisComplete;
+    public bool IsAnalysisComplete => SkipAnalysisPeriod || _store.IsAnalysisComplete;
 
     public int AnalysisCompletedDays => _store.AnalysisCompletedDays;
 

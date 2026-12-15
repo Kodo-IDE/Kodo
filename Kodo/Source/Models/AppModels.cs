@@ -33,6 +33,7 @@ internal sealed class AppSettings
     public bool PaletteLearningEnabled { get; set; } = true;
     public bool CommandPaletteHintsEnabled { get; set; } = true;
     public bool InsightLearningEnabled { get; set; } = true;
+    public bool InsightSkipAnalysisPeriod { get; set; }
     public bool StickyScrollEnabled { get; set; } = true;
     public int StickyScrollMaxLines { get; set; } = 5;
     public bool InsightEnabled { get; set; } = true;

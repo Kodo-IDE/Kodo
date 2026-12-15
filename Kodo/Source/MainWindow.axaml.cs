@@ -1126,6 +1126,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isMinimapVisible = settings.MinimapVisible;
         _isQuickAccessHintsEnabled = settings.CommandPaletteHintsEnabled;
         _isQuickActionsEnabled = settings.QuickActionsEnabled;
+        _isInsightSkipAnalysisPeriod = settings.InsightSkipAnalysisPeriod;
         InitializeInsightLearning(settings);
         _isStickyScrollEnabled = settings.StickyScrollEnabled;
         _stickyScrollMaxLines = Math.Clamp(settings.StickyScrollMaxLines, 1, 5);
@@ -7032,6 +7033,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             QuickActionsLearningEnabled = IsQuickActionsLearningEnabled,
             PaletteLearningEnabled = IsPaletteLearningEnabled,
             InsightLearningEnabled = IsInsightLearningEnabled,
+            InsightSkipAnalysisPeriod = IsInsightSkipAnalysisPeriod,
             StickyScrollEnabled = IsStickyScrollEnabled,
             StickyScrollMaxLines = _stickyScrollMaxLines,
             InsightEnabled = IsInsightEnabled,

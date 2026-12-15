@@ -617,4 +617,38 @@ public sealed class InsightLearningStoreTests
         Assert.Equal("Stable", ranked[0].Id);
         Assert.False(insight.IsAnalysisComplete);
     }
+
+    [Fact]
+    public void SkipAnalysisPeriod_MarksAnalysisCompleteWithoutRecordedDays()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("skip.json"));
+
+        insight.SkipAnalysisPeriod = true;
+
+        Assert.True(insight.IsAnalysisComplete);
+        Assert.Equal(0, insight.AnalysisCompletedDays);
+        insight.SkipAnalysisPeriod = false;
+        Assert.False(insight.IsAnalysisComplete);
+    }
+
+    [Fact]
+    public void SkipAnalysisPeriod_AllowsInfluenceBeforeAnalysisCompletes()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("skip.json"));
+        insight.SkipAnalysisPeriod = true;
+
+        Assert.True(insight.RecordPaletteQuerySelection("git comm", "cmd.git", Now));
+        Assert.True(insight.GetPaletteQueryAdjustment("git comm", "cmd.git", Now.AddMinutes(1)) > 0);
+
+        for (var i = 0; i < 9; i++)
+            Assert.True(insight.RecordQuickActionPassive(Action("AtlasShowCallers", 70), Now.AddSeconds(i * 30)));
+
+        var ranked = insight.RankQuickActions(
+            [Action("AtlasShowCallers", 70), Action("Stable", 72)],
+            Now.AddMinutes(10));
+
+        Assert.Equal("AtlasShowCallers", ranked[0].Id);
+    }
 }
