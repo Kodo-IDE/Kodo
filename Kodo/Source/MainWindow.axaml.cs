@@ -383,7 +383,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly IndentGuideBackgroundRenderer _secondaryIndentGuideRenderer = new();
     private IndentGuideBackgroundRenderer _indentGuideRenderer => ReferenceEquals(_activeEditorPane, _secondaryEditorPane) ? _secondaryIndentGuideRenderer : _primaryIndentGuideRenderer;
     private readonly List<string> _startupOpenTabPaths = [];
+    private readonly List<string> _startupAtlasExpanded = [];
+    private readonly List<AtlasSavedEdge> _startupAtlasMapEdges = [];
     private string? _startupFolderPath;
+    private string? _startupAtlasRoot;
+    private string? _startupAtlasSelectionId;
+    private string? _startupActivePage;
     private readonly Dictionary<string, IBrush> _brushCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte[]> _marketplaceIconBytesCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _marketplaceSvgCache = new(StringComparer.OrdinalIgnoreCase);
@@ -1231,6 +1236,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                               Directory.Exists(settings.LastOpenedFolderPath)
             ? settings.LastOpenedFolderPath
             : null;
+        if (_isRestoreOpenTabsOnLaunchEnabled)
+        {
+            _startupActivePage = settings.ActivePage;
+            if (!string.IsNullOrWhiteSpace(_startupFolderPath) &&
+                !string.IsNullOrWhiteSpace(settings.AtlasProjectRoot) &&
+                FileSystemPaths.Equals(settings.AtlasProjectRoot, _startupFolderPath))
+            {
+                _startupAtlasRoot = settings.AtlasProjectRoot;
+                _startupAtlasSelectionId = settings.AtlasSelectedNodeId;
+                _startupAtlasExpanded.AddRange(settings.AtlasExpandedNodeIds ?? []);
+                _startupAtlasMapEdges.AddRange((settings.AtlasCodebaseMapEdges ?? [])
+                    .Where(edge => !string.IsNullOrWhiteSpace(edge.SourceId) && !string.IsNullOrWhiteSpace(edge.TargetId)));
+            }
+        }
         LoadRecentFiles(settings.RecentFiles);
         foreach (var pair in settings.CustomRunCommands ?? new Dictionary<string, string>())
             _customRunCommands[pair.Key] = pair.Value;
@@ -7097,6 +7116,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 : [],
             ActivePaneIsSecondary = IsSplitScreenVisible && ReferenceEquals(_activeEditorPane, _secondaryEditorPane),
             LastOpenedFolderPath = _currentFolderPath,
+            ActivePage = IsAtlasPageVisible ? "atlas" : IsEditorPageVisible ? "editor" : null,
+            AtlasProjectRoot = _atlasGraph is not null ? _atlasProjectRoot : null,
+            AtlasSelectedNodeId = _atlasSelectedNode?.Id,
+            AtlasExpandedNodeIds = _atlasGraph is not null
+                ? _atlasExpanded.Take(MaximumSavedAtlasNodes).ToList()
+                : [],
+            AtlasCodebaseMapEdges = _atlasGraph is not null
+                ? _atlasCodebaseMapEdges
+                    .Take(MaximumSavedAtlasMapEdges)
+                    .Select(edge => new AtlasSavedEdge(edge.SourceId, edge.TargetId) { Version = 1, Kind = (int)edge.Kind, Weight = edge.Weight })
+                    .ToList()
+                : [],
             RecentFiles = RecentFiles
                 .Select(f => new RecentFileEntry { Path = f.Path, IsFolder = f.IsFolder, LastOpened = f.LastOpened, IsPinned = f.IsPinned })
                 .ToList(),
@@ -7306,19 +7337,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ShowStatusBarMessage("Safe mode: optional features are disabled. Use Restart normally to return to the full editor.");
         else if (SettingsStore.HasUnreadableSettings)
             ShowStatusBarMessage("Your settings file could not be read. A preserved copy is available in the settings folder.");
-        var startupRestoreLoading = IsRestoreOpenTabsOnLaunchEnabled && _startupOpenTabPaths.Count > 0
+        var startupRestoreLoading = IsRestoreOpenTabsOnLaunchEnabled &&
+            (_startupOpenTabPaths.Count > 0 || !string.IsNullOrWhiteSpace(_startupFolderPath) || !string.IsNullOrWhiteSpace(_startupActivePage))
             ? BeginAppLoading("Restoring startup session")
             : null;
 
         try
         {
-            if (IsRestoreOpenTabsOnLaunchEnabled && _startupOpenTabPaths.Count > 0)
+            if (IsRestoreOpenTabsOnLaunchEnabled)
             {
-                if (!string.IsNullOrWhiteSpace(_startupFolderPath) &&
-                    _startupOpenTabPaths.Any(path => IsPathInsideDirectory(path, _startupFolderPath!)))
-                {
+                if (!string.IsNullOrWhiteSpace(_startupFolderPath) && Directory.Exists(_startupFolderPath))
                     await OpenFolderFromPathAsync(_startupFolderPath!, deferFileTreePopulation: true);
-                }
 
                 var distinctPaths = _startupOpenTabPaths
                     .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
@@ -7451,6 +7480,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     await OpenFolderFromPathAsync(_startupFilePath, deferFileTreePopulation: true);
                 else
                     await OpenFileFromPathAsync(_startupFilePath);
+            }
+
+            if (IsRestoreOpenTabsOnLaunchEnabled)
+            {
+                if (string.Equals(_startupActivePage, "atlas", StringComparison.OrdinalIgnoreCase) && IsFolderOpen)
+                    NavigateTo(AppPage.Atlas);
+                else if (string.Equals(_startupActivePage, "editor", StringComparison.OrdinalIgnoreCase) && OpenTabs.Count > 0)
+                    NavigateTo(AppPage.Editor);
             }
         }
         finally

@@ -24,6 +24,8 @@ public partial class MainWindow
 {
     private const int MaximumAtlasAutoExpandDepth = 3;
     private const int AtlasSmallProjectFileThreshold = 60;
+    private const int MaximumSavedAtlasNodes = 5000;
+    private const int MaximumSavedAtlasMapEdges = 5000;
     private const int MaximumAtlasIncrementalDirectories = 600;
     private const int MaximumQueuedAtlasPaths = 64;
     private const int MaximumQueuedAtlasSymbolPaths = 128;
@@ -490,9 +492,14 @@ public partial class MainWindow
     private async Task IndexAtlasProjectAsync(string root)
     {
         var generation = ++_atlasIndexGeneration;
+        var restoreStartupState = _startupAtlasRoot is { Length: > 0 } && FileSystemPaths.Equals(root, _startupAtlasRoot);
         var previousSelectionId = _atlasSelectedNode?.Id;
+        if (restoreStartupState && string.IsNullOrWhiteSpace(previousSelectionId))
+            previousSelectionId = _startupAtlasSelectionId;
         var sameProject = FileSystemPaths.Equals(_atlasProjectRoot, root);
         var previousExpansion = sameProject ? new HashSet<string>(_atlasExpanded, StringComparer.Ordinal) : null;
+        if (previousExpansion is null && restoreStartupState && _startupAtlasExpanded.Count > 0)
+            previousExpansion = new HashSet<string>(_startupAtlasExpanded, StringComparer.Ordinal);
         var previousLoadedFiles = sameProject ? CollectAtlasLoadedFiles() : [];
         _atlasIndexCancellation?.Cancel();
         _atlasIndexCancellation?.Dispose();
@@ -537,6 +544,12 @@ public partial class MainWindow
                 _atlasView.FitToView();
             }
 
+            if (restoreStartupState)
+            {
+                RestoreAtlasSavedCodebaseMap(outcome.Graph);
+                ClearStartupAtlasRestore();
+            }
+
             if (previousSelectionId is null || _atlasView?.SelectedNode is null)
                 UpdateAtlasSelectionText(null);
             UpdateAtlasOverview();
@@ -566,6 +579,14 @@ public partial class MainWindow
 
             EndAtlasProgress();
         }
+    }
+
+    private void ClearStartupAtlasRestore()
+    {
+        _startupAtlasRoot = null;
+        _startupAtlasSelectionId = null;
+        _startupAtlasExpanded.Clear();
+        _startupAtlasMapEdges.Clear();
     }
 
     private bool RestoreAtlasSelection(string? id)

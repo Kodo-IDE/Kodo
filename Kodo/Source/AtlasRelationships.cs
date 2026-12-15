@@ -1809,6 +1809,33 @@ public partial class MainWindow
         }
     }
 
+    private void RestoreAtlasSavedCodebaseMap(AtlasGraph graph)
+    {
+        if (_startupAtlasMapEdges.Count == 0) return;
+
+        var skippedLegacy = false;
+        foreach (var edge in _startupAtlasMapEdges)
+        {
+            if (edge.Version < 1)
+            {
+                skippedLegacy = true;
+                continue;
+            }
+            if (!graph.TryGetNode(edge.SourceId, out _)) continue;
+            if (!graph.TryGetNode(edge.TargetId, out _)) continue;
+            if (!Enum.IsDefined(typeof(AtlasMapLinkKind), edge.Kind)) continue;
+            var link = new AtlasMapLink(edge.SourceId, edge.TargetId, (AtlasMapLinkKind)edge.Kind, Math.Clamp(edge.Weight, 1, 10_000));
+            var key = AtlasCodebaseMapKey(link.SourceId, link.TargetId, link.Kind);
+            if (!_atlasCodebaseMapKeys.Add(key)) continue;
+            _atlasCodebaseMapEdges.Add(link);
+        }
+
+        if (skippedLegacy)
+            KodoDiagnostics.LogDebug("Atlas skipped a saved codebase map from an older format.");
+        if (_atlasCodebaseMapEdges.Count > 0)
+            _atlasView?.SetCodebaseMap(_atlasCodebaseMapEdges);
+    }
+
     private void ClearAtlasCodebaseMap()
     {
         _atlasCodebaseMapCancellation?.Cancel();

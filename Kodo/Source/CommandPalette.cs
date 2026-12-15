@@ -2245,7 +2245,7 @@ public partial class MainWindow
         AddSettingToggle("Prefer Managed Language Servers", () => LspPreferManaged, value => LspPreferManaged = value, "lsp install bundled");
         AddSettingToggle("Prefer System Language Servers", () => LspPreferSystem, value => LspPreferSystem = value, "lsp install external");
         AddSettingToggle("Confirm Before Closing Unsaved Tabs", () => IsConfirmBeforeClosingUnsavedTabsEnabled, value => IsConfirmBeforeClosingUnsavedTabsEnabled = value, "close save prompt");
-        AddSettingToggle("Restore Open Tabs on Launch", () => IsRestoreOpenTabsOnLaunchEnabled, value => IsRestoreOpenTabsOnLaunchEnabled = value, "startup session restore");
+        AddSettingToggle("Restore Session on Launch", () => IsRestoreOpenTabsOnLaunchEnabled, value => IsRestoreOpenTabsOnLaunchEnabled = value, "startup session restore tabs folder atlas map");
 
         commands.Add(new PaletteCommand("Increase Editor Font Size", "Settings", string.Empty,
             () => { EditorFontSize = Math.Min(32, EditorFontSize + 1); return Task.CompletedTask; },
