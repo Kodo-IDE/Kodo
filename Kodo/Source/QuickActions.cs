@@ -20,6 +20,7 @@ namespace Kodo;
 public partial class MainWindow
 {
     private bool _isQuickActionsEnabled = true;
+    private bool _isInsightSkipAnalysisPeriod;
     private InsightUserIntelligence? _userInsight;
     private InsightUserIntelligence UserInsight =>
         _userInsight ??= InsightUserIntelligence.Load(KodoPaths.SettingsWritePath("quick-actions-learning.json"));
@@ -86,6 +87,31 @@ public partial class MainWindow
         }
     }
 
+    public bool IsInsightSkipAnalysisPeriod
+    {
+        get => _isInsightSkipAnalysisPeriod;
+        set
+        {
+            if (value && !SafeModeSession.Policy.AllowPersonalization)
+            {
+                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                return;
+            }
+            if (_isInsightSkipAnalysisPeriod == value) return;
+            _isInsightSkipAnalysisPeriod = value;
+            UserInsight.SkipAnalysisPeriod = value && SafeModeSession.Policy.AllowPersonalization;
+            OnPropertyChanged();
+            SaveSettings();
+            RefreshQuickActions();
+            RefreshOpenCommandPaletteRanking();
+            RefreshInsightDashboard();
+            RefreshQuickAccessHintsAfterSettingsChange();
+            ShowStatusBarMessage(value
+                ? "Insight Analysis Period skipped. Results appear immediately."
+                : "Insight Analysis Period restored.");
+        }
+    }
+
     public bool IsQuickAccessHintsEnabled
     {
         get => _isQuickAccessHintsEnabled;
@@ -123,6 +149,7 @@ public partial class MainWindow
         UserInsight.IsQuickActionsLearningEnabled = personalizationEnabled && settings.QuickActionsLearningEnabled;
         UserInsight.IsPaletteLearningEnabled = personalizationEnabled && settings.PaletteLearningEnabled;
         UserInsight.IsLearningEnabled = personalizationEnabled && settings.InsightLearningEnabled;
+        UserInsight.SkipAnalysisPeriod = personalizationEnabled && settings.InsightSkipAnalysisPeriod;
         if (!personalizationEnabled)
         {
             SafeModeSession.LogSkipped("personalization", "Insight learning and personalization are paused in Safe Mode.");
