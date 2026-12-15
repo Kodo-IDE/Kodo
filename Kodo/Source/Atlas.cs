@@ -1073,7 +1073,9 @@ public partial class MainWindow
                 var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
                 if (text is null)
                     return new AtlasSymbolResult(null, "the file could not be read", AtlasProvenance.LanguageServer, Retryable: true);
-                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+                using var openTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                openTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+                await LspNotifyDidOpenAsync(filePath, text, openTimeout.Token).ConfigureAwait(false);
             }
 
             var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)

@@ -22,6 +22,7 @@ public partial class MainWindow
     private const long MaximumAtlasDependencyFileLength = 2_000_000;
     private const string DefinitionCapability = "textDocument/definition";
     private static readonly TimeSpan AtlasRelationshipRequestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan AtlasLspStartupBudget = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan AtlasRelationshipSearchBudget = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan AtlasRelationshipSymbolCacheLifetime = TimeSpan.FromMinutes(2);
 
@@ -34,6 +35,7 @@ public partial class MainWindow
     private CancellationTokenSource? _atlasRelationshipCancellation;
     private int _atlasRelationshipRevision;
     private bool _atlasRelationshipBusy;
+    private bool _atlasDependencySearchTruncated;
     private string _atlasRelationshipStatus = string.Empty;
     private string _atlasRelationshipCount = string.Empty;
     private bool _isAtlasRelationshipListVisible;
@@ -501,7 +503,15 @@ public partial class MainWindow
 
         var traceClock = Stopwatch.StartNew();
         if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=start symbol={symbol.Label} file={Path.GetFileName(symbol.FullPath)}");
-        await EnsureAtlasLspClientAsync(symbol.FullPath, CancellationToken.None).ConfigureAwait(true);
+        try
+        {
+            await EnsureAtlasLspClientAsync(symbol.FullPath, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            SetAtlasStatus($"Loading language services for {Path.GetFileName(symbol.FullPath)} took too long. Try again in a moment.");
+            return;
+        }
         if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=lsp-ready elapsedMs={traceClock.ElapsedMilliseconds}");
 
         var service = RelationshipService;
@@ -657,7 +667,15 @@ public partial class MainWindow
 
         if (string.IsNullOrWhiteSpace(symbol.FullPath)) return;
 
-        await EnsureAtlasLspClientAsync(symbol.FullPath, CancellationToken.None).ConfigureAwait(true);
+        try
+        {
+            await EnsureAtlasLspClientAsync(symbol.FullPath, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            SetAtlasStatus($"Loading language services for {Path.GetFileName(symbol.FullPath)} took too long. Try again in a moment.");
+            return;
+        }
 
         var service = RelationshipService;
         if (!service.CanFindCalls(symbol.FullPath))
@@ -761,7 +779,15 @@ public partial class MainWindow
             : FindAtlasFileNode(node)?.FullPath;
         if (string.IsNullOrWhiteSpace(filePath) || _atlasGraph is null) return;
 
-        await EnsureAtlasLspClientAsync(filePath, CancellationToken.None).ConfigureAwait(true);
+        try
+        {
+            await EnsureAtlasLspClientAsync(filePath, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            SetAtlasStatus($"Loading language services for {Path.GetFileName(filePath)} took too long. Try again in a moment.");
+            return;
+        }
 
         var fileName = Path.GetFileName(filePath)!;
         var key = incoming ? $"deps-in|{AtlasIds.File(filePath!)}" : $"deps-out|{AtlasIds.File(filePath!)}";
@@ -775,6 +801,7 @@ public partial class MainWindow
 
         var revision = BeginAtlasRelationshipRequest();
         var cancellation = _atlasRelationshipCancellation!;
+        _atlasDependencySearchTruncated = false;
         IsAtlasRelationshipBusy = true;
         SetAtlasStatus(incoming ? $"Finding files that reference {fileName}..." : $"Finding the files {fileName} depends on...");
         BeginAtlasProgress(incoming ? $"Finding files that reference {fileName}..." : $"Finding the files {fileName} depends on...");
@@ -798,6 +825,8 @@ public partial class MainWindow
                 applied.CreatedNodes,
                 applied.Relationships,
                 AtlasRelationKind.DependsOn);
+            if (_atlasDependencySearchTruncated)
+                SetAtlasStatus($"{AtlasStatusText} The search stopped early to keep Kodo responsive. Run it again on a related file to go deeper.");
         }
         catch (OperationCanceledException)
         {
@@ -832,9 +861,16 @@ public partial class MainWindow
         if (RelationshipService.CanFindReferences(filePath) == false) return AtlasQueryStatus.Unsupported;
 
         var completed = false;
+        var searchWatch = Stopwatch.StartNew();
         foreach (var symbol in symbols.Take(AtlasRelationshipLimits.MaximumDependencySymbols))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (searchWatch.Elapsed > AtlasRelationshipSearchBudget)
+            {
+                _atlasDependencySearchTruncated = true;
+                break;
+            }
+
             var result = await QueryAtlasReferencesCachedAsync(RelationshipService, symbol, cancellationToken).ConfigureAwait(true);
             if (result.Status is AtlasQueryStatus.Failed or AtlasQueryStatus.Unavailable or AtlasQueryStatus.Unsupported) continue;
             completed = true;
@@ -842,6 +878,12 @@ public partial class MainWindow
 
             foreach (var location in result.Locations)
             {
+                if (searchWatch.Elapsed > AtlasRelationshipSearchBudget)
+                {
+                    _atlasDependencySearchTruncated = true;
+                    break;
+                }
+
                 if (FileSystemPaths.Equals(location.FilePath, filePath)) continue;
                 if (string.IsNullOrWhiteSpace(location.FilePath)) continue;
                 if (!_atlasGraph.TryGetNode(AtlasIds.File(location.FilePath), out _)) continue;
@@ -1173,20 +1215,30 @@ public partial class MainWindow
         SetAtlasStatus($"Loading language services for {Path.GetFileName(filePath)}...");
         var traceClock = Stopwatch.StartNew();
         if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "lsp-ensure", $"state=start file={Path.GetFileName(filePath)}");
-        var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(true);
-        if (text is null) return false;
-
-        await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(true);
-        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "lsp-ensure", $"state=opened file={Path.GetFileName(filePath)} elapsedMs={traceClock.ElapsedMilliseconds}");
-
-        var openInEditor = OpenTabs.Any(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
-        if (!openInEditor)
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        startup.CancelAfter(AtlasLspStartupBudget);
+        try
         {
-            try { await LspNotifyDidCloseAsync(filePath).ConfigureAwait(true); }
-            catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
-        }
+            var text = await GetLspTargetTextAsync(filePath, startup.Token).ConfigureAwait(true);
+            if (text is null) return false;
 
-        return GetLspClientForFile(filePath) is { IsInitialized: true };
+            await LspNotifyDidOpenAsync(filePath, text, startup.Token).ConfigureAwait(true);
+            if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "lsp-ensure", $"state=opened file={Path.GetFileName(filePath)} elapsedMs={traceClock.ElapsedMilliseconds}");
+
+            var openInEditor = OpenTabs.Any(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
+            if (!openInEditor)
+            {
+                try { await LspNotifyDidCloseAsync(filePath).ConfigureAwait(true); }
+                catch (Exception ex) { KodoDiagnostics.LogDebug("Atlas could not close its temporary language server document", ex); }
+            }
+
+            return GetLspClientForFile(filePath) is { IsInitialized: true };
+        }
+        catch (OperationCanceledException) when (startup.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            KodoDiagnostics.LogDebug($"Atlas language service load timed out after {AtlasLspStartupBudget.TotalSeconds:0}s for {filePath}");
+            throw new TimeoutException($"Language services for {Path.GetFileName(filePath)} did not load in time");
+        }
     }
 
     private void AtlasRelationshipRow_OnClick(object? sender, RoutedEventArgs e)
@@ -1359,7 +1411,9 @@ public partial class MainWindow
             {
                 var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
                 if (text is null) return AtlasReferencesResult.Failed("the file could not be read");
-                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+                using var openTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                openTimeout.CancelAfter(AtlasRelationshipRequestTimeout);
+                await LspNotifyDidOpenAsync(filePath, text, openTimeout.Token).ConfigureAwait(false);
             }
 
             var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -1413,7 +1467,9 @@ public partial class MainWindow
             {
                 var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
                 if (text is null) return new AtlasCallResult(AtlasQueryStatus.Failed, [], "the file could not be read");
-                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+                using var openTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                openTimeout.CancelAfter(AtlasRelationshipRequestTimeout);
+                await LspNotifyDidOpenAsync(filePath, text, openTimeout.Token).ConfigureAwait(false);
             }
 
             var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -1463,7 +1519,9 @@ public partial class MainWindow
             {
                 var text = await GetLspTargetTextAsync(item.FilePath, cancellationToken).ConfigureAwait(false);
                 if (text is null) return new AtlasCallResult(AtlasQueryStatus.Failed, [], "the file could not be read");
-                await LspNotifyDidOpenAsync(item.FilePath, text).ConfigureAwait(false);
+                using var openTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                openTimeout.CancelAfter(AtlasRelationshipRequestTimeout);
+                await LspNotifyDidOpenAsync(item.FilePath, text, openTimeout.Token).ConfigureAwait(false);
             }
 
             var parameters = new Dictionary<string, object?>(StringComparer.Ordinal) { ["item"] = item.Raw };
@@ -1511,7 +1569,9 @@ public partial class MainWindow
             {
                 var text = await GetLspTargetTextAsync(filePath, cancellationToken).ConfigureAwait(false);
                 if (text is null) return null;
-                await LspNotifyDidOpenAsync(filePath, text).ConfigureAwait(false);
+                using var openTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                openTimeout.CancelAfter(AtlasRelationshipRequestTimeout);
+                await LspNotifyDidOpenAsync(filePath, text, openTimeout.Token).ConfigureAwait(false);
             }
 
             var failures = 0;

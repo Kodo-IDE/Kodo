@@ -901,11 +901,11 @@ public partial class MainWindow
         return false;
     }
 
-    private async Task LspNotifyDidOpenAsync(string filePath, string content)
+    private async Task LspNotifyDidOpenAsync(string filePath, string content, CancellationToken cancellationToken = default)
     {
         var gate = GetLspDocumentSyncGate(filePath);
-        await gate.WaitAsync().ConfigureAwait(false);
-        try { await LspNotifyDidOpenCoreAsync(filePath, content).ConfigureAwait(false); }
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { await LspNotifyDidOpenCoreAsync(filePath, content, cancellationToken).ConfigureAwait(false); }
         finally { gate.Release(); }
     }
 
@@ -1052,7 +1052,7 @@ public partial class MainWindow
         return captured.Text;
     }
 
-    private async Task LspNotifyDidOpenCoreAsync(string filePath, string content)
+    private async Task LspNotifyDidOpenCoreAsync(string filePath, string content, CancellationToken cancellationToken = default)
     {
         if (!LspEnabled) return;
         if (string.IsNullOrWhiteSpace(filePath)) return;
@@ -1073,7 +1073,15 @@ public partial class MainWindow
             return;
         }
 
-        await _lspStartupGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await _lspStartupGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (_lspOpenLock) _lspPendingOpens.Remove(filePath);
+            throw;
+        }
         LspResolution resolution;
         try
         {
