@@ -1410,6 +1410,7 @@ public partial class MainWindow
         var action = marketplaceExtension.IsUpdateAvailable ? "Updating" : "Installing";
         marketplaceExtension.InstallButtonText = $"{action}...";
         ExtensionsStatusText = $"{action} {marketplaceExtension.Name}...";
+        loading?.Report(0.05);
 
         try
         {
@@ -1418,6 +1419,7 @@ public partial class MainWindow
             var installedExtension = GetPreferredLoadedExtension(marketplaceExtension.Id);
             var outputPath = ResolveExtensionInstallPath(marketplaceExtension, installedExtension);
 
+            loading?.Report(0.15);
             var bytes = await RunWithGitHubTimeoutAsync(
                 $"Extension download - {marketplaceExtension.Name}",
                 async ct =>
@@ -1441,6 +1443,7 @@ public partial class MainWindow
                     throw new HttpRequestException($"Unable to download extension package from any known location for {marketplaceExtension.Name}.");
                 });
 
+            loading?.Report(0.45);
             ValidateDownloadedExtensionPackage(marketplaceExtension, bytes);
             var installPath = Path.GetFullPath(outputPath);
             var stagedPath = await StageExtensionPackageAsync(installPath, bytes);
@@ -1454,9 +1457,11 @@ public partial class MainWindow
                 try { if (File.Exists(stagedPath)) File.Delete(stagedPath); } catch { }
             }
             NormalizeKoxManifestVersion(installPath);
+            loading?.Report(0.65);
 
             await RefreshExtensionsDataAsync(force: true, suppressWatchdog: true, showLoadingIndicator: false);
             ExtensionsStatusText = $"{marketplaceExtension.Name} {(wasUpdate ? "updated" : "installed")}.";
+            loading?.Report(0.8);
 
             if (marketplaceExtension.Dependencies.Length > 0)
             {
@@ -1475,6 +1480,7 @@ public partial class MainWindow
             {
                 await EnsureLspDependenciesForExtensionAsync(installedExt).ConfigureAwait(false);
             }
+            loading?.Report(1);
         }
         catch (Exception ex)
         {
@@ -1794,6 +1800,7 @@ public partial class MainWindow
         }
 
         using var loading = BeginAppLoading($"Uninstalling {extension.Name}");
+        loading.Report(0.1);
 
         try
         {
@@ -1820,8 +1827,10 @@ public partial class MainWindow
 
             if (_disabledExtensions.Remove(extension.Id))
                 SaveSettings();
+            loading.Report(0.5);
 
             await RefreshExtensionsDataAsync(force: true, suppressWatchdog: true, showLoadingIndicator: false);
+            loading.Report(0.8);
 
             foreach (var pid in providerIds)
             {
@@ -1840,6 +1849,7 @@ public partial class MainWindow
             LspProviderRegistry.RefreshFromLoadedExtensions(LoadedExtensions);
 
             ExtensionsStatusText = $"{extension.Name} uninstalled.";
+            loading.Report(1);
         }
         catch (Exception ex)
         {

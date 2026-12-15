@@ -875,6 +875,7 @@ public partial class MainWindow
         }
 
         using var loading = BeginAppLoading($"Opening {Path.GetFileName(path)}");
+        loading.Report(0.05);
 
         string content;
         bool isCorrupted;
@@ -914,9 +915,11 @@ public partial class MainWindow
             return;
         }
 
+        loading.Report(0.7);
         var lineEndingForTab = !IsImagePreviewFile(path) && !isCorrupted && !string.IsNullOrEmpty(content)
             ? await Task.Run(() => DetectLineEnding(content))
             : Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
+        loading.Report(0.85);
 
         var loadedExistingTab = OpenTabs.FirstOrDefault(tab =>
             !tab.IsUntitled && FileSystemPaths.Equals(tab.Path, path));
@@ -930,6 +933,7 @@ public partial class MainWindow
             if (!ReferenceEquals(_activeEditorPane, destinationPane))
                 ActivateEditorPane(destinationPane, focusEditor: false);
             ActivateTab(loadedExistingTab, preserveOtherPaneMembership: preserveExistingPaneMembership);
+            loading.Report(1);
             return;
         }
 
@@ -946,6 +950,7 @@ public partial class MainWindow
             ActivateEditorPane(destinationPane, focusEditor: false);
         ActivateTab(tab);
         if (!isCorrupted && !IsImagePreviewFile(path)) _ = LspNotifyDidOpenAsync(path, content);
+        loading.Report(1);
     }
 
     private static async Task<string> ReadLargeFileAsync(string path, System.Text.Encoding encoding)

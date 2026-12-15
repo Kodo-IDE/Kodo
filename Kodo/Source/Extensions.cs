@@ -98,6 +98,7 @@ public partial class MainWindow
 
         IsRefreshingExtensions = true;
         ExtensionsStatusText = "Refreshing extensions...";
+        loading?.Report(0.05);
 
         using var watchdogCts = new CancellationTokenSource();
         var watchdogToken = watchdogCts.Token;
@@ -141,10 +142,12 @@ public partial class MainWindow
                 var extensionScan = await Task.Run(ScanInstalledExtensions);
                 await InvokeExtensionUiAsync(() => ApplyLoadedExtensionsResult(extensionScan));
             }
+            loading?.Report(skipInstalledScan ? 0.15 : 0.3);
 
             var stageErrors = new List<string>();
             if (staggerLoadStages) await Task.Delay(150);
             await RunExtensionLoadStageAsync("marketplace extensions", LoadMarketplaceExtensionsAsync, stageErrors);
+            loading?.Report(0.5);
             if (SafeModeSession.Policy.AllowExtensionPlugins)
             {
                 if (staggerLoadStages) await Task.Delay(150);
@@ -154,8 +157,10 @@ public partial class MainWindow
             {
                 SafeModeSession.LogSkipped("plugin index", "The marketplace plugin index is not fetched in Safe Mode.");
             }
+            loading?.Report(0.7);
             if (staggerLoadStages) await Task.Delay(150);
             await RunExtensionLoadStageAsync("compilers", () => LoadCompilerExtensionsAsync(forceResolve: force), stageErrors);
+            loading?.Report(0.85);
             if (stageErrors.Count > 0)
             {
                 await InvokeExtensionUiAsync(() =>
@@ -234,6 +239,7 @@ public partial class MainWindow
             await watchdogCts.CancelAsync();
             await Dispatcher.UIThread.InvokeAsync(() => IsRefreshingExtensions = false);
         }
+        loading?.Report(1);
     }
 
     private static async Task RunExtensionLoadStageAsync(string name, Func<Task> load, List<string> errors)

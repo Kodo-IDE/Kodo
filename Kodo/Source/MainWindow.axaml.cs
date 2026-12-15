@@ -3551,6 +3551,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ? 100
         : TutorialStepIndex * 100.0 / (TutorialSteps.Length - 1);
 
+    public string TutorialProgressPercentText => FormatProgressPercent(TutorialProgressPercent);
+
     public string TutorialSectionTitle => CurrentTutorialStep.SectionTitle;
 
     public string TutorialTitle => CurrentTutorialStep.Title;
@@ -7346,10 +7348,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         try
         {
+            startupRestoreLoading?.Report(0.05);
             if (IsRestoreOpenTabsOnLaunchEnabled)
             {
                 if (!string.IsNullOrWhiteSpace(_startupFolderPath) && Directory.Exists(_startupFolderPath))
+                {
                     await OpenFolderFromPathAsync(_startupFolderPath!, deferFileTreePopulation: true);
+                    startupRestoreLoading?.Report(0.2);
+                }
 
                 var distinctPaths = _startupOpenTabPaths
                     .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
@@ -7407,6 +7413,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                         (result.path, document: result.path is null || result.isCorrupted || IsImagePreviewFile(result.path)
                             ? null
                             : await Task.Run(() => CreateOffThreadDocument(result.content)).ConfigureAwait(false))));
+                    startupRestoreLoading?.Report(0.6);
 
                     EditorTab? tabToActivate = null;
                     await Dispatcher.UIThread.InvokeAsync(() =>
@@ -7473,6 +7480,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 }
             }
 
+            startupRestoreLoading?.Report(0.85);
             if (IsRestoreOpenTabsOnLaunchEnabled && _startupSplitEditorVisible && _startupOpenTabPaths.Count > 0)
                 await RestoreStartupSplitEditorAsync();
 
@@ -7500,6 +7508,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 SaveSettings(immediate: true);
             }
+            startupRestoreLoading?.Report(1);
             startupRestoreLoading?.Dispose();
         }
 
@@ -7534,8 +7543,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             try
             {
+                extensionStartupLoading.Report(0.1);
                 await Task.Delay(750);
                 var scan = await Task.Run(() => ScanInstalledExtensions()).ConfigureAwait(false);
+                extensionStartupLoading.Report(0.7);
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     ApplyLoadedExtensionsResult(scan);
@@ -7543,6 +7554,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     if (SafeModeSession.IsActive)
                         ExtensionsStatusText = "Safe Mode: plugin assemblies are not loaded. Restart normally to use installed plugins.";
                 }, DispatcherPriority.Background);
+                extensionStartupLoading.Report(1);
             }
             catch (Exception ex) { KodoDiagnostics.LogDebug("Deferred LoadExtensions failed", ex); }
             finally { extensionStartupLoading.Dispose(); }
@@ -7645,6 +7657,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async Task OpenFolderFromPathAsync(string path, bool deferFileTreePopulation = false)
     {
         using var loading = BeginAppLoading($"Opening {Path.GetFileName(path)}");
+        loading.Report(0.05);
         SmartFileIcons.InvalidateWorkspace(path);
         _currentFolderPath = path;
         InvalidateAtlasProject();
@@ -7656,15 +7669,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         RefreshBookmarksList();
         InvalidateBookmarkMargins();
         if (deferFileTreePopulation)
+        {
+            loading.Report(0.5);
             _ = PopulateFileTreeAsync(path);
+        }
         else
+        {
+            loading.Report(0.2);
             await PopulateFileTreeAsync(path);
+            loading.Report(0.8);
+        }
         if (!FileSystemPaths.Equals(_currentFolderPath, path))
             return;
         SetupProjectFolderWatcher(path);
         IsFileExplorerVisible = true;
         RefreshState(fullRefresh: true);
         RefreshRunBuildState();
+        loading.Report(1);
     }
 
     private void CloseFolder()
@@ -12204,7 +12225,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnTutorialStepChanged()
     {
-        RaiseMany(nameof(TutorialStepIndex), nameof(TutorialStepLabel), nameof(TutorialProgressDotsText), nameof(TutorialProgressPercent), nameof(TutorialSectionTitle), nameof(TutorialTitle), nameof(TutorialBody), nameof(TutorialShortcutText), nameof(TutorialSpotlightTitle), nameof(TutorialHighlightOne), nameof(TutorialHighlightTwo), nameof(TutorialHighlightThree), nameof(CanGoToPreviousTutorialStep), nameof(TutorialPrimaryButtonText), nameof(IsTutorialSetupStep), nameof(IsNotTutorialSetupStep), nameof(IsTutorialWelcomeStep), nameof(IsNotTutorialWelcomeStep), nameof(IsTutorialHeaderVisible), nameof(CanAdvanceTutorial), nameof(CanSkipTutorial), nameof(TutorialSetupStatusText));
+        RaiseMany(nameof(TutorialStepIndex), nameof(TutorialStepLabel), nameof(TutorialProgressDotsText), nameof(TutorialProgressPercent), nameof(TutorialProgressPercentText), nameof(TutorialSectionTitle), nameof(TutorialTitle), nameof(TutorialBody), nameof(TutorialShortcutText), nameof(TutorialSpotlightTitle), nameof(TutorialHighlightOne), nameof(TutorialHighlightTwo), nameof(TutorialHighlightThree), nameof(CanGoToPreviousTutorialStep), nameof(TutorialPrimaryButtonText), nameof(IsTutorialSetupStep), nameof(IsNotTutorialSetupStep), nameof(IsTutorialWelcomeStep), nameof(IsNotTutorialWelcomeStep), nameof(IsTutorialHeaderVisible), nameof(CanAdvanceTutorial), nameof(CanSkipTutorial), nameof(TutorialSetupStatusText));
     }
 
     private void CompleteTutorialAndReturnHome()

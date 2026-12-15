@@ -2134,7 +2134,7 @@ public partial class MainWindow
     {
         _atlasProgressDepth++;
         _atlasProgress = Math.Clamp(value, 0, 100);
-        _atlasProgressPercentText = FormatAtlasProgressPercent(_atlasProgress);
+        _atlasProgressPercentText = FormatProgressPercent(_atlasProgress);
         _atlasProgressStatus = status;
         OnPropertyChanged(nameof(IsAtlasBusy));
         OnPropertyChanged(nameof(AtlasProgress));
@@ -2148,16 +2148,13 @@ public partial class MainWindow
         if (Math.Abs(_atlasProgress - normalized) >= 0.01)
         {
             _atlasProgress = normalized;
-            _atlasProgressPercentText = FormatAtlasProgressPercent(_atlasProgress);
+            _atlasProgressPercentText = FormatProgressPercent(_atlasProgress);
             OnPropertyChanged(nameof(AtlasProgress));
             OnPropertyChanged(nameof(AtlasProgressPercentText));
         }
 
         if (status is not null) SetAtlasProgressStatus(status);
     }
-
-    private static string FormatAtlasProgressPercent(double value) =>
-        $"{Math.Clamp((int)Math.Floor(value), 0, 100)}%";
 
     private void SetAtlasProgressStatus(string status)
     {

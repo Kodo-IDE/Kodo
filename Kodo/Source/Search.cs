@@ -856,6 +856,7 @@ public partial class MainWindow
         IsSearchBusy = true;
         SearchStatusText = "Searching...";
         using var loading = BeginAppLoading(_searchMode == SearchMode.FileByName ? "Searching files" : "Searching project");
+        loading.Report(0.05);
 
         var matchCase = IsSearchMatchCaseEnabled;
         var wholeWord = IsSearchWholeWordEnabled;
