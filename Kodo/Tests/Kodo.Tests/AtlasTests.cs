@@ -205,6 +205,15 @@ public sealed class AtlasIndexerTests
     }
 
     [Fact]
+    public void IndexProgressPercent_TracksProcessedDirectories()
+    {
+        Assert.Equal(0, MainWindow.AtlasIndexProgressPercent(0, 0));
+        Assert.Equal(0, MainWindow.AtlasIndexProgressPercent(0, 4));
+        Assert.Equal(50, MainWindow.AtlasIndexProgressPercent(2, 2));
+        Assert.Equal(100, MainWindow.AtlasIndexProgressPercent(4, 0));
+    }
+
+    [Fact]
     public void ApplyListing_AddsAndRemovesChildren()
     {
         using var temp = new TempDirectory();

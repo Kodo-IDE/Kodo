@@ -71,9 +71,9 @@ public partial class MainWindow
     private bool _atlasPageInitialized;
     private string _atlasStatusText = "Open a folder to build its project map.";
     private int _atlasProgressDepth;
-    private bool _atlasProgressIndeterminate;
     private double _atlasProgress;
     private string _atlasProgressStatus = string.Empty;
+    private string _atlasProgressPercentText = "0%";
     private string _atlasExpansionText = string.Empty;
     private bool _isAtlasSelectionVisible;
     private string _atlasSelectionTitle = string.Empty;
@@ -106,9 +106,9 @@ public partial class MainWindow
 
     public bool IsAtlasBusy => _atlasProgressDepth > 0;
 
-    public bool IsAtlasProgressIndeterminate => _atlasProgressIndeterminate;
-
     public double AtlasProgress => _atlasProgress;
+
+    public string AtlasProgressPercentText => _atlasProgressPercentText;
 
     public string AtlasProgressStatus => _atlasProgressStatus;
 
@@ -882,7 +882,7 @@ public partial class MainWindow
 
         try
         {
-            var result = await FetchAtlasSymbolsAsync(filePath, cancellation.Token).ConfigureAwait(true);
+            var result = await FetchAtlasSymbolsAsync(filePath, cancellation.Token, value => SetAtlasProgress(value)).ConfigureAwait(true);
             if (cancellation.IsCancellationRequested) return;
             if (generation != _atlasIndexGeneration) return;
             if (!_atlasSymbolRequests.IsCurrent(fileId, revision)) return;
@@ -1020,12 +1020,19 @@ public partial class MainWindow
         return added;
     }
 
-    private async Task<AtlasSymbolResult> FetchAtlasSymbolsAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<AtlasSymbolResult> FetchAtlasSymbolsAsync(string filePath, CancellationToken cancellationToken, Action<double>? report = null)
     {
+        report?.Invoke(10);
         var analyzed = await TryAnalyzeAtlasSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
-        if (analyzed.Symbols is { Count: > 0 }) return analyzed;
+        if (analyzed.Symbols is { Count: > 0 })
+        {
+            report?.Invoke(100);
+            return analyzed;
+        }
 
+        report?.Invoke(50);
         var languageServer = await FetchAtlasLanguageServerSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
+        report?.Invoke(100);
         if (languageServer.Symbols is { Count: > 0 }) return languageServer;
 
         return analyzed.Failure is not null
@@ -2111,18 +2118,27 @@ public partial class MainWindow
         var files = progress.Files == 1 ? "1 file" : $"{progress.Files:N0} files";
         var folders = progress.Folders == 1 ? "1 folder" : $"{progress.Folders:N0} folders";
         AtlasIndexProgressText = $"{files} in {folders} so far";
-        SetAtlasProgressStatus($"Indexing: {files} in {folders} so far");
+        SetAtlasProgress(
+            AtlasIndexProgressPercent(progress.DirectoriesProcessed, progress.DirectoriesQueued),
+            $"Indexing: {files} in {folders} so far");
     }
 
-    private void BeginAtlasProgress(string status, bool indeterminate = true, double value = 0)
+    internal static double AtlasIndexProgressPercent(int directoriesProcessed, int directoriesQueued)
+    {
+        var total = directoriesProcessed + directoriesQueued;
+        if (total <= 0) return 0;
+        return Math.Clamp(100.0 * directoriesProcessed / total, 0, 100);
+    }
+
+    private void BeginAtlasProgress(string status, double value = 0)
     {
         _atlasProgressDepth++;
-        _atlasProgressIndeterminate = indeterminate;
         _atlasProgress = Math.Clamp(value, 0, 100);
+        _atlasProgressPercentText = FormatAtlasProgressPercent(_atlasProgress);
         _atlasProgressStatus = status;
         OnPropertyChanged(nameof(IsAtlasBusy));
-        OnPropertyChanged(nameof(IsAtlasProgressIndeterminate));
         OnPropertyChanged(nameof(AtlasProgress));
+        OnPropertyChanged(nameof(AtlasProgressPercentText));
         OnPropertyChanged(nameof(AtlasProgressStatus));
     }
 
@@ -2132,11 +2148,16 @@ public partial class MainWindow
         if (Math.Abs(_atlasProgress - normalized) >= 0.01)
         {
             _atlasProgress = normalized;
+            _atlasProgressPercentText = FormatAtlasProgressPercent(_atlasProgress);
             OnPropertyChanged(nameof(AtlasProgress));
+            OnPropertyChanged(nameof(AtlasProgressPercentText));
         }
 
         if (status is not null) SetAtlasProgressStatus(status);
     }
+
+    private static string FormatAtlasProgressPercent(double value) =>
+        $"{Math.Clamp((int)Math.Floor(value), 0, 100)}%";
 
     private void SetAtlasProgressStatus(string status)
     {
@@ -2152,9 +2173,7 @@ public partial class MainWindow
         _atlasProgressDepth--;
         if (_atlasProgressDepth > 0) return;
 
-        _atlasProgressIndeterminate = false;
         OnPropertyChanged(nameof(IsAtlasBusy));
-        OnPropertyChanged(nameof(IsAtlasProgressIndeterminate));
     }
 
     private static double NormalizeAtlasSidebarWidth(double value) =>

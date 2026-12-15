@@ -560,7 +560,6 @@ public partial class MainWindow
 
                 var current = pending.Dequeue();
                 if (string.IsNullOrWhiteSpace(current.FullPath) || current.Kind != AtlasNodeKind.Symbol) continue;
-                SetAtlasProgressStatus($"Finding references to {symbol.Label}: searched {expansions:N0} symbols...");
 
                 var expansionKey = $"refs|{current.Id}";
                 if (_atlasRelationshipExpansions.Contains(expansionKey)) continue;
@@ -631,16 +630,22 @@ public partial class MainWindow
                     if (pending.Count > AtlasRelationshipLimits.MaximumExpandedNodes) break;
                 }
 
-                if (plan.CreatedNodeCount == 0 && plan.Relationships.Count == 0) continue;
+                if (plan.CreatedNodeCount == 0 && plan.Relationships.Count == 0)
+                {
+                    ReportAtlasRelationshipProgress(expansions, pending.Count);
+                    continue;
+                }
 
                 var applied = ApplyAtlasRelationshipPlan(plan);
                 created += applied.CreatedNodes;
                 relationships += applied.Relationships;
                 expansions++;
+                ReportAtlasRelationshipProgress(expansions, pending.Count, $"Finding references to {symbol.Label}: searched {expansions:N0} symbols...");
                 if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "atlas-refs", $"state=applied symbol={current.Label} nodes={applied.CreatedNodes} links={applied.Relationships} elapsedMs={traceClock.ElapsedMilliseconds}");
             }
 
             if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
+            SetAtlasProgress(100);
             FinishAtlasRelationshipExpansion(relationships > 0 ? AtlasQueryStatus.Success : status, created, relationships, AtlasRelationKind.References);
             if (truncated)
                 SetAtlasStatus($"{AtlasStatusText} The search stopped early to keep Kodo responsive. Run it again on a related symbol to go deeper.");
@@ -707,6 +712,7 @@ public partial class MainWindow
             var result = await QueryAtlasCallsCachedAsync(service, symbol, incoming, cancellation.Token).ConfigureAwait(true);
             if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
 
+            SetAtlasProgress(60);
             if (result.Status != AtlasQueryStatus.Success)
             {
                 FinishAtlasRelationshipExpansion(result.Status, 0, 0, AtlasRelationKind.Calls);
@@ -714,8 +720,9 @@ public partial class MainWindow
             }
 
             var plan = new AtlasRelationshipPlan();
-            foreach (var call in result.Items)
+            for (var index = 0; index < result.Items.Count; index++)
             {
+                var call = result.Items[index];
                 var location = new AtlasSymbolLocation(call.FilePath, call.Line, call.Character, call.Name, call.EndLine, call.EndCharacter, call.SymbolKind);
                 var otherNode = EnsureAtlasRelationshipSymbol(plan, location, null, revision);
                 if (otherNode is null) continue;
@@ -748,8 +755,10 @@ public partial class MainWindow
                         symbol.Line,
                         symbol.Character,
                         Revision: revision));
+                SetAtlasProgress(60 + 40.0 * (index + 1) / result.Items.Count);
             }
 
+            SetAtlasProgress(100);
             var applied = ApplyAtlasRelationshipPlan(plan);
             _atlasRelationshipExpansions.Add(key);
             FinishAtlasRelationshipExpansion(
@@ -822,6 +831,7 @@ public partial class MainWindow
 
             if (!IsAtlasRelationshipRequestCurrent(revision, cancellation)) return;
 
+            SetAtlasProgress(100);
             var applied = ApplyAtlasRelationshipPlan(plan);
             if (status is AtlasQueryStatus.Success or AtlasQueryStatus.Empty) _atlasRelationshipExpansions.Add(key);
             FinishAtlasRelationshipExpansion(
@@ -866,8 +876,10 @@ public partial class MainWindow
 
         var completed = false;
         var searchWatch = Stopwatch.StartNew();
-        foreach (var symbol in symbols.Take(AtlasRelationshipLimits.MaximumDependencySymbols))
+        var limitedSymbols = symbols.Take(AtlasRelationshipLimits.MaximumDependencySymbols).ToList();
+        for (var index = 0; index < limitedSymbols.Count; index++)
         {
+            var symbol = limitedSymbols[index];
             cancellationToken.ThrowIfCancellationRequested();
             if (searchWatch.Elapsed > AtlasRelationshipSearchBudget)
             {
@@ -875,7 +887,9 @@ public partial class MainWindow
                 break;
             }
 
+            SetAtlasProgress(10 + 80.0 * index / limitedSymbols.Count);
             var result = await QueryAtlasReferencesCachedAsync(RelationshipService, symbol, cancellationToken).ConfigureAwait(true);
+            SetAtlasProgress(10 + 80.0 * (index + 1) / limitedSymbols.Count);
             if (result.Status is AtlasQueryStatus.Failed or AtlasQueryStatus.Unavailable or AtlasQueryStatus.Unsupported) continue;
             completed = true;
             if (result.Status != AtlasQueryStatus.Success) continue;
@@ -939,6 +953,7 @@ public partial class MainWindow
         string text;
         try
         {
+            SetAtlasProgress(5);
             text = await File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -951,12 +966,14 @@ public partial class MainWindow
             return AtlasQueryStatus.Failed;
         }
 
+        SetAtlasProgress(15);
         var candidates = CollectAtlasCandidateDeclarations();
         var matches = await Task.Run(
             () => AtlasSourceScan.FindIdentifiers(text, candidates, AtlasRelationshipLimits.MaximumIdentifiersPerFile),
             cancellationToken).ConfigureAwait(true);
         if (matches.Count == 0) return AtlasQueryStatus.Empty;
 
+        SetAtlasProgress(25);
         var positions = new List<(int Line, int Character, AtlasResolvedLocation Target)>();
         var encoding = GetLspClientForFile(filePath, DefinitionCapability)?.PositionEncoding ?? "utf-16";
         foreach (var match in matches)
@@ -969,6 +986,7 @@ public partial class MainWindow
         if (revision != _atlasRelationshipRevision) return AtlasQueryStatus.Cancelled;
         if (definitions is null) return AtlasQueryStatus.Failed;
 
+        SetAtlasProgress(90);
         foreach (var (line, character, definition) in definitions)
         {
             if (string.IsNullOrWhiteSpace(definition.FilePath)) continue;
@@ -989,6 +1007,7 @@ public partial class MainWindow
                 Revision: revision));
         }
 
+        SetAtlasProgress(100);
         return plan.Relationships.Count > 0 ? AtlasQueryStatus.Success : AtlasQueryStatus.Empty;
     }
 
@@ -1191,6 +1210,16 @@ public partial class MainWindow
         if (result.Status == AtlasQueryStatus.Success || result.Status == AtlasQueryStatus.Empty)
             _atlasCallResults.Set(key, result, symbol.FullPath);
         return result;
+    }
+
+    private void ReportAtlasRelationshipProgress(int done, int pending, string? status = null) =>
+        SetAtlasProgress(Math.Max(_atlasProgress, AtlasRelationshipProgressPercent(done, pending)), status);
+
+    private static double AtlasRelationshipProgressPercent(int done, int pending)
+    {
+        var total = done + pending;
+        if (total <= 0) return 100;
+        return Math.Clamp(100.0 * done / total, 0, 100);
     }
 
     private AtlasNode? FindAtlasFileNode(AtlasNode node)
@@ -1579,9 +1608,11 @@ public partial class MainWindow
             }
 
             var failures = 0;
-            foreach (var (line, character) in positions)
+            for (var positionIndex = 0; positionIndex < positions.Count; positionIndex++)
             {
+                var (line, character) = positions[positionIndex];
                 cancellationToken.ThrowIfCancellationRequested();
+                SetAtlasProgress(25 + 65.0 * positionIndex / positions.Count);
                 try
                 {
                     var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -1618,6 +1649,10 @@ public partial class MainWindow
                 {
                     KodoDiagnostics.LogDebug($"Atlas definition request failed for '{filePath}'", ex);
                     if (++failures >= 3) return results;
+                }
+                finally
+                {
+                    SetAtlasProgress(25 + 65.0 * (positionIndex + 1) / positions.Count);
                 }
             }
 
@@ -1679,7 +1714,7 @@ public partial class MainWindow
         _atlasCodebaseMapCancellation = new CancellationTokenSource();
         var cancellation = _atlasCodebaseMapCancellation;
         _atlasCodebaseMapInProgress = true;
-        BeginAtlasProgress($"Mapping 0 of {files.Count:N0} files...", indeterminate: false);
+        BeginAtlasProgress($"Mapping 0 of {files.Count:N0} files...");
         SetAtlasStatus("Mapping the codebase. Click Map Codebase again to stop.");
 
         var revision = BeginAtlasRelationshipRequest();

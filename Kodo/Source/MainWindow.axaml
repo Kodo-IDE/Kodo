@@ -1457,15 +1457,23 @@
                                                 Spacing="8"
                                                 Margin="0,18,0,0">
                                         <ProgressBar Height="4"
-                                                     IsIndeterminate="True"
+                                                     Minimum="0"
+                                                     Maximum="100"
+                                                     Value="{Binding AtlasProgress}"
                                                      Foreground="{Binding AccentBrush}"
                                                      Background="{Binding ButtonBrush}" />
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   HorizontalAlignment="Center"
-                                                   TextAlignment="Center"
-                                                   TextWrapping="Wrap"
-                                                   Text="{Binding AtlasIndexProgressText}" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="{Binding AtlasIndexProgressText}" />
+                                            <TextBlock Grid.Column="1"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       VerticalAlignment="Top"
+                                                       Text="{Binding AtlasProgressPercentText}" />
+                                        </Grid>
                                     </StackPanel>
                                     <Button Classes="chrome"
                                             Content="Open Folder"
@@ -1528,13 +1536,22 @@
                                     </StackPanel>
 
                                     <StackPanel IsVisible="{Binding IsAtlasBusy}" Spacing="6">
-                                        <ProgressBar Height="4"
-                                                     Minimum="0"
-                                                     Maximum="100"
-                                                     IsIndeterminate="{Binding IsAtlasProgressIndeterminate}"
-                                                     Value="{Binding AtlasProgress}"
-                                                     Foreground="{Binding AccentBrush}"
-                                                     Background="{Binding ButtonBrush}" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <ProgressBar Grid.Column="0"
+                                                         Height="4"
+                                                         Minimum="0"
+                                                         Maximum="100"
+                                                         VerticalAlignment="Center"
+                                                         Value="{Binding AtlasProgress}"
+                                                         Foreground="{Binding AccentBrush}"
+                                                         Background="{Binding ButtonBrush}" />
+                                            <TextBlock Grid.Column="1"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding AtlasProgressPercentText}" />
+                                        </Grid>
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
