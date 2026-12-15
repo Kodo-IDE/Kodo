@@ -51,6 +51,7 @@ internal sealed class AtlasGraphView : Control
     private const double CodebaseMapSpreadX = 1.3;
     private const double CodebaseMapSpreadY = 1.4;
     private const double CodebaseMapMinimumScale = 0.2;
+    private const double PanVisibleMargin = 80;
     private const int MaximumCodebaseMapEdges = 2000;
     private const int CodebaseMapWeightLevels = 3;
 
@@ -139,8 +140,14 @@ internal sealed class AtlasGraphView : Control
         ClipToBounds = true;
         SizeChanged += (_, _) =>
         {
-            if (!_needsFit) return;
-            FitToView();
+            if (_needsFit)
+            {
+                FitToView();
+                return;
+            }
+
+            ClampPan();
+            InvalidateVisual();
         };
     }
 
@@ -380,6 +387,7 @@ internal sealed class AtlasGraphView : Control
         CacheChildCounts();
         RebuildExpandable();
         RefreshConnected();
+        ClampPan();
         InvalidateVisual();
     }
 
@@ -416,6 +424,7 @@ internal sealed class AtlasGraphView : Control
         if (size.Width < 1 || size.Height < 1) return;
         _offsetX = size.Width / 2 - entry.X * _scale;
         _offsetY = size.Height / 2 - entry.Y * _scale;
+        ClampPan();
         _needsFit = false;
         InvalidateVisual();
     }
@@ -439,6 +448,7 @@ internal sealed class AtlasGraphView : Control
         var centerY = (bounds.MinY + bounds.MaxY) / 2;
         _offsetX = size.Width / 2 - centerX * _scale;
         _offsetY = size.Height / 2 - centerY * _scale;
+        ClampPan();
         _needsFit = false;
         ScaleChanged?.Invoke(_scale);
         InvalidateVisual();
@@ -561,6 +571,7 @@ internal sealed class AtlasGraphView : Control
                 _offsetX += position.X - _lastPanPoint.X;
                 _offsetY += position.Y - _lastPanPoint.Y;
                 _lastPanPoint = position;
+                ClampPan();
                 InvalidateVisual();
             }
 
@@ -650,6 +661,7 @@ internal sealed class AtlasGraphView : Control
         _scale = Math.Clamp(_scale * factor, MinScale, MaxScale);
         _offsetX = position.X - world.X * _scale;
         _offsetY = position.Y - world.Y * _scale;
+        ClampPan();
         _needsFit = false;
         ScaleChanged?.Invoke(_scale);
         InvalidateVisual();
@@ -675,9 +687,30 @@ internal sealed class AtlasGraphView : Control
         _scale = Math.Clamp(_scale * factor, MinScale, MaxScale);
         _offsetX = center.X - world.X * _scale;
         _offsetY = center.Y - world.Y * _scale;
+        ClampPan();
         _needsFit = false;
         ScaleChanged?.Invoke(_scale);
         InvalidateVisual();
+    }
+
+    private void ClampPan()
+    {
+        if (_layout.Entries.Count == 0) return;
+        var size = Bounds.Size;
+        if (size.Width < 1 || size.Height < 1 || _scale <= 0) return;
+
+        var left = _layout.MinX - FolderWidth / 2;
+        var right = _layout.MaxX + FolderWidth / 2;
+        var top = _layout.MinY - FolderHeight / 2;
+        var bottom = _layout.MaxY + FolderHeight / 2;
+        var marginX = Math.Min(PanVisibleMargin, size.Width / 2);
+        var marginY = Math.Min(PanVisibleMargin, size.Height / 2);
+        var minOffsetX = marginX - right * _scale;
+        var maxOffsetX = size.Width - marginX - left * _scale;
+        var minOffsetY = marginY - bottom * _scale;
+        var maxOffsetY = size.Height - marginY - top * _scale;
+        _offsetX = Math.Clamp(_offsetX, Math.Min(minOffsetX, maxOffsetX), Math.Max(minOffsetX, maxOffsetX));
+        _offsetY = Math.Clamp(_offsetY, Math.Min(minOffsetY, maxOffsetY), Math.Max(minOffsetY, maxOffsetY));
     }
 
     private void DrawGrid(DrawingContext context, Rect viewport)
