@@ -40,6 +40,7 @@ public partial class MainWindow
     private const string TabRevealFolderInAtlasMenuItemName = "TabRevealFolderInAtlasMenuItem";
     private static readonly TimeSpan AtlasRefreshDelay = TimeSpan.FromMilliseconds(650);
     private static readonly TimeSpan AtlasSymbolRefreshDelay = TimeSpan.FromMilliseconds(900);
+    private static readonly TimeSpan AtlasStatusClearDelay = TimeSpan.FromSeconds(6);
 
     private AtlasGraphView? _atlasView;
     private AtlasGraph? _atlasGraph;
@@ -54,6 +55,7 @@ public partial class MainWindow
     private readonly AtlasSymbolRequestTracker _atlasSymbolRequests = new();
     private CancellationTokenSource? _atlasIndexCancellation;
     private CancellationTokenSource? _atlasSymbolCancellation;
+    private DispatcherTimer? _atlasStatusClearTimer;
     private DispatcherTimer? _atlasRefreshTimer;
     private DispatcherTimer? _atlasSymbolRefreshTimer;
     private bool _atlasSymbolRefreshRunning;
@@ -520,6 +522,7 @@ public partial class MainWindow
         SetAtlasStatus($"Indexing {Path.GetFileName(root)}...");
         BeginAtlasProgress($"Indexing {Path.GetFileName(root)}...");
 
+        var completed = false;
         try
         {
             var rules = await Task.Run(() => SearchIgnoreRules.Load(root), cancellation.Token).ConfigureAwait(true);
@@ -556,6 +559,7 @@ public partial class MainWindow
             UpdateAtlasEmptyState();
             var relationshipNote = clearedRelationships > 0 ? " Relationship edges were cleared by the rebuild." : string.Empty;
             SetAtlasStatus(DescribeAtlasIndex(outcome.Summary) + relationshipNote);
+            completed = true;
             RestoreAtlasLoadedSymbols(root, previousLoadedFiles);
             ApplyPendingAtlasActiveFileReveal();
             ApplyPendingAtlasRevealPath();
@@ -567,7 +571,10 @@ public partial class MainWindow
         {
             KodoDiagnostics.LogDebug("Atlas project indexing failed", ex);
             if (generation == _atlasIndexGeneration)
+            {
                 SetAtlasStatus($"Atlas could not index this folder. {ex.Message}");
+                completed = true;
+            }
         }
         finally
         {
@@ -578,6 +585,8 @@ public partial class MainWindow
             }
 
             EndAtlasProgress();
+            if (generation == _atlasIndexGeneration && !completed)
+                ResetAtlasStatus();
         }
     }
 
@@ -728,6 +737,7 @@ public partial class MainWindow
             ClearAtlasRelationshipExploration();
 
         UpdateAtlasSelectionText(node);
+        if (!IsAtlasBusy) ResetAtlasStatus();
     }
 
     private void ToggleAtlasExpansion(string id)
@@ -1633,6 +1643,44 @@ public partial class MainWindow
 
     private void SetAtlasStatus(string text)
     {
+        if (!string.Equals(_atlasStatusText, text, StringComparison.Ordinal))
+        {
+            _atlasStatusText = text;
+            OnPropertyChanged(nameof(AtlasStatusText));
+        }
+
+        if (string.Equals(text, DescribeAtlasContents(), StringComparison.Ordinal))
+        {
+            _atlasStatusClearTimer?.Stop();
+            return;
+        }
+
+        _atlasStatusClearTimer ??= CreateAtlasStatusClearTimer();
+        _atlasStatusClearTimer.Stop();
+        _atlasStatusClearTimer.Start();
+    }
+
+    private DispatcherTimer CreateAtlasStatusClearTimer()
+    {
+        var timer = new DispatcherTimer { Interval = AtlasStatusClearDelay };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (IsAtlasBusy)
+            {
+                timer.Start();
+                return;
+            }
+
+            ResetAtlasStatus();
+        };
+        return timer;
+    }
+
+    private void ResetAtlasStatus()
+    {
+        _atlasStatusClearTimer?.Stop();
+        var text = DescribeAtlasContents();
         if (string.Equals(_atlasStatusText, text, StringComparison.Ordinal)) return;
         _atlasStatusText = text;
         OnPropertyChanged(nameof(AtlasStatusText));

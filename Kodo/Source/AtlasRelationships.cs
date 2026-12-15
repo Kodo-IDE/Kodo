@@ -193,12 +193,16 @@ public partial class MainWindow
     {
         if (_atlasGraph is null)
         {
-            SetAtlasStatus(DescribeAtlasContents());
+            ResetAtlasStatus();
             return;
         }
 
         var hidden = _atlasView?.HiddenRelationshipCount ?? 0;
-        if (hidden == 0) return;
+        if (hidden == 0)
+        {
+            ResetAtlasStatus();
+            return;
+        }
 
         var shown = _atlasView?.VisibleRelationshipCount ?? 0;
         SetAtlasStatus(shown == 0
