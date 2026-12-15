@@ -169,7 +169,11 @@ public partial class MainWindow
         var windowCenter = root.Bounds.Width / 2 - origin.X;
         var delta = windowCenter - host.Bounds.Width / 2;
         if (string.Equals(host.Name, "AtlasHeaderPaletteHost", StringComparison.Ordinal))
-            return AtlasFrameGeometry(host, windowCenter, delta);
+            return HeaderFrameGeometry(host, windowCenter, delta, "AtlasHeaderBrand", "AtlasHeaderActions");
+        if (string.Equals(host.Name, "SettingsHeaderPaletteHost", StringComparison.Ordinal))
+            return HeaderFrameGeometry(host, windowCenter, delta, "SettingsHeaderBrand", "SettingsHeaderActions");
+        if (string.Equals(host.Name, "MarketplaceHeaderPaletteHost", StringComparison.Ordinal))
+            return HeaderFrameGeometry(host, windowCenter, delta, "MarketplaceHeaderBrand", "MarketplaceHeaderActions");
 
         var brandRight = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarBrandPanel"));
         var toolbarWidth = NaturalHorizontalWidth(this.FindControl<StackPanel>("TopBarRightToolbarStack"));
@@ -182,14 +186,15 @@ public partial class MainWindow
         return (width, delta);
     }
 
-    private (double Width, double Delta) AtlasFrameGeometry(Panel host, double windowCenter, double delta)
+    private (double Width, double Delta) HeaderFrameGeometry(
+        Panel host, double windowCenter, double delta, string brandName, string actionsName)
     {
         var fallback = Math.Min(CommandPaletteWidth, host.Bounds.Width);
-        if (_atlasPageRoot is null || host.Parent is not Grid header)
+        if (host.Parent is not Grid header)
             return (fallback, 0);
 
-        var brand = FindNamedDescendant<Control>(_atlasPageRoot, "AtlasHeaderBrand");
-        var actions = FindNamedDescendant<Control>(_atlasPageRoot, "AtlasHeaderActions");
+        var brand = FindNamedDescendant<Control>(header, brandName);
+        var actions = FindNamedDescendant<Control>(header, actionsName);
         if (brand is null || actions is null || brand.Bounds.Width <= 0 || actions.Bounds.Width <= 0)
             return (fallback, 0);
 
@@ -227,11 +232,11 @@ public partial class MainWindow
         return Math.Max(0, Math.Min(requested, Math.Min(leftRoom, rightRoom)));
     }
 
-    private void MoveQuickAccessPaletteToAtlasHeader()
+    private void MoveQuickAccessPaletteToPageHeader(Control? pageRoot, string hostName)
     {
         if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame) return;
-        if (_atlasPageRoot is null) return;
-        if (FindNamedDescendant<Panel>(_atlasPageRoot, "AtlasHeaderPaletteHost") is not { } host) return;
+        if (pageRoot is null) return;
+        if (FindNamedDescendant<Panel>(pageRoot, hostName) is not { } host) return;
         if (ReferenceEquals(frame.Parent, host)) return;
 
         if (frame.Parent is Panel current)
@@ -246,7 +251,8 @@ public partial class MainWindow
     private void RestoreQuickAccessPaletteHome()
     {
         if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame) return;
-        if (frame.Parent is not Panel { Name: "AtlasHeaderPaletteHost" } current) return;
+        if (frame.Parent is not Panel current) return;
+        if (Array.IndexOf(PageHeaderPaletteHosts, current.Name) < 0) return;
         if (this.FindControl<Grid>("TopBarGrid") is not { } topBar) return;
 
         current.Children.Remove(frame);
@@ -264,6 +270,17 @@ public partial class MainWindow
             return;
         Dispatcher.UIThread.Post(() => _commandPaletteSyncLayout?.Invoke(), DispatcherPriority.Loaded);
     }
+
+    private static readonly string[] PageHeaderPaletteHosts =
+    [
+        "AtlasHeaderPaletteHost", "SettingsHeaderPaletteHost", "MarketplaceHeaderPaletteHost",
+    ];
+
+    private bool IsQuickAccessFramePageVisible =>
+        IsHomeOrEditorPageVisible || IsSettingsPageVisible || IsMarketplacePageVisible;
+
+    private bool CanUseInlineQuickAccessSearchBox() =>
+        IsQuickAccessFramePageVisible && _quickAccessSearchBox is { IsEffectivelyVisible: true };
 
     private static T? FindNamedDescendant<T>(Control root, string name) where T : Control
     {
@@ -376,7 +393,7 @@ public partial class MainWindow
         _paletteTraceWatch = StartupTrace.IsUiTraceEnabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         PaletteTrace("begin");
         _quickAccessSearchBox ??= this.FindControl<TextBox>("QuickAccessSearchBox");
-        var useOverlaySearchBox = !IsHomeOrEditorPageVisible || _quickAccessSearchBox is not { IsEffectivelyVisible: true };
+        var useOverlaySearchBox = !CanUseInlineQuickAccessSearchBox();
         var paletteSearchBox = useOverlaySearchBox
             ? new TextBox
             {
