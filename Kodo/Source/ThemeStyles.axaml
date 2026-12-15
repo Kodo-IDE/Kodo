@@ -7,6 +7,10 @@
         <Setter Property="BoxShadow" Value="{DynamicResource AccentUnderlineShadows}" />
     </Style>
 
+    <Style Selector="TextBox">
+        <Setter Property="Background" Value="{Binding ButtonBrush}" />
+    </Style>
+
     <Style Selector="TextBox /template/ Border#PART_BorderElement">
         <Setter Property="BoxShadow" Value="{DynamicResource AccentInputShadows}" />
     </Style>

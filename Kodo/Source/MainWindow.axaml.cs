@@ -2951,13 +2951,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool HasThemeExtensions => ThemeExtensions.Any();
 
-    public IEnumerable<ThemeExtensionGroup> GroupedThemeExtensions =>
+    public IEnumerable<LoadedExtension> StandaloneThemeExtensions =>
         ThemeExtensions
             .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new ThemeExtensionGroup(g.Key, g.ToList()))
-            .OrderBy(g => g.IsMultiTheme)
-            .ThenBy(g => g.GroupName)
+            .Where(g => g.Count() == 1)
+            .Select(g => g.Single())
+            .OrderBy(e => e.ThemeCardDisplayName)
             .ToList();
+
+    public bool HasStandaloneThemeExtensions => StandaloneThemeExtensions.Any();
+
+    public IEnumerable<ThemeExtensionGroup> MultiThemeExtensionGroups =>
+        ThemeExtensions
+            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => new ThemeExtensionGroup(g.Key, g.ToList()))
+            .OrderBy(g => g.GroupName)
+            .ToList();
+
+    public bool HasMultiThemeExtensionGroups => MultiThemeExtensionGroups.Any();
 
     public bool HasGroupedThemeExtensions => ThemeExtensions.Any();
 

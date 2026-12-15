@@ -196,6 +196,7 @@ public partial class MainWindow
         }
         if (EditorTextBox is null) return;
         _colorSwatchGenerator.PanelBrush = WindowBackgroundBrush;
+        _colorSwatchGenerator.ButtonBrush = ButtonBrush;
         _colorSwatchGenerator.BorderBrush = SurfaceBorderBrush;
         _colorSwatchGenerator.TextBrush = PrimaryTextBrush;
         _colorSwatchGenerator.AccentBrush = AccentBrush;
