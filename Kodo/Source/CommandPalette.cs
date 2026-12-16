@@ -3411,7 +3411,6 @@ public partial class MainWindow
     public string ToggleExplorerTooltip => $"Toggle Explorer ({ShortcutText("ToggleFileExplorer")})";
     public string OpenExtensionsTooltip => $"Marketplace ({ShortcutText("OpenExtensions")})";
     public string SaveTooltip => $"Save ({ShortcutText("Save")})";
-    public string SaveAsTooltip => $"Save As ({ShortcutText("SaveAs")})";
     public string ToggleTerminalTooltip => $"Toggle terminal ({ShortcutText("ToggleTerminal")})";
     public string NewTerminalTooltip => $"New terminal ({ShortcutText("NewTerminalSession")})";
     public string FindInFileTooltip => $"Find in file ({ShortcutText("FindInFile")})";

@@ -9553,11 +9553,9 @@
                                         <Button.Flyout>
                                             <MenuFlyout Placement="Bottom">
                                                 <MenuItem Header="Save As..."
-                                                          ToolTip.Tip="{Binding SaveAsTooltip}"
                                                           Click="ToolbarSaveAsButton_OnClick"
                                                           AutomationProperties.Name="Save As" />
                                                 <MenuItem Header="Save All"
-                                                          ToolTip.Tip="Save All"
                                                           IsEnabled="{Binding HasMultipleOpenEditors}"
                                                           Click="ToolbarSaveAllButton_OnClick"
                                                           AutomationProperties.Name="Save All" />
@@ -10080,30 +10078,24 @@
                                            Click="EditorFindReferencesMenuItem_OnClick" />
                                 <MenuItem Name="EditorRenameSymbolMenuItem"
                                            Header="Rename Symbol…"
-                                           ToolTip.Tip="Rename this symbol using the language server"
                                            Click="EditorRenameSymbolMenuItem_OnClick" />
                                 <MenuItem Name="EditorTypeDefinitionMenuItem"
                                            Header="Go to Type Definition"
-                                           ToolTip.Tip="Ask the language server for the symbol's type definition"
                                            Click="EditorTypeDefinitionMenuItem_OnClick" />
                                 <MenuItem Name="EditorImplementationMenuItem"
                                            Header="Go to Implementation"
-                                           ToolTip.Tip="Ask the language server for an implementation"
                                            Click="EditorImplementationMenuItem_OnClick" />
                                 <MenuItem Name="EditorDocumentSymbolsMenuItem"
                                            Header="Show Document Symbols"
-                                           ToolTip.Tip="List symbols reported by the language server"
                                            Click="EditorDocumentSymbolsMenuItem_OnClick" />
                                 <MenuItem Name="EditorSignatureHelpMenuItem"
                                            Header="Signature Help"
-                                           ToolTip.Tip="Show parameter and documentation help at the caret"
                                            Click="EditorSignatureHelpMenuItem_OnClick" />
                                 <MenuItem Name="EditorFormatDocumentMenuItem"
                                            Header="Format Document"
                                            Click="EditorFormatDocumentMenuItem_OnClick" />
                                 <MenuItem Name="EditorQuickFixMenuItem"
                                            Header="Quick Fix…"
-                                           ToolTip.Tip="Find an applicable LSP or language-rule fix at the caret"
                                            Click="EditorQuickFixMenuItem_OnClick" />
                                 <Separator />
                                 <MenuItem Name="EditorDismissDiagnosticMenuItem"
@@ -10494,13 +10486,13 @@
                                     <Separator />
                                     <MenuItem Name="SecondaryEditorGoToDefinitionMenuItem" Header="Go to Definition" Click="EditorGoToDefinitionMenuItem_OnClick" />
                                     <MenuItem Name="SecondaryEditorFindReferencesMenuItem" Header="Find References" Click="EditorFindReferencesMenuItem_OnClick" />
-                                    <MenuItem Name="SecondaryEditorRenameSymbolMenuItem" Header="Rename Symbol…" ToolTip.Tip="Rename this symbol using the language server" Click="EditorRenameSymbolMenuItem_OnClick" />
-                                    <MenuItem Name="SecondaryEditorTypeDefinitionMenuItem" Header="Go to Type Definition" ToolTip.Tip="Ask the language server for the symbol's type definition" Click="EditorTypeDefinitionMenuItem_OnClick" />
-                                    <MenuItem Name="SecondaryEditorImplementationMenuItem" Header="Go to Implementation" ToolTip.Tip="Ask the language server for an implementation" Click="EditorImplementationMenuItem_OnClick" />
-                                    <MenuItem Name="SecondaryEditorDocumentSymbolsMenuItem" Header="Show Document Symbols" ToolTip.Tip="List symbols reported by the language server" Click="EditorDocumentSymbolsMenuItem_OnClick" />
-                                    <MenuItem Name="SecondaryEditorSignatureHelpMenuItem" Header="Signature Help" ToolTip.Tip="Show parameter and documentation help at the caret" Click="EditorSignatureHelpMenuItem_OnClick" />
+                                    <MenuItem Name="SecondaryEditorRenameSymbolMenuItem" Header="Rename Symbol…" Click="EditorRenameSymbolMenuItem_OnClick" />
+                                    <MenuItem Name="SecondaryEditorTypeDefinitionMenuItem" Header="Go to Type Definition" Click="EditorTypeDefinitionMenuItem_OnClick" />
+                                    <MenuItem Name="SecondaryEditorImplementationMenuItem" Header="Go to Implementation" Click="EditorImplementationMenuItem_OnClick" />
+                                    <MenuItem Name="SecondaryEditorDocumentSymbolsMenuItem" Header="Show Document Symbols" Click="EditorDocumentSymbolsMenuItem_OnClick" />
+                                    <MenuItem Name="SecondaryEditorSignatureHelpMenuItem" Header="Signature Help" Click="EditorSignatureHelpMenuItem_OnClick" />
                                     <MenuItem Name="SecondaryEditorFormatDocumentMenuItem" Header="Format Document" Click="EditorFormatDocumentMenuItem_OnClick" />
-                                    <MenuItem Name="SecondaryEditorQuickFixMenuItem" Header="Quick Fix…" ToolTip.Tip="Find an applicable LSP or language-rule fix at the caret" Click="EditorQuickFixMenuItem_OnClick" />
+                                    <MenuItem Name="SecondaryEditorQuickFixMenuItem" Header="Quick Fix…" Click="EditorQuickFixMenuItem_OnClick" />
                                     <Separator />
                                     <MenuItem Name="SecondaryEditorDismissDiagnosticMenuItem" Header="Dismiss Diagnostic" Click="EditorDismissDiagnosticMenuItem_OnClick" />
                                 </ContextMenu>
