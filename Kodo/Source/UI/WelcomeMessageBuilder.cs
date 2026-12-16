@@ -230,6 +230,39 @@ internal static class WelcomeMessageBuilder
         return GetHolidayEntry(date.AddDays(-1), country) is not null;
     }
 
+    public static string[] BuildStreakMilestoneMessages(int milestoneDays, string userName)
+    {
+        if (milestoneDays <= 0) return [];
+
+        var days = Math.Max(1, milestoneDays);
+        var streakLabel = days == 1 ? "1 day" : $"{days} days";
+        var headline = days switch
+        {
+            3 => "Momentum is building.",
+            7 => "A full week of coding.",
+            14 => "Two weeks of steady progress.",
+            30 => "A full month of consistency.",
+            60 => "Two months of steady work.",
+            100 => "Three digits of dedication.",
+            200 => "200 days of showing up.",
+            365 => "A full year of coding.",
+            _ => "Keep the streak going.",
+        };
+
+        var messages = new List<string>(4)
+        {
+            $"{streakLabel} in a row! {headline}",
+            $"Streak milestone reached: {streakLabel}!",
+        };
+        var name = userName?.Trim() ?? string.Empty;
+        if (name.Length > 0)
+        {
+            messages.Add($"{name}, you hit a {days}-day streak! {headline}");
+            messages.Add($"{name}, {streakLabel} in a row. Keep it going!");
+        }
+        return messages.ToArray();
+    }
+
     public static string[] BuildMessages(
         string userName,
         string userCountry,

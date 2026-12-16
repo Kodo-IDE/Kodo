@@ -135,6 +135,8 @@ public partial class MainWindow
         _insightSaveTimer.Stop();
         OnPropertyChanged(nameof(HasQuickAccessHintData));
         RefreshQuickAccessHintsAfterSettingsChange();
+        RefreshInsightDashboard();
+        SetInsightOperationStatus("Quick Access Hint history reset.");
         ShowStatusBarMessage("Quick Access Hint history reset.");
         await SaveInsightAsync();
     }
@@ -199,6 +201,7 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(commandId)) return;
         UserInsight.RecordPaletteCommandSelection(commandId, DateTime.UtcNow);
         OnPropertyChanged(nameof(HasPaletteLearningData));
+        if (IsInsightPageVisible) RefreshInsightDashboard();
         ScheduleInsightSave();
     }
 
@@ -206,6 +209,7 @@ public partial class MainWindow
     {
         if (!UserInsight.RecordPaletteQuerySelection(query, commandId, DateTime.UtcNow)) return;
         OnPropertyChanged(nameof(HasPaletteLearningData));
+        if (IsInsightPageVisible) RefreshInsightDashboard();
         ScheduleInsightSave();
     }
 
@@ -219,6 +223,7 @@ public partial class MainWindow
         RefreshQuickActions();
         RefreshInsightDashboard();
         RefreshQuickAccessHintsAfterSettingsChange();
+        SetInsightOperationStatus("Quick Actions learning reset.");
         ShowStatusBarMessage("Quick Actions learning reset.");
         await SaveInsightAsync();
     }
@@ -233,6 +238,7 @@ public partial class MainWindow
         RefreshOpenCommandPaletteRanking();
         RefreshInsightDashboard();
         RefreshQuickAccessHintsAfterSettingsChange();
+        SetInsightOperationStatus("Command Palette learning reset.");
         ShowStatusBarMessage("Command Palette learning reset.");
         await SaveInsightAsync();
     }
@@ -246,6 +252,7 @@ public partial class MainWindow
             if (!IsQuickActionsLearningEnabled) return;
             UserInsight.RecordQuickActionSelection(selected, DateTime.UtcNow);
             OnPropertyChanged(nameof(HasQuickActionLearningData));
+            if (IsInsightPageVisible) RefreshInsightDashboard();
             ScheduleInsightSave();
             RefreshQuickActions();
         });
@@ -523,6 +530,7 @@ public partial class MainWindow
 
         if (!recorded) return;
         OnPropertyChanged(nameof(HasQuickActionLearningData));
+        if (IsInsightPageVisible) RefreshInsightDashboard();
         ScheduleInsightSave();
         RefreshQuickActions();
     }

@@ -42,9 +42,6 @@ public partial class MainWindow
             InitializeKeyboardShortcuts();
             IsKeyboardShortcutsExpanded = true;
         }
-        if (string.Equals(section, "insight", StringComparison.OrdinalIgnoreCase))
-            IsInsightDashboardExpanded = true;
-
         SetActiveSettingsNavigation(section);
         var targetName = section.ToLowerInvariant() switch
         {

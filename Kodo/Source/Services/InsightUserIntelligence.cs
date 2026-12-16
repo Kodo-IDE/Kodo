@@ -96,6 +96,9 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
         _store.GetPaletteCommandPreferences(utcNow),
         _store.GetQueryAssociations(utcNow));
 
+    public IReadOnlyList<InsightLearningDayActivity> GetRecentLearningActivity(DateTime utcNow, int days = 7) =>
+        _store.GetRecentLearningActivity(utcNow, days);
+
     public bool RemoveQuickActionPreference(InsightQuickActionPreference entry) =>
         _store.RemoveQuickActionPreference(entry.ActionId, entry.ContextKey);
 

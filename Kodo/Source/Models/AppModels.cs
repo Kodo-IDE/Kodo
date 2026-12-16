@@ -284,7 +284,8 @@ internal enum AppPage
     Extensions,
     Tutorial,
     WhatsNew,
-    Atlas
+    Atlas,
+    Insight
 }
 
 internal sealed record TutorialStep(
