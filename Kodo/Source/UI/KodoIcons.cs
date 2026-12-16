@@ -47,6 +47,8 @@ internal static class KodoIcons
     public static string Tag { get; } = Load("tag");
     public static string Trash { get; } = Load("trash");
     public static string ArrowPath { get; } = Load("arrow-path");
+    public static string RefreshOpenEditors { get; } = Load("refresh-open-editors");
+    public static string SplitEditor { get; } = Load("split-editor");
     public static string InformationCircle { get; } = Load("information-circle");
     public static string ChevronUp { get; } = Load("chevron-up");
     public static string ChevronDown { get; } = Load("chevron-down");
