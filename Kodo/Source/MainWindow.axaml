@@ -4404,7 +4404,8 @@
                                                    VerticalAlignment="Center"
                                                    Text="Safe Mode is active" />
                                     </StackPanel>
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                Text="{Binding SafeModeExplanation}" />
                                     <Border Background="{Binding ButtonBrush}"
@@ -4413,7 +4414,7 @@
                                             CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                             Padding="12">
                                         <TextBlock Foreground="{Binding PrimaryTextBrush}"
-                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                    TextWrapping="Wrap"
                                                    Text="{Binding SafeModeRestrictionsText}" />
                                     </Border>
@@ -4780,7 +4781,8 @@
                                         </ItemsControl>
                                     </StackPanel>
 
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                Text="{Binding ThemeStatusText}" />
                                 </StackPanel>
                             </Border>
@@ -5135,7 +5137,8 @@
                                         </Button>
                                     </Grid>
                                     <StackPanel IsVisible="{Binding IsKeyboardShortcutsExpanded}" Spacing="14">
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                Text="Click Edit, then press a new key combination. Some shortcuts are fixed and listed under Other. Changes save automatically." />
                                     <Grid x:Name="KeyboardShortcutsColumnHeader" ColumnDefinitions="164,*,72,72,88" ColumnSpacing="0" Margin="0,4,0,-2">
@@ -5149,7 +5152,7 @@
                                     <Border Height="1" Background="{Binding SurfaceBorderBrush}" Opacity="0.85" Margin="0,6" />
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                         <Border Grid.Column="0" Width="3" Height="14" CornerRadius="2" Background="{Binding AccentBrush}" Opacity="{x:Static kodo:KodoDesignTokens.AccentPillOpacity}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" LetterSpacing="0.3" VerticalAlignment="Center" Text="OTHER" />
+                                        <TextBlock Grid.Column="1" FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" LetterSpacing="0.3" Opacity="0.8" VerticalAlignment="Center" Text="OTHER" />
                                     </Grid>
                                     <Border Height="1" Background="{Binding SurfaceBorderBrush}" Opacity="0.9" Margin="0,0,0,0" />
                                     <Grid x:Name="KeyboardShortcutsOtherColumnHeader" ColumnDefinitions="164,*" ColumnSpacing="0" Margin="0,0,0,2">
@@ -5165,6 +5168,7 @@
                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
                                             Padding="10,7">
                                         <TextBlock x:Name="KeyboardShortcutsStatusText"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding DangerBrush}"
                                                    TextWrapping="Wrap" />
                                     </Border>
@@ -5721,7 +5725,8 @@
                                                    TextWrapping="Wrap"
                                                    Text="Save your work shortly after you stop typing." />
                                     </StackPanel>
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                IsVisible="{Binding AutoSaveStatusText, Converter={x:Static kodoModels:StringNotEmptyConverter.Instance}}"
                                                Text="{Binding AutoSaveStatusText}" />
@@ -5823,7 +5828,8 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </StackPanel>
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                Text="{Binding TerminalShellDescriptionText}" />
                                     <TextBlock Classes="settingsgroupheader"
@@ -5846,7 +5852,8 @@
                                                        VerticalContentAlignment="Center"
                                                        Text="{Binding TerminalScrollbackLines, Mode=TwoWay}" />
                                           </StackPanel>
-                                      <TextBlock Foreground="{Binding MutedTextBrush}"
+                                      <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                 Foreground="{Binding MutedTextBrush}"
                                                  TextWrapping="Wrap"
                                                  Text="How much terminal output history to keep, from 200 to 200000 lines. Higher values use more memory. Applies to new terminal sessions." />
                                 </StackPanel>
@@ -5984,7 +5991,8 @@
                                                        Text="Downloads new versions in the background and shows an update prompt when it's ready. You choose when to restart." />
                                         </StackPanel>
                                     </Grid>
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                IsVisible="{Binding AutoUpdateAppStatusText, Converter={x:Static kodoModels:StringNotEmptyConverter.Instance}}"
                                                Text="{Binding AutoUpdateAppStatusText}" />
@@ -6017,7 +6025,8 @@
                                                        Text="Installs pending extension updates silently, without changing the status message below while it works." />
                                         </StackPanel>
                                     </Grid>
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                IsVisible="{Binding AutoUpdateExtensionsStatusText, Converter={x:Static kodoModels:StringNotEmptyConverter.Instance}}"
                                                Text="{Binding AutoUpdateExtensionsStatusText}" />
@@ -6332,7 +6341,8 @@
                                                        Text="Picks the greeting for the time of day. Detected automatically if left blank." />
                                         </StackPanel>
                                     </StackPanel>
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                Text="{Binding LabelPersonalizationDescription}" />
                                 </StackPanel>
@@ -6458,7 +6468,8 @@
                                         <TextBlock Classes="settingsgroupheader"
                                                    Margin="0,8,0,0"
                                                    Text="FOLDERS" />
-                                        <TextBlock Foreground="{Binding MutedTextBrush}"
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="Open folders Kodo uses on this machine for logs, settings, and extensions." />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -6572,7 +6583,7 @@
                                                 Content="Restart in Safe Mode" />
 
                                         <TextBlock VerticalAlignment="Center"
-                                                   FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    IsVisible="{Binding HasDeveloperOptionsStatus}"
@@ -6684,7 +6695,7 @@
                                                      VerticalAlignment="Center"
                                                      HorizontalAlignment="Right">
                                               <TextBlock x:Name="AboutVersionText"
-                                                        FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                         Foreground="{Binding MutedTextBrush}"
                                                         HorizontalAlignment="Right"
                                                         PointerPressed="AboutVersionText_OnPointerPressed"
@@ -6692,7 +6703,8 @@
                                           </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                Text="{Binding CopyrightText}" />
 
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
@@ -6705,7 +6717,7 @@
                                                 Content="{Binding CheckForUpdatesButtonText}" />
                                         <TextBlock Grid.Column="1"
                                                    VerticalAlignment="Center"
-                                                   FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    TextTrimming="CharacterEllipsis"
@@ -6759,11 +6771,11 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2"
                                                         VerticalAlignment="Center">
-                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
                                                            Text="What's New" />
-                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
                                                            TextTrimming="CharacterEllipsis"
                                                            MaxLines="1"
@@ -6790,7 +6802,8 @@
                                         </Button>
                                     </Grid>
 
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                Text="{Binding LatestReleaseStatusText}" />
 
@@ -6805,9 +6818,9 @@
                                                   ColumnSpacing="16">
                                                 <StackPanel Spacing="4">
                                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
-                                                        <Border Classes="accentpill" Height="26" Background="{Binding AccentBrush}" />
+                                                        <Border Classes="accentpill" Height="22" Background="{Binding AccentBrush}" />
                                                         <TextBlock Grid.Column="1"
-                                                                   FontSize="{x:Static kodo:KodoDesignTokens.HeroFontSize}"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
                                                                    FontWeight="SemiBold"
                                                                    Foreground="{Binding PrimaryTextBrush}"
                                                                    VerticalAlignment="Center"
@@ -6815,7 +6828,7 @@
                                                                    MaxLines="1"
                                                                    Text="{Binding LatestReleaseDisplayName}" />
                                                     </Grid>
-                                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                                Foreground="{Binding MutedTextBrush}"
                                                                Text="{Binding LatestReleaseTag}" />
                                                 </StackPanel>
@@ -6919,7 +6932,7 @@
                                                                     <TextBlock Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                                Text="Full Changelog"
                                                                                TextWrapping="Wrap" />
-                                                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                                                Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                                Text="{Binding Url}"
                                                                                TextWrapping="Wrap" />
@@ -6943,11 +6956,13 @@
                                     Padding="24">
                                 <StackPanel Spacing="6" HorizontalAlignment="Center">
                                     <TextBlock HorizontalAlignment="Center"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.HeaderFontSize}"
+                                               FontWeight="SemiBold"
                                                Foreground="{Binding PrimaryTextBrush}"
                                                Text="No settings match your search." />
                                     <TextBlock HorizontalAlignment="Center"
                                                Foreground="{Binding MutedTextBrush}"
-                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                Text="Try a different word, or clear the search box above." />
                                 </StackPanel>
                             </Border>

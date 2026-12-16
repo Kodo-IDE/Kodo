@@ -9766,7 +9766,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var button = new Button
             {
                 Content = content,
-                FontSize = 11,
+                FontSize = KodoDesignTokens.BodyFontSize,
                 Padding = new Thickness(8, 3),
                 Background = ButtonBrush,
                 Foreground = PrimaryTextBrush,
@@ -9859,7 +9859,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var descText = new TextBlock
             {
                 Text = def.Description,
-                FontSize = 13,
+                FontSize = KodoDesignTokens.BodyFontSize,
                 Foreground = PrimaryTextBrush,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
@@ -9948,7 +9948,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var descText = new TextBlock
             {
                 Text = description,
-                FontSize = 13,
+                FontSize = KodoDesignTokens.BodyFontSize,
                 Foreground = MutedTextBrush,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
