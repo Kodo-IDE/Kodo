@@ -981,9 +981,10 @@ public partial class MainWindow
         else
         {
             CopyMissingPaneViewState(secondaryTab, _editorPane, _secondaryEditorPane);
-            if (_editorPane.Tabs.Contains(secondaryTab))
+            var keepInPrimary = _editorPane.Tabs.Count == 1 && _editorPane.Tabs.Contains(secondaryTab);
+            if (!keepInPrimary && _editorPane.Tabs.Contains(secondaryTab))
                 _editorPane.Tabs.Remove(secondaryTab);
-            if (ReferenceEquals(_editorPane.ActiveTab, secondaryTab))
+            if (!keepInPrimary && ReferenceEquals(_editorPane.ActiveTab, secondaryTab))
                 SetOtherPaneTab(_editorPane, _editorPane.Tabs.FirstOrDefault());
             SetOtherPaneTab(_secondaryEditorPane, secondaryTab);
             ActivateEditorPane(_secondaryEditorPane);
