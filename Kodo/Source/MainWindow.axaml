@@ -1420,7 +1420,9 @@
                                         ToolTip.Tip="Collapse the map to the project root" />
                                 <Button Classes="chrome"
                                         Click="AtlasOpenFolderButton_OnClick"
-                                        Content="Open Folder" />
+                                        Content="Open Folder"
+                                        ToolTip.Tip="Choose a folder to map in Atlas"
+                                        AutomationProperties.Name="Choose a folder to map in Atlas" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -1490,7 +1492,9 @@
                                             IsVisible="{Binding !IsAtlasIndexing}"
                                             HorizontalAlignment="Center"
                                             Margin="0,18,0,0"
-                                            Click="AtlasOpenFolderButton_OnClick" />
+                                            Click="AtlasOpenFolderButton_OnClick"
+                                            ToolTip.Tip="Choose a folder to map in Atlas"
+                                            AutomationProperties.Name="Choose a folder to map in Atlas" />
                                 </StackPanel>
                             </Grid>
 
@@ -1524,7 +1528,7 @@
                                 Width="{x:Static kodo:KodoDesignTokens.SplitterWidth}"
                                 Background="Transparent"
                                 Cursor="SizeWestEast"
-                                ToolTip.Tip="Drag to resize the Atlas sidebar; double-click to reset"
+                                ToolTip.Tip="Drag to resize the Atlas sidebar · double-click to reset"
                                 PointerPressed="AtlasSidebarSplitter_OnPointerPressed"
                                 PointerMoved="AtlasSidebarSplitter_OnPointerMoved"
                                 PointerReleased="AtlasSidebarSplitter_OnPointerReleased"
@@ -1635,12 +1639,14 @@
                                                         Content="Rebuild map"
                                                         HorizontalAlignment="Stretch"
                                                         Margin="0,4,0,0"
-                                                        Click="AtlasRefreshButton_OnClick" />
+                                                        Click="AtlasRefreshButton_OnClick"
+                                                        ToolTip.Tip="Rebuild the map from disk"
+                                                        AutomationProperties.Name="Rebuild the map from disk" />
                                                 <Button Classes="chrome"
                                                         Content="Map Codebase"
                                                         HorizontalAlignment="Stretch"
                                                         Margin="0,2,0,0"
-                                                        ToolTip.Tip="Map symbol links for every file in this project. Click again to stop."
+                                                        ToolTip.Tip="Map symbol links for every file in this project. Click again to stop mapping."
                                                         Click="AtlasMapCodebaseButton_OnClick" />
                                             </StackPanel>
                                         </Border>
@@ -1703,7 +1709,9 @@
                                                     IsVisible="{Binding IsAtlasSelectionOpenable}"
                                                     HorizontalAlignment="Stretch"
                                                     Margin="0,2,0,0"
-                                                    Click="AtlasOpenSelectionButton_OnClick" />
+                                                    Click="AtlasOpenSelectionButton_OnClick"
+                                                    ToolTip.Tip="Open the selected item in the editor"
+                                                    AutomationProperties.Name="Open the selected item in the editor" />
 
                                             <Button Classes="chrome"
                                                     Content="Copy path"
@@ -2438,13 +2446,11 @@
                                                                         <ToolTip.Tip>
                                                                             <StackPanel Spacing="2">
                                                                                 <TextBlock Text="{Binding ThemeCardDisplayName}"
-                                                                                           Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                                            FontWeight="SemiBold"
                                                                                            FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
                                                                                 <TextBlock Text="{Binding SourcePath}"
-                                                                                           Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                                            FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                                                           Opacity="{x:Static kodo:KodoDesignTokens.StrongOpacity}" />
+                                                                                           Opacity="{x:Static kodo:KodoDesignTokens.DividerOpacity}" />
                                                                             </StackPanel>
                                                                         </ToolTip.Tip>
                                                                         <StackPanel Spacing="8">
@@ -2543,13 +2549,11 @@
                                                                                             <ToolTip.Tip>
                                                                                                 <StackPanel Spacing="2">
                                                                                                     <TextBlock Text="{Binding ThemeCardDisplayName}"
-                                                                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                                                                FontWeight="SemiBold"
                                                                                                                FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
                                                                                                     <TextBlock Text="{Binding SourcePath}"
-                                                                                                               Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                                                                FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                                                                               Opacity="{x:Static kodo:KodoDesignTokens.StrongOpacity}" />
+                                                                                                               Opacity="{x:Static kodo:KodoDesignTokens.DividerOpacity}" />
                                                                                                 </StackPanel>
                                                                                             </ToolTip.Tip>
                                                                                             <StackPanel Spacing="8">
@@ -3011,8 +3015,8 @@
                                             Content="{Binding RefreshExtensionsButtonText}" />
                                     <Button Classes="chrome"
                                             Click="OpenExtensionsFolderButton_OnClick"
-                                            ToolTip.Tip="Open the local Extensions folder"
-                                            AutomationProperties.Name="Open the local Extensions folder"
+                                            ToolTip.Tip="Open the local Extensions folder for .kox files"
+                                            AutomationProperties.Name="Open the local Extensions folder for .kox files"
                                             Content="Open Folder" />
                                 </StackPanel>
                             </Grid>
@@ -5186,7 +5190,7 @@
                                         <CheckBox IsChecked="{Binding IsInsightLearningEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
-                                                  ToolTip.Tip="Stop recording new interactions and stop Insight from influencing results. Existing learning is kept."
+                                                  ToolTip.Tip="Stop recording new interactions and prevent Insight from influencing results. Existing learning is kept."
                                                   AutomationProperties.Name="Learn from my usage"
                                                   Content="Learn from my usage" />
                                         <TextBlock Margin="24,0,0,0"
@@ -5230,7 +5234,7 @@
                                          <StackPanel Spacing="2">
                                               <CheckBox IsChecked="{Binding IsInsightErrorDetectionEnabled, Mode=TwoWay}"
                                                         Foreground="{Binding PrimaryTextBrush}"
-                                                        ToolTip.Tip="Underline unmatched brackets, unterminated strings, missing ';'/':' , and misspelled keywords. Experimental, please always double-check if it is correct"
+                                                        ToolTip.Tip="Underline unmatched brackets, unterminated strings, missing ';' or ':', and misspelled keywords. Experimental; please double-check whether it is correct."
                                                         Content="Error detection (experimental)" />
                                               <TextBlock Margin="24,0,0,0"
                                                          FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
@@ -5468,7 +5472,9 @@
                                     <Button Classes="chrome"
                                             Content="Rebuild the map now"
                                             HorizontalAlignment="Left"
-                                            Click="AtlasRefreshButton_OnClick" />
+                                            Click="AtlasRefreshButton_OnClick"
+                                            ToolTip.Tip="Rebuild the map from disk"
+                                            AutomationProperties.Name="Rebuild the map from disk" />
                                 </StackPanel>
                             </Border>
 
@@ -6436,8 +6442,8 @@
                                                     Content="Open Settings Folder" />
                                             <Button Classes="chrome"
                                                     Click="OpenExtensionsFolderButton_OnClick"
-                                                    ToolTip.Tip="Open the local Extensions folder used for .kox files"
-                                                    AutomationProperties.Name="Open the local Extensions folder used for .kox files"
+                                                    ToolTip.Tip="Open the local Extensions folder for .kox files"
+                                                    AutomationProperties.Name="Open the local Extensions folder for .kox files"
                                                     Content="Open Extensions Folder" />
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -6490,8 +6496,8 @@
                                                     Content="Import Settings" />
                                             <Button Classes="chrome"
                                                     Click="ResetTutorialPromptsButton_OnClick"
-                                                    ToolTip.Tip="Make the first-launch tutorial, data tracking prompt, and privacy policy prompt show again"
-                                                    AutomationProperties.Name="Make the first-launch tutorial, data tracking prompt, and privacy policy prompt show again"
+                                                    ToolTip.Tip="Show the first-launch tutorial, data tracking prompt, and privacy policy again"
+                                                    AutomationProperties.Name="Show the first-launch tutorial, data tracking prompt, and privacy policy again"
                                                     Content="Reset Tutorial &amp; Consent Prompts" />
                                         </WrapPanel>
 
@@ -6515,9 +6521,9 @@
                                                     Content="Export Kodo Data" />
                                             <Button Classes="chrome red"
                                                     Click="ResetKodoButton_OnClick"
-                                                    ToolTip.Tip="Reset all Kodo data and relaunch the application"
+                                                    ToolTip.Tip="Reset all Kodo data and relaunch Kodo"
                                                     Content="Reset Kodo"
-                                                    AutomationProperties.Name="Reset all Kodo data and relaunch the application"
+                                                    AutomationProperties.Name="Reset all Kodo data and relaunch Kodo"
                                                     HorizontalAlignment="Right" />
                                         </StackPanel>
 
@@ -6585,8 +6591,8 @@
                                                 Content="Open Tutorial" />
                                         <Button Classes="chrome"
                                                 Click="OpenDiscordButton_OnClick"
-                                                AutomationProperties.Name="Join the Kodo community on Discord"
-                                                ToolTip.Tip="Join the Kodo community on Discord">
+                                                AutomationProperties.Name="Join the Kodo Discord server"
+                                                ToolTip.Tip="Join the Kodo Discord server">
                                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                                 <TextBlock Text="Join the Discord Server"
                                                            VerticalAlignment="Center" />
@@ -6594,8 +6600,8 @@
                                         </Button>
                                         <Button Classes="chrome"
                                                 Click="OpenWebsiteButton_OnClick"
-                                                ToolTip.Tip="Open the Kodo website in your browser"
-                                                AutomationProperties.Name="Open the Kodo website in your browser"
+                                                ToolTip.Tip="Open the Kodo website"
+                                                AutomationProperties.Name="Open the Kodo website"
                                                 Content="Visit Website" />
                                     </StackPanel>
                                 </StackPanel>
@@ -6662,8 +6668,8 @@
                                                 Click="CheckForUpdatesButton_OnClick"
                                                 IsEnabled="{Binding !IsCheckingForUpdatesManually}"
                                                 VerticalAlignment="Center"
-                                                ToolTip.Tip="Check GitHub for a newer version of Kodo right now"
-                                                AutomationProperties.Name="Check GitHub for a newer version of Kodo right now"
+                                                ToolTip.Tip="Check GitHub for a newer version of Kodo"
+                                                AutomationProperties.Name="Check GitHub for a newer version of Kodo"
                                                 Content="{Binding CheckForUpdatesButtonText}" />
                                         <TextBlock Grid.Column="1"
                                                    VerticalAlignment="Center"
@@ -7961,8 +7967,8 @@
                                         <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsSafeModeInactive}">
                                             <Button Classes="chrome"
                                                     Click="BackupInsightDataButton_OnClick"
-                                                    ToolTip.Tip="Copy the current Insight data to quick-actions-learning.json.bak"
-                                                    AutomationProperties.Name="Copy the current Insight data to quick-actions-learning.json.bak"
+                                                    ToolTip.Tip="Back up the current Insight data to quick-actions-learning.json.bak"
+                                                    AutomationProperties.Name="Back up the current Insight data to quick-actions-learning.json.bak"
                                                     Content="Back Up Insight Data" />
                                             <Button Classes="chrome red"
                                                     Click="RestoreInsightBackupButton_OnClick"
@@ -8043,8 +8049,8 @@
                                 </Canvas>
                             </Viewbox>
                         </Button>
-                        <Button Classes="activity" Classes.active="{Binding IsAtlasPageVisible}" Click="AtlasButton_OnClick" AutomationProperties.Name="Atlas (Experimental)"
-                                ToolTip.Tip="Atlas (Experimental)">
+                        <Button Classes="activity" Classes.active="{Binding IsAtlasPageVisible}" Click="AtlasButton_OnClick" AutomationProperties.Name="{Binding AtlasTooltip}"
+                                ToolTip.Tip="{Binding AtlasTooltip}">
                             <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                     <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
@@ -8761,8 +8767,8 @@
                                 Padding="0"
                                 IsEnabled="{Binding IsTextEditorVisible}"
                                 Click="AddBookmarkButton_OnClick"
-                                AutomationProperties.Name="Bookmark current line"
-                                ToolTip.Tip="Bookmark current line (Ctrl+Alt+B)">
+                                AutomationProperties.Name="{Binding ToggleBookmarkTooltip}"
+                                ToolTip.Tip="{Binding ToggleBookmarkTooltip}">
                             <Viewbox Width="14" Height="14">
                                 <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                     <svg:Svg Width="24" Height="24"
@@ -8978,7 +8984,7 @@
                 Background="Transparent"
                 IsVisible="{Binding IsSidebarPanelVisible}"
                 Cursor="SizeWestEast"
-                ToolTip.Tip="Drag to resize the file explorer panel"
+                ToolTip.Tip="Drag to resize the file explorer panel · double-click to fit file names"
                 PointerPressed="ExplorerPanelSplitter_OnPointerPressed"
                 PointerMoved="ExplorerPanelSplitter_OnPointerMoved"
                 PointerReleased="ExplorerPanelSplitter_OnPointerReleased"
@@ -9462,7 +9468,7 @@
                                 PointerReleased="QuickAccessSearchFrame_OnPointerReleased"
                                 PointerCaptureLost="QuickAccessSearchFrame_OnPointerCaptureLost"
                                 DoubleTapped="QuickAccessSearchFrame_OnDoubleTapped"
-                                ToolTip.Tip="Drag an edge to resize the command palette · double-click to reset">
+                                ToolTip.Tip="Drag to resize the command palette · double-click to reset">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
                                 <Viewbox Width="14" Height="14" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
@@ -11591,7 +11597,7 @@ ToolTip.Tip="{Binding Path}">
                                                     CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
                                                     Padding="5,0"
                                                     VerticalAlignment="Center"
-                                                    ToolTip.Tip="Open terminal sessions">
+                                                    ToolTip.Tip="Number of open terminal sessions">
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding MutedTextBrush}"
@@ -11848,7 +11854,7 @@ ToolTip.Tip="{Binding Path}">
                                 x:Name="TerminalSidebarSplitter"
                                 Background="Transparent"
                                 Cursor="SizeWestEast"
-                                ToolTip.Tip="Drag to resize the terminal sidebar; double-click to fit session names"
+                                ToolTip.Tip="Drag to resize the terminal sidebar · double-click to fit session names"
                                 PointerPressed="TerminalSidebarSplitter_OnPointerPressed"
                                 PointerMoved="TerminalSidebarSplitter_OnPointerMoved"
                                 PointerReleased="TerminalSidebarSplitter_OnPointerReleased"

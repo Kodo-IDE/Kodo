@@ -759,7 +759,7 @@ internal sealed class GitSourceControlIntegration
         if (_pullButton is not null)
         {
             _pullButton.IsEnabled = repositoryAvailable && _hasRemote && hasUpstream;
-            ToolTip.SetTip(_pullButton, _hasRemote && !hasUpstream ? "This branch has no upstream to pull from - publish it first" : "Pull with fast-forward only");
+            ToolTip.SetTip(_pullButton, _hasRemote && !hasUpstream ? "This branch has no upstream to pull from. Publish it first." : "Pull with fast-forward only");
         }
         if (_pushButton is not null)
         {
@@ -930,7 +930,7 @@ internal sealed class GitSourceControlIntegration
             CornerRadius = KodoDesignTokens.CompactRadius,
             Cursor = HandCursor
         };
-        ToolTip.SetTip(toggle, collapsed ? "Expand" : "Collapse");
+        ToolTip.SetTip(toggle, collapsed ? $"Expand {title}" : $"Collapse {title}");
         toggle.Click += (_, _) => ToggleGroup(key);
         TrackQuietButton(toggle, _dynamicThemeSyncs, "MutedTextBrush");
         return toggle;
@@ -1035,7 +1035,7 @@ internal sealed class GitSourceControlIntegration
         };
         var rename = change.IsRenameOrCopy && !string.IsNullOrEmpty(change.OriginalPath) ? $"\n{change.OriginalPath}  →  {change.Path}" : string.Empty;
         ToolTip.SetTip(open, kind == ChangeGroupKind.Conflicts
-            ? $"{change.Path}\nMerge conflict - click to open the file and resolve it"
+            ? $"{change.Path}\nMerge conflict. Click to open the file and resolve it"
             : $"{change.Path}{rename}\nClick to view the diff");
         open.Click += async (_, _) =>
         {

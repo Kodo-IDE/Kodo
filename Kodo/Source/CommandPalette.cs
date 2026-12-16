@@ -3417,8 +3417,11 @@ public partial class MainWindow
     public string FindInProjectTooltip => $"Find in project ({ShortcutText("FindInProject")})";
     public string SettingsTooltip => $"Settings ({ShortcutText("OpenSettings")})";
     public string InsightTooltip => "Insight Dashboard";
+    public string AtlasTooltip => $"Atlas (Experimental) ({ShortcutText("OpenAtlas")})";
     public string HomeTooltip => $"Home ({ShortcutText("GoHome")})";
     public string EditorTooltip => $"Editor ({ShortcutText("GoEditor")})";
+    public string ToggleBookmarkTooltip => $"Bookmark current line ({ShortcutText("ToggleBookmark")})";
+    public string BookmarksPanelTooltip => $"Bookmarks ({ShortcutText("ShowBookmarksPanel")})";
     public string ZoomOutTooltip => $"Zoom out ({ShortcutText("ZoomOut")})";
     public string ZoomResetTooltip => $"Reset zoom ({ShortcutText("ZoomReset")})";
     public string ZoomInTooltip => $"Zoom in ({ShortcutText("ZoomIn")})";

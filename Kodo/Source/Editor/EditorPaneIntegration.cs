@@ -49,7 +49,7 @@ public partial class MainWindow
         }
     }
 
-    public string SplitEditorButtonText => IsSplitScreenVisible ? "Close Split" : "Split Editor";
+    public string SplitEditorButtonText => IsSplitScreenVisible ? "Close split" : "Split editor";
 
     public ObservableCollection<EditorTab> PrimaryPaneTabs => _editorPane.Tabs;
 

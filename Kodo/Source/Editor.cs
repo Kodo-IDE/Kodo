@@ -588,7 +588,7 @@ public partial class MainWindow
             _diagnosticPopupShowTimer.Stop();
             _pendingDiagnosticMessage = null;
             DiagnosticPopup.IsOpen = false;
-            ToolTip.SetTip(textView, "Ctrl+click to open link");
+            ToolTip.SetTip(textView, "Ctrl+click to open the link");
             ToolTip.SetShowDelay(textView, 400);
             textView.Cursor = new Cursor(StandardCursorType.Hand);
         }
