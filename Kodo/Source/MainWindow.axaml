@@ -125,6 +125,16 @@
             <Setter Property="Background" Value="{Binding ButtonHoverBrush}" />
         </Style>
 
+        <Style Selector="Button.toolbarprimary.active">
+            <Setter Property="Background" Value="{Binding ButtonHoverBrush}" />
+            <Setter Property="Foreground" Value="{Binding AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{Binding AccentBrush}" />
+        </Style>
+
+        <Style Selector="Button.toolbarprimary.active:pointerover">
+            <Setter Property="Background" Value="{Binding ButtonHoverBrush}" />
+        </Style>
+
         <Style Selector="Button.toolbarprimary:disabled">
             <Setter Property="Background" Value="{Binding ButtonBrush}" />
             <Setter Property="Foreground" Value="{Binding MutedTextBrush}" />
@@ -8051,15 +8061,6 @@
                                 </Canvas>
                             </Viewbox>
                         </Button>
-                        <Button Classes="activity" Classes.active="{Binding IsBookmarksPanelOpen}" Click="BookmarksButton_OnClick" AutomationProperties.Name="Bookmarks (Ctrl+Alt+B)"
-                                ToolTip.Tip="Bookmarks (Ctrl+Alt+B)">
-                            <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                    <svg:Svg Width="22" Height="22" Stretch="Uniform" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                          Source="{x:Static kodo:KodoIcons.Pin}" />
-                                </Canvas>
-                            </Viewbox>
-                        </Button>
                         <Button Classes="activity"
                                 Classes.active="{Binding IsGitSourceControlPanelOpen}"
                                 Click="GitSourceControlActivityButton_OnClick"
@@ -9574,6 +9575,21 @@
                                         Content="Refresh Open Editors" />
                             </Border>
                             <Border Classes="depth" IsVisible="{Binding !IsTopBarNarrow}">
+                                <Button Classes="toolbarprimary toolbaricon"
+                                        Classes.active="{Binding IsBookmarksPanelOpen}"
+                                        ToolTip.Tip="Bookmarks (Ctrl+Shift+B)"
+                                        Click="BookmarksButton_OnClick"
+                                        AutomationProperties.Name="Bookmarks (Ctrl+Shift+B)">
+                                    <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.Pin}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Button>
+                            </Border>
+                            <Border Classes="depth" IsVisible="{Binding !IsTopBarNarrow}">
                                 <Button Classes="toolbarprimary"
                                         ToolTip.Tip="Show or close the side-by-side editor pane"
                                         IsEnabled="{Binding CanToggleSplitEditor}"
@@ -9592,6 +9608,11 @@
                                                       IsEnabled="{Binding HasOpenEditors}"
                                                       Click="ToolbarRefreshOpenEditorsButton_OnClick"
                                                       AutomationProperties.Name="Refresh Open Editors" />
+                                            <MenuItem Header="Bookmarks"
+                                                      IsVisible="{Binding IsTopBarNarrow}"
+                                                      IsChecked="{Binding IsBookmarksPanelOpen, Mode=OneWay}"
+                                                      Click="BookmarksButton_OnClick"
+                                                      AutomationProperties.Name="Bookmarks (Ctrl+Shift+B)" />
                                             <MenuItem Header="{Binding SplitEditorButtonText}"
                                                       IsVisible="{Binding IsTopBarNarrow}"
                                                       IsEnabled="{Binding CanToggleSplitEditor}"
