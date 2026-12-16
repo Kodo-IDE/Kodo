@@ -2796,36 +2796,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private const double TopBarCompactWidth = 1360;
-    private const double TopBarNarrowWidth = 1080;
-    private bool _isTopBarCompact;
-    private bool _isTopBarNarrow;
-
-    public bool IsTopBarCompact => _isTopBarCompact;
-    public bool IsTopBarNarrow => _isTopBarNarrow;
-    public bool IsTopBarOverflowVisible => _isTopBarCompact || _isTopBarNarrow;
-
-    private bool UpdateTopBarDensity()
-    {
-        var width = this.FindControl<Grid>("TopBarGrid")?.Bounds.Width ?? 0;
-        if (width <= 0) width = Bounds.Width;
-        var editorTabs = IsEditorTabsVisible;
-        var compact = editorTabs && width > 0 && width < TopBarCompactWidth;
-        var narrow = editorTabs && width > 0 && width < TopBarNarrowWidth;
-        if (compact == _isTopBarCompact && narrow == _isTopBarNarrow)
-            return false;
-        _isTopBarCompact = compact;
-        _isTopBarNarrow = narrow;
-        OnPropertyChanged(nameof(IsTopBarCompact));
-        OnPropertyChanged(nameof(IsTopBarNarrow));
-        OnPropertyChanged(nameof(IsTopBarOverflowVisible));
-        return true;
-    }
-
     private void CenterQuickAccessSearchFrame()
     {
-        if (UpdateTopBarDensity())
-            return;
         if (this.FindControl<Border>("QuickAccessSearchFrame") is not { } frame)
             return;
 
