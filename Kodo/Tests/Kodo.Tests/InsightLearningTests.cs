@@ -25,6 +25,29 @@ public sealed class QuickAccessInsightHintTests
     }
 }
 
+public sealed class InsightDashboardFormattingTests
+{
+    [Fact]
+    public void AnalysisProgress_UsesCompletedQualifyingDays()
+    {
+        Assert.Equal(0d, MainWindow.CalculateInsightAnalysisProgress(0, 5, analysisComplete: false));
+        Assert.Equal(0.4d, MainWindow.CalculateInsightAnalysisProgress(2, 5, analysisComplete: false), 6);
+        Assert.Equal(1d, MainWindow.CalculateInsightAnalysisProgress(5, 5, analysisComplete: true));
+        Assert.Equal(1d, MainWindow.CalculateInsightAnalysisProgress(0, 5, analysisComplete: true));
+        Assert.Equal(0d, MainWindow.CalculateInsightAnalysisProgress(3, 0, analysisComplete: false));
+    }
+
+    [Fact]
+    public void AnalysisProgressText_ReportsEmptyInProgressCompleteAndSkippedStates()
+    {
+        Assert.Contains("No coding days recorded yet", MainWindow.FormatInsightAnalysisProgressText(0, 5, false, false));
+        Assert.Equal("2 of 5 coding days completed, 3 days to go.", MainWindow.FormatInsightAnalysisProgressText(2, 5, false, false));
+        Assert.Equal("4 of 5 coding days completed, 1 day to go.", MainWindow.FormatInsightAnalysisProgressText(4, 5, false, false));
+        Assert.Equal("Analysis Period complete: 5 of 5 qualifying coding days recorded.", MainWindow.FormatInsightAnalysisProgressText(5, 5, true, false));
+        Assert.Equal("The Analysis Period is skipped, so results are available now.", MainWindow.FormatInsightAnalysisProgressText(0, 5, true, true));
+    }
+}
+
 public sealed class InsightLearningStoreTests
 {
     private static readonly DateTime Now = new(2026, 4, 8, 12, 0, 0, DateTimeKind.Utc);

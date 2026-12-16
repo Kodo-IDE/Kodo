@@ -1270,6 +1270,8 @@ public partial class MainWindow
     private void EditorTextArea_OnTextEntering(object? sender, TextInputEventArgs e)
     {
         var editor = GetEditorForTextInput(sender);
+        if (!string.IsNullOrEmpty(e.Text))
+            RecordInsightActivity();
         if (ReferenceEquals(editor, EditorTextBox) && !string.IsNullOrEmpty(e.Text))
             _completionTypingPending = true;
         if (!IsSmartSyntaxEnabled()) return;

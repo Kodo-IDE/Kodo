@@ -172,6 +172,8 @@ public partial class MainWindow
             return HeaderFrameGeometry(host, windowCenter, delta, "AtlasHeaderBrand", "AtlasHeaderActions");
         if (string.Equals(host.Name, "SettingsHeaderPaletteHost", StringComparison.Ordinal))
             return HeaderFrameGeometry(host, windowCenter, delta, null, "SettingsHeaderActions");
+        if (string.Equals(host.Name, "InsightHeaderPaletteHost", StringComparison.Ordinal))
+            return HeaderFrameGeometry(host, windowCenter, delta, "InsightHeaderBrand", "InsightHeaderActions");
         if (string.Equals(host.Name, "MarketplaceHeaderPaletteHost", StringComparison.Ordinal))
             return HeaderFrameGeometry(host, windowCenter, delta, "MarketplaceHeaderBrand", "MarketplaceHeaderActions");
 
@@ -280,11 +282,11 @@ public partial class MainWindow
 
     private static readonly string[] PageHeaderPaletteHosts =
     [
-        "AtlasHeaderPaletteHost", "SettingsHeaderPaletteHost", "MarketplaceHeaderPaletteHost",
+        "AtlasHeaderPaletteHost", "SettingsHeaderPaletteHost", "InsightHeaderPaletteHost", "MarketplaceHeaderPaletteHost",
     ];
 
     private bool IsQuickAccessFramePageVisible =>
-        IsHomeOrEditorPageVisible || IsSettingsPageVisible || IsMarketplacePageVisible;
+        IsHomeOrEditorPageVisible || IsSettingsPageVisible || IsInsightPageVisible || IsMarketplacePageVisible;
 
     private bool CanUseInlineQuickAccessSearchBox() =>
         IsQuickAccessFramePageVisible && _quickAccessSearchBox is { IsEffectivelyVisible: true };
@@ -2035,6 +2037,7 @@ public partial class MainWindow
             new("Go to Home", "Navigation", "GoHome", () => { NavigateTo(AppPage.Home); return Task.CompletedTask; }, Keywords: "welcome start", Id: "cmd.go-to-home"),
             new("Go to Editor", "Navigation", "GoEditor", () => { NavigateTo(AppPage.Editor); FocusEditor(); return Task.CompletedTask; }, Keywords: "code workspace", Id: "cmd.go-to-editor"),
             new("Open Atlas", "Navigation", "", () => { NavigateTo(AppPage.Atlas); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph structure explore", Id: "cmd.open-atlas"),
+            new("Open Insight Dashboard", "Navigation", "", () => { NavigateTo(AppPage.Insight); return Task.CompletedTask; }, Keywords: "personalization learning dashboard preferences", Id: "cmd.open-insight-dashboard"),
             new("Atlas: Reveal Active File", "Navigation", "", async () => { if (ActiveEditorTab?.Path is { Length: > 0 } path) await RevealInAtlasAsync(path); }, () => IsFolderOpen && ActiveEditorTab is { IsUntitled: false }, Keywords: "project map graph locate show find", Id: "cmd.atlas-reveal-active-file"),
             new("Atlas: Rebuild Map", "Navigation", "", () => { UpdateAtlasProject(force: true); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph reindex refresh", Id: "cmd.atlas-rebuild"),
             new("Atlas: Collapse Map", "Navigation", "", () => { CollapseAtlasMap(); return Task.CompletedTask; }, () => IsFolderOpen, Keywords: "project map graph fold fold all", Id: "cmd.atlas-collapse"),
@@ -3414,6 +3417,7 @@ public partial class MainWindow
     public string FindInFileTooltip => $"Find in file ({ShortcutText("FindInFile")})";
     public string FindInProjectTooltip => $"Find in project ({ShortcutText("FindInProject")})";
     public string SettingsTooltip => $"Settings ({ShortcutText("OpenSettings")})";
+    public string InsightTooltip => "Insight Dashboard";
     public string HomeTooltip => $"Home ({ShortcutText("GoHome")})";
     public string EditorTooltip => $"Editor ({ShortcutText("GoEditor")})";
     public string ZoomOutTooltip => $"Zoom out ({ShortcutText("ZoomOut")})";

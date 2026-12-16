@@ -21,6 +21,7 @@ using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using Kodo.Atlas;
 using Kodo.Editor;
+using Kodo.Insight;
 using Kodo.Models;
 using System;
 using System.Collections.Concurrent;
@@ -284,6 +285,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string _developerOptionsStatusText = string.Empty;
     private bool _isRefreshingLatestRelease;
     private bool _isSettingsPageVisible;
+    private bool _isInsightPageVisible;
     private bool _isMarketplacePageVisible;
     private bool _isAtlasPageVisible;
     private bool _isTutorialPageVisible;
@@ -348,7 +350,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string _statusBarDiagnosticsText = "No problems";
     private string _statusBarDiagnosticsTooltip = "No problems detected";
     private bool _pendingFullStateRefresh = true;
-    private (string?, string?, int, bool, bool, bool, bool, bool, bool) _lastDiscordPresenceKey;
+    private (string?, string?, int, bool, bool, bool, bool, bool, bool, bool) _lastDiscordPresenceKey;
     private bool _hasDiscordPresenceKey;
     private readonly DateTime _sessionStart = DateTime.UtcNow;
     private bool _isFirstLaunch;
@@ -2540,6 +2542,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _isSettingsPageVisible = value;
             OnPropertyChanged();
             RaiseMany(EditorPageVisibilityDependents);
+        }
+    }
+
+    public bool IsInsightPageVisible
+    {
+        get => _isInsightPageVisible;
+        set
+        {
+            if (_isInsightPageVisible == value) return;
+            _isInsightPageVisible = value;
+            OnPropertyChanged();
+            RaiseMany(EditorPageVisibilityDependents);
             if (value) RefreshInsightDashboard();
         }
     }
@@ -2876,7 +2890,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }, DispatcherPriority.Background);
     }
 
-    public bool IsEditorPageVisible => !IsHomePageVisible && !IsSettingsPageVisible && !IsMarketplacePageVisible && !IsAtlasPageVisible && !IsTutorialPageVisible && !IsWhatsNewPageVisible;
+    public bool IsEditorPageVisible => !IsHomePageVisible && !IsSettingsPageVisible && !IsInsightPageVisible && !IsMarketplacePageVisible && !IsAtlasPageVisible && !IsTutorialPageVisible && !IsWhatsNewPageVisible;
 
     public bool IsHomeOrEditorPageVisible => IsHomePageVisible || IsEditorPageVisible || IsAtlasPageVisible;
 
@@ -4130,6 +4144,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
             QueueInsightRefresh();
             RefreshInactiveSplitPaneDiagnostics();
+            RefreshInsightDashboard();
+            RefreshWelcomeMessageAfterStreakChange();
             SaveSettings();
         }
     }
@@ -5756,6 +5772,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private string? _selectedWelcomeMessage;
 
+    private int _welcomeMilestoneDays = -1;
+
     public bool IsTaglineGreeting => string.Equals(WelcomeMessage, WelcomeMessageBuilder.TaglineGreeting, StringComparison.Ordinal);
 
     public string TaglinePrefixText => WelcomeMessageBuilder.TaglinePrefix;
@@ -5803,16 +5821,41 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         get
         {
-            _welcomeMessagesCache ??= WelcomeMessageBuilder.BuildMessages(
-                _userName,
-                _userCountry,
-                _userHemisphere,
-                _userTimezoneOffset,
-                IsKodoBirthday,
-                KodoBirthdayAge);
+            var milestone = ResolveWelcomeStreakMilestone();
+            if (milestone != _welcomeMilestoneDays)
+            {
+                _welcomeMilestoneDays = milestone;
+                _welcomeMessagesCache = null;
+                _selectedWelcomeMessage = null;
+            }
+            _welcomeMessagesCache ??= milestone > 0
+                ? WelcomeMessageBuilder.BuildStreakMilestoneMessages(milestone, _userName)
+                : WelcomeMessageBuilder.BuildMessages(
+                    _userName,
+                    _userCountry,
+                    _userHemisphere,
+                    _userTimezoneOffset,
+                    IsKodoBirthday,
+                    KodoBirthdayAge);
             _selectedWelcomeMessage ??= _welcomeMessagesCache[Random.Shared.Next(_welcomeMessagesCache.Length)];
             return _selectedWelcomeMessage;
         }
+    }
+
+    private int ResolveWelcomeStreakMilestone()
+    {
+        if (!CanRecordInsightActivity(
+                SafeModeSession.IsActive,
+                SafeModeSession.Policy.AllowPersonalization,
+                IsInsightEnabled,
+                IsInsightLearningEnabled))
+            return 0;
+
+        var snapshot = ActivityStore.GetSnapshot(DateTime.UtcNow);
+        foreach (var milestone in InsightActivityStore.MilestoneDays)
+            if (snapshot.CurrentStreak == milestone)
+                return milestone;
+        return 0;
     }
 
     public bool IsDarkThemeActive => !IsSystemThemeActive && string.Equals(CurrentThemeName, "Dark", StringComparison.OrdinalIgnoreCase);
@@ -6729,9 +6772,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     private (string? filePath, string? folderPath, int tabCount,
-             bool untitled, bool imagePreview, bool settings, bool extensions, bool home, bool atlas) GetDiscordPresenceKey() =>
+             bool untitled, bool imagePreview, bool settings, bool insight, bool extensions, bool home, bool atlas) GetDiscordPresenceKey() =>
         (_currentFilePath, _currentFolderPath, OpenTabs.Count,
-         _hasUntitledDocument, HasImagePreview, _isSettingsPageVisible, _isMarketplacePageVisible,
+         _hasUntitledDocument, HasImagePreview, _isSettingsPageVisible, _isInsightPageVisible, _isMarketplacePageVisible,
          _isHomePageVisible, _isAtlasPageVisible);
 
     private string GetDiscordPresenceDetails()
@@ -6745,6 +6788,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         if (_isSettingsPageVisible) return "Tweaking settings";
+        if (_isInsightPageVisible) return "Reviewing Insight";
         if (_isMarketplacePageVisible) return "Browsing extensions";
         if (_isAtlasPageVisible) return "Exploring Atlas";
         if (_isHomePageVisible) return "On the home screen";
@@ -6827,7 +6871,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new("CommandPalette",     "Show All Commands",       new KeyGesture(Key.P, KeyModifiers.Control | KeyModifiers.Shift),  "Navigation"),
         new("OpenExtensions",     "Open Marketplace",        new KeyGesture(Key.E, KeyModifiers.Control),                        "Navigation"),
         new("OpenExtensionsAlt",  "Open Marketplace (alternate)", new KeyGesture(Key.X, KeyModifiers.Control | KeyModifiers.Shift), "Navigation"),
-        new("CloseOverlay",       "Close search / Settings / Extensions / Tutorial / What's New", new KeyGesture(Key.Escape, KeyModifiers.None), "Navigation"),
+        new("CloseOverlay",       "Close search / Settings / Insight / Extensions / Tutorial / What's New", new KeyGesture(Key.Escape, KeyModifiers.None), "Navigation"),
         new("NewFile",            "New file",                new KeyGesture(Key.N, KeyModifiers.Control),                        "Files & Tabs"),
         new("OpenFile",           "Open file",               new KeyGesture(Key.O, KeyModifiers.Control),                        "Files & Tabs"),
         new("OpenFolder",         "Open folder",             new KeyGesture(Key.K, KeyModifiers.Control),                        "Files & Tabs"),
@@ -7284,10 +7328,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         isCorrupted || isImagePreview ? null : CreateOffThreadDocument(content);
 
     private bool _settingsPageBuilt;
+    private bool _insightPageBuilt;
     private bool _marketplacePageBuilt;
     private bool _tutorialPageBuilt;
     private bool _atlasPageBuilt;
     private Control? _settingsPageRoot;
+    private Control? _insightPageRoot;
     private Control? _marketplacePageRoot;
     private Control? _tutorialPageRoot;
     private Control? _atlasPageRoot;
@@ -7914,6 +7960,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 NotifyQuickAccessMessage("Saved");
 
             _autoSaveFailureNoticeShown = false;
+            RecordInsightActivity();
             RefreshState(fullRefresh: true);
             return true;
         }
@@ -8245,6 +8292,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var birthday = IsKodoBirthday ? " 🎂" : string.Empty;
 
         if (_isSettingsPageVisible) return "Settings";
+        if (_isInsightPageVisible) return "Insight Dashboard";
         if (_isMarketplacePageVisible) return "Extensions";
         if (_isAtlasPageVisible) return "Atlas";
         if (_isTutorialPageVisible) return "Tutorial";
@@ -8651,13 +8699,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var newWhatsNew = page == AppPage.WhatsNew;
 
         var newAtlas = page == AppPage.Atlas;
+        var newInsight = page == AppPage.Insight;
 
         if (_isHomePageVisible == newHome &&
             _isSettingsPageVisible == newSettings &&
             _isMarketplacePageVisible == newExtensions &&
             _isTutorialPageVisible == newTutorial &&
             _isWhatsNewPageVisible == newWhatsNew &&
-            _isAtlasPageVisible == newAtlas)
+            _isAtlasPageVisible == newAtlas &&
+            _isInsightPageVisible == newInsight)
             return;
 
         if (newSettings)
@@ -8674,6 +8724,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             BuildLazyPage("AtlasPageHost", "AtlasPageTemplate", ref _atlasPageBuilt, ref _atlasPageRoot);
             EnsureAtlasPage();
         }
+        if (newInsight)
+            BuildLazyPage("InsightPageHost", "InsightPageTemplate", ref _insightPageBuilt, ref _insightPageRoot);
 
         _isHomePageVisible = newHome;
         _isSettingsPageVisible = newSettings;
@@ -8681,8 +8733,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isTutorialPageVisible = newTutorial;
         _isWhatsNewPageVisible = newWhatsNew;
         _isAtlasPageVisible = newAtlas;
+        _isInsightPageVisible = newInsight;
 
-        if (newAtlas)
+        if (newInsight)
+            MoveQuickAccessPaletteToPageHeader(_insightPageRoot, "InsightHeaderPaletteHost");
+        else if (newAtlas)
             MoveQuickAccessPaletteToPageHeader(_atlasPageRoot, "AtlasHeaderPaletteHost");
         else if (newSettings)
             MoveQuickAccessPaletteToPageHeader(_settingsPageRoot, "SettingsHeaderPaletteHost");
@@ -8692,10 +8747,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             RestoreQuickAccessPaletteHome();
 
         if (newSettings)
-        {
             NotifySettingsSearchChanged();
+        if (newInsight)
             RefreshInsightDashboard();
-        }
 
         if (_isUpdateSplashVisible)
             IsUpdateSplashVisible = false;
@@ -8704,11 +8758,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         HideDiagnosticPopup();
         IsSearchPanelVisible = false;
 
-        var shownPage = newSettings ? "SettingsPageHost" : newExtensions ? "MarketplacePageHost" : newAtlas ? "AtlasPageHost" : newTutorial ? "TutorialPageHost" : null;
+        var shownPage = newSettings ? "SettingsPageHost" : newInsight ? "InsightPageHost" : newExtensions ? "MarketplacePageHost" : newAtlas ? "AtlasPageHost" : newTutorial ? "TutorialPageHost" : null;
         if (shownPage is not null && this.FindControl<Control>(shownPage) is { } pagePreset)
             AnimationKit.PresetFade(pagePreset, 10);
 
-        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsMarketplacePageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
+        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsInsightPageVisible), nameof(IsMarketplacePageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
         RefreshQuickAccessIdlePlaceholder();
 
@@ -9440,6 +9494,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (IsFirstRunTutorialActive) return;
         RecordPassiveAction("activity:atlas");
         NavigateTo(AppPage.Atlas);
+    }
+
+    private void InsightButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (IsFirstRunTutorialActive) return;
+        NavigateTo(AppPage.Insight);
+    }
+
+    private void OpenInsightDashboardButton_OnClick(object? sender, RoutedEventArgs e) =>
+        NavigateTo(AppPage.Insight);
+
+    private void OpenInsightSettingsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        NavigateTo(AppPage.Settings);
+        Dispatcher.UIThread.Post(() => ActivateSettingsSection("insight"), DispatcherPriority.Loaded);
     }
 
     private void SettingsButton_OnClick(object? sender, RoutedEventArgs e)
@@ -12352,7 +12421,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 SelectedMarketplaceExtension = null;
                 e.Handled = true;
             }
-            else if (IsSettingsPageVisible || IsMarketplacePageVisible || IsWhatsNewPageVisible || IsAtlasPageVisible)
+            else if (IsSettingsPageVisible || IsInsightPageVisible || IsMarketplacePageVisible || IsWhatsNewPageVisible || IsAtlasPageVisible)
             {
                 NavigateTo(AppPage.Editor);
                 FocusEditor();
