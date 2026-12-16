@@ -10036,7 +10036,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             RaiseMany(nameof(NewFileTooltip), nameof(OpenFileTooltip), nameof(OpenFolderTooltip), nameof(CloseFolderTooltip),
                 nameof(ToggleExplorerTooltip), nameof(OpenExtensionsTooltip), nameof(SaveTooltip),
                 nameof(ToggleTerminalTooltip), nameof(NewTerminalTooltip), nameof(FindInFileTooltip), nameof(FindInProjectTooltip),
-                nameof(SettingsTooltip), nameof(HomeTooltip), nameof(EditorTooltip), nameof(ZoomOutTooltip),
+                nameof(SettingsTooltip), nameof(HomeTooltip), nameof(EditorTooltip), nameof(AtlasTooltip),
+                nameof(ToggleBookmarkTooltip), nameof(BookmarksPanelTooltip), nameof(ZoomOutTooltip),
                 nameof(ZoomResetTooltip), nameof(ZoomInTooltip), nameof(QuickAccessShortcutText));
             RefreshRow(id);
             SaveSettings(immediate: true);
