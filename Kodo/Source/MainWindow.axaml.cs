@@ -10034,7 +10034,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _keybinds[id] = newGesture;
             RefreshQuickAccessHintsAfterKeybindChange();
             RaiseMany(nameof(NewFileTooltip), nameof(OpenFileTooltip), nameof(OpenFolderTooltip), nameof(CloseFolderTooltip),
-                nameof(ToggleExplorerTooltip), nameof(OpenExtensionsTooltip), nameof(SaveTooltip), nameof(SaveAsTooltip),
+                nameof(ToggleExplorerTooltip), nameof(OpenExtensionsTooltip), nameof(SaveTooltip),
                 nameof(ToggleTerminalTooltip), nameof(NewTerminalTooltip), nameof(FindInFileTooltip), nameof(FindInProjectTooltip),
                 nameof(SettingsTooltip), nameof(HomeTooltip), nameof(EditorTooltip), nameof(ZoomOutTooltip),
                 nameof(ZoomResetTooltip), nameof(ZoomInTooltip), nameof(QuickAccessShortcutText));
@@ -11349,12 +11349,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 item.InputGesture = _keybinds.TryGetValue("Paste", out var pasteGesture) ? pasteGesture : null;
 
             if (name.EndsWith("DismissDiagnosticMenuItem", StringComparison.Ordinal))
-            {
-                var diag = GetDiagnosticAtCaret();
-                var hasDiagnostic = diag is not null;
-                item.IsEnabled = hasDiagnostic;
-                item.Header = hasDiagnostic ? $"Dismiss: {diag?.message ?? "Diagnostic"}" : "Dismiss Diagnostic";
-            }
+                item.IsEnabled = GetDiagnosticAtCaret() is not null;
             if (name.EndsWith("GoToDefinitionMenuItem", StringComparison.Ordinal))
             {
                 var word = GetLanguageWordAtCaret();
@@ -11386,7 +11381,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 var hasProvider = CurrentLanguageExtension?.LangRules?.HasCodeActionProvider == true ||
                                   SupportsLsp("textDocument/codeAction");
                 item.IsEnabled = hasDiagnostic || hasProvider;
-                item.Header = hasDiagnostic ? "Quick Fix for Diagnostic…" : "Quick Fix…";
             }
         }
     }
