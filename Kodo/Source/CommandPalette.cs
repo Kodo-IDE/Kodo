@@ -910,9 +910,9 @@ public partial class MainWindow
         _quickAccessActiveHintText = selection.Text;
         _quickAccessActiveHintCommandId = ResolveQuickAccessHintCommandId(selection);
         SetQuickAccessIdlePlaceholder(box, selection.Text);
+        ScheduleInsightSave();
         if (!changed) return;
         OnPropertyChanged(nameof(HasQuickAccessHintData));
-        ScheduleInsightSave();
         StartQuickAccessHintTimer();
     }
 
@@ -959,7 +959,8 @@ public partial class MainWindow
     internal void NoteQuickAccessHintIgnored()
     {
         if (_quickAccessActiveHintId is null) return;
-        QuickAccessHintEngine.NoteIgnored(DateTime.UtcNow);
+        if (!QuickAccessHintEngine.NoteIgnored(DateTime.UtcNow)) return;
+        ScheduleInsightSave();
         _quickAccessInsightSnapshot = null;
         _quickAccessActiveHintId = null;
         _quickAccessActiveHintText = string.Empty;
@@ -989,6 +990,7 @@ public partial class MainWindow
     internal void NoteQuickAccessShortcutUsed(string shortcutId)
     {
         QuickAccessHintEngine.NoteShortcutUsed(shortcutId, DateTime.UtcNow);
+        ScheduleInsightSave();
         _quickAccessInsightSnapshot = null;
         if (_quickAccessActiveHintId is null || QuickAccessHintEngine.HasActiveHint) return;
         _quickAccessActiveHintId = null;
@@ -1001,6 +1003,7 @@ public partial class MainWindow
     internal void NoteQuickAccessCommandUsed(string commandId)
     {
         QuickAccessHintEngine.NoteCommandUsed(commandId, DateTime.UtcNow);
+        ScheduleInsightSave();
         _quickAccessInsightSnapshot = null;
         if (_quickAccessActiveHintId is null || QuickAccessHintEngine.HasActiveHint) return;
         _quickAccessActiveHintId = null;

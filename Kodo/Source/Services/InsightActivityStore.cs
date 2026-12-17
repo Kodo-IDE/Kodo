@@ -47,26 +47,78 @@ public sealed class InsightActivityStore
     public static InsightActivityStore Load(string filePath)
     {
         var store = new InsightActivityStore(filePath);
-        if (!File.Exists(filePath)) return store;
+        var main = TryReadDocument(filePath, out var mainState);
+        if (mainState == DocumentState.NewerVersion) return store;
 
-        try
+        ActivityDocument? document = null;
+        var usedRecovery = false;
+        var recovery = TryReadDocument(InsightLearningStore.RecoveryFilePath(filePath), out var recoveryState);
+        if (mainState == DocumentState.Valid)
         {
-            var document = JsonSerializer.Deserialize<ActivityDocument>(File.ReadAllText(filePath), JsonOptions);
-            if (document is null || document.Version is < 1 or > DocumentVersion) return store;
-            if (document.ActiveDays is null) return store;
-            foreach (var day in document.ActiveDays
-                         .Where(day => day >= 0 && day < DateOnly.MaxValue.DayNumber)
-                         .OrderByDescending(day => day)
-                         .Take(MaximumStoredDays))
-                store._activeDays.Add(day);
+            document = main;
+            if (recoveryState == DocumentState.Valid && recovery is not null && recovery.Version > main!.Version)
+            {
+                document = recovery;
+                usedRecovery = true;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        else if (recoveryState == DocumentState.Valid)
+        {
+            document = recovery;
+            usedRecovery = true;
+        }
+        else if (mainState == DocumentState.Invalid)
         {
             store.LoadFailed = true;
-            store._activeDays.Clear();
+            return store;
+        }
+        else
+        {
+            return store;
+        }
+
+        if (document?.ActiveDays is null) return store;
+        foreach (var day in document.ActiveDays
+                     .Where(day => day >= 0 && day < DateOnly.MaxValue.DayNumber)
+                     .OrderByDescending(day => day)
+                     .Take(MaximumStoredDays))
+            store._activeDays.Add(day);
+
+        if (usedRecovery)
+        {
+            try { InsightLearningStore.WriteAtomically(filePath, JsonSerializer.Serialize(document, JsonOptions)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
         return store;
+    }
+
+    private static ActivityDocument? TryReadDocument(string path, out DocumentState state)
+    {
+        state = DocumentState.Missing;
+        if (!File.Exists(path)) return null;
+
+        try
+        {
+            var document = JsonSerializer.Deserialize<ActivityDocument>(File.ReadAllText(path), JsonOptions);
+            if (document is null || document.Version < 1)
+            {
+                state = DocumentState.Invalid;
+                return null;
+            }
+            if (document.Version > DocumentVersion)
+            {
+                state = DocumentState.NewerVersion;
+                return null;
+            }
+            state = DocumentState.Valid;
+            return document;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        {
+            state = DocumentState.Invalid;
+            return null;
+        }
     }
 
     public bool RecordActivity(DateTime utcNow)
@@ -93,12 +145,15 @@ public sealed class InsightActivityStore
     {
         lock (_gate)
         {
+            if (InsightLearningStore.IsNewerDocumentOnDisk(FilePath, DocumentVersion)) return;
             var document = new ActivityDocument
             {
                 Version = DocumentVersion,
                 ActiveDays = _activeDays.ToList(),
             };
-            InsightLearningStore.WriteAtomically(FilePath, JsonSerializer.Serialize(document, JsonOptions));
+            var payload = JsonSerializer.Serialize(document, JsonOptions);
+            InsightLearningStore.WriteAtomically(FilePath, payload);
+            InsightLearningStore.WriteAtomically(InsightLearningStore.RecoveryFilePath(FilePath), payload);
         }
     }
 
@@ -240,6 +295,14 @@ public sealed class InsightActivityStore
             previous = day;
         }
         return longest;
+    }
+
+    private enum DocumentState
+    {
+        Missing,
+        Valid,
+        NewerVersion,
+        Invalid,
     }
 
     private sealed class ActivityDocument
