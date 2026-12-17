@@ -402,16 +402,16 @@ public partial class MainWindow
         if (hasDocument && _currentFilePath is { Length: > 0 } atlasPath)
         {
             if (usableWord && AtlasPathHasReferenceAnalysis(atlasPath))
-                AddQuickAction(actions, "AtlasReferences", "Find References in Atlas", KodoIcons.FindReferences, Context("symbol"), 89);
+                AddQuickAction(actions, "AtlasReferences", "Find References in Atlas", KodoIcons.AtlasReferences, Context("symbol"), 89);
             if (usableWord && AtlasPathHasCallAnalysis(atlasPath) && AtlasCaretMethodMatch(atlasPath) != false)
             {
                 AddQuickAction(actions, "AtlasShowCallers", "Show Callers in Atlas", KodoIcons.ArrowUturnLeft, Context("symbol"), 88);
-                AddQuickAction(actions, "AtlasShowCalledMethods", "Show Called Methods in Atlas", KodoIcons.ArrowPath, Context("symbol"), 87);
+                AddQuickAction(actions, "AtlasShowCalledMethods", "Show Called Methods in Atlas", KodoIcons.CalledMethods, Context("symbol"), 87);
             }
             if (AtlasPathHasDependencyAnalysis(atlasPath, incoming: false))
-                AddQuickAction(actions, "AtlasExploreDependencies", "Explore Dependencies in Atlas", KodoIcons.Atlas, Context("editor"), 68);
+                AddQuickAction(actions, "AtlasExploreDependencies", "Explore Dependencies in Atlas", KodoIcons.Dependencies, Context("editor"), 68);
             if (AtlasPathHasDependencyAnalysis(atlasPath, incoming: true))
-                AddQuickAction(actions, "AtlasExploreReferencingFiles", "Explore Referencing Files in Atlas", KodoIcons.AtlasReveal, Context("editor"), 67);
+                AddQuickAction(actions, "AtlasExploreReferencingFiles", "Explore Referencing Files in Atlas", KodoIcons.ReferencingFiles, Context("editor"), 67);
         }
 
         IReadOnlyList<DiscoveredQuickAction> discoveredActions = [];

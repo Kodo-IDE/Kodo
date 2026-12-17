@@ -78,6 +78,10 @@ internal static class KodoIcons
     public static string AtlasReveal { get; } = Load("atlas-reveal");
     public static string AtlasRebuild { get; } = Load("atlas-rebuild");
     public static string AtlasFocus { get; } = Load("atlas-focus");
+    public static string AtlasReferences { get; } = Load("atlas-references");
+    public static string CalledMethods { get; } = Load("called-methods");
+    public static string ReferencingFiles { get; } = Load("referencing-files");
+    public static string Dependencies { get; } = Load("dependencies");
     public static string QuickFix { get; } = Load("quick-fix");
     public static string NextProblem { get; } = Load("next-problem");
     public static string GoToDefinition { get; } = Load("go-to-definition");

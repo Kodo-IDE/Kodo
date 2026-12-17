@@ -7038,43 +7038,46 @@
                             BorderBrush="{Binding SurfaceBorderBrush}"
                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderRightHairline}"
                             Padding="18,22">
-                        <StackPanel Spacing="4">
-                            <TextBlock Classes="settingsgroupheader"
-                                       Margin="8,0,0,6"
-                                       Text="SECTIONS" />
-                            <StackPanel x:Name="InsightSectionNavPanel" Spacing="4">
-                                <Button Classes="settingsnav active"
-                                        Tag="overview"
-                                        Click="InsightSectionButton_OnClick"
-                                        AutomationProperties.Name="Go to Overview section"
-                                        Content="Overview" />
-                                <Button Classes="settingsnav"
-                                        Tag="today"
-                                        Click="InsightSectionButton_OnClick"
-                                        AutomationProperties.Name="Go to What Insight Learned section"
-                                        Content="What Insight Learned" />
-                                <Button Classes="settingsnav"
-                                        Tag="streaks"
-                                        Click="InsightSectionButton_OnClick"
-                                        AutomationProperties.Name="Go to Streaks section"
-                                        Content="Streaks" />
-                                <Button Classes="settingsnav"
-                                        Tag="personalization"
-                                        Click="InsightSectionButton_OnClick"
-                                        AutomationProperties.Name="Go to Personalization and Learning section"
-                                        Content="Personalization" />
-                                <Button Classes="settingsnav"
-                                        Tag="analysis"
-                                        Click="InsightSectionButton_OnClick"
-                                        AutomationProperties.Name="Go to Analysis Period section"
-                                        Content="Analysis Period" />
-                                <Button Classes="settingsnav"
-                                        Tag="data"
-                                        Click="InsightSectionButton_OnClick"
-                                        AutomationProperties.Name="Go to Learning Data Management section"
-                                        Content="Learning Data" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="settingsgroupheader"
+                                           Margin="8,0,0,6"
+                                           Text="SECTIONS" />
+                                <StackPanel x:Name="InsightSectionNavPanel" Spacing="4">
+                                    <Button Classes="settingsnav active"
+                                            Tag="overview"
+                                            Click="InsightSectionButton_OnClick"
+                                            AutomationProperties.Name="Go to Overview section"
+                                            Content="Overview" />
+                                    <Button Classes="settingsnav"
+                                            Tag="today"
+                                            Click="InsightSectionButton_OnClick"
+                                            AutomationProperties.Name="Go to What Insight Learned section"
+                                            Content="What Insight Learned" />
+                                    <Button Classes="settingsnav"
+                                            Tag="streaks"
+                                            Click="InsightSectionButton_OnClick"
+                                            AutomationProperties.Name="Go to Streaks section"
+                                            Content="Streaks" />
+                                    <Button Classes="settingsnav"
+                                            Tag="personalization"
+                                            Click="InsightSectionButton_OnClick"
+                                            AutomationProperties.Name="Go to Personalization and Learning section"
+                                            Content="Personalization" />
+                                    <Button Classes="settingsnav"
+                                            Tag="analysis"
+                                            Click="InsightSectionButton_OnClick"
+                                            AutomationProperties.Name="Go to Analysis Period section"
+                                            Content="Analysis Period" />
+                                    <Button Classes="settingsnav"
+                                            Tag="data"
+                                            Click="InsightSectionButton_OnClick"
+                                            AutomationProperties.Name="Go to Learning Data Management section"
+                                            Content="Learning Data" />
+                                </StackPanel>
                             </StackPanel>
-                        </StackPanel>
+                        </ScrollViewer>
                     </Border>
 
                     <ScrollViewer x:Name="InsightScrollViewer"
@@ -7082,9 +7085,9 @@
                                   Grid.Column="1"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled"
-                                  ScrollChanged="InsightScrollViewer_OnScrollChanged"
-                                  Padding="28,24,28,96">
-                        <StackPanel Spacing="18"
+                                  ScrollChanged="InsightScrollViewer_OnScrollChanged">
+                        <StackPanel Spacing="16"
+                                    Margin="36,28,36,36"
                                     MaxWidth="1040"
                                     HorizontalAlignment="Stretch">
 
@@ -7145,10 +7148,13 @@
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                 Padding="14,12">
                                             <StackPanel Spacing="3">
-                                                <TextBlock Classes="settingsgroupheader" Text="INSIGHT ANALYSIS" />
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="INSIGHT ANALYSIS" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightAnalysisEnabledStatusText}" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
@@ -7164,10 +7170,13 @@
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                 Padding="14,12">
                                             <StackPanel Spacing="3">
-                                                <TextBlock Classes="settingsgroupheader" Text="LEARNING" />
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="LEARNING" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightLearningStatusText}" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
@@ -7183,10 +7192,13 @@
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                 Padding="14,12">
                                             <StackPanel Spacing="3">
-                                                <TextBlock Classes="settingsgroupheader" Text="ANALYSIS PERIOD" />
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="ANALYSIS PERIOD" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightAnalysisStatusText}" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
@@ -7202,10 +7214,13 @@
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
                                                 Padding="14,12">
                                             <StackPanel Spacing="3">
-                                                <TextBlock Classes="settingsgroupheader" Text="LEARNED DATA" />
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="LEARNED DATA" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightPreferencesStatusText}" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
@@ -7310,12 +7325,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="TOTAL LEARNED" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="TOTAL LEARNED" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightTotalLearnedPreferencesText}" />
                                             </StackPanel>
                                         </Border>
@@ -7324,12 +7342,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="QUICK ACTIONS" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="QUICK ACTIONS" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightQuickActionCountText}" />
                                             </StackPanel>
                                         </Border>
@@ -7338,12 +7359,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="COMMAND PALETTE" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="COMMAND PALETTE" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightPaletteCountText}" />
                                             </StackPanel>
                                         </Border>
@@ -7352,12 +7376,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="PERSONALIZED SEARCH" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="PERSONALIZED SEARCH" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightQueryCountText}" />
                                             </StackPanel>
                                         </Border>
@@ -7366,9 +7393,13 @@
                                     <Border Height="1" Background="{Binding SurfaceBorderBrush}" Opacity="0.7" />
 
                                     <StackPanel Spacing="8">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                            <TextBlock Classes="settingsgroupheader" Text="LAST 7 DAYS" />
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                            <TextBlock Classes="settingsgroupheader"
+                                                       Text="LAST 7 DAYS" />
                                             <TextBlock Grid.Column="1"
+                                                       HorizontalAlignment="Right"
+                                                       TextAlignment="Right"
+                                                       TextWrapping="Wrap"
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        Text="New and updated preferences per day" />
@@ -7389,6 +7420,7 @@
                                                 <DataTemplate x:DataType="kodo:InsightLearningHistoryBar" x:CompileBindings="True">
                                                     <StackPanel HorizontalAlignment="Center"
                                                                 Spacing="3"
+                                                                Background="Transparent"
                                                                 ToolTip.Tip="{Binding Tooltip}"
                                                                 AutomationProperties.Name="{Binding Tooltip}">
                                                         <Border Height="34"
@@ -7453,12 +7485,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="CURRENT STREAK" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="CURRENT STREAK" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightCurrentStreakText}" />
                                             </StackPanel>
                                         </Border>
@@ -7467,12 +7502,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="LONGEST STREAK" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="LONGEST STREAK" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightLongestStreakText}" />
                                             </StackPanel>
                                         </Border>
@@ -7481,12 +7519,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="ACTIVE DAYS IN RANGE" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="ACTIVE DAYS IN RANGE" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightActiveDaysText}" />
                                             </StackPanel>
                                         </Border>
@@ -7495,12 +7536,15 @@
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                 CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
-                                                Padding="12,10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Classes="settingsgroupheader" Text="TODAY" />
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="TODAY" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
                                                            Text="{Binding InsightTodayActivityText}" />
                                             </StackPanel>
                                         </Border>
@@ -7518,9 +7562,13 @@
                                     </Border>
 
                                     <StackPanel Spacing="8">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                            <TextBlock Classes="settingsgroupheader" Text="MILESTONES" />
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                            <TextBlock Classes="settingsgroupheader"
+                                                       Text="MILESTONES" />
                                             <TextBlock Grid.Column="1"
+                                                       HorizontalAlignment="Right"
+                                                       TextAlignment="Right"
+                                                       TextWrapping="Wrap"
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        Text="{Binding InsightStreakMilestoneProgressText}" />
@@ -7569,19 +7617,26 @@
                                     </StackPanel>
 
                                     <StackPanel Spacing="8">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                            <TextBlock Classes="settingsgroupheader" Text="ACTIVITY" />
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                            <TextBlock Classes="settingsgroupheader"
+                                                       Text="ACTIVITY" />
                                             <TextBlock Grid.Column="1"
+                                                       HorizontalAlignment="Right"
+                                                       TextAlignment="Right"
+                                                       TextWrapping="Wrap"
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        Text="{Binding InsightStreakRangeText}" />
                                         </Grid>
                                         <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                                       VerticalScrollBarVisibility="Disabled">
-                                            <StackPanel x:Name="InsightStreakChartHost" Spacing="6" />
+                                            <StackPanel x:Name="InsightStreakChartHost" />
                                         </ScrollViewer>
-                                        <StackPanel Orientation="Horizontal" Spacing="16">
-                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <WrapPanel Orientation="Horizontal">
+                                            <StackPanel Orientation="Horizontal"
+                                                        Spacing="6"
+                                                        Margin="0,0,16,4"
+                                                        VerticalAlignment="Center">
                                                 <Border Width="11"
                                                         Height="11"
                                                         CornerRadius="2"
@@ -7592,7 +7647,10 @@
                                                            Foreground="{Binding MutedTextBrush}"
                                                            Text="No activity" />
                                             </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal"
+                                                        Spacing="6"
+                                                        Margin="0,0,16,4"
+                                                        VerticalAlignment="Center">
                                                 <Border Width="11"
                                                         Height="11"
                                                         CornerRadius="2"
@@ -7603,7 +7661,10 @@
                                                            Foreground="{Binding MutedTextBrush}"
                                                            Text="Active day" />
                                             </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal"
+                                                        Spacing="6"
+                                                        Margin="0,0,16,4"
+                                                        VerticalAlignment="Center">
                                                 <Border Width="11"
                                                         Height="11"
                                                         CornerRadius="2"
@@ -7622,11 +7683,12 @@
                                                            ToolTip.Tip="Grace day that protects your streak after a missed day"
                                                            Text="Streak save" />
                                             </StackPanel>
-                                            <TextBlock VerticalAlignment="Center"
+                                            <TextBlock Margin="0,0,16,4"
+                                                       VerticalAlignment="Center"
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        Text="One cell per local calendar day" />
-                                        </StackPanel>
+                                        </WrapPanel>
                                     </StackPanel>
 
                                     <Border Height="1" Background="{Binding SurfaceBorderBrush}" Opacity="0.7" />
@@ -7705,17 +7767,17 @@
                                                             BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
-                                                            Padding="10,7"
-                                                            Margin="0,0,0,4">
+                                                            Padding="10,8"
+                                                            Margin="0,0,0,5">
                                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                                                             <StackPanel Spacing="1" VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Title}"
                                                                            Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                           TextWrapping="Wrap" />
                                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                                            Foreground="{Binding #RootWindow.MutedTextBrush}"
-                                                                           Text="{Binding Detail}"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                           TextWrapping="Wrap"
+                                                                           Text="{Binding Detail}" />
                                                             </StackPanel>
                                                             <TextBlock Grid.Column="1"
                                                                        VerticalAlignment="Center"
@@ -7723,13 +7785,12 @@
                                                                        Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                        Text="{Binding StrengthText}" />
                                                             <Button Grid.Column="2"
+                                                                    VerticalAlignment="Center"
                                                                     Classes="chrome"
-                                                                    Background="{Binding #RootWindow.ButtonBrush}"
-                                                                    BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
-                                                                    Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                     Content="Remove"
                                                                     Tag="{Binding Key}"
                                                                     IsEnabled="{Binding #RootWindow.IsSafeModeInactive}"
+                                                                    ToolTip.Tip="Remove this Quick Actions preference"
                                                                     AutomationProperties.Name="Remove this Quick Actions preference"
                                                                     Click="RemoveInsightQuickActionPreference_OnClick" />
                                                         </Grid>
@@ -7742,6 +7803,8 @@
                                                     HorizontalAlignment="Left"
                                                     Content="Reset Quick Actions Learning"
                                                     IsEnabled="{Binding HasQuickActionLearningData}"
+                                                    ToolTip.Tip="Remove all learned Quick Actions preferences"
+                                                    AutomationProperties.Name="Remove all learned Quick Actions preferences"
                                                     Click="ResetQuickActionLearningButton_OnClick" />
                                         </StackPanel>
                                     </StackPanel>
@@ -7770,17 +7833,17 @@
                                                             BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
-                                                            Padding="10,7"
-                                                            Margin="0,0,0,4">
+                                                            Padding="10,8"
+                                                            Margin="0,0,0,5">
                                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                                                             <StackPanel Spacing="1" VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Title}"
                                                                            Foreground="{Binding #RootWindow.PrimaryTextBrush}"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                           TextWrapping="Wrap" />
                                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                                            Foreground="{Binding #RootWindow.MutedTextBrush}"
-                                                                           Text="{Binding Detail}"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                           TextWrapping="Wrap"
+                                                                           Text="{Binding Detail}" />
                                                             </StackPanel>
                                                             <TextBlock Grid.Column="1"
                                                                        VerticalAlignment="Center"
@@ -7788,13 +7851,12 @@
                                                                        Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                        Text="{Binding StrengthText}" />
                                                             <Button Grid.Column="2"
+                                                                    VerticalAlignment="Center"
                                                                     Classes="chrome"
-                                                                    Background="{Binding #RootWindow.ButtonBrush}"
-                                                                    BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
-                                                                    Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                     Content="Remove"
                                                                     Tag="{Binding Key}"
                                                                     IsEnabled="{Binding #RootWindow.IsSafeModeInactive}"
+                                                                    ToolTip.Tip="Remove this Command Palette preference"
                                                                     AutomationProperties.Name="Remove this Command Palette preference"
                                                                     Click="RemoveInsightCommandPalettePreference_OnClick" />
                                                         </Grid>
@@ -7807,6 +7869,8 @@
                                                     HorizontalAlignment="Left"
                                                     Content="Reset Command Palette Learning"
                                                     IsEnabled="{Binding HasPaletteLearningData}"
+                                                    ToolTip.Tip="Remove all learned Command Palette preferences"
+                                                    AutomationProperties.Name="Remove all learned Command Palette preferences"
                                                     Click="ResetPaletteLearningButton_OnClick" />
                                         </StackPanel>
                                     </StackPanel>
@@ -7831,8 +7895,8 @@
                                                             BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
                                                             BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                             CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
-                                                            Padding="10,7"
-                                                            Margin="0,0,0,4">
+                                                            Padding="10,8"
+                                                            Margin="0,0,0,5">
                                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                                                             <StackPanel Spacing="1" VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Title}"
@@ -7840,6 +7904,7 @@
                                                                            TextWrapping="Wrap" />
                                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                                            Foreground="{Binding #RootWindow.MutedTextBrush}"
+                                                                           TextWrapping="Wrap"
                                                                            Text="{Binding Detail}" />
                                                             </StackPanel>
                                                             <TextBlock Grid.Column="1"
@@ -7848,13 +7913,12 @@
                                                                        Foreground="{Binding #RootWindow.MutedTextBrush}"
                                                                        Text="{Binding StrengthText}" />
                                                             <Button Grid.Column="2"
+                                                                    VerticalAlignment="Center"
                                                                     Classes="chrome"
-                                                                    Background="{Binding #RootWindow.ButtonBrush}"
-                                                                    BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
-                                                                    Foreground="{Binding #RootWindow.PrimaryTextBrush}"
                                                                     Content="Remove"
                                                                     Tag="{Binding Key}"
                                                                     IsEnabled="{Binding #RootWindow.IsSafeModeInactive}"
+                                                                    ToolTip.Tip="Remove this search association"
                                                                     AutomationProperties.Name="Remove this search association"
                                                                     Click="RemoveInsightQueryAssociation_OnClick" />
                                                         </Grid>
@@ -7867,6 +7931,8 @@
                                                     HorizontalAlignment="Left"
                                                     Content="Reset Personalized Search Learning"
                                                     IsEnabled="{Binding HasInsightQueryAssociations}"
+                                                    ToolTip.Tip="Remove all learned search associations"
+                                                    AutomationProperties.Name="Remove all learned search associations"
                                                     Click="ResetPersonalizedSearchLearningButton_OnClick" />
                                         </StackPanel>
                                     </StackPanel>
@@ -7888,6 +7954,8 @@
                                                     HorizontalAlignment="Left"
                                                     Content="Reset Quick Access Hint History"
                                                     IsEnabled="{Binding HasQuickAccessHintData}"
+                                                    ToolTip.Tip="Remove all recorded Quick Access Hint history"
+                                                    AutomationProperties.Name="Remove all recorded Quick Access Hint history"
                                                     Click="ResetQuickAccessHintHistoryButton_OnClick" />
                                         </StackPanel>
                                     </StackPanel>
@@ -7900,7 +7968,7 @@
                                     BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                     CornerRadius="{x:Static kodo:KodoDesignTokens.HeroRadius}"
                                     Padding="24">
-                                <StackPanel Spacing="14">
+                                <StackPanel Spacing="16">
                                     <StackPanel Spacing="4">
                                         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                             <Border Classes="accentpill" Height="22" Background="{Binding AccentBrush}" />
@@ -8011,25 +8079,28 @@
                                                    Foreground="{Binding PrimaryTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="{Binding InsightBackupStatusText}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsSafeModeInactive}">
+                                        <WrapPanel Orientation="Horizontal" IsEnabled="{Binding IsSafeModeInactive}">
                                             <Button Classes="chrome"
+                                                    Margin="0,0,8,6"
                                                     Click="BackupInsightDataButton_OnClick"
                                                     ToolTip.Tip="Back up the current Insight data to quick-actions-learning.json.bak"
                                                     AutomationProperties.Name="Back up the current Insight data to quick-actions-learning.json.bak"
                                                     Content="Back Up Insight Data" />
                                             <Button Classes="chrome red"
+                                                    Margin="0,0,8,6"
                                                     Click="RestoreInsightBackupButton_OnClick"
                                                     ToolTip.Tip="Overwrite your current Insight data with the backup and relaunch Kodo"
                                                     AutomationProperties.Name="Overwrite your current Insight data with the backup and relaunch Kodo"
                                                     Content="Restore Insight Backup"
                                                     IsVisible="{Binding HasInsightBackupFile}" />
                                             <Button Classes="chrome red"
+                                                    Margin="0,0,0,6"
                                                     Click="ClearInsightBackupButton_OnClick"
                                                     ToolTip.Tip="Delete quick-actions-learning.json.bak"
                                                     AutomationProperties.Name="Delete quick-actions-learning.json.bak"
                                                     Content="Clear Insight Backup"
                                                     IsVisible="{Binding HasInsightBackupFile}" />
-                                        </StackPanel>
+                                        </WrapPanel>
                                     </StackPanel>
 
                                     <Border IsVisible="{Binding HasInsightOperationStatus}"

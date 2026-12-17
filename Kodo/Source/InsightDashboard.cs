@@ -674,7 +674,7 @@ public partial class MainWindow
             var label = new TextBlock
             {
                 Text = StreakWeekdayLabel(dayOfWeek),
-                FontSize = 9,
+                FontSize = KodoDesignTokens.MicroFontSize,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -684,6 +684,7 @@ public partial class MainWindow
             chart.Children.Add(label);
         }
 
+        var monthLabels = new List<(int Week, DateOnly Date)>();
         var lastMonth = -1;
         for (var week = 0; week < weeks; week++)
         {
@@ -700,17 +701,25 @@ public partial class MainWindow
             if (week == 0 && monthDate is null) monthDate = cells[0].Date;
             if (monthDate is not { } date || date.Month == lastMonth) continue;
             lastMonth = date.Month;
+            while (monthLabels.Count > 0 && week - monthLabels[^1].Week < 2)
+                monthLabels.RemoveAt(monthLabels.Count - 1);
+            monthLabels.Add((week, date));
+        }
+
+        for (var index = 0; index < monthLabels.Count; index++)
+        {
+            var (week, date) = monthLabels[index];
+            var nextWeek = index + 1 < monthLabels.Count ? monthLabels[index + 1].Week : weeks + 1;
             var monthLabel = new TextBlock
             {
                 Text = date.ToString("MMM", CultureInfo.InvariantCulture),
-                FontSize = 9,
-                MinWidth = 28,
+                FontSize = KodoDesignTokens.MicroFontSize,
                 TextTrimming = TextTrimming.None,
                 HorizontalAlignment = HorizontalAlignment.Left,
             };
             monthLabel.Bind(TextBlock.ForegroundProperty, new Binding(nameof(MutedTextBrush)) { Source = this });
             Grid.SetColumn(monthLabel, week + 1);
-            Grid.SetColumnSpan(monthLabel, Math.Min(4, weeks - week));
+            Grid.SetColumnSpan(monthLabel, Math.Max(1, nextWeek - week));
             Grid.SetRow(monthLabel, 0);
             chart.Children.Add(monthLabel);
         }
