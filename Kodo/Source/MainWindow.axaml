@@ -7544,7 +7544,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="A local view of days when you actively used Kodo. Gaps are normal, nothing is compared, and these records never affect Insight learning. A streak save protects your streak after a missed day, and you earn one every 14 days." />
+                                                   Text="A local view of days when you actively used Kodo. These records never affect Insight learning. A streak save protects your streak after a missed day, and you earn one every 14 days." />
                                     </StackPanel>
 
                                     <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
