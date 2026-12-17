@@ -128,36 +128,69 @@ internal static class AtlasSourceScan
     public static IReadOnlyList<AtlasIdentifierMatch> FindIdentifiers(
         string? text,
         IReadOnlyList<AtlasDeclarationCandidate> candidates,
-        int maximum)
-    {
-        if (string.IsNullOrEmpty(text) || candidates.Count == 0 || maximum <= 0) return [];
+        int maximum) =>
+        CreateIndex(candidates).FindIdentifiers(text, maximum);
 
-        var byName = new Dictionary<string, AtlasResolvedLocation>(StringComparer.Ordinal);
+    public static AtlasSourceIndex CreateIndex(IReadOnlyList<AtlasDeclarationCandidate> candidates) => new(candidates);
+
+    internal static bool IsIdentifierStart(char value) => char.IsLetter(value) || value == '_';
+
+    internal static bool IsIdentifierPart(char value) => char.IsLetterOrDigit(value) || value == '_';
+}
+
+internal sealed class AtlasSourceIndex
+{
+    private readonly Dictionary<string, List<AtlasResolvedLocation>> _byName;
+
+    public AtlasSourceIndex(IReadOnlyList<AtlasDeclarationCandidate> candidates)
+    {
+        _byName = new Dictionary<string, List<AtlasResolvedLocation>>(StringComparer.Ordinal);
         foreach (var candidate in candidates)
-            byName.TryAdd(candidate.Name, candidate.Declaration);
+        {
+            if (!_byName.TryGetValue(candidate.Name, out var declarations))
+            {
+                declarations = [];
+                _byName[candidate.Name] = declarations;
+            }
+            if (declarations.Count < 8) declarations.Add(candidate.Declaration);
+        }
+    }
+
+    public IReadOnlyList<AtlasIdentifierMatch> FindIdentifiers(string? text, int maximum, string? excludeFilePath = null)
+    {
+        if (string.IsNullOrEmpty(text) || _byName.Count == 0 || maximum <= 0) return [];
 
         var matches = new List<AtlasIdentifierMatch>();
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
         var index = 0;
         while (index < text.Length)
         {
-            if (!IsIdentifierStart(text[index]))
+            if (!AtlasSourceScan.IsIdentifierStart(text[index]))
             {
                 index++;
                 continue;
             }
 
             var start = index;
-            while (index < text.Length && IsIdentifierPart(text[index])) index++;
+            while (index < text.Length && AtlasSourceScan.IsIdentifierPart(text[index])) index++;
 
             var length = index - start;
             if (length < 3 || length > 128) continue;
 
             var name = text.Substring(start, length);
-            if (!byName.TryGetValue(name, out var declaration)) continue;
             if (!seenNames.Add(name)) continue;
+            if (!_byName.TryGetValue(name, out var declarations)) continue;
 
-            matches.Add(new AtlasIdentifierMatch(name, start, declaration));
+            AtlasResolvedLocation? matched = null;
+            foreach (var declaration in declarations)
+            {
+                if (excludeFilePath is not null && FileSystemPaths.Equals(declaration.FilePath, excludeFilePath)) continue;
+                matched = declaration;
+                break;
+            }
+
+            if (matched is null) continue;
+            matches.Add(new AtlasIdentifierMatch(name, start, matched.Value));
             if (matches.Count >= maximum) break;
         }
 

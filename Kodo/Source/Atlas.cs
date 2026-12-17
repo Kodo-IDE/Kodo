@@ -12,6 +12,7 @@ using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -54,6 +55,7 @@ public partial class MainWindow
     private readonly AtlasSymbolRefreshQueue _atlasSymbolRefreshQueue = new(MaximumQueuedAtlasSymbolPaths);
     private readonly AtlasSymbolRequestTracker _atlasSymbolRequests = new();
     private CancellationTokenSource? _atlasIndexCancellation;
+    private Task? _atlasIndexTask;
     private CancellationTokenSource? _atlasSymbolCancellation;
     private DispatcherTimer? _atlasStatusClearTimer;
     private DispatcherTimer? _atlasRefreshTimer;
@@ -74,6 +76,9 @@ public partial class MainWindow
     private double _atlasProgress;
     private string _atlasProgressStatus = string.Empty;
     private string _atlasProgressPercentText = "0%";
+    private string _atlasProgressEtaText = string.Empty;
+    private DateTime _atlasProgressEtaUpdatedUtc;
+    private readonly Stopwatch _atlasCodebaseMapWatch = new();
     private string _atlasExpansionText = string.Empty;
     private bool _isAtlasSelectionVisible;
     private string _atlasSelectionTitle = string.Empty;
@@ -104,11 +109,15 @@ public partial class MainWindow
 
     public string AtlasStatusText => _atlasStatusText;
 
-    public bool IsAtlasBusy => _atlasProgressDepth > 0;
+    public bool IsAtlasBusy => _atlasProgressDepth > 0 || _atlasCodebaseMapInProgress;
 
     public double AtlasProgress => _atlasProgress;
 
     public string AtlasProgressPercentText => _atlasProgressPercentText;
+
+    public string AtlasProgressEtaText => _atlasProgressEtaText;
+
+    public bool IsAtlasCodebaseMapInProgress => _atlasCodebaseMapInProgress;
 
     public string AtlasProgressStatus => _atlasProgressStatus;
 
@@ -488,7 +497,7 @@ public partial class MainWindow
 
         if (!force && _atlasGraph is not null && FileSystemPaths.Equals(_atlasProjectRoot, root)) return;
         if (!force && _atlasIndexInProgress && FileSystemPaths.Equals(_atlasProjectRoot, root)) return;
-        _ = IndexAtlasProjectAsync(root);
+        _atlasIndexTask = IndexAtlasProjectAsync(root);
     }
 
     private async Task IndexAtlasProjectAsync(string root)
@@ -499,6 +508,7 @@ public partial class MainWindow
         if (restoreStartupState && string.IsNullOrWhiteSpace(previousSelectionId))
             previousSelectionId = _startupAtlasSelectionId;
         var sameProject = FileSystemPaths.Equals(_atlasProjectRoot, root);
+        if (!sameProject) ClearAtlasCodebaseMap();
         var previousExpansion = sameProject ? new HashSet<string>(_atlasExpanded, StringComparer.Ordinal) : null;
         if (previousExpansion is null && restoreStartupState && _startupAtlasExpanded.Count > 0)
             previousExpansion = new HashSet<string>(_startupAtlasExpanded, StringComparer.Ordinal);
@@ -543,14 +553,19 @@ public partial class MainWindow
                 _atlasView.SetGraph(_atlasGraph, AtlasIds.Directory(root));
                 _atlasView.SetRelationshipFilter(CurrentRelationshipFilter);
                 _atlasView.SetExpanded(_atlasExpanded);
-                RestoreAtlasSelection(previousSelectionId);
-                _atlasView.FitToView();
             }
 
             if (restoreStartupState)
             {
                 RestoreAtlasSavedCodebaseMap(outcome.Graph);
                 ClearStartupAtlasRestore();
+            }
+
+            ApplyAtlasCodebaseMapToGraph(outcome.Graph);
+            if (_atlasView is not null)
+            {
+                RestoreAtlasSelection(previousSelectionId);
+                _atlasView.FitToView();
             }
 
             if (previousSelectionId is null || _atlasView?.SelectedNode is null)
@@ -733,9 +748,6 @@ public partial class MainWindow
 
     private void AtlasView_OnSelectionChanged(AtlasNode? node)
     {
-        if (node is null)
-            ClearAtlasRelationshipExploration();
-
         UpdateAtlasSelectionText(node);
         if (!IsAtlasBusy) ResetAtlasStatus();
     }
@@ -1020,11 +1032,15 @@ public partial class MainWindow
         return added;
     }
 
-    private async Task<AtlasSymbolResult> FetchAtlasSymbolsAsync(string filePath, CancellationToken cancellationToken, Action<double>? report = null)
+    private async Task<AtlasSymbolResult> FetchAtlasSymbolsAsync(
+        string filePath,
+        CancellationToken cancellationToken,
+        Action<double>? report = null,
+        bool allowLanguageServer = true)
     {
         report?.Invoke(10);
         var analyzed = await TryAnalyzeAtlasSymbolsAsync(filePath, cancellationToken).ConfigureAwait(true);
-        if (analyzed.Symbols is { Count: > 0 })
+        if (analyzed.Symbols is { Count: > 0 } || !allowLanguageServer)
         {
             report?.Invoke(100);
             return analyzed;
@@ -1200,7 +1216,7 @@ public partial class MainWindow
 
         if (changeType == WatcherChangeTypes.Changed)
         {
-            InvalidateAtlasRelationships(fullPath);
+            InvalidateAtlasRelationships(fullPath, removeRelationships: false);
             var fileId = AtlasIds.File(fullPath);
             if (_atlasSymbolsRequested.Contains(fileId))
             {
@@ -1216,8 +1232,9 @@ public partial class MainWindow
 
         if (changeType is not (WatcherChangeTypes.Created or WatcherChangeTypes.Deleted or WatcherChangeTypes.Renamed)) return;
 
-        InvalidateAtlasRelationships(fullPath);
-        if (!string.IsNullOrWhiteSpace(oldFullPath)) InvalidateAtlasRelationships(oldFullPath);
+        var removeRelationships = changeType is WatcherChangeTypes.Deleted or WatcherChangeTypes.Renamed;
+        InvalidateAtlasRelationships(fullPath, removeRelationships);
+        if (!string.IsNullOrWhiteSpace(oldFullPath)) InvalidateAtlasRelationships(oldFullPath, removeRelationships: true);
 
         _atlasPendingPaths.Add(fullPath);
         if (!string.IsNullOrWhiteSpace(oldFullPath) && IsPathInsideDirectory(oldFullPath, _atlasProjectRoot))
@@ -1334,18 +1351,81 @@ public partial class MainWindow
             return;
         }
 
-        RemoveAtlasSymbolChildren(node.Id);
-        _atlasSymbolsRequested.Remove(node.Id);
-        ClearAtlasSymbolFailure(node.Id);
-        await LoadAtlasSymbolsAsync(node, expandInGraph: false, allowRetry: true).ConfigureAwait(true);
+        var fileId = node.Id;
+        var filePath = node.FullPath!;
+        var generation = _atlasIndexGeneration;
+        _atlasSymbolCancellation?.Cancel();
+        _atlasSymbolCancellation?.Dispose();
+        _atlasSymbolCancellation = new CancellationTokenSource();
+        var cancellation = _atlasSymbolCancellation;
+        var revision = _atlasSymbolRequests.Begin(fileId);
+        try
+        {
+            var result = await FetchAtlasSymbolsAsync(filePath, cancellation.Token).ConfigureAwait(true);
+            if (cancellation.IsCancellationRequested || generation != _atlasIndexGeneration) return;
+            if (!_atlasSymbolRequests.IsCurrent(fileId, revision)) return;
+            if (_atlasGraph is null || AtlasStateGuard.FindNode(_atlasGraph, fileId) is not { } fileNode) return;
+
+            if (result.Symbols is null || result.Symbols.Count == 0)
+            {
+                if (!_atlasGraph.HasChildren(fileId))
+                {
+                    _atlasSymbolRequests.Forget(fileId);
+                    _atlasSymbolsRequested.Add(fileId);
+                    RecordAtlasSymbolFailure(fileId, result.Failure ?? "nothing was reported for this file", result.Retryable);
+                    if (!result.Retryable)
+                        _atlasView?.SetSymbolsUnavailable(fileId);
+                    RefreshAtlasSymbolList(fileNode);
+                }
+
+                return;
+            }
+
+            _atlasSymbolsRequested.Remove(fileId);
+            _atlasSymbolRequests.Forget(fileId);
+            ClearAtlasSymbolFailure(fileId);
+            var existingIds = CollectAtlasSymbolNodeIds(fileId);
+            AddAtlasSymbols(fileId, filePath, result.Symbols, result.Provenance, fileNode.Depth + 1);
+            var currentIds = CollectAtlasSymbolNodeIds(fileId);
+            foreach (var id in existingIds)
+                if (!currentIds.Contains(id))
+                    _atlasGraph.RemoveSubtree(id);
+
+            _atlasView?.RefreshLayout();
+            UpdateAtlasOverview();
+            RefreshAtlasSymbolList(_atlasSelectedNode);
+            SetAtlasStatus($"Refreshed symbols for {node.Label}.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Atlas symbol refresh failed for '{filePath}'", ex);
+        }
+        finally
+        {
+            _atlasSymbolRequests.Complete(fileId, revision);
+        }
     }
 
-    private void RemoveAtlasSymbolChildren(string id)
+    private HashSet<string> CollectAtlasSymbolNodeIds(string fileId)
     {
-        if (_atlasGraph is null || !_atlasGraph.HasChildren(id)) return;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (_atlasGraph is null) return ids;
 
-        foreach (var child in _atlasGraph.GetChildren(id))
-            _atlasGraph.RemoveSubtree(child.Id);
+        void Visit(string parentId)
+        {
+            foreach (var child in _atlasGraph.GetChildren(parentId))
+            {
+                if (child.Kind != AtlasNodeKind.Symbol) continue;
+                ids.Add(child.Id);
+                Visit(child.Id);
+            }
+        }
+
+        Visit(fileId);
+        return ids;
     }
 
     private void ResetAtlasSymbolState()
@@ -1445,7 +1525,7 @@ public partial class MainWindow
 
             if (listings is null)
             {
-                _ = IndexAtlasProjectAsync(root);
+                _atlasIndexTask = IndexAtlasProjectAsync(root);
                 return;
             }
 
@@ -1467,6 +1547,7 @@ public partial class MainWindow
                 ClearAtlasSymbolFailure(fileId);
             }
 
+            PruneAtlasCodebaseMap();
             _atlasView.RefreshLayout();
             UpdateAtlasOverview();
             UpdateAtlasEmptyState();
@@ -1993,13 +2074,31 @@ public partial class MainWindow
         if (_atlasGraph is null)
         {
             if (_atlasIndexInProgress && FileSystemPaths.Equals(_atlasProjectRoot, root))
-            {
-                _atlasPendingRevealPath = path;
                 SetAtlasStatus($"Building the map, then revealing {Path.GetFileName(path)}...");
-                return;
-            }
 
-            await IndexAtlasProjectAsync(root);
+            var indexed = false;
+            while (!indexed)
+            {
+                var indexing = _atlasIndexTask;
+                if (_atlasIndexInProgress && indexing is { IsCompleted: false } && FileSystemPaths.Equals(_atlasProjectRoot, root))
+                {
+                    await indexing.ConfigureAwait(true);
+                    indexed = _atlasGraph is not null;
+                    continue;
+                }
+
+                _atlasIndexTask = IndexAtlasProjectAsync(root);
+                await _atlasIndexTask.ConfigureAwait(true);
+                indexed = _atlasGraph is not null ||
+                          !_atlasIndexInProgress ||
+                          !FileSystemPaths.Equals(_atlasProjectRoot, root);
+            }
+        }
+
+        if (_atlasGraph is null)
+        {
+            SetAtlasStatus($"Atlas could not build the map, so {Path.GetFileName(path)} was not revealed.");
+            return;
         }
 
         ClearAtlasFilter();
@@ -2142,8 +2241,9 @@ public partial class MainWindow
         OnPropertyChanged(nameof(AtlasProgressStatus));
     }
 
-    private void SetAtlasProgress(double value, string? status = null)
+    private void SetAtlasProgress(double value, string? status = null, bool force = false)
     {
+        if (_atlasCodebaseMapInProgress && !force) return;
         var normalized = Math.Clamp(value, 0, 100);
         if (Math.Abs(_atlasProgress - normalized) >= 0.01)
         {
@@ -2161,6 +2261,55 @@ public partial class MainWindow
         if (string.Equals(_atlasProgressStatus, status, StringComparison.Ordinal)) return;
         _atlasProgressStatus = status;
         OnPropertyChanged(nameof(AtlasProgressStatus));
+    }
+
+    private void BeginAtlasCodebaseMapProgress()
+    {
+        _atlasCodebaseMapWatch.Restart();
+        _atlasProgressEtaUpdatedUtc = DateTime.MinValue;
+        SetAtlasProgressEtaText("Estimating...");
+    }
+
+    private void EndAtlasCodebaseMapProgress()
+    {
+        _atlasCodebaseMapWatch.Reset();
+        SetAtlasProgressEtaText(string.Empty);
+    }
+
+    private void SetAtlasCodebaseMapProgress(double value, string? status = null)
+    {
+        SetAtlasProgress(value, status, force: true);
+        if (!_atlasCodebaseMapInProgress) return;
+
+        var now = DateTime.UtcNow;
+        if (value < 100 && now - _atlasProgressEtaUpdatedUtc < TimeSpan.FromMilliseconds(250)) return;
+        _atlasProgressEtaUpdatedUtc = now;
+        SetAtlasProgressEtaText(FormatAtlasEta(value, _atlasCodebaseMapWatch.Elapsed));
+    }
+
+    private void SetAtlasProgressEtaText(string text)
+    {
+        if (string.Equals(_atlasProgressEtaText, text, StringComparison.Ordinal)) return;
+        _atlasProgressEtaText = text;
+        OnPropertyChanged(nameof(AtlasProgressEtaText));
+    }
+
+    internal static string FormatAtlasEta(double progress, TimeSpan elapsed)
+    {
+        if (progress <= 0.5 || elapsed.TotalSeconds < 0.5) return "Estimating...";
+        if (progress >= 100) return "ETA 0s";
+        var remaining = elapsed.TotalSeconds * (100.0 - progress) / progress;
+        if (remaining <= 1) return "ETA <1s";
+        if (remaining < 60) return $"ETA {Math.Ceiling(remaining):0}s";
+        if (remaining < 3600)
+        {
+            var minutes = (int)(remaining / 60);
+            var seconds = (int)(remaining % 60);
+            return seconds == 0 ? $"ETA {minutes}m" : $"ETA {minutes}m {seconds}s";
+        }
+        var hours = (int)(remaining / 3600);
+        var remainingMinutes = (int)((remaining % 3600) / 60);
+        return remainingMinutes == 0 ? $"ETA {hours}h" : $"ETA {hours}h {remainingMinutes}m";
     }
 
     private void EndAtlasProgress()

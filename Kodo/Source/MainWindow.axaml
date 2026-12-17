@@ -1511,12 +1511,19 @@
                                                        Foreground="{Binding MutedTextBrush}"
                                                        TextWrapping="Wrap"
                                                        Text="{Binding AtlasIndexProgressText}" />
-                                            <TextBlock Grid.Column="1"
-                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{Binding PrimaryTextBrush}"
-                                                       VerticalAlignment="Top"
-                                                       Text="{Binding AtlasProgressPercentText}" />
+                                            <StackPanel Grid.Column="1"
+                                                        Orientation="Horizontal"
+                                                        Spacing="6"
+                                                        VerticalAlignment="Top">
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{Binding PrimaryTextBrush}"
+                                                           Text="{Binding AtlasProgressPercentText}" />
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           IsVisible="{Binding IsAtlasCodebaseMapInProgress}"
+                                                           Text="{Binding AtlasProgressEtaText}" />
+                                            </StackPanel>
                                         </Grid>
                                     </StackPanel>
                                     <Button Classes="chrome"
@@ -1591,12 +1598,19 @@
                                                          Value="{Binding AtlasProgress}"
                                                          Foreground="{Binding AccentBrush}"
                                                          Background="{Binding ButtonBrush}" />
-                                            <TextBlock Grid.Column="1"
-                                                       FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{Binding PrimaryTextBrush}"
-                                                       VerticalAlignment="Center"
-                                                       Text="{Binding AtlasProgressPercentText}" />
+                                            <StackPanel Grid.Column="1"
+                                                        Orientation="Horizontal"
+                                                        Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{Binding PrimaryTextBrush}"
+                                                           Text="{Binding AtlasProgressPercentText}" />
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           IsVisible="{Binding IsAtlasCodebaseMapInProgress}"
+                                                           Text="{Binding AtlasProgressEtaText}" />
+                                            </StackPanel>
                                         </Grid>
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
@@ -1678,7 +1692,7 @@
                                                         Content="Map Codebase"
                                                         HorizontalAlignment="Stretch"
                                                         Margin="0,2,0,0"
-                                                        ToolTip.Tip="Map symbol links for every file in this project. Click again to stop mapping."
+                                                        ToolTip.Tip="Map references, calls, dependencies and used-by links for every file in this project. Click again to stop mapping."
                                                         Click="AtlasMapCodebaseButton_OnClick" />
                                             </StackPanel>
                                         </Border>
@@ -1808,7 +1822,7 @@
                                                     IsVisible="{Binding HasAtlasRelationships}"
                                                     HorizontalAlignment="Stretch"
                                                     Margin="0,2,0,0"
-                                                    ToolTip.Tip="Remove the explored relationship nodes and show the project map again"
+                                                    ToolTip.Tip="Reset the view to the project map. Relationship links stay on the map."
                                                     Click="AtlasReturnToMapButton_OnClick" />
 
                                             <TextBlock IsVisible="{Binding IsAtlasRelationshipBusy}"
