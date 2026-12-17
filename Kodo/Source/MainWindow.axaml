@@ -11060,28 +11060,6 @@ ToolTip.Tip="{Binding Path}">
                                                        LineHeight="20"
                                                        Text="{Binding GetStartedSubtitleText}" />
 
-                                            <Button Classes="chrome"
-                                                    HorizontalAlignment="Stretch"
-                                                    HorizontalContentAlignment="Left"
-                                                    Padding="12,9"
-                                                    Click="HomeQuickSearchButton_OnClick"
-                                                    AutomationProperties.Name="{Binding HomeQuickSearchPlaceholderText}"
-                                                    ToolTip.Tip="{Binding HomeQuickSearchPlaceholderText}">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <Viewbox Width="13" Height="13">
-                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding AccentBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                                                  Opacity="{x:Static kodo:KodoDesignTokens.SubduedSecondaryOpacity}"
-                                                                  Source="{x:Static kodo:KodoIcons.Magnifier}" />
-                                                        </Canvas>
-                                                    </Viewbox>
-                                                    <TextBlock Text="{Binding HomeQuickSearchPlaceholderText}"
-                                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                               Foreground="{Binding PrimaryTextBrush}"
-                                                               Opacity="{x:Static kodo:KodoDesignTokens.SelectedOpacity}" />
-                                                </StackPanel>
-                                            </Button>
-
                                             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
 
                                                 <Button Grid.Column="0"
