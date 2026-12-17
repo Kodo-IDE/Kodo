@@ -50,7 +50,6 @@ internal sealed class AtlasGraphView : Control
     }
     private const double CodebaseMapSpreadX = 1.3;
     private const double CodebaseMapSpreadY = 1.4;
-    private const double CodebaseMapMinimumScale = 0.2;
     private const double PanVisibleMargin = 80;
     private const int MaximumCodebaseMapEdges = 2000;
     private const int CodebaseMapWeightLevels = 3;
@@ -68,6 +67,7 @@ internal sealed class AtlasGraphView : Control
     private readonly HashSet<string> _filterVisible = new(StringComparer.Ordinal);
     private readonly HashSet<string> _connected = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (List<Point> Path, AtlasRelationship Relationship)> _edgeGeometry = new(StringComparer.Ordinal);
+    private readonly List<AtlasRelationship> _layoutRelationships = new();
     private readonly List<AtlasMapLink> _codebaseMap = new();
     private readonly List<(List<Point> Path, Rect Bounds, string Tooltip)> _codebaseMapHitPaths = new();
     private readonly Dictionary<string, Point> _manualPositions = new(StringComparer.Ordinal);
@@ -189,6 +189,7 @@ internal sealed class AtlasGraphView : Control
     {
         if (_relationshipFilter.Equals(filter)) return;
         _relationshipFilter = filter;
+        RefreshLayoutRelationships();
         RefreshConnected();
         InvalidateVisual();
     }
@@ -373,6 +374,7 @@ internal sealed class AtlasGraphView : Control
             _entries = [];
             _expandable.Clear();
             _childCounts.Clear();
+            _layoutRelationships.Clear();
             InvalidateVisual();
             return;
         }
@@ -386,9 +388,24 @@ internal sealed class AtlasGraphView : Control
         _codebaseMapGeometryDirty = true;
         CacheChildCounts();
         RebuildExpandable();
+        RefreshLayoutRelationships();
         RefreshConnected();
         ClampPan();
         InvalidateVisual();
+    }
+
+    private void RefreshLayoutRelationships()
+    {
+        _layoutRelationships.Clear();
+        if (_graph is null || _layout.Entries.Count == 0) return;
+
+        foreach (var relationship in _graph.Relationships)
+        {
+            if (!_relationshipFilter.IsVisible(relationship.Kind)) continue;
+            if (!_layout.ById.ContainsKey(relationship.SourceId)) continue;
+            if (!_layout.ById.ContainsKey(relationship.TargetId)) continue;
+            _layoutRelationships.Add(relationship);
+        }
     }
 
     public AtlasNode? NodeAt(Point point) => HitTest(point).Node;
@@ -731,12 +748,12 @@ internal sealed class AtlasGraphView : Control
         }
     }
 
-    public void SetCodebaseMap(IReadOnlyList<AtlasMapLink> edges)
+    public void SetCodebaseMap(IReadOnlyList<AtlasMapLink> edges, bool refreshLayout = true)
     {
         _codebaseMap.Clear();
         _codebaseMap.AddRange(edges);
         _codebaseMapGeometryDirty = true;
-        RefreshLayout();
+        if (refreshLayout) RefreshLayout();
     }
 
     public void ClearCodebaseMap()
@@ -765,7 +782,6 @@ internal sealed class AtlasGraphView : Control
     private void DrawCodebaseMap(DrawingContext context)
     {
         if (_codebaseMap.Count == 0 || _graph is null || _layout.Entries.Count == 0) return;
-        if (_scale < CodebaseMapMinimumScale) return;
 
         EnsureCodebaseMapGeometry();
 
@@ -879,9 +895,8 @@ internal sealed class AtlasGraphView : Control
         if (_graph is null || _layout.Entries.Count == 0) return;
         if (_relationshipFilter.HiddenCount == 4) return;
 
-        foreach (var relationship in _graph.Relationships)
+        foreach (var relationship in _layoutRelationships)
         {
-            if (!_relationshipFilter.IsVisible(relationship.Kind)) continue;
             if (!_layout.ById.TryGetValue(relationship.SourceId, out var sourceEntry)) continue;
             if (!_layout.ById.TryGetValue(relationship.TargetId, out var targetEntry)) continue;
             if (!_graph.TryGetNode(relationship.SourceId, out var sourceNode)) continue;
@@ -1487,7 +1502,6 @@ internal sealed class AtlasGraphView : Control
     {
         tooltip = null;
         if (_codebaseMap.Count == 0 || _graph is null || _layout.Entries.Count == 0) return false;
-        if (_scale < CodebaseMapMinimumScale) return false;
 
         EnsureCodebaseMapGeometry();
         if (_codebaseMapHitPaths.Count == 0) return false;

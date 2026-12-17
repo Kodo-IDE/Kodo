@@ -163,6 +163,8 @@ internal static class AtlasRelationshipLimits
 
     public const int MaximumDependencySymbols = 16;
 
+    public const int MaximumCodebaseMapIdentifiersPerFile = 32;
+
     public const int MaximumIdentifiersPerFile = 48;
 }
 
@@ -248,6 +250,7 @@ internal sealed class AtlasRelationshipPlan
 {
     private readonly List<AtlasNode> _nodes = [];
     private readonly List<AtlasRelationship> _relationships = [];
+    private readonly Dictionary<string, int> _relationshipIndexes = new(StringComparer.Ordinal);
     private readonly HashSet<string> _expand = new(StringComparer.Ordinal);
     private readonly HashSet<string> _created = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AtlasNode> _pending = new(StringComparer.Ordinal);
@@ -261,6 +264,9 @@ internal sealed class AtlasRelationshipPlan
     public IReadOnlyCollection<string> CreatedNodeIds => _created;
 
     public int CreatedNodeCount => _created.Count;
+
+    public bool Contains(string sourceId, string targetId, AtlasRelationKind kind) =>
+        _relationshipIndexes.ContainsKey(AtlasRelationship.RelationshipKey(sourceId, targetId, kind));
 
     public AtlasNode? ResolveSymbol(
         AtlasGraph graph,
@@ -375,13 +381,13 @@ internal sealed class AtlasRelationshipPlan
         if (string.Equals(relationship.SourceId, relationship.TargetId, StringComparison.Ordinal)) return;
 
         var key = relationship.Key;
-        for (var index = 0; index < _relationships.Count; index++)
+        if (_relationshipIndexes.TryGetValue(key, out var index))
         {
-            if (!string.Equals(_relationships[index].Key, key, StringComparison.Ordinal)) continue;
             _relationships[index] = _relationships[index].Merge(relationship);
             return;
         }
 
+        _relationshipIndexes[key] = _relationships.Count;
         _relationships.Add(relationship);
     }
 
@@ -394,7 +400,7 @@ internal sealed class AtlasRelationshipPlan
 
         var added = 0;
         foreach (var relationship in _relationships)
-            if (graph.AddRelationship(relationship.ToEdge(), relationship))
+            if (graph.SetRelationship(relationship.ToEdge(), relationship))
                 added++;
 
         return added;

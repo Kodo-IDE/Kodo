@@ -195,6 +195,19 @@ internal sealed class AtlasGraph
         return _relationships.Add(edge);
     }
 
+    public bool SetRelationship(AtlasEdge edge, AtlasRelationship? data)
+    {
+        if (edge.Kind == AtlasEdgeKind.Contains) return false;
+        if (string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal)) return false;
+        if (!_nodes.ContainsKey(edge.SourceId) || !_nodes.ContainsKey(edge.TargetId)) return false;
+        if (!AtlasRelationKinds.IsSemantic(edge.Kind)) return false;
+
+        var relationship = data ?? new AtlasRelationship(edge.SourceId, edge.TargetId, AtlasRelationKinds.FromEdgeKind(edge.Kind), edge.Provenance);
+        var isNew = !_relationshipData.ContainsKey(relationship.Key);
+        _relationshipData[relationship.Key] = relationship;
+        return isNew && _relationships.Add(edge);
+    }
+
     public IReadOnlyList<AtlasRelationship> GetRelationships(string? id)
     {
         if (string.IsNullOrEmpty(id)) return [];
