@@ -2073,6 +2073,37 @@
                                                IsVisible="{Binding IsAtlasLegendVisible}"
                                                FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
                                                Foreground="{Binding MutedTextBrush}"
+                                               Text="CONTAINMENT" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Path Width="18" Height="8"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              Data="M 0,4 L 18,4"
+                                              Stretch="None"
+                                              Stroke="{Binding SurfaceBorderBrush}"
+                                              StrokeThickness="1"
+                                              Opacity="0.55" />
+                                        <TextBlock Classes="sidepanelheading" Text="Contains" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
+                                        <Path Width="18" Height="8"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              Data="M 0,4 L 18,4"
+                                              Stretch="None"
+                                              Stroke="{Binding AtlasSymbolBrush}"
+                                              StrokeThickness="1"
+                                              StrokeDashArray="3,3"
+                                              Opacity="0.55" />
+                                        <TextBlock Classes="sidepanelheading" Text="Contains symbol" />
+                                    </StackPanel>
+
+                                    <TextBlock Margin="0,4,0,0"
+                                               IsVisible="{Binding IsAtlasLegendVisible}"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
                                                Text="MAP LINKS" />
 
                                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
@@ -2107,17 +2138,40 @@
                                                Text="FOCUS LINKS" />
 
                                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
-                                        <Border Width="18" Height="2" Background="{Binding AtlasFunctionLinkBrush}" VerticalAlignment="Center" />
+                                        <Path Width="18" Height="8"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              Data="M 0,4 L 18,4"
+                                              Stretch="None"
+                                              Stroke="{Binding AtlasFunctionLinkBrush}"
+                                              StrokeThickness="1.4"
+                                              Opacity="0.9" />
                                         <TextBlock Classes="sidepanelheading" Text="Calls" />
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
-                                        <Border Width="18" Height="2" Background="{Binding AtlasDataLinkBrush}" VerticalAlignment="Center" />
+                                        <Path Width="18" Height="8"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              Data="M 0,4 L 18,4"
+                                              Stretch="None"
+                                              Stroke="{Binding AtlasDataLinkBrush}"
+                                              StrokeThickness="1"
+                                              StrokeDashArray="4,3"
+                                              Opacity="0.85" />
                                         <TextBlock Classes="sidepanelheading" Text="References" />
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAtlasLegendVisible}">
-                                        <Border Width="18" Height="2" Background="{Binding AtlasModuleLinkBrush}" VerticalAlignment="Center" />
+                                        <Path Width="18" Height="8"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              Data="M 0,4 L 18,4"
+                                              Stretch="None"
+                                              Stroke="{Binding AtlasModuleLinkBrush}"
+                                              StrokeThickness="1.2"
+                                              StrokeDashArray="7,4"
+                                              Opacity="0.85" />
                                         <TextBlock Classes="sidepanelheading" Text="File dependency" />
                                     </StackPanel>
 
