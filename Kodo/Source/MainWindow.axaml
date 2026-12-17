@@ -1618,20 +1618,20 @@
                                                    Text="{Binding AtlasProgressStatus}" />
                                     </StackPanel>
 
-                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                                        <Border Classes="extstatchip">
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                        <Border Classes="extstatchip" MinWidth="0">
                                             <StackPanel Spacing="2">
                                                 <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewFiles}" />
                                                 <TextBlock Classes="extstatlabel" Text="Files" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Grid.Column="1" Classes="extstatchip">
+                                        <Border Grid.Column="1" Classes="extstatchip" MinWidth="0">
                                             <StackPanel Spacing="2">
                                                 <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewFolders}" />
                                                 <TextBlock Classes="extstatlabel" Text="Folders" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Grid.Column="2" Classes="extstatchip">
+                                        <Border Grid.Column="2" Classes="extstatchip" MinWidth="0">
                                             <StackPanel Spacing="2">
                                                 <TextBlock Classes="extstatvalue" Text="{Binding AtlasOverviewSymbols}" />
                                                 <TextBlock Classes="extstatlabel" Text="Symbols" />
