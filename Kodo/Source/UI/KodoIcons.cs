@@ -37,7 +37,7 @@ internal static class KodoIcons
     public static string Plus { get; } = Load("plus");
     public static string ExclamationTriangle { get; } = Load("exclamation-triangle");
     public static string NewsFile { get; } = Load("news-file");
-    public static string Sparkle { get; } = Load("sparkle");
+    public static string Insight { get; } = Load("insight");
     public static string Pin { get; } = Load("pin");
     public static string Discord { get; } = Load("discord");
     public static string InstagramCircle { get; } = Load("instagram-circle");
