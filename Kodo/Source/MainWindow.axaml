@@ -7558,11 +7558,20 @@
                                                 <TextBlock Classes="settingsgroupheader"
                                                            TextWrapping="Wrap"
                                                            Text="CURRENT STREAK" />
-                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{Binding PrimaryTextBrush}"
-                                                           TextWrapping="Wrap"
-                                                           Text="{Binding InsightCurrentStreakText}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{Binding PrimaryTextBrush}"
+                                                               VerticalAlignment="Center"
+                                                               TextWrapping="Wrap"
+                                                               Text="{Binding InsightCurrentStreakText}" />
+                                                    <kodo:StreakFlame Width="18"
+                                                                      Height="24"
+                                                                      VerticalAlignment="Center"
+                                                                      AccentBrush="{Binding AccentBrush}"
+                                                                      MutedBrush="{Binding MutedTextBrush}"
+                                                                      IsActive="{Binding HasInsightCurrentStreak}" />
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
                                         <Border Grid.Column="1"

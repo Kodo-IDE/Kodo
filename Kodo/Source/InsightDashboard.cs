@@ -139,6 +139,8 @@ public partial class MainWindow
 
     public string InsightCurrentStreakText => FormatInsightStreakDays(_insightActivitySnapshot?.CurrentStreak ?? 0);
 
+    public bool HasInsightCurrentStreak => (_insightActivitySnapshot?.CurrentStreak ?? 0) > 0;
+
     public string InsightLongestStreakText => FormatInsightStreakDays(_insightActivitySnapshot?.LongestStreak ?? 0);
 
     public string InsightActiveDaysText =>
@@ -561,6 +563,7 @@ public partial class MainWindow
             nameof(InsightQueryCountText),
             nameof(InsightTodayLearningStatusText),
             nameof(InsightCurrentStreakText),
+            nameof(HasInsightCurrentStreak),
             nameof(InsightLongestStreakText),
             nameof(InsightActiveDaysText),
             nameof(InsightTodayActivityText),
@@ -1146,5 +1149,149 @@ public partial class MainWindow
                 button.Classes.Remove("active");
             }
         }
+    }
+}
+
+public sealed class StreakFlame : Control
+{
+    public static readonly StyledProperty<IBrush?> AccentBrushProperty =
+        AvaloniaProperty.Register<StreakFlame, IBrush?>(nameof(AccentBrush));
+
+    public static readonly StyledProperty<IBrush?> MutedBrushProperty =
+        AvaloniaProperty.Register<StreakFlame, IBrush?>(nameof(MutedBrush));
+
+    public static readonly StyledProperty<bool> IsActiveProperty =
+        AvaloniaProperty.Register<StreakFlame, bool>(nameof(IsActive), true);
+
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private double _phase;
+    private bool _attached;
+
+    public StreakFlame()
+    {
+        IsHitTestVisible = false;
+        _timer.Tick += (_, _) =>
+        {
+            if (AnimationKit.ReduceMotion)
+            {
+                _timer.Stop();
+                InvalidateVisual();
+                return;
+            }
+            _phase += 0.11;
+            if (_phase > Math.PI * 2) _phase -= Math.PI * 2;
+            InvalidateVisual();
+        };
+        AttachedToVisualTree += (_, _) =>
+        {
+            _attached = true;
+            UpdateAnimation();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _attached = false;
+            _timer.Stop();
+        };
+    }
+
+    public IBrush? AccentBrush
+    {
+        get => GetValue(AccentBrushProperty);
+        set => SetValue(AccentBrushProperty, value);
+    }
+
+    public IBrush? MutedBrush
+    {
+        get => GetValue(MutedBrushProperty);
+        set => SetValue(MutedBrushProperty, value);
+    }
+
+    public bool IsActive
+    {
+        get => GetValue(IsActiveProperty);
+        set => SetValue(IsActiveProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == AccentBrushProperty
+            || change.Property == MutedBrushProperty
+            || change.Property == IsActiveProperty)
+        {
+            InvalidateVisual();
+            return;
+        }
+        if (change.Property != IsVisibleProperty) return;
+        UpdateAnimation();
+        InvalidateVisual();
+    }
+
+    private void UpdateAnimation()
+    {
+        if (_attached && IsVisible && !AnimationKit.ReduceMotion)
+        {
+            if (!_timer.IsEnabled) _timer.Start();
+            return;
+        }
+        _timer.Stop();
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        var width = Bounds.Width;
+        var height = Bounds.Height;
+        if (width <= 0 || height <= 0) return;
+        var accent = (AccentBrush as ISolidColorBrush)?.Color ?? KodoDesignTokens.AccentColor;
+        var color = IsActive
+            ? accent
+            : (MutedBrush as ISolidColorBrush)?.Color ?? Color.Parse("#8C8C8C");
+        var phase = AnimationKit.ReduceMotion ? 0.4 : _phase;
+        var bounds = new Rect(0, 0, width, height);
+        context.DrawGeometry(new SolidColorBrush(color), null, BuildFlameGeometry(bounds, 1, phase, 1));
+        context.DrawGeometry(new SolidColorBrush(Mix(color, Colors.White, 0.45)), null, BuildFlameGeometry(bounds, 0.68, phase + 1.1, 1.4));
+        context.DrawGeometry(new SolidColorBrush(Mix(color, Colors.White, 0.82)), null, BuildFlameGeometry(bounds, 0.4, phase + 2.3, 1.8));
+    }
+
+    private static StreamGeometry BuildFlameGeometry(Rect bounds, double scale, double phase, double sway)
+    {
+        var wobble = Math.Sin(phase) * sway;
+        var tipX = 0.5 + 0.06 * wobble;
+        var tipY = 0.04 + 0.018 * Math.Sin(phase * 1.7 + 0.5);
+        var rightSide = 0.84 + 0.02 * Math.Sin(phase + 1.2);
+        var leftSide = 0.16 + 0.02 * Math.Sin(phase + 2.1);
+        var shoulderX = 0.37 + 0.025 * Math.Sin(phase * 1.3);
+        var shoulderY = 0.25 + 0.03 * Math.Sin(phase * 1.1 + 0.8);
+
+        Point Map(double x, double y) => new(
+            bounds.X + (0.5 + (x - 0.5) * scale) * bounds.Width,
+            bounds.Y + (0.88 + (y - 0.88) * scale) * bounds.Height);
+
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            var start = Map(tipX, tipY);
+            ctx.BeginFigure(start, true);
+            ctx.CubicBezierTo(
+                Map(0.56 + 0.04 * wobble, 0.18),
+                Map(0.83 + 0.015 * wobble, 0.35),
+                Map(rightSide, 0.63));
+            ctx.CubicBezierTo(Map(0.84, 0.83), Map(0.69, 0.97), Map(0.5, 0.97));
+            ctx.CubicBezierTo(Map(0.31, 0.97), Map(0.16, 0.83), Map(leftSide, 0.63));
+            ctx.CubicBezierTo(Map(0.16, 0.46), Map(0.30, 0.39), Map(shoulderX, shoulderY));
+            ctx.CubicBezierTo(Map(0.40, 0.33), Map(0.46, 0.32), start);
+            ctx.EndFigure(true);
+        }
+        return geometry;
+    }
+
+    private static Color Mix(Color from, Color to, double amount)
+    {
+        amount = Math.Clamp(amount, 0, 1);
+        return Color.FromArgb(
+            (byte)Math.Round(from.A + (to.A - from.A) * amount),
+            (byte)Math.Round(from.R + (to.R - from.R) * amount),
+            (byte)Math.Round(from.G + (to.G - from.G) * amount),
+            (byte)Math.Round(from.B + (to.B - from.B) * amount));
     }
 }
