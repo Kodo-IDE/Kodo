@@ -1697,12 +1697,12 @@
                                                         <ItemsControl ItemsSource="{Binding GroupedThemeExtensions}">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate>
-                                                                    <StackPanel Spacing="6" />
+                                                                    <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10" />
                                                                 </ItemsPanelTemplate>
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="kodoModels:ThemeExtensionGroup" x:CompileBindings="True">
-                                                                    <StackPanel Spacing="6">
+                                                                    <StackPanel Spacing="6" MaxWidth="530">
 
                                                                         <Button Classes="chrome groupheader"
                                                                                 Click="ThemeGroupHeader_OnClick"
@@ -3671,12 +3671,12 @@
                                         <ItemsControl ItemsSource="{Binding GroupedThemeExtensions}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
-                                                    <StackPanel Spacing="6" />
+                                                    <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10" />
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="kodoModels:ThemeExtensionGroup" x:CompileBindings="True">
-                                                    <StackPanel Spacing="6">
+                                                    <StackPanel Spacing="6" MaxWidth="530">
 
                                                         <Button Classes="chrome groupheader"
                                                                 Click="ThemeGroupHeader_OnClick"
