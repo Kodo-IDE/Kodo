@@ -23,6 +23,7 @@ using Kodo.Atlas;
 using Kodo.Editor;
 using Kodo.Insight;
 using Kodo.Models;
+using Kodo.QuickActions;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -1050,6 +1051,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         TerminalHostControl.WorkingDirectoryChanged += TerminalHostControl_OnWorkingDirectoryChanged;
         TerminalHostControl.TextScaleChanged += TerminalHostControl_OnTextScaleChanged;
         TerminalHostControl.SearchRequested += TerminalHostControl_OnSearchRequested;
+        TerminalHostControl.LearningRequested += (_, id) => RecordPassiveAction(id);
         TerminalHostControl.SearchStateChanged += TerminalHostControl_OnSearchStateChanged;
         TerminalHostControl.DetachedSessionExited += TerminalHostControl_OnDetachedSessionExited;
         FileTreeItems.CollectionChanged += FileTreeItems_CollectionChanged;
@@ -3716,7 +3718,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void GitSourceControlActivityButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (_gitSourceControlIntegration is null) return;
-        _gitSourceControlIntegration.ToggleSourcePanelFromHost();
+        _gitSourceControlIntegration.ToggleSourcePanelFromHost(InsightPaletteCommandSources.ActivityBar);
     }
 
     public bool IsDeveloperOptionsVisible
@@ -4244,7 +4246,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool LspCompletionEnabled
     {
         get => _lspCompletionEnabled;
-        set { if (_lspCompletionEnabled == value) return; _lspCompletionEnabled = value; _lspCompletionSettingsRevision++; OnPropertyChanged(); QueueInsightRefresh(); SaveSettings(); }
+        set
+        {
+            if (_lspCompletionEnabled == value) return;
+            _lspCompletionEnabled = value;
+            _lspCompletionSettingsRevision++;
+            OnPropertyChanged();
+            QueueInsightRefresh();
+            SaveSettings();
+        }
     }
     public bool LspHoverEnabled
     {
@@ -4395,17 +4405,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool LspAutoInstall
     {
         get => _lspAutoInstall;
-        set { if (_lspAutoInstall == value) return; _lspAutoInstall = value; OnPropertyChanged(); SaveSettings(); }
+        set
+        {
+            if (_lspAutoInstall == value) return;
+            _lspAutoInstall = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
     }
     public bool LspPreferManaged
     {
         get => _lspPreferManaged;
-        set { if (_lspPreferManaged == value) return; _lspPreferManaged = value; OnPropertyChanged(); SaveSettings(); }
+        set
+        {
+            if (_lspPreferManaged == value) return;
+            _lspPreferManaged = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
     }
     public bool LspPreferSystem
     {
         get => _lspPreferSystem;
-        set { if (_lspPreferSystem == value) return; _lspPreferSystem = value; OnPropertyChanged(); SaveSettings(); }
+        set
+        {
+            if (_lspPreferSystem == value) return;
+            _lspPreferSystem = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
     }
     public string? LspInstallDir
     {
@@ -4604,6 +4632,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             var clamped = Math.Clamp(value, 8, 32);
             if (_editorFontSize == clamped) return;
+            var increased = clamped > _editorFontSize;
             _editorFontSize = clamped;
             OnPropertyChanged();
             ApplyEditorSettings();
@@ -6975,10 +7004,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool IsKeybindEnabled(string id) => !_disabledKeybinds.Contains(id);
 
-    private bool MatchesKeybind(KeyEventArgs e, string id) =>
-        !_disabledKeybinds.Contains(id) &&
-        _keybinds.TryGetValue(id, out var gesture) &&
-        e.Key == gesture.Key && e.KeyModifiers == gesture.KeyModifiers;
+    private bool MatchesKeybind(KeyEventArgs e, string id, bool record = true)
+    {
+        if (_disabledKeybinds.Contains(id) ||
+            !_keybinds.TryGetValue(id, out var gesture) ||
+            e.Key != gesture.Key || e.KeyModifiers != gesture.KeyModifiers)
+            return false;
+        if (record) RecordShortcutAction(id);
+        return true;
+    }
 
     private string SettingsFilePath => SettingsStore.FilePath;
 
@@ -7372,7 +7406,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 if (!string.IsNullOrWhiteSpace(_startupFolderPath) && Directory.Exists(_startupFolderPath))
                 {
-                    await OpenFolderFromPathAsync(_startupFolderPath!, deferFileTreePopulation: true);
+                    await OpenFolderFromPathAsync(_startupFolderPath!, deferFileTreePopulation: true, recordUsage: false);
                     startupRestoreLoading?.Report(0.2);
                 }
 
@@ -7506,9 +7540,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (!string.IsNullOrWhiteSpace(_startupFilePath))
             {
                 if (Directory.Exists(_startupFilePath))
-                    await OpenFolderFromPathAsync(_startupFilePath, deferFileTreePopulation: true);
+                    await OpenFolderFromPathAsync(_startupFilePath, deferFileTreePopulation: true, recordUsage: false);
                 else
-                    await OpenFileFromPathAsync(_startupFilePath);
+                    await OpenFileFromPathAsync(_startupFilePath, recordUsage: false);
             }
 
             if (IsRestoreOpenTabsOnLaunchEnabled)
@@ -7664,8 +7698,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         });
     }
 
-    private void NewFile()
+    private void NewFile(string usageSource = "")
     {
+        RecordPassiveAction("cmd.new-file", source: usageSource);
         NavigateTo(AppPage.Editor);
 
         var tab = CreateUntitledTab();
@@ -7673,7 +7708,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ActivateTab(tab);
     }
 
-    private async Task OpenFolderFromPathAsync(string path, bool deferFileTreePopulation = false)
+    private async Task OpenFolderFromPathAsync(string path, bool deferFileTreePopulation = false, bool recordUsage = true, string usageSource = "")
     {
         using var loading = BeginAppLoading($"Opening {Path.GetFileName(path)}");
         loading.Report(0.05);
@@ -7706,10 +7741,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         RefreshState(fullRefresh: true);
         RefreshRunBuildState();
         loading.Report(1);
+        if (recordUsage) RecordPassiveAction("cmd.open-folder", source: usageSource);
     }
 
     private void CloseFolder()
     {
+        RecordPassiveAction("cmd.close-folder");
         _fileTreeLoadGeneration++;
         DisposeProjectFolderWatcher();
         SmartFileIcons.InvalidateWorkspace(_currentFolderPath);
@@ -7937,6 +7974,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 NotifyQuickAccessMessage("Saved");
 
             _autoSaveFailureNoticeShown = false;
+            if (allowPromptForPath)
+                RecordPassiveAction(forcePromptForPath ? "cmd.save-as" : "cmd.save");
             RecordInsightActivity();
             RefreshState(fullRefresh: true);
             return true;
@@ -8447,6 +8486,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             IsTerminalVisible = true;
         else
             IsTerminalVisible = !IsTerminalVisible;
+        RecordPassiveAction(ensureVisible ? "cmd.focus-terminal" : "cmd.toggle-terminal");
 
         if (IsTerminalVisible && ActiveTerminalSession is not null)
             FocusActiveTerminal();
@@ -8551,11 +8591,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (ActiveTerminalSession is null)
             return;
 
+        RecordPassiveAction("cmd.clear-terminal");
         SendTextToTerminal(ActiveTerminalSession, TerminalShellSupport.GetClearCommandForShell(ActiveTerminalSession.ShellId));
     }
 
     private void RestartActiveTerminal()
     {
+        RecordPassiveAction("cmd.restart-terminal");
         if (ActiveTerminalSession is null)
         {
             CreateTerminalSession();
@@ -8668,7 +8710,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
 
-    private void NavigateTo(AppPage page)
+    private void NavigateTo(AppPage page, bool recordUsage = false, string usageSource = "")
     {
         var newHome = page == AppPage.Home;
         var newSettings = page == AppPage.Settings;
@@ -8687,6 +8729,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _isAtlasPageVisible == newAtlas &&
             _isInsightPageVisible == newInsight)
             return;
+
+        if (recordUsage)
+            RecordPassiveAction(page switch
+            {
+                AppPage.Home => "cmd.go-to-home",
+                AppPage.Editor => "cmd.go-to-editor",
+                AppPage.Extensions => "cmd.open-marketplace",
+                AppPage.Tutorial => "cmd.open-tutorial",
+                AppPage.WhatsNew => "cmd.open-what-s-new",
+                AppPage.Atlas => "cmd.open-atlas",
+                AppPage.Insight => "cmd.open-insight-dashboard",
+                _ => string.Empty,
+            }, source: usageSource);
 
         if (newSettings)
         {
@@ -8757,25 +8812,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void EditorButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        ShowEditorPage();
+        ShowEditorPage(recordUsage: true, usageSource: InsightPaletteCommandSources.ActivityBar);
     }
 
-    public void ShowEditorPage()
+    public void ShowEditorPage(bool recordUsage = false, string usageSource = "")
     {
-        NavigateTo(AppPage.Editor);
+        NavigateTo(AppPage.Editor, recordUsage, usageSource);
         FocusEditor();
     }
 
     private void HomeButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        NavigateTo(AppPage.Home);
+        NavigateTo(AppPage.Home, recordUsage: true, usageSource: InsightPaletteCommandSources.ActivityBar);
     }
 
     private async void OpenFileButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        await OpenFileAsync();
+        await OpenFileAsync(InsightPaletteCommandSources.ActivityBar);
     }
 
     private async void SaveButton_OnClick(object? sender, RoutedEventArgs e) =>
@@ -8907,7 +8962,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (savedCount > 0 || failed > 0)
                 NotifyQuickAccessMessage(SaveAllSummaryMessage(savedCount, failed));
             if (savedCount > 0 && failed == 0 && OpenTabs.All(tab => !tab.IsDirty))
-                NoteQuickAccessCommandUsed("cmd.save-all");
+            {
+                if (_suppressPassiveLearning == 0) NoteQuickAccessCommandUsed("cmd.save-all");
+                RecordPassiveAction("cmd.save-all");
+            }
             if (!ReferenceEquals(_activeEditorPane, originalActivePane))
                 ActivateEditorPane(originalActivePane, focusEditor: false);
 
@@ -8932,7 +8990,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void NewFileButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        NewFile();
+        NewFile(InsightPaletteCommandSources.ActivityBar);
     }
 
     private void ToggleTerminalButton_OnClick(object? sender, RoutedEventArgs e) =>
@@ -8943,11 +9001,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (CreateTerminalSession()) RecordObservedAction("cmd.new-terminal");
     }
 
-    private void ClearTerminalButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void ClearTerminalButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.clear-terminal");
         ClearActiveTerminal();
+    }
 
-    private void RestartTerminalButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void RestartTerminalButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.restart-terminal");
         RestartActiveTerminal();
+    }
 
     private async void StatusBarFilePathButton_OnClick(object? sender, RoutedEventArgs e)
     {
@@ -8966,6 +9030,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void CloseAllTerminalSessionsButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.close-all-terminal-sessions");
         CloseAllTerminalSessions();
         if (TerminalSessions.Count == 0)
             IsTerminalVisible = false;
@@ -9056,6 +9121,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void OpenTerminalFind()
     {
         if (!IsTerminalSupported) return;
+        RecordPassiveAction("cmd.terminal-find");
         IsTerminalFindVisible = true;
         TerminalHostControl.BeginSearch();
         if (!string.IsNullOrEmpty(_terminalFindText))
@@ -9083,6 +9149,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         switch (e.Key)
         {
             case Key.Enter:
+                RecordPassiveAction(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "cmd.terminal-find-previous" : "cmd.terminal-find-next");
                 TerminalHostControl.SearchNext(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
                 e.Handled = true;
                 break;
@@ -9093,11 +9160,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void TerminalFindPreviousButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void TerminalFindPreviousButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.terminal-find-previous");
         TerminalHostControl.SearchNext(backwards: true);
+    }
 
-    private void TerminalFindNextButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void TerminalFindNextButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.terminal-find-next");
         TerminalHostControl.SearchNext();
+    }
 
     private void TerminalFindCloseButton_OnClick(object? sender, RoutedEventArgs e) => CloseTerminalFind();
 
@@ -9134,11 +9207,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private static double NormalizeTerminalZoom(double value) =>
         double.IsFinite(value) ? Math.Clamp(Math.Round(value * 20) / 20, MinTerminalZoom, MaxTerminalZoom) : 1;
 
-    private void ZoomTerminalIn() => SetTerminalZoom(TerminalHostControl.TextScale + 0.1);
+    private void ZoomTerminalIn()
+    {
+        RecordPassiveAction("cmd.terminal-zoom-in");
+        SetTerminalZoom(TerminalHostControl.TextScale + 0.1);
+    }
 
-    private void ZoomTerminalOut() => SetTerminalZoom(TerminalHostControl.TextScale - 0.1);
+    private void ZoomTerminalOut()
+    {
+        RecordPassiveAction("cmd.terminal-zoom-out");
+        SetTerminalZoom(TerminalHostControl.TextScale - 0.1);
+    }
 
-    private void ResetTerminalZoom() => SetTerminalZoom(1);
+    private void ResetTerminalZoom()
+    {
+        RecordPassiveAction("cmd.terminal-zoom-reset");
+        SetTerminalZoom(1);
+    }
 
     private void TerminalHostControl_OnTextScaleChanged(object? sender, EventArgs e)
     {
@@ -9335,6 +9420,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ActiveTerminalSession = session;
             IsTerminalVisible = true;
             FocusActiveTerminal();
+            RecordPassiveAction("cmd.focus-terminal");
         }
     }
 
@@ -9342,6 +9428,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (sender is Button { Tag: TerminalSession session })
         {
+            RecordPassiveAction("cmd.close-terminal-session");
             CloseTerminalSession(session);
             FocusActiveTerminal();
         }
@@ -9417,12 +9504,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         var newName = session.RenameText.Trim();
         if (newName.Length > 0 && !string.Equals(newName, session.Title, StringComparison.Ordinal))
+        {
             session.Title = newName;
+            RecordPassiveAction("cmd.rename-terminal-session");
+        }
     }
 
     private void DuplicateTerminalSessionMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<TerminalSession>(sender) is not { } session) return;
+        RecordPassiveAction("cmd.duplicate-terminal-session");
         var shell = AvailableTerminalShells.FirstOrDefault(s =>
             string.Equals(s.Id, session.ShellId, StringComparison.OrdinalIgnoreCase))
             ?? GetSelectedTerminalShellOrFallback();
@@ -9432,6 +9523,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void RestartTerminalSessionMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<TerminalSession>(sender) is not { } session) return;
+        RecordPassiveAction("cmd.restart-terminal");
         var shell = AvailableTerminalShells.FirstOrDefault(s =>
             string.Equals(s.Id, session.ShellId, StringComparison.OrdinalIgnoreCase))
             ?? GetSelectedTerminalShellOrFallback();
@@ -9448,6 +9540,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void CloseOtherTerminalSessionsMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<TerminalSession>(sender) is not { } pivotSession) return;
+        RecordPassiveAction("cmd.close-other-terminal-sessions");
         var others = TerminalSessions.Where(s => !ReferenceEquals(s, pivotSession)).ToList();
         foreach (var s in others)
             CloseTerminalSession(s);
@@ -9456,7 +9549,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async void OpenFolderButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        await OpenFolderAsync();
+        await OpenFolderAsync(InsightPaletteCommandSources.ActivityBar);
     }
 
     private void CloseFolderButton_OnClick(object? sender, RoutedEventArgs e) =>
@@ -9471,18 +9564,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void AtlasButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        RecordPassiveAction("activity:atlas");
-        NavigateTo(AppPage.Atlas);
+        NavigateTo(AppPage.Atlas, recordUsage: true, usageSource: InsightPaletteCommandSources.ActivityBar);
     }
 
     private void InsightButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        NavigateTo(AppPage.Insight);
+        NavigateTo(AppPage.Insight, recordUsage: true, usageSource: InsightPaletteCommandSources.ActivityBar);
     }
 
     private void OpenInsightDashboardButton_OnClick(object? sender, RoutedEventArgs e) =>
-        NavigateTo(AppPage.Insight);
+        NavigateTo(AppPage.Insight, recordUsage: true);
 
     private void OpenInsightSettingsButton_OnClick(object? sender, RoutedEventArgs e)
     {
@@ -9515,12 +9607,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         _tutorialOpenedFromSettings = true;
         TutorialStepIndex = 0;
-        NavigateTo(AppPage.Tutorial);
+        NavigateTo(AppPage.Tutorial, recordUsage: true);
     }
 
     private void OpenWhatsNewButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        NavigateTo(AppPage.WhatsNew);
+        NavigateTo(AppPage.WhatsNew, recordUsage: true);
         IsWhatsNewExpanded = true;
         _ = RefreshLatestReleaseAsync(forceNetwork: false);
     }
@@ -12349,13 +12441,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ShowCommandPalette();
             return;
         }
-        else if (MatchesKeybind(e, "FindInProject"))
+        else if (MatchesKeybind(e, "FindInProject", record: false))
         {
             e.Handled = true;
             OpenSearchPanel(SearchMode.ProjectSearch);
             return;
         }
-        else if (MatchesKeybind(e, "FindInFile"))
+        else if (MatchesKeybind(e, "FindInFile", record: false))
         {
             if (CanShowFindInFile) NoteQuickAccessShortcutUsed("FindInFile");
             e.Handled = true;

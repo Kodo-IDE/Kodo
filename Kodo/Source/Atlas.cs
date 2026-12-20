@@ -1790,14 +1790,27 @@ public partial class MainWindow
                 "Cancel"))
             return;
 
+        RecordPassiveAction("cmd.atlas-rebuild");
         UpdateAtlasProject(force: true);
     }
 
-    private void AtlasFitButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.FitToView();
+    private void AtlasFitButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-fit-map");
+        _atlasView?.FitToView();
+    }
 
-    private void AtlasZoomInButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.ZoomIn();
+    private void AtlasZoomInButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-zoom-in");
+        _atlasView?.ZoomIn();
+    }
 
-    private void AtlasZoomOutButton_OnClick(object? sender, RoutedEventArgs e) => _atlasView?.ZoomOut();
+    private void AtlasZoomOutButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-zoom-out");
+        _atlasView?.ZoomOut();
+    }
 
     private void AtlasView_OnPointerPressedForContextMenu(object? sender, PointerPressedEventArgs e)
     {
@@ -1934,13 +1947,20 @@ public partial class MainWindow
             return;
         }
 
+        RecordPassiveAction("cmd.atlas-reveal-active-folder");
         await OpenPathInSystemExplorer(_atlasProjectRoot, selectItem: false);
     }
 
-    private async void AtlasProjectCopyPathMenuItem_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void AtlasProjectCopyPathMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-copy-selected-path");
         await CopyAtlasTextAsync(_atlasProjectRoot, "Copied the project path.");
+    }
 
-    private void AtlasSettingsMenuItem_OnClick(object? sender, RoutedEventArgs e) => OpenAtlasSettings();
+    private void AtlasSettingsMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        OpenAtlasSettings();
+    }
 
     private string? AtlasSymbolFilePath(AtlasSidebarSymbol row)
     {
@@ -1954,6 +1974,7 @@ public partial class MainWindow
         if (TryGetTaggedData<AtlasSidebarSymbol>(sender) is not { } row) return;
         if (_atlasGraph is null || !_atlasGraph.TryGetNode(row.NodeId, out var node)) return;
 
+        RecordPassiveAction("cmd.open-file");
         NavigateToAtlasSymbol(node);
     }
 
@@ -1966,6 +1987,7 @@ public partial class MainWindow
             return;
         }
 
+        RecordPassiveAction("cmd.atlas-reveal-active-file");
         await RevealInAtlasAsync(path);
     }
 
@@ -1973,6 +1995,7 @@ public partial class MainWindow
     {
         if (TryGetTaggedData<AtlasSidebarSymbol>(sender) is not { } row) return;
 
+        RecordPassiveAction("cmd.atlas-copy-selected-path");
         await CopyAtlasTextAsync(row.Name, $"Copied the name of {row.Name}.");
     }
 
@@ -1985,11 +2008,16 @@ public partial class MainWindow
             return;
         }
 
+        RecordPassiveAction("cmd.atlas-copy-selected-path");
         await CopyAtlasTextAsync(path, $"Copied the path of {row.Name}.");
     }
 
 
-    private void AtlasCollapseAllButton_OnClick(object? sender, RoutedEventArgs e) => CollapseAtlasMap();
+    private void AtlasCollapseAllButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-collapse");
+        CollapseAtlasMap();
+    }
 
     private void CollapseAtlasMap()
     {
@@ -2028,6 +2056,7 @@ public partial class MainWindow
     private void ApplyAtlasFilter(string? text)
     {
         if (_atlasView is null) return;
+        if (!string.IsNullOrWhiteSpace(text)) RecordPassiveAction("cmd.atlas-focus-filter");
 
         var matches = _atlasView.ApplyFilter(text);
         if (string.IsNullOrWhiteSpace(text))
@@ -2049,6 +2078,7 @@ public partial class MainWindow
             return;
         }
 
+        RecordPassiveAction("cmd.atlas-reveal-active-file");
         await RevealInAtlasAsync(tab.Path);
     }
 
@@ -2579,6 +2609,7 @@ public partial class MainWindow
     private void AtlasOpenSelectionButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (_atlasSelectedNode is null) return;
+        RecordPassiveAction("cmd.open-file");
         AtlasView_OnNodeActivated(_atlasSelectedNode);
     }
 
@@ -2597,6 +2628,7 @@ public partial class MainWindow
             return;
         }
 
+        RecordPassiveAction("cmd.atlas-copy-selected-path");
         try
         {
             await clipboard.SetTextAsync(path);
@@ -2617,6 +2649,7 @@ public partial class MainWindow
             return;
         }
 
+        RecordPassiveAction("cmd.atlas-focus-selected");
         _atlasView?.FocusOn(node.Id);
         SetAtlasStatus($"Focused the map on {node.Label}.");
     }

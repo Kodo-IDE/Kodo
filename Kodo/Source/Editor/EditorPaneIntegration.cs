@@ -752,6 +752,7 @@ public partial class MainWindow
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab || sender is not Control control)
             return;
+        RecordPassiveAction("cmd.close-active-tab");
         var pane = IsSplitScreenVisible &&
             control.GetVisualAncestors().OfType<Control>().Any(ancestor => ReferenceEquals(ancestor, SecondaryEditorPane))
             ? _secondaryEditorPane
@@ -763,6 +764,7 @@ public partial class MainWindow
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab)
             return;
+        RecordPassiveAction("cmd.close-active-tab");
 
         var pane = _editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab)
             ? _editorPane
@@ -793,6 +795,7 @@ public partial class MainWindow
     private async void CloseOtherPaneTabsMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { Tag: EditorTab pivotTab }) return;
+        RecordPassiveAction("cmd.close-other-tabs");
         var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
         foreach (var tab in pane.Tabs.Where(tab => !ReferenceEquals(tab, pivotTab)).ToArray())
         {
@@ -804,6 +807,7 @@ public partial class MainWindow
     private async void ClosePaneTabsToRightMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { Tag: EditorTab pivotTab }) return;
+        RecordPassiveAction("cmd.close-tabs-to-the-right");
         var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
         var pivotIndex = pane.Tabs.IndexOf(pivotTab);
         if (pivotIndex < 0) return;
@@ -816,6 +820,7 @@ public partial class MainWindow
 
     private async void CloseAllPaneTabsMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.close-all-tabs");
         var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
         foreach (var tab in pane.Tabs.Where(candidate => !candidate.IsPinned).ToArray())
         {
@@ -1410,13 +1415,18 @@ public partial class MainWindow
 
     private void ToggleSplitEditorButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-split-editor");
         if (IsSplitScreenVisible)
             CloseSplitEditor();
         else
             ShowSplitEditor();
     }
 
-    private void CloseSplitEditorButton_OnClick(object? sender, RoutedEventArgs e) => CloseSplitEditor();
+    private void CloseSplitEditorButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.toggle-split-editor");
+        CloseSplitEditor();
+    }
 
     private void CollapseEmptyEditorPanes()
     {
@@ -1441,6 +1451,7 @@ public partial class MainWindow
 
     private void FocusOtherEditorPaneButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.focus-other-editor-pane");
         var otherPane = ReferenceEquals(_activeEditorPane, _editorPane)
             ? _secondaryEditorPane
             : _editorPane;
@@ -1469,12 +1480,16 @@ public partial class MainWindow
     private void OpenEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.open-active-file-to-the-side");
             OpenEditorTabToSide(tab, moveFromSourcePane: true);
+        }
     }
 
     private void DuplicateEditorTabInOtherPaneMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab) return;
+        RecordPassiveAction("cmd.open-active-file-to-the-side");
         var sourcePane = _editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab)
             ? _editorPane
             : _secondaryEditorPane.Tabs.Contains(tab) && !_editorPane.Tabs.Contains(tab)
@@ -1489,19 +1504,26 @@ public partial class MainWindow
     private void OpenPrimaryEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.open-active-file-to-the-side");
             OpenEditorTabToSide(tab, _editorPane, moveFromSourcePane: true);
+        }
     }
 
     private void OpenSecondaryEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.open-active-file-to-the-side");
             OpenEditorTabToSide(tab, _secondaryEditorPane, moveFromSourcePane: true);
+        }
     }
 
     private void OpenPrimaryPaneTab_OnClick(object? sender, RoutedEventArgs e)
     {
         if (_tabDragSuppressClick) return;
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab) return;
+        RecordPassiveAction("cmd.focus-first-editor-group");
         ActivateEditorPane(_editorPane, focusEditor: false);
         ActivateTab(tab, focusEditor: true);
     }

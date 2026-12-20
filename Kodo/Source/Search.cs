@@ -183,17 +183,27 @@ public partial class MainWindow
     private void OpenSearchMenu_OnClick(object? sender, RoutedEventArgs e) =>
         OpenSearchPanel(SearchMode.FindInFile);
 
-    private void SearchModeFindInFileButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void SearchModeFindInFileButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-in-file");
         OpenSearchPanel(SearchMode.FindInFile);
+    }
 
-    private void SearchModeFileByNameButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void SearchModeFileByNameButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.search-file-by-name");
         OpenSearchPanel(SearchMode.FileByName);
+    }
 
-    private void SearchModeProjectButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void SearchModeProjectButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-in-project");
         OpenSearchPanel(SearchMode.ProjectSearch);
+    }
 
     private void SearchMatchCaseButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-match-case");
         IsSearchMatchCaseEnabled = !IsSearchMatchCaseEnabled;
         if (IsFindInFileSearchMode)
         {
@@ -206,6 +216,7 @@ public partial class MainWindow
 
     private void SearchWholeWordButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-whole-word");
         IsSearchWholeWordEnabled = !IsSearchWholeWordEnabled;
         if (IsFindInFileSearchMode)
         {
@@ -218,6 +229,7 @@ public partial class MainWindow
 
     private void SearchRegexButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-regular-expression-search");
         IsSearchRegexEnabled = !IsSearchRegexEnabled;
         if (IsFindInFileSearchMode)
         {
@@ -230,6 +242,7 @@ public partial class MainWindow
 
     private void SearchFilterButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-search-filters");
         IsFilterRowVisible = !IsFilterRowVisible;
         OnPropertyChanged(nameof(IsFilterRowSupported));
         if (IsFilterRowVisible && IsProjectSearchMode)
@@ -238,6 +251,7 @@ public partial class MainWindow
 
     private void ReplaceButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.replace");
         ReplaceCurrentMatch();
     }
 
@@ -245,6 +259,7 @@ public partial class MainWindow
     {
         if (!IsFindInFileSearchMode || string.IsNullOrEmpty(FindText) || EditorTextBox?.Document is null)
             return;
+        RecordPassiveAction("cmd.replace-all");
 
         var document = EditorTextBox.Document;
         var requestEditor = EditorTextBox;
@@ -314,6 +329,7 @@ public partial class MainWindow
         {
             document.Replace(0, snapshot.Source.TextLength, updated);
             SearchStatusText = $"Replaced {matches.Count} match{(matches.Count == 1 ? string.Empty : "es")}.";
+            RecordSearchQueryAssociation();
         }
         catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
         {
@@ -429,9 +445,23 @@ public partial class MainWindow
         OpenSearchResult(result);
     }
 
+    private void RecordSearchQueryAssociation()
+    {
+        var query = FindText;
+        if (string.IsNullOrWhiteSpace(query) || _suppressPassiveLearning > 0) return;
+        var commandId = _searchMode switch
+        {
+            SearchMode.FindInFile => "cmd.find-in-file",
+            SearchMode.FileByName => "cmd.search-file-by-name",
+            _ => "cmd.find-in-project",
+        };
+        RecordPaletteQuerySelection(query, commandId);
+    }
+
     private async void OpenSearchResult(SearchResultItem result)
     {
         StartupTrace.Interaction("search", 0, $"result opening path={Path.GetFileName(result.Path)}");
+        RecordSearchQueryAssociation();
         var targetPane = _activeEditorPane;
         var query = FindText;
         await OpenFileFromPathAsync(result.Path, targetPane);
@@ -492,18 +522,21 @@ public partial class MainWindow
     private void CopySearchResultPathMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<SearchResultItem>(sender) is not { } result) return;
+        RecordPassiveAction("cmd.copy-active-file-path");
         TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(result.Path);
     }
 
     private void CopySearchResultRelativePathMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<SearchResultItem>(sender) is not { } result) return;
+        RecordPassiveAction("cmd.copy-active-file-relative-path");
         TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(GetRelativePathOrFullPath(result.Path));
     }
 
     private async void RevealSearchResultInExplorerMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<SearchResultItem>(sender) is not { } result) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
         await OpenPathInSystemExplorer(result.Path, selectItem: true);
     }
 
@@ -537,7 +570,12 @@ public partial class MainWindow
         }
         FocusSearchInput();
         if (recordObservation)
-            RecordObservedAction(mode == SearchMode.FindInFile ? "FindInFile" : "ProjectSearch");
+            RecordObservedAction(mode switch
+            {
+                SearchMode.FindInFile => "FindInFile",
+                SearchMode.FileByName => "cmd.search-file-by-name",
+                _ => "ProjectSearch",
+            });
     }
 
     private void ToggleSearchPanel(SearchMode mode)
@@ -1103,11 +1141,17 @@ public partial class MainWindow
         return (results, truncated);
     }
 
-    private void FindNextButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void FindNextButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-next");
         FindInEditor(forward: true);
+    }
 
-    private void FindPrevButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void FindPrevButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-previous");
         FindInEditor(forward: false);
+    }
 
     private async void ReplaceCurrentMatch()
     {
@@ -1190,7 +1234,11 @@ public partial class MainWindow
                 }, Avalonia.Threading.DispatcherPriority.Background);
             }
         });
-        if (applied) FindInEditor(forward: true);
+        if (applied)
+        {
+            RecordSearchQueryAssociation();
+            FindInEditor(forward: true);
+        }
     }
 
     private void EditorFindAllOccurrencesMenuItem_OnClick(object? sender, RoutedEventArgs e)

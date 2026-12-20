@@ -21,17 +21,45 @@ public partial class MainWindow
 {
     private bool TryHandleEditorHorizontalScrollKey(KeyEventArgs e)
     {
-        if (MatchesKeybind(e, "ScrollEditorLeft") && ScrollEditorHorizontally(-EditorHorizontalScrollStep))
-            return ConsumeKey(e);
+        if (MatchesKeybind(e, "ScrollEditorLeft", record: false))
+        {
+            if (ScrollEditorHorizontally(-EditorHorizontalScrollStep))
+            {
+                RecordShortcutAction("ScrollEditorLeft");
+                return ConsumeKey(e);
+            }
+            return false;
+        }
 
-        if (MatchesKeybind(e, "ScrollEditorRight") && ScrollEditorHorizontally(EditorHorizontalScrollStep))
-            return ConsumeKey(e);
+        if (MatchesKeybind(e, "ScrollEditorRight", record: false))
+        {
+            if (ScrollEditorHorizontally(EditorHorizontalScrollStep))
+            {
+                RecordShortcutAction("ScrollEditorRight");
+                return ConsumeKey(e);
+            }
+            return false;
+        }
 
-        if (MatchesKeybind(e, "ScrollEditorPageLeft") && ScrollEditorHorizontallyByPage(-1))
-            return ConsumeKey(e);
+        if (MatchesKeybind(e, "ScrollEditorPageLeft", record: false))
+        {
+            if (ScrollEditorHorizontallyByPage(-1))
+            {
+                RecordShortcutAction("ScrollEditorPageLeft");
+                return ConsumeKey(e);
+            }
+            return false;
+        }
 
-        if (MatchesKeybind(e, "ScrollEditorPageRight") && ScrollEditorHorizontallyByPage(1))
-            return ConsumeKey(e);
+        if (MatchesKeybind(e, "ScrollEditorPageRight", record: false))
+        {
+            if (ScrollEditorHorizontallyByPage(1))
+            {
+                RecordShortcutAction("ScrollEditorPageRight");
+                return ConsumeKey(e);
+            }
+            return false;
+        }
 
         return false;
     }
@@ -105,13 +133,13 @@ public partial class MainWindow
         var textArea = EditorTextBox.TextArea;
         var caret = textArea.Caret;
         var doc = EditorTextBox.Document;
-        if (MatchesKeybind(e, "FindInProject"))
+        if (MatchesKeybind(e, "FindInProject", record: false))
         {
             OpenSearchPanel(SearchMode.ProjectSearch);
             e.Handled = true;
             return;
         }
-        if (MatchesKeybind(e, "FindInFile"))
+        if (MatchesKeybind(e, "FindInFile", record: false))
         {
             NoteQuickAccessShortcutUsed("FindInFile");
             OpenSearchPanel(SearchMode.FindInFile);
@@ -175,14 +203,14 @@ public partial class MainWindow
 
         if (MatchesKeybind(e, "EditorGoBack")) { _ = NavigateEditorHistoryAsync(true); e.Handled = true; return true; }
         if (MatchesKeybind(e, "EditorGoForward")) { _ = NavigateEditorHistoryAsync(false); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "NextProblem"))
+        if (MatchesKeybind(e, "NextProblem", record: false))
         {
             NavigateEditorDiagnostic(1);
             if (HasDiagnostics) NoteQuickAccessShortcutUsed("NextProblem");
             e.Handled = true;
             return true;
         }
-        if (MatchesKeybind(e, "PreviousProblem")) { NavigateEditorDiagnostic(-1); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "PreviousProblem", record: false)) { NavigateEditorDiagnostic(-1); e.Handled = true; return true; }
         if (MatchesKeybind(e, "MoveLineUp")) { EditorMoveLines(doc, textArea, -1); e.Handled = true; return true; }
         if (MatchesKeybind(e, "MoveLineDown")) { EditorMoveLines(doc, textArea, 1); e.Handled = true; return true; }
         if (MatchesKeybind(e, "DuplicateLineUp")) { EditorDuplicateLines(doc, textArea, -1); e.Handled = true; return true; }
@@ -190,7 +218,7 @@ public partial class MainWindow
         if (MatchesKeybind(e, "DeleteLine")) { EditorDeleteLines(doc, textArea); e.Handled = true; return true; }
         if (MatchesKeybind(e, "InsertLineAbove")) { EditorInsertLine(doc, textArea, false); e.Handled = true; return true; }
         if (MatchesKeybind(e, "InsertLineBelow")) { EditorInsertLine(doc, textArea, true); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "ChangeAllOccurrences"))
+        if (MatchesKeybind(e, "ChangeAllOccurrences", record: false))
         {
             EditorChangeAllOccurrencesMenuItem_OnClick(null, null!);
             if (EditorTextBox?.TextArea?.Selection is { IsEmpty: false })

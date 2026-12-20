@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
 using Kodo.Editor;
+using Kodo.Insight;
 using Kodo.Models;
 using System;
 using System.Collections.Generic;
@@ -88,6 +89,7 @@ public partial class MainWindow
 
     private async void ToolbarRefreshOpenEditorsButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.refresh-open-editors");
         await RefreshOpenEditorsAsync();
     }
 
@@ -730,7 +732,7 @@ public partial class MainWindow
             ActivateTab(originalTab, focusEditor: false);
     }
 
-    private async Task OpenFileAsync()
+    private async Task OpenFileAsync(string usageSource = "")
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -744,12 +746,12 @@ public partial class MainWindow
         var path = file.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
 
-        await OpenFileFromPathAsync(path);
+        await OpenFileFromPathAsync(path, usageSource: usageSource);
     }
 
     private const long MaxFileSizeForFullLoad = 5_000_000;
 
-    internal async Task OpenFileFromPathAsync(string path, EditorPaneState? requestedPane = null, bool preserveExistingPaneMembership = false)
+    internal async Task OpenFileFromPathAsync(string path, EditorPaneState? requestedPane = null, bool preserveExistingPaneMembership = false, bool recordUsage = true, string usageSource = "")
     {
         var destinationPane = ResolveEditorPaneForOpen(requestedPane ?? _activeEditorPane);
         EnsureCurrentDocumentHasTab();
@@ -780,6 +782,7 @@ public partial class MainWindow
                 await SetEditorTabContentSafelyAsync(existingTab, activationVersion, destinationPane);
             else
                 RedrawPaneEditor(targetEditor);
+            if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
             return;
         }
 
@@ -843,6 +846,7 @@ public partial class MainWindow
                 ActivateEditorPane(destinationPane, focusEditor: false);
             ActivateTab(loadedExistingTab, preserveOtherPaneMembership: preserveExistingPaneMembership);
             loading.Report(1);
+            if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
             return;
         }
 
@@ -860,6 +864,7 @@ public partial class MainWindow
         ActivateTab(tab);
         if (!isCorrupted && !IsImagePreviewFile(path)) _ = LspNotifyDidOpenAsync(path, content);
         loading.Report(1);
+        if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
     }
 
     private static async Task<string> ReadLargeFileAsync(string path, System.Text.Encoding encoding)
@@ -869,7 +874,7 @@ public partial class MainWindow
         return await reader.ReadToEndAsync().ConfigureAwait(false);
     }
 
-    private async Task OpenFolderAsync()
+    private async Task OpenFolderAsync(string usageSource = "")
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -883,7 +888,7 @@ public partial class MainWindow
         var path = folder.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
 
-        await OpenFolderFromPathAsync(path);
+        await OpenFolderFromPathAsync(path, usageSource: usageSource);
         NavigateTo(AppPage.Editor);
     }
 
@@ -1457,18 +1462,21 @@ public partial class MainWindow
 
     private void ZoomInButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.zoom-in");
         ActivateImagePaneForControl(sender);
         ZoomImageIn();
     }
 
     private void ZoomOutButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.zoom-out");
         ActivateImagePaneForControl(sender);
         ZoomImageOut();
     }
 
     private void ZoomResetButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.reset-zoom");
         ActivateImagePaneForControl(sender);
         ZoomImageReset();
     }
@@ -1529,6 +1537,7 @@ public partial class MainWindow
     {
         if (IsFirstRunTutorialActive || !IsFolderOpen) return;
         IsFileExplorerVisible = !IsFileExplorerVisible;
+        RecordPassiveAction("cmd.toggle-file-explorer", source: InsightPaletteCommandSources.ActivityBar);
     }
 
     private async void FileTreeItem_OnClick(object? sender, RoutedEventArgs e)
@@ -1536,9 +1545,14 @@ public partial class MainWindow
         if (sender is Button { Tag: FileTreeItem item })
         {
             if (item.IsDirectory)
+            {
+                RecordPassiveAction("cmd.toggle-explorer-expand");
                 await ToggleDirectoryExpansionAsync(item);
+            }
             else
+            {
                 await OpenFileFromPathAsync(item.FullPath);
+            }
         }
     }
 
@@ -1624,6 +1638,8 @@ public partial class MainWindow
         }
         if (!CreateTerminalSession(workingDirectoryOverride: directory))
             ShowStatusBarMessage("The integrated terminal is not available.");
+        else
+            RecordPassiveAction("cmd.open-active-file-folder-in-terminal");
     }
 
     private void RecentContextTogglePin_OnClick(object? sender, RoutedEventArgs e)
@@ -1651,13 +1667,19 @@ public partial class MainWindow
     {
         if (_tabDragSuppressClick) return;
         if (sender is Button { Tag: EditorTab tab })
+        {
+            RecordPassiveAction("cmd.open-file");
             ActivateTab(tab);
+        }
     }
 
     private async void CloseEditorTabButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.close-active-tab");
             await RequestCloseTabAsync(tab);
+        }
     }
 
     private string GetRelativePathOrFullPath(string path)
@@ -1978,6 +2000,7 @@ public partial class MainWindow
     private async void CloseTabsToTheRightMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } pivotTab) return;
+        RecordPassiveAction("cmd.close-tabs-to-the-right");
         var pane = GetPaneForContextMenu(sender);
         if (pane is not null)
         {
@@ -2001,6 +2024,7 @@ public partial class MainWindow
     private async void RevealEditorTabInExplorerMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { IsUntitled: false } tab) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
         await OpenPathInSystemExplorer(tab.Path, selectItem: true);
     }
 
@@ -2067,6 +2091,7 @@ public partial class MainWindow
 
     private async Task CreateExplorerEntryAsync(string directory, string baseName, string? ext, bool isFile)
     {
+        RecordPassiveAction(isFile ? "cmd.new-file-in-workspace" : "cmd.new-folder-in-workspace");
         try
         {
             var path = CreateUniqueChildPath(directory, baseName, ext ?? string.Empty);
@@ -2127,6 +2152,7 @@ public partial class MainWindow
         if (TryGetTaggedData<FileTreeItem>(sender) is not { IsDirectory: false } item)
             return;
 
+        RecordPassiveAction("cmd.open-active-file-to-the-side");
         var sourcePane = _activeEditorPane;
         if (!IsSplitScreenVisible)
             ShowSplitEditor();
@@ -2155,6 +2181,7 @@ public partial class MainWindow
     private async void RevealExplorerItemMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
         await OpenPathInSystemExplorer(item.FullPath, selectItem: !item.IsDirectory);
     }
 
@@ -2184,6 +2211,7 @@ public partial class MainWindow
     private async void DuplicateExplorerItemMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
+        RecordPassiveAction("cmd.explorer-duplicate");
 
         try
         {
@@ -2216,6 +2244,7 @@ public partial class MainWindow
                     : $"This permanently deletes '{item.Name}' from disk. This can't be undone.",
                 confirmLabel: "Delete",
                 isDestructive: true);
+            if (confirmed) RecordPassiveAction("cmd.explorer-delete");
 
             if (!confirmed) return;
 
