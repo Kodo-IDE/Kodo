@@ -946,9 +946,15 @@ public partial class MainWindow
             group.IsExpanded = !group.IsExpanded;
     }
 
-    private void ThemeDarkButton_OnClick(object? sender, RoutedEventArgs e) => ApplyTheme("Dark");
+    private void ThemeDarkButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        ApplyTheme("Dark");
+    }
 
-    private void ThemeLightButton_OnClick(object? sender, RoutedEventArgs e) => ApplyTheme("Light");
+    private void ThemeLightButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        ApplyTheme("Light");
+    }
 
     private void ThemesTabButton_OnClick(object? sender, RoutedEventArgs e) =>
         OpenMarketplaceTab(ExtensionsTabModes.Themes);
