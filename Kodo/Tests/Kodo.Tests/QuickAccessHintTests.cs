@@ -179,6 +179,7 @@ public sealed class QuickAccessHintEngineTests
         engine.ClearActive();
 
         var later = engine.Evaluate(Context(Now.AddMinutes(31)), [candidate]);
+        engine.ClearActive();
         var muchLater = engine.Evaluate(Context(Now.AddHours(2)), [candidate]);
 
         Assert.Equal("repeat", later!.Id);
