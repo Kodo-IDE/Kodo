@@ -20,13 +20,23 @@ public sealed record QuickActionDiscoveryContext(
     string FileType,
     bool HasDocument,
     bool IsFolderOpen,
-    bool IsTerminalSupported);
+    bool IsTerminalSupported,
+    string Focus = "app",
+    bool HasSelection = false,
+    bool HasDiagnostics = false,
+    int DirtyTabCount = 0,
+    bool SplitVisible = false,
+    bool TerminalVisible = false,
+    bool ExplorerVisible = true,
+    bool HasBookmarks = false,
+    bool SearchVisible = false,
+    bool SourceControlVisible = false);
 
 public sealed record DiscoveredQuickAction(QuickActionItem Item, QuickActionCommandRegistration Command);
 
 public static class QuickActionDiscovery
 {
-    public const double MaximumCommandRelevance = 58;
+    public const double MaximumCommandRelevance = 64;
 
     private const int MaximumIdentifierLength = 120;
     private const int MaximumCategorySlugLength = 40;
@@ -64,6 +74,8 @@ public static class QuickActionDiscovery
 
         var id = command.Id.Trim();
         if (id.Length > MaximumIdentifierLength || id.Any(char.IsControl)) return false;
+        if (QuickActionIdentity.IsSettingsChangeCommand(id)) return false;
+        if (QuickActionIdentity.IsProminentButtonCommand(id)) return false;
         if (coveredIds is not null && coveredIds.Contains(id)) return false;
         return !MaintenanceIdPrefixes.Any(prefix => id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
@@ -100,18 +112,31 @@ public static class QuickActionDiscovery
     private static QuickActionItem CreateItem(QuickActionCommandRegistration command, QuickActionDiscoveryContext context)
     {
         var slug = CategorySlug(command.Category);
-        var fileType = string.IsNullOrWhiteSpace(context.FileType) ? "unknown" : context.FileType;
+        var fileType = QuickActionContext.NormalizeExtension(context.FileType);
+        var focus = QuickActionContext.NormalizeFocus(context.Focus);
         return new QuickActionItem
         {
             Id = command.Id.Trim(),
             Title = command.Title.Trim(),
             Icon = command.Icon,
-            ContextKey = $"command|{slug}|{fileType}",
-            BaseRelevance = RelevanceFor(slug),
+            ContextKey = QuickActionContext.Key(slug, fileType, focus, context.IsFolderOpen, context.IsTerminalSupported),
+            BaseRelevance = RelevanceFor(slug, focus, context),
             LearningFeatures =
             [
                 $"command-category:{slug}",
                 $"file:{fileType}",
+                $"category-file:{slug}|{fileType}",
+                $"focus:{focus}",
+                $"category-focus:{slug}|{focus}",
+                $"selection:{context.HasSelection}",
+                $"diagnostic:{context.HasDiagnostics}",
+                $"dirty:{context.DirtyTabCount > 0}",
+                $"split:{context.SplitVisible}",
+                $"terminal-visible:{context.TerminalVisible}",
+                $"explorer:{context.ExplorerVisible}",
+                $"bookmarks:{context.HasBookmarks}",
+                $"search:{context.SearchVisible}",
+                $"source-control:{context.SourceControlVisible}",
                 $"project:{context.IsFolderOpen}",
                 $"terminal:{context.IsTerminalSupported}",
                 $"document:{context.HasDocument}",
@@ -119,17 +144,26 @@ public static class QuickActionDiscovery
         };
     }
 
-    private static double RelevanceFor(string slug) => slug switch
+    private static double RelevanceFor(string slug, string focus, QuickActionDiscoveryContext context)
     {
-        "terminal" => MaximumCommandRelevance,
-        "run" or "build" => 57,
-        "editor" => 56,
-        "search" => 54,
-        "navigation" or "git" => 50,
-        "file" => 48,
-        "view" => 46,
-        "appearance" or "preferences" => 44,
-        "help" => 42,
-        _ => 45,
-    };
+        var score = slug switch
+        {
+            "terminal" => 56,
+            "run" or "build" => 55,
+            "editor" => 54,
+            "search" => 52,
+            "navigation" or "git" => 49,
+            "file" => 47,
+            "view" => 45,
+            "appearance" or "preferences" => 44,
+            "help" => 42,
+            _ => 45,
+        };
+        if (slug == focus) score += 6;
+        else if (slug == "terminal" && (context.TerminalVisible || context.IsTerminalSupported && context.IsFolderOpen)) score += 4;
+        else if (slug == "search" && context.SearchVisible) score += 4;
+        else if (slug == "git" && context.SourceControlVisible) score += 4;
+        else if (slug == "editor" && context.HasSelection) score += 3;
+        return Math.Min(MaximumCommandRelevance, score);
+    }
 }

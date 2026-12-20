@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Kodo.Insight;
+using Kodo.QuickActions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -265,6 +266,16 @@ public partial class MainWindow
 
     public string InsightAnalysisDetailText =>
         "Only qualifying coding days of actual Kodo use count, so time away does not move the count. Insight details appear after the period ends. Established Quick Actions preferences can still guide suggestions before then. Clearing learning data starts the Analysis Period again.";
+
+    public string InsightHintsStatusText => SafeModeSession.IsActive
+        ? "Paused in Safe Mode"
+        : IsQuickAccessHintsEnabled ? "Enabled" : "Disabled";
+
+    public string InsightHintsStatusDetail => SafeModeSession.IsActive
+        ? "Hints are off for this session. Restart Kodo normally to use them."
+        : IsQuickAccessHintsEnabled
+            ? "Context hints appear immediately. They clear after 8 seconds, or later when the text needs more pages."
+            : "Turn on Quick Access Hints in Settings to see context hints.";
 
     public string InsightAnalysisEnabledStatusText => SafeModeSession.IsActive
         ? "Disabled in Safe Mode"
@@ -576,6 +587,8 @@ public partial class MainWindow
             nameof(InsightAnalysisStatusText),
             nameof(InsightAnalysisCompactStatus),
             nameof(InsightAnalysisDetailText),
+            nameof(InsightHintsStatusText),
+            nameof(InsightHintsStatusDetail),
             nameof(InsightAnalysisEnabledStatusText),
             nameof(InsightAnalysisEnabledStatusDetail),
             nameof(InsightLearningStatusText),
@@ -877,11 +890,15 @@ public partial class MainWindow
 
     private static string ContextLabel(string contextKey)
     {
-        var parts = contextKey.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0) return "Any context";
-        return parts.Length == 1
-            ? HumanizeIdentifier(parts[0])
-            : $"{HumanizeIdentifier(parts[0])} · {string.Join(" · ", parts[1..])}";
+        if (!QuickActionContext.TryParse(contextKey, out var info)) return "Any context";
+        var labels = new List<string> { HumanizeIdentifier(info.Category) };
+        if (!string.Equals(info.Extension, QuickActionContext.AnyExtension, StringComparison.Ordinal))
+            labels.Add(info.Extension);
+        if (!string.IsNullOrWhiteSpace(info.Focus) && !string.Equals(info.Focus, "app", StringComparison.Ordinal))
+            labels.Add(HumanizeIdentifier(info.Focus));
+        if (info.FolderOpen == true) labels.Add("folder open");
+        if (info.TerminalSupported == true) labels.Add("terminal");
+        return string.Join(" · ", labels);
     }
 
     private static string HumanizeIdentifier(string identifier)

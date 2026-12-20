@@ -12,7 +12,9 @@ using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using Kodo;
+using Kodo.Insight;
 using Kodo.Models;
+using Kodo.QuickActions;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -291,10 +293,11 @@ internal sealed class GitSourceControlIntegration
     [MethodImpl(MethodImplOptions.NoInlining)]
     private bool HostIsActiveCore() => _window?.IsActive ?? true;
 
-    internal void ToggleSourcePanelFromHost() => ToggleSourcePanel();
+    internal void ToggleSourcePanelFromHost(string usageSource = "") => ToggleSourcePanel(usageSource);
 
-    private void ToggleSourcePanel()
+    private void ToggleSourcePanel(string usageSource = "")
     {
+        _window?.RecordPassiveAction("cmd.toggle-source-control", source: usageSource);
         if (_fallbackWindow is not null)
         {
             _fallbackWindow.Close();
@@ -454,6 +457,7 @@ internal sealed class GitSourceControlIntegration
         headerGrid.Children.Add(more);
         var refresh = CreateSmallButton(KodoIcons.ArrowPath, "Refresh Git status", async () =>
         {
+            _window?.RecordPassiveAction("cmd.git-refresh");
             _forceFullRefresh = true;
             await RefreshRepositoryAsync();
         }, _fixedThemeSyncs);
@@ -510,13 +514,21 @@ internal sealed class GitSourceControlIntegration
             ColumnDefinitions = new ColumnDefinitions("*,*,*"),
             ColumnSpacing = 5
         };
-        var fetch = CreateTextButton(KodoIcons.CloudArrowDown, "Fetch", "Fetch remote refs", async () => await RunGitOperationAsync(["fetch", "--prune"], "Fetched from remote."), _fixedThemeSyncs);
+        var fetch = CreateTextButton(KodoIcons.CloudArrowDown, "Fetch", "Fetch remote refs", async () =>
+        {
+            _window?.RecordPassiveAction("cmd.git-fetch");
+            await RunGitOperationAsync(["fetch", "--prune"], "Fetched from remote.");
+        }, _fixedThemeSyncs);
         _remoteActionButtons.Add(fetch);
         fetch.Padding = new Thickness(5, 6);
         fetch.FontSize = 11;
         Grid.SetColumn(fetch, 0);
         remoteActions.Children.Add(fetch);
-        var pull = CreateTextButton(KodoIcons.ArrowDownLine, "Pull", "Pull with fast-forward only", async () => await RunGitOperationAsync(["pull", "--ff-only"], "Pulled changes."), _fixedThemeSyncs);
+        var pull = CreateTextButton(KodoIcons.ArrowDownLine, "Pull", "Pull with fast-forward only", async () =>
+        {
+            _window?.RecordPassiveAction("cmd.git-pull");
+            await RunGitOperationAsync(["pull", "--ff-only"], "Pulled changes.");
+        }, _fixedThemeSyncs);
         _pullButton = pull;
         pull.Padding = new Thickness(5, 6);
         pull.FontSize = 11;
@@ -970,7 +982,10 @@ internal sealed class GitSourceControlIntegration
         if (kind == ChangeGroupKind.Staged)
         {
             var unstageAll = CreateSmallButton(KodoIcons.Minus, "Unstage all changes", async () =>
-                await RunGitOperationAsync(GitCommands.UnstageAll(_hasHead), "All changes unstaged."));
+            {
+                _window?.RecordPassiveAction("cmd.git-unstage-all");
+                await RunGitOperationAsync(GitCommands.UnstageAll(_hasHead), "All changes unstaged.");
+            });
             Grid.SetColumn(unstageAll, 3);
             heading.Children.Add(unstageAll);
         }
@@ -980,7 +995,10 @@ internal sealed class GitSourceControlIntegration
             Grid.SetColumn(discardAll, 2);
             heading.Children.Add(discardAll);
             var stageAll = CreateSmallButton(KodoIcons.Plus, "Stage all changes", async () =>
-                await RunGitOperationAsync(GitCommands.StageAll(), "All changes staged."));
+            {
+                _window?.RecordPassiveAction("cmd.git-stage-all");
+                await RunGitOperationAsync(GitCommands.StageAll(), "All changes staged.");
+            });
             Grid.SetColumn(stageAll, 3);
             heading.Children.Add(stageAll);
         }
@@ -1039,15 +1057,26 @@ internal sealed class GitSourceControlIntegration
             : $"{change.Path}{rename}\nClick to view the diff");
         open.Click += async (_, _) =>
         {
-            if (kind == ChangeGroupKind.Conflicts) await OpenWorkingFileAsync(change);
-            else await ShowDiffAsync(change, staged);
+            if (kind == ChangeGroupKind.Conflicts)
+            {
+                _window?.RecordPassiveAction("cmd.open-file");
+                await OpenWorkingFileAsync(change);
+            }
+            else
+            {
+                await ShowDiffAsync(change, staged);
+            }
         };
         TrackQuietButton(open, _dynamicThemeSyncs);
         row.Children.Add(open);
 
         if (kind != ChangeGroupKind.Conflicts && !change.IsDeletedInWorktree)
         {
-            var openFile = CreateSmallButton(KodoIcons.ArrowTopRightOnSquare, "Open file", async () => await OpenWorkingFileAsync(change));
+            var openFile = CreateSmallButton(KodoIcons.ArrowTopRightOnSquare, "Open file", async () =>
+            {
+                _window?.RecordPassiveAction("cmd.open-file");
+                await OpenWorkingFileAsync(change);
+            });
             Grid.SetColumn(openFile, 1);
             row.Children.Add(openFile);
         }
@@ -1056,13 +1085,19 @@ internal sealed class GitSourceControlIntegration
         if (staged)
         {
             primary = CreateSmallButton(KodoIcons.Minus, "Unstage", async () =>
-                await RunGitOperationAsync(GitCommands.Unstage(change, _hasHead), "Change unstaged."));
+            {
+                _window?.RecordPassiveAction("cmd.git-unstage");
+                await RunGitOperationAsync(GitCommands.Unstage(change, _hasHead), "Change unstaged.");
+            });
         }
         else
         {
             var tip = kind == ChangeGroupKind.Conflicts ? "Mark as resolved (stage)" : "Stage";
             primary = CreateSmallButton(KodoIcons.Plus, tip, async () =>
-                await RunGitOperationAsync(GitCommands.Stage(change), kind == ChangeGroupKind.Conflicts ? "Marked as resolved." : "Change staged."));
+            {
+                _window?.RecordPassiveAction("cmd.git-stage");
+                await RunGitOperationAsync(GitCommands.Stage(change), kind == ChangeGroupKind.Conflicts ? "Marked as resolved." : "Change staged.");
+            });
         }
         Grid.SetColumn(primary, 2);
         row.Children.Add(primary);
@@ -1363,7 +1398,42 @@ internal sealed class GitSourceControlIntegration
     }
 
     internal Task SwitchGitBranchAsync(GitBranch branch)
-        => RunGitOperationAsync(GitCommands.SwitchTo(branch), $"Checked out {branch.Name}.");
+    {
+        _window?.RecordPassiveAction(QuickActionIdentity.GitBranchCommandId(branch.Name));
+        return RunGitOperationAsync(GitCommands.SwitchTo(branch), $"Checked out {branch.Name}.");
+    }
+
+    internal Task RefreshFromHostAsync()
+    {
+        _forceFullRefresh = true;
+        return RefreshRepositoryAsync();
+    }
+
+    internal Task FetchFromHostAsync() =>
+        RunGitOperationAsync(["fetch", "--prune"], "Fetched from remote.");
+
+    internal Task PullFromHostAsync() =>
+        RunGitOperationAsync(["pull", "--ff-only"], "Pulled changes.");
+
+    internal Task PushFromHostAsync() => PushAsync();
+
+    internal Task StashFromHostAsync() => StashAsync();
+
+    internal Task PopStashFromHostAsync() => PopStashAsync();
+
+    internal Task UndoLastCommitFromHostAsync() => UndoLastCommitAsync();
+
+    internal Task ToggleAmendFromHostAsync() => ToggleAmendAsync();
+
+    internal Task CommitFromHostAsync() => CommitAsync();
+
+    internal Task StageAllFromHostAsync() =>
+        _changes.Count > 0 ? RunGitOperationAsync(GitCommands.StageAll(), "All changes staged.") : Task.CompletedTask;
+
+    internal Task UnstageAllFromHostAsync() =>
+        _changes.Count > 0 ? RunGitOperationAsync(GitCommands.UnstageAll(_hasHead), "All changes unstaged.") : Task.CompletedTask;
+
+    internal Task DiscardAllFromHostAsync() => DiscardAllAsync();
 
     private Task RunGitOperationAsync(IReadOnlyList<string> arguments, string successMessage, string? workingDirectory = null)
         => RunGitSequenceAsync([arguments], successMessage, workingDirectory);
@@ -1450,6 +1520,7 @@ internal sealed class GitSourceControlIntegration
 
     private async Task PushAsync()
     {
+        _window?.RecordPassiveAction("cmd.git-push");
         var arguments = GitCommands.Push(_snapshot, _remotes);
         var publishing = arguments.Count > 1;
         await RunGitOperationAsync(arguments, publishing ? "Branch published." : "Pushed changes.");
@@ -1462,12 +1533,21 @@ internal sealed class GitSourceControlIntegration
             SetStatus("There are no changes to stash.");
             return;
         }
+        _window?.RecordPassiveAction("cmd.git-stash");
         await RunGitOperationAsync(GitCommands.StashPush, "Changes stashed.");
     }
 
-    private Task PopStashAsync() => RunGitOperationAsync(GitCommands.StashPop, "Stash applied.");
+    private Task PopStashAsync()
+    {
+        _window?.RecordPassiveAction("cmd.git-pop-stash");
+        return RunGitOperationAsync(GitCommands.StashPop, "Stash applied.");
+    }
 
-    private Task UndoLastCommitAsync() => RunGitOperationAsync(GitCommands.UndoLastCommit, "Last commit undone. Its changes are staged.");
+    private Task UndoLastCommitAsync()
+    {
+        _window?.RecordPassiveAction("cmd.git-undo-last-commit");
+        return RunGitOperationAsync(GitCommands.UndoLastCommit, "Last commit undone. Its changes are staged.");
+    }
 
     private async Task ToggleAmendAsync()
     {
@@ -1478,6 +1558,7 @@ internal sealed class GitSourceControlIntegration
             return;
         }
         _amend = !_amend;
+        _window?.RecordPassiveAction(_amend ? "cmd.git-amend" : "cmd.git-commit");
         if (_amend && string.IsNullOrWhiteSpace(_commitMessage?.Text))
         {
             try
@@ -1515,6 +1596,7 @@ internal sealed class GitSourceControlIntegration
             SetStatus("Stage some changes first.");
             return;
         }
+        _window?.RecordPassiveAction("cmd.git-commit");
         await RunGitOperationAsync(GitCommands.Commit(message, amend), amend ? "Commit amended." : "Commit created.");
         if (_lastOperationSucceeded)
         {
@@ -1537,7 +1619,10 @@ internal sealed class GitSourceControlIntegration
             $"Discard the unstaged changes to '{change.Path}'? This cannot be undone.",
             "Discard");
         if (confirmed)
+        {
+            _window?.RecordPassiveAction("cmd.git-discard");
             await RunGitOperationAsync(GitCommands.DiscardTracked(change), "Unstaged changes discarded.");
+        }
     }
 
     private async Task DeleteUntrackedAsync(GitChange change)
@@ -1548,7 +1633,10 @@ internal sealed class GitSourceControlIntegration
             $"Permanently delete '{change.Path}'? It is not tracked by Git, so this cannot be undone.",
             "Delete");
         if (confirmed)
+        {
+            _window?.RecordPassiveAction("cmd.git-delete-untracked");
             await RunGitOperationAsync(GitCommands.DeleteUntracked([change.Path]), "Untracked file deleted.");
+        }
     }
 
     private async Task DiscardAllAsync()
@@ -1570,6 +1658,7 @@ internal sealed class GitSourceControlIntegration
             $"This will {string.Join(" and ", parts)}. Staged changes are kept. This cannot be undone.",
             "Discard All");
         if (!confirmed) return;
+        _window?.RecordPassiveAction("cmd.git-discard-all");
 
         var commands = new List<IReadOnlyList<string>>();
         foreach (var batch in GitCommands.Chunk(tracked.SelectMany(c => c.Pathspecs).Distinct().ToList(), 100))
@@ -1649,7 +1738,11 @@ internal sealed class GitSourceControlIntegration
 
     private void CommitButton_OnClick(object? sender, RoutedEventArgs e) => _ = CommitAsync();
 
-    private void BranchButton_OnClick(object? sender, RoutedEventArgs e) => _window?.OpenBranchPalette();
+    private void BranchButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _window?.RecordPassiveAction("cmd.git-switch-branch");
+        _window?.OpenBranchPalette();
+    }
 
     private async Task DeleteBranchAsync(string name)
     {
@@ -1750,6 +1843,7 @@ internal sealed class GitSourceControlIntegration
             await OpenWorkingFileAsync(change);
             return;
         }
+        _window.RecordPassiveAction("cmd.git-view-diff");
         var request = ++_diffRequest;
         var result = await GitProcess.RunAsync(_repositoryRoot, GitCommands.DiffArgs(change, staged, NullDevice), TimeSpan.FromSeconds(20), _lifetime?.Token ?? CancellationToken.None);
         if (request != _diffRequest || _window is null) return;
@@ -1762,6 +1856,7 @@ internal sealed class GitSourceControlIntegration
     private async Task ShowCommitAsync(GitCommit commit)
     {
         if (_window is null || _repositoryRoot is null) return;
+        _window.RecordPassiveAction("cmd.git-view-commit");
         var request = ++_commitRequest;
         var result = await GitProcess.RunAsync(_repositoryRoot, GitCommands.ShowCommit(commit.Hash), TimeSpan.FromSeconds(30), _lifetime?.Token ?? CancellationToken.None);
         if (request != _commitRequest || _window is null) return;

@@ -30,6 +30,7 @@ public partial class MainWindow
     private List<PaletteCommand>? _quickActionCommandSource;
     private readonly QuickActionObservationPool _observedQuickActions = new();
     private readonly QuickActionObservationLog _quickActionObservations = new();
+    private int _suppressPassiveLearning;
     public bool IsQuickActionsEnabled
     {
         get => _isQuickActionsEnabled;
@@ -120,6 +121,8 @@ public partial class MainWindow
             if (_isQuickAccessHintsEnabled == value) return;
             _isQuickAccessHintsEnabled = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(InsightHintsStatusText));
+            OnPropertyChanged(nameof(InsightHintsStatusDetail));
             SaveSettings();
             RefreshQuickAccessHintsAfterSettingsChange();
             ShowStatusBarMessage(value ? "Quick Access Hints enabled." : "Quick Access Hints disabled.");
@@ -161,7 +164,7 @@ public partial class MainWindow
         }
         if (UserInsight.LoadFailed)
             KodoDiagnostics.LogDebug("Insight learning data could not be read; using defaults.");
-        KodoDiagnostics.LogDebug($"Insight learning loaded: file={UserInsight.FilePath} quickActions={UserInsight.HasQuickActionLearningData} palette={UserInsight.HasPaletteLearningData} queries={UserInsight.HasQueryAssociationData} analysisDays={UserInsight.AnalysisCompletedDays}");
+        KodoDiagnostics.LogDebug($"Insight learning loaded: file={UserInsight.FilePath} quickActions={UserInsight.HasQuickActionLearningData} palette={UserInsight.HasPaletteLearningData} queries={UserInsight.HasQueryAssociationData}");
         _insightSaveTimer.Tick += InsightSaveTimer_OnTick;
         RefreshInsightBackupState();
     }
@@ -180,6 +183,7 @@ public partial class MainWindow
 
     private void ScheduleInsightSave()
     {
+        _quickAccessInsightSnapshot = null;
         if (SafeModeSession.IsActive)
             return;
         _insightSaveTimer.Stop();
@@ -198,7 +202,7 @@ public partial class MainWindow
 
     private void RecordPaletteCommandSelection(string commandId)
     {
-        if (string.IsNullOrWhiteSpace(commandId)) return;
+        if (string.IsNullOrWhiteSpace(commandId) || QuickActionIdentity.IsSettingsChangeCommand(commandId)) return;
         UserInsight.RecordPaletteCommandSelection(commandId, DateTime.UtcNow);
         OnPropertyChanged(nameof(HasPaletteLearningData));
         if (IsInsightPageVisible) RefreshInsightDashboard();
@@ -207,6 +211,7 @@ public partial class MainWindow
 
     private void RecordPaletteQuerySelection(string? query, string commandId)
     {
+        if (QuickActionIdentity.IsSettingsChangeCommand(commandId)) return;
         if (!UserInsight.RecordPaletteQuerySelection(query, commandId, DateTime.UtcNow)) return;
         OnPropertyChanged(nameof(HasPaletteLearningData));
         if (IsInsightPageVisible) RefreshInsightDashboard();
@@ -276,6 +281,15 @@ public partial class MainWindow
             ReferenceEquals(visual, EditorTextBox) || ReferenceEquals(visual, EditorTextBox.TextArea));
     }
 
+    private string CurrentInsightFocus() =>
+        InsightSuggestionEngine.ResolveFocus(
+            IsHomePageVisible,
+            IsAtlasPageVisible,
+            IsQuickAccessTerminalFocused(),
+            IsSearchPanelActive,
+            IsGitSourceControlPanelOpen,
+            IsEditorPageVisible && IsTextEditorVisible);
+
     private async void OpenQuickActions()
     {
         if (!IsQuickActionsEnabled) return;
@@ -301,16 +315,23 @@ public partial class MainWindow
         var usableWord = QuickActionIdentity.IsUsableSymbolWord(word, wordMasked, CurrentLanguageExtension?.Keywords);
         var rules = CurrentLanguageExtension?.LangRules;
         var extension = hasDocument ? Path.GetExtension(_currentFilePath ?? string.Empty).ToLowerInvariant() : string.Empty;
-        string Context(string category) => category == "project" ? "project" : $"{category}|{extension}";
+        var focus = CurrentInsightFocus();
+        var dirtyCount = CountDirtyTabs();
+        var selection = hasDocument && EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
         var diagnostic = hasDocument ? GetDiagnosticAtCaret() is not null : false;
         var hasProblems = hasDocument && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0);
         var hasCodeActions = hasDocument && (rules?.HasCodeActionProvider == true || HasQuickActionLspCapability("textDocument/codeAction"));
-        var selection = hasDocument && EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
         var document = hasDocument ? EditorTextBox!.Document : null;
+        string Context(string category) => QuickActionContext.Key(
+            category,
+            category == "project" ? null : extension,
+            focus,
+            IsFolderOpen,
+            IsTerminalSupported);
 
         void AddQuickAction(List<QuickActionItem> target, string id, string title, string icon, string contextKey, double baseRelevance)
         {
-            var category = contextKey == "project" ? "project" : contextKey.Split('|', 2)[0];
+            var category = QuickActionContext.TryParse(contextKey, out var contextInfo) ? contextInfo.Category : contextKey;
             var fileType = string.IsNullOrWhiteSpace(extension) ? "unknown" : extension;
             var reason = category switch
             {
@@ -333,10 +354,20 @@ public partial class MainWindow
                     $"category:{category}",
                     $"file:{fileType}",
                     $"category-file:{category}|{fileType}",
+                    $"focus:{focus}",
+                    $"category-focus:{category}|{focus}",
                     $"selection:{selection}",
                     $"diagnostic:{diagnostic}",
                     $"symbol:{!string.IsNullOrWhiteSpace(word)}",
+                    $"dirty:{dirtyCount > 0}",
+                    $"split:{IsSplitScreenVisible}",
+                    $"terminal-visible:{IsTerminalVisible}",
+                    $"explorer:{IsFileExplorerVisible}",
+                    $"bookmarks:{HasBookmarks}",
+                    $"search:{IsSearchPanelActive}",
+                    $"source-control:{IsGitSourceControlPanelOpen}",
                     $"project:{IsFolderOpen}",
+                    $"terminal:{IsTerminalSupported}",
                 ],
             });
         }
@@ -418,7 +449,21 @@ public partial class MainWindow
         if (hasDocument || IsFolderOpen)
             discoveredActions = QuickActionDiscovery.Discover(
                 BuildQuickActionCommandRegistrations(),
-                new QuickActionDiscoveryContext(extension, hasDocument, IsFolderOpen, IsTerminalSupported),
+                new QuickActionDiscoveryContext(
+                    extension,
+                    hasDocument,
+                    IsFolderOpen,
+                    IsTerminalSupported,
+                    focus,
+                    selection,
+                    diagnostic || hasProblems,
+                    dirtyCount,
+                    IsSplitScreenVisible,
+                    IsTerminalVisible,
+                    IsFileExplorerVisible,
+                    HasBookmarks,
+                    IsSearchPanelActive,
+                    IsGitSourceControlPanelOpen),
                 QuickActionIdentity.CoveredCommandIds,
                 ex => KodoDiagnostics.LogWarning("A Quick Action command availability check failed.", ex));
 
@@ -431,7 +476,10 @@ public partial class MainWindow
             actions.Add(discovered.Item);
         }
 
-        _observedQuickActions.Update($"{_currentFilePath}|{IsFolderOpen}|{IsTerminalSupported}", actions);
+        _observedQuickActions.Update(
+            $"{_currentFilePath}|{IsFolderOpen}|{IsTerminalSupported}|{focus}|{dirtyCount > 0}|{selection}|" +
+            $"{IsTerminalVisible}|{IsSplitScreenVisible}|{IsFileExplorerVisible}|{HasBookmarks}|{IsSearchPanelActive}|{IsGitSourceControlPanelOpen}",
+            actions);
 
         var rankedActions = UserInsight.RankQuickActions(actions, DateTime.UtcNow, maximum: 3);
 
@@ -482,57 +530,107 @@ public partial class MainWindow
         ShowStatusBarMessage($"{discovered.Command.Title} failed. See the log for details.");
     }
 
-    private void RecordObservedAction(string actionId) => RecordObservedAction(actionId, QuickActionExecution.Begin().Id);
+    private void RecordObservedAction(string actionId) => RecordObservedAction(actionId, QuickActionExecution.Begin().Id, inefficientHintUse: true);
 
-    private void RecordObservedAction(string actionId, Guid executionId)
+    private void RecordObservedAction(string actionId, bool inefficientHintUse) =>
+        RecordObservedAction(actionId, QuickActionExecution.Begin().Id, inefficientHintUse);
+
+    private void RecordObservedAction(string actionId, Guid executionId) =>
+        RecordObservedAction(actionId, executionId, inefficientHintUse: true);
+
+    private void RecordObservedAction(string actionId, Guid executionId, bool inefficientHintUse)
     {
-        if (string.IsNullOrWhiteSpace(actionId) || !IsQuickActionsLearningEnabled) return;
+        if (string.IsNullOrWhiteSpace(actionId) || SafeModeSession.IsActive) return;
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => RecordObservedAction(actionId, executionId));
+            Dispatcher.UIThread.Post(() => RecordObservedAction(actionId, executionId, inefficientHintUse));
             return;
         }
 
         var resolvedId = QuickActionIdentity.ForCommand(actionId);
-        if (resolvedId.Length == 0) return;
+        if (resolvedId.Length == 0 || QuickActionIdentity.IsSettingsChangeCommand(resolvedId)) return;
+        var now = DateTime.UtcNow;
 
-        var action = ResolveObservedQuickAction(resolvedId);
-        if (action is null)
+        if (IsQuickActionsLearningEnabled)
         {
-            RefreshQuickActions();
-            action = ResolveObservedQuickAction(resolvedId);
+            var action = ResolveObservedQuickAction(resolvedId);
+            if (action is null)
+            {
+                RefreshQuickActions();
+                action = ResolveObservedQuickAction(resolvedId);
+            }
+            if (action is not null && _quickActionObservations.TryRecord(action.Id, executionId))
+                RecordQuickActionSelection(action.Id, action);
         }
-        if (action is null) return;
 
-        if (!_quickActionObservations.TryRecord(action.Id, executionId)) return;
-        RecordQuickActionSelection(action.Id, action);
+        var commandId = QuickActionIdentity.PaletteCommandForAction(resolvedId);
+        if (commandId.Length == 0 || QuickActionIdentity.IsSettingsChangeCommand(commandId)) return;
+        if (IsQuickAccessHintsEnabled)
+            NoteQuickAccessCommandUsed(commandId, inefficientHintUse);
+        if (_suppressPassiveLearning > 0 || !IsPaletteLearningEnabled || !UserInsight.RecordPalettePassive(commandId, now)) return;
+        OnPropertyChanged(nameof(HasPaletteLearningData));
+        if (IsInsightPageVisible) RefreshInsightDashboard();
+        ScheduleInsightSave();
     }
 
-    private void RecordPassiveAction(string interactionId)
+    internal void RecordPassiveAction(string interactionId, string? shortcutId = null, string source = "")
     {
-        if (!IsQuickActionsEnabled || !IsQuickActionsLearningEnabled || SafeModeSession.IsActive) return;
-        var actionIds = QuickActionIdentity.ActionsForInteraction(interactionId);
-        if (actionIds.Count == 0) return;
+        if (string.IsNullOrWhiteSpace(interactionId) || SafeModeSession.IsActive || _suppressPassiveLearning > 0) return;
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => RecordPassiveAction(interactionId));
+            Dispatcher.UIThread.Post(() => RecordPassiveAction(interactionId, shortcutId, source));
             return;
         }
 
+        var interaction = interactionId.Trim();
+        if (QuickActionIdentity.IsSettingsChangeCommand(interaction)) return;
+        var actionIds = QuickActionIdentity.ActionsForAppInteraction(interaction)
+            .Where(actionId => !QuickActionIdentity.IsSettingsChangeCommand(actionId))
+            .ToList();
+        var commandId = QuickActionIdentity.PaletteCommandForInteraction(interaction);
+        if (QuickActionIdentity.IsSettingsChangeCommand(commandId)) commandId = string.Empty;
         var now = DateTime.UtcNow;
-        var recorded = false;
-        foreach (var actionId in actionIds)
+        var recordedQuickAction = false;
+        var recordedPalette = false;
+        if (IsQuickActionsEnabled && IsQuickActionsLearningEnabled)
         {
-            var action = ResolvePassiveQuickAction(actionId);
-            if (action is null) continue;
-            if (UserInsight.RecordQuickActionPassive(action, now)) recorded = true;
+            foreach (var actionId in actionIds)
+            {
+                var action = ResolvePassiveQuickAction(actionId);
+                if (action is null) continue;
+                if (UserInsight.RecordQuickActionPassive(action, now)) recordedQuickAction = true;
+            }
         }
 
-        if (!recorded) return;
-        OnPropertyChanged(nameof(HasQuickActionLearningData));
+        if (_suppressPassiveLearning == 0 && IsPaletteLearningEnabled && commandId.Length > 0 && UserInsight.RecordPalettePassive(commandId, now, source))
+            recordedPalette = true;
+
+        if (IsQuickAccessHintsEnabled)
+        {
+            if (!string.IsNullOrWhiteSpace(shortcutId))
+                NoteQuickAccessShortcutUsed(shortcutId!);
+            else if (commandId.Length > 0)
+                NoteQuickAccessCommandUsed(commandId);
+        }
+
+        if (!recordedQuickAction && !recordedPalette) return;
+        if (recordedQuickAction) OnPropertyChanged(nameof(HasQuickActionLearningData));
+        if (recordedPalette) OnPropertyChanged(nameof(HasPaletteLearningData));
         if (IsInsightPageVisible) RefreshInsightDashboard();
         ScheduleInsightSave();
-        RefreshQuickActions();
+        if (recordedQuickAction) RefreshQuickActions();
+    }
+
+    internal void RecordShortcutAction(string shortcutId)
+    {
+        if (string.IsNullOrWhiteSpace(shortcutId) || SafeModeSession.IsActive) return;
+        var commandId = QuickActionIdentity.PaletteCommandForShortcut(shortcutId);
+        if (commandId.Length > 0)
+        {
+            RecordPassiveAction(commandId, shortcutId);
+            return;
+        }
+        if (IsQuickAccessHintsEnabled) NoteQuickAccessShortcutUsed(shortcutId);
     }
 
     private bool IsQuickActionCaretWordMasked()
@@ -549,17 +647,7 @@ public partial class MainWindow
         if (_observedQuickActions.Resolve(actionId) is { } observed) return observed;
         if (QuickActions.FirstOrDefault(action => action.Id == actionId) is { } listed) return listed;
         if (_discoveredQuickActions.TryGetValue(actionId, out var discovered)) return discovered.Item;
-
-        var sourcePath = _atlasSelectedNode?.FullPath;
-        if (string.IsNullOrWhiteSpace(sourcePath)) sourcePath = _currentFilePath;
-        var extension = Path.GetExtension(sourcePath ?? string.Empty).ToLowerInvariant();
-        var contextKey = actionId switch
-        {
-            "AtlasReferences" or "AtlasShowCallers" or "AtlasShowCalledMethods" => $"symbol|{extension}",
-            "AtlasExploreDependencies" or "AtlasExploreReferencingFiles" => $"editor|{extension}",
-            _ => "project",
-        };
-        return new QuickActionItem { Id = actionId, Title = actionId, ContextKey = contextKey, BaseRelevance = 0 };
+        return null;
     }
 
     private QuickActionItem? ResolveObservedQuickAction(string actionId)
@@ -674,7 +762,10 @@ public partial class MainWindow
             case "ProjectSearch": if (IsFolderOpen) OpenSearchPanel(SearchMode.ProjectSearch); break;
             case "AtlasRevealFile":
                 if (ActiveEditorTab is { IsUntitled: false } atlasRevealTab && atlasRevealTab.Path is { Length: > 0 } atlasRevealPath)
+                {
+                    RecordObservedAction(id);
                     await RevealInAtlasAsync(atlasRevealPath);
+                }
                 break;
             case "AtlasReferences":
                 RecordObservedAction(id);
