@@ -2206,12 +2206,6 @@ public partial class MainWindow
                     break;
             }
         }
-        async Task CloseOtherTabsAsync()
-        {
-            if (ActiveEditorTab is not { } activeTab) return;
-            foreach (var tab in OpenTabs.Where(tab => !ReferenceEquals(tab, activeTab)).ToList())
-                if (!await RequestCloseTabAsync(tab)) break;
-        }
         async Task CloseTabsToRightAsync()
         {
             if (ActiveEditorTab is not { } activeTab) return;
@@ -2228,25 +2222,6 @@ public partial class MainWindow
             var index = pane.ActiveTab is null ? -1 : tabs.IndexOf(pane.ActiveTab);
             var next = (index + direction + tabs.Count) % tabs.Count;
             ActivateTab(tabs[next]);
-        }
-        async Task CopyActiveFilePathAsync(bool relative)
-        {
-            if (ActiveEditorTab is not { IsUntitled: false, Path: { } path } ||
-                TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-            await clipboard.SetTextAsync(relative ? GetRelativePathOrFullPath(path) : path);
-        }
-        async Task RevealActiveFileAsync()
-        {
-            if (ActiveEditorTab is { IsUntitled: false, Path: { } path })
-                await OpenPathInSystemExplorer(path, selectItem: true);
-        }
-        void OpenActiveFileInTerminal()
-        {
-            if (ActiveEditorTab is not { IsUntitled: false, Path: { } path }) return;
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory) &&
-                CreateTerminalSession(workingDirectoryOverride: directory))
-                RecordObservedAction("cmd.open-active-file-folder-in-terminal");
         }
 
         var commands = new List<PaletteCommand>
@@ -2312,7 +2287,7 @@ public partial class MainWindow
             new("Focus First Editor Group", "View", "FocusFirstEditorGroup", () => { FocusEditorPane(_editorPane); return Task.CompletedTask; }, () => IsSplitScreenVisible, "pane group left", Id: "cmd.focus-first-editor-group"),
             new("Focus Second Editor Group", "View", "FocusSecondEditorGroup", () => { FocusEditorPane(_secondaryEditorPane); return Task.CompletedTask; }, () => IsSplitScreenVisible, "pane group right", Id: "cmd.focus-second-editor-group"),
             new("Focus Other Editor Pane", "View", "FocusOtherEditor", () => { FocusOtherEditorPaneButton_OnClick(null, new RoutedEventArgs()); return Task.CompletedTask; }, () => IsSplitScreenVisible && (_editorPane.ActiveTab is not null || _secondaryEditorPane.ActiveTab is not null), "switch group editor", Id: "cmd.focus-other-editor-pane"),
-            new("Open Active File to the Side", "View", "OpenActiveFileToSide", () => { if (ActiveEditorTab is { } tab) OpenEditorTabToSide(tab, moveFromSourcePane: true); return Task.CompletedTask; }, () => ActiveEditorTab is not null && IsTextEditorVisible, "split move beside", Id: "cmd.open-active-file-to-the-side"),
+            new("Open Active File to the Side", "View", "OpenActiveFileToSide", () => { OpenActiveFileToSide(); return Task.CompletedTask; }, () => ActiveEditorTab is not null && IsTextEditorVisible, "split move beside", Id: "cmd.open-active-file-to-the-side"),
 
             new("Go to Line…", "Navigation", "GoToLine", () => { SetPaletteText(":"); return Task.CompletedTask; }, HasDocument, "jump line number", KeepOpen: true, Badge: ":", Id: "cmd.go-to-line"),
             new("Select Current Line", "Editor", "SelectCurrentLine", () => WithEditor((doc, area) => EditorSelectCurrentLine(doc, area)), HasDocument, "select line", Id: "cmd.select-current-line"),
@@ -2353,11 +2328,7 @@ public partial class MainWindow
             new("Close Other Tabs", "File", "", CloseOtherTabsAsync, () => OpenTabs.Count > 1, "close tabs documents", Id: "cmd.close-other-tabs"),
             new("Close Tabs to the Right", "File", "", CloseTabsToRightAsync, () => ActiveEditorTab is not null && OpenTabs.IndexOf(ActiveEditorTab) < OpenTabs.Count - 1, "close tabs below after", Id: "cmd.close-tabs-to-the-right"),
             new("Close All Tabs", "File", "", CloseAllTabsAsync, () => OpenTabs.Any(tab => !tab.IsPinned), "close documents", Id: "cmd.close-all-tabs"),
-            new("Copy Active File Path", "File", "", async () =>
-            {
-                if (ActiveEditorTab is { IsUntitled: false } tab && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-                    await clipboard.SetTextAsync(tab.Path);
-            }, () => ActiveEditorTab is { IsUntitled: false }, "copy location directory", Id: "cmd.copy-active-file-path"),
+            new("Copy Active File Path", "File", "", () => CopyActiveFilePathAsync(relative: false), () => ActiveEditorTab is { IsUntitled: false }, "copy location directory", Id: "cmd.copy-active-file-path"),
             new("Copy Active File Relative Path", "File", "", () => CopyActiveFilePathAsync(relative: true), () => ActiveEditorTab is { IsUntitled: false }, "copy location workspace", Id: "cmd.copy-active-file-relative-path"),
             new("Copy Active File Name", "File", "", async () =>
             {
@@ -2449,7 +2420,7 @@ public partial class MainWindow
             new("Restart Language Server", "Editor", "", () => RestartLanguageServersAsync(), () => LspEnabled, "lsp relaunch language intelligence", Id: "cmd.restart-language-server"),
             new("Recheck Language Servers", "Editor", "", () => RecheckLanguageServersAsync(), () => LspEnabled, "lsp diagnose status language intelligence", Id: "cmd.recheck-language-servers"),
             new("Refresh Open Editors", "File", "", () => RefreshOpenEditorsAsync(), () => OpenTabs.Count > 0, "reload disk changed files", Id: "cmd.refresh-open-editors"),
-            new("Pin or Unpin Active Tab", "View", "", () => { if (ActiveEditorTab is { } tab) SetEditorTabPinned(tab, !tab.IsPinned); return Task.CompletedTask; }, () => ActiveEditorTab is not null, "keep tab fixed", Id: "cmd.toggle-pin-active-tab"),
+            new("Pin or Unpin Active Tab", "View", "", () => { TogglePinActiveTab(); return Task.CompletedTask; }, () => ActiveEditorTab is not null, "keep tab fixed", Id: "cmd.toggle-pin-active-tab"),
             new("Terminal: Pin or Unpin Active Session", "Terminal", "", () => { if (ActiveTerminalSession is { } session) SetTerminalSessionPinned(session, !session.IsPinned); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "keep terminal tab fixed", Id: "cmd.toggle-pin-terminal-session"),
             new("Terminal: Rename Session", "Terminal", "", () => { if (ActiveTerminalSession is { } session) BeginTerminalRename(session); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "rename label title tab", Id: "cmd.rename-terminal-session"),
             new("Close Terminal Session", "Terminal", "", () => { if (ActiveTerminalSession is { } session) CloseTerminalSession(session); return Task.CompletedTask; }, () => IsTerminalSupported && ActiveTerminalSession is not null, "remove shell", Id: "cmd.close-terminal-session"),

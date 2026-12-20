@@ -421,6 +421,20 @@ public partial class MainWindow
         if (hasDocument && ActiveRelativePath() is not null)
             AddQuickAction(actions, "ToggleBookmark", "Toggle Bookmark", KodoIcons.ToggleBookmark, Context("editor"), 70);
 
+        if (ActiveEditorTab is not null && IsTextEditorVisible)
+            AddQuickAction(actions, "OpenActiveFileToSide", "Open Active File to the Side", KodoIcons.OpenActiveFileToSide, Context("view"), 68);
+        if (ActiveEditorTab is { IsUntitled: false })
+        {
+            AddQuickAction(actions, "RevealActiveFile", "Reveal Active File in File Manager", KodoIcons.RevealActiveFile, Context("file"), 66);
+            AddQuickAction(actions, "CopyActiveFilePath", "Copy Active File Path", KodoIcons.CopyActiveFilePath, Context("file"), 63);
+        }
+        if (OpenTabs.Count > 1)
+            AddQuickAction(actions, "CloseOtherTabs", "Close Other Tabs", KodoIcons.CloseOtherTabs, Context("file"), 61);
+        if (ActiveEditorTab is { IsUntitled: false } && IsTerminalSupported)
+            AddQuickAction(actions, "OpenActiveFileFolderInTerminal", "Open Active File Folder in Terminal", KodoIcons.OpenActiveFileFolderInTerminal, Context("terminal"), 61);
+        if (ActiveEditorTab is not null)
+            AddQuickAction(actions, "PinActiveTab", "Pin or Unpin Active Tab", KodoIcons.PinActiveTab, Context("view"), 60);
+
         if (IsFolderOpen && !string.IsNullOrWhiteSpace(_currentFolderPath))
         {
             if (IsTerminalSupported)
@@ -509,6 +523,54 @@ public partial class MainWindow
         if (!CreateTerminalSession(workingDirectoryOverride: _currentFolderPath)) return false;
         RecordObservedAction("ProjectTerminal");
         return true;
+    }
+
+    private async Task CloseOtherTabsAsync()
+    {
+        if (ActiveEditorTab is not { } activeTab) return;
+        var others = OpenTabs.Where(tab => !ReferenceEquals(tab, activeTab)).ToList();
+        if (others.Count == 0) return;
+        RecordObservedAction("CloseOtherTabs");
+        foreach (var tab in others)
+            if (!await RequestCloseTabAsync(tab)) break;
+    }
+
+    private async Task CopyActiveFilePathAsync(bool relative)
+    {
+        if (ActiveEditorTab is not { IsUntitled: false, Path: { } path } ||
+            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        await clipboard.SetTextAsync(relative ? GetRelativePathOrFullPath(path) : path);
+        if (!relative) RecordObservedAction("CopyActiveFilePath");
+    }
+
+    private async Task RevealActiveFileAsync()
+    {
+        if (ActiveEditorTab is not { IsUntitled: false, Path: { } path }) return;
+        await OpenPathInSystemExplorer(path, selectItem: true);
+        RecordObservedAction("RevealActiveFile");
+    }
+
+    private void OpenActiveFileToSide()
+    {
+        if (ActiveEditorTab is not { } tab) return;
+        OpenEditorTabToSide(tab, moveFromSourcePane: true);
+        RecordObservedAction("OpenActiveFileToSide");
+    }
+
+    private void TogglePinActiveTab()
+    {
+        if (ActiveEditorTab is not { } tab) return;
+        SetEditorTabPinned(tab, !tab.IsPinned);
+        RecordObservedAction("PinActiveTab");
+    }
+
+    private void OpenActiveFileInTerminal()
+    {
+        if (ActiveEditorTab is not { IsUntitled: false, Path: { } path }) return;
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory) &&
+            CreateTerminalSession(workingDirectoryOverride: directory))
+            RecordObservedAction("OpenActiveFileFolderInTerminal");
     }
 
     private async Task ExecuteDiscoveredQuickActionAsync(string id)
@@ -760,6 +822,12 @@ public partial class MainWindow
                 }
                 break;
             case "ProjectSearch": if (IsFolderOpen) OpenSearchPanel(SearchMode.ProjectSearch); break;
+            case "RevealActiveFile": await RevealActiveFileAsync(); break;
+            case "CopyActiveFilePath": await CopyActiveFilePathAsync(relative: false); break;
+            case "OpenActiveFileToSide": OpenActiveFileToSide(); break;
+            case "PinActiveTab": TogglePinActiveTab(); break;
+            case "CloseOtherTabs": await CloseOtherTabsAsync(); break;
+            case "OpenActiveFileFolderInTerminal": OpenActiveFileInTerminal(); break;
             case "AtlasRevealFile":
                 if (ActiveEditorTab is { IsUntitled: false } atlasRevealTab && atlasRevealTab.Path is { Length: > 0 } atlasRevealPath)
                 {
