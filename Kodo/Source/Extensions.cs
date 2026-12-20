@@ -655,7 +655,10 @@ public partial class MainWindow
         OnPropertyChanged(nameof(IsNoExtensionsVisible));
         OnPropertyChanged(nameof(ThemeExtensions));
         OnPropertyChanged(nameof(HasThemeExtensions));
-        OnPropertyChanged(nameof(GroupedThemeExtensions));
+        OnPropertyChanged(nameof(StandaloneThemeExtensions));
+        OnPropertyChanged(nameof(HasStandaloneThemeExtensions));
+        OnPropertyChanged(nameof(MultiThemeExtensionGroups));
+        OnPropertyChanged(nameof(HasMultiThemeExtensionGroups));
         OnPropertyChanged(nameof(HasGroupedThemeExtensions));
         stageWatch.Restart();
         RefreshExtensionTheme();
