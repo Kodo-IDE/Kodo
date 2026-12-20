@@ -124,13 +124,14 @@ This update features Sticky Scroll, bookmarks with their own panel, Quick Action
 This patch reworks the top toolbar so the Command Palette keeps a usable width on small displays, with secondary actions collapsing into a menu instead of squeezing it, and fixes display issues across the app, especially on narrower windows.
 ---
 
-## v2.4.3 is out now!
-> 2026-12-10
-~Banner~
-This update fixes extension issues, changes command palette hint logic, and adds outage banners.
+
+## v2.4.3a is here!
+> 2026-12-19
+This hotfix fixes a critical ghost pane issue in the split editor that could fire under certain conditions, as well as minor UI issues in the Settings menu.
 ---
 
-## v2.4.3 is here!
-> 2026-12-10
-This update fixes extension load issues, vastly improved command palette hint logic to be more context aware and less repetitive, and adds GitHub outage banners to let you know when a GitHub service which may affect Kodo is down.
+## v2.4.3a is out now!
+> 2026-12-19
+~Banner~
+This hotfix fixes a critical ghost pane issue in the split editor, as well as minor UI issues.
 ---
