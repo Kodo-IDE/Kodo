@@ -78,14 +78,16 @@ public static class QuickActionContext
         var currentExtension = NormalizeExtension(extension);
         var currentFocus = NormalizeFocus(focus);
         var extensionWildcard = string.Equals(info.Extension, AnyExtension, StringComparison.Ordinal);
-        var extensionMatch = extensionWildcard || string.Equals(info.Extension, currentExtension, StringComparison.Ordinal);
         var categoryMatch = CategoryMatchesFocus(info.Category, currentFocus, folderOpen) ||
                             string.Equals(info.Focus, currentFocus, StringComparison.Ordinal);
+        var extensionMatch = string.Equals(info.Extension, currentExtension, StringComparison.Ordinal) ||
+                             (extensionWildcard && categoryMatch);
         if (!extensionMatch && !categoryMatch) return -1;
         if (extensionMatch && categoryMatch)
         {
             if (!string.IsNullOrEmpty(info.Focus) &&
                 string.Equals(info.Focus, currentFocus, StringComparison.Ordinal) &&
+                string.Equals(info.Category, currentFocus, StringComparison.Ordinal) &&
                 !string.Equals(currentFocus, "app", StringComparison.Ordinal))
                 return 2;
             return 1;
