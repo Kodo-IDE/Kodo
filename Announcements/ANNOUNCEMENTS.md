@@ -125,13 +125,13 @@ This patch reworks the top toolbar so the Command Palette keeps a usable width o
 ---
 
 
-## v2.4.3a is here!
+## v2.4.3a/b are here!
 > 2026-12-19
-This hotfix fixes a critical ghost pane issue in the split editor that could fire under certain conditions, as well as minor UI issues in the Settings menu.
+These hotfixes fix a critical ghost pane issue in the split editor that could fire under certain conditions, as well as minor UI issues in the Settings menu.
 ---
 
-## v2.4.3a is out now!
+## v2.4.3a/b is out now!
 > 2026-12-19
 ~Banner~
-This hotfix fixes a critical ghost pane issue in the split editor, as well as minor UI issues.
+These hotfixes fix a critical ghost pane issue in the split editor, as well as minor UI issues.
 ---
