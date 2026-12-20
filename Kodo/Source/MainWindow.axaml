@@ -7208,7 +7208,7 @@
                                                    Text="A snapshot of what Insight is doing on this device." />
                                     </StackPanel>
 
-                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12">
                                         <Border Grid.Row="0" Grid.Column="0"
                                                 Background="{Binding ButtonBrush}"
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
@@ -7262,16 +7262,16 @@
                                             <StackPanel Spacing="3">
                                                 <TextBlock Classes="settingsgroupheader"
                                                            TextWrapping="Wrap"
-                                                           Text="ANALYSIS PERIOD" />
+                                                           Text="QUICK ACCESS HINTS" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
                                                            TextWrapping="Wrap"
-                                                           Text="{Binding InsightAnalysisStatusText}" />
+                                                           Text="{Binding InsightHintsStatusText}" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
                                                            TextWrapping="Wrap"
-                                                           Text="{Binding InsightAnalysisCompactStatus}" />
+                                                           Text="{Binding InsightHintsStatusDetail}" />
                                             </StackPanel>
                                         </Border>
 
@@ -7294,6 +7294,28 @@
                                                            Foreground="{Binding MutedTextBrush}"
                                                            TextWrapping="Wrap"
                                                            Text="{Binding InsightPreferencesAvailabilityText}" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                                                Background="{Binding ButtonBrush}"
+                                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                                Padding="14,12">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="settingsgroupheader"
+                                                           TextWrapping="Wrap"
+                                                           Text="ANALYSIS PERIOD" />
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{Binding PrimaryTextBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Text="{Binding InsightAnalysisStatusText}" />
+                                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                           Foreground="{Binding MutedTextBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Text="{Binding InsightAnalysisCompactStatus}" />
                                             </StackPanel>
                                         </Border>
                                     </Grid>

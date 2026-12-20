@@ -178,6 +178,8 @@ public sealed class ConsoleTerminal : Control
 
     public event EventHandler<string>? WorkingDirectoryChanged;
 
+    public event EventHandler<string>? LearningRequested;
+
     public IReadOnlyDictionary<string, KeyGesture>? Keybinds { get; set; }
 
     public void ApplyKodoTheme(Color background, Color foreground, Color accent, Color muted)
@@ -300,20 +302,24 @@ public sealed class ConsoleTerminal : Control
     {
         var menu = new ContextMenu();
         var copy = new MenuItem { Header = "Copy", InputGesture = DefaultCopy };
-        copy.Click += async (_, _) => await CopySelectionToClipboardAsync();
+        copy.Click += async (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-copy-selection"); await CopySelectionToClipboardAsync(); };
         var paste = new MenuItem { Header = "Paste", InputGesture = DefaultPaste };
-        paste.Click += async (_, _) => await PasteFromClipboardAsync();
+        paste.Click += async (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-paste-selection"); await PasteFromClipboardAsync(); };
         var find = new MenuItem { Header = "Find", InputGesture = DefaultSearch };
         find.Click += (_, _) => SearchRequested?.Invoke(this, EventArgs.Empty);
         var selectAll = new MenuItem { Header = "Select All" };
-        selectAll.Click += (_, _) => SelectAllOutput();
+        selectAll.Click += (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-select-all"); SelectAllOutput(); };
         var clearScrollback = new MenuItem { Header = "Clear Scrollback" };
-        clearScrollback.Click += (_, _) => ClearScrollback();
+        clearScrollback.Click += (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-clear-scrollback"); ClearScrollback(); };
         var live = new MenuItem { Header = "Scroll to Live Output" };
-        live.Click += (_, _) => ScrollToLiveOutput();
+        live.Click += (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-scroll-to-live"); ScrollToLiveOutput(); };
         menu.ItemsSource = new object[] { copy, paste, new Separator(), find, selectAll, clearScrollback, live };
         return menu;
     }
+
+    public Task CopySelectionAsync() => CopySelectionToClipboardAsync();
+
+    public Task PasteSelectionAsync() => PasteFromClipboardAsync();
 
     public void SelectAllOutput()
     {
@@ -323,7 +329,7 @@ public sealed class ConsoleTerminal : Control
         InvalidateVisual();
     }
 
-    private void ScrollToLiveOutput()
+    public void ScrollToLiveOutput()
     {
         _scrollOffset = 0;
         InvalidateVisual();
@@ -1159,6 +1165,7 @@ public sealed class ConsoleTerminal : Control
 
         if (MatchesTerminalKeybind(e, "TerminalCopy", DefaultCopy))
         {
+            LearningRequested?.Invoke(this, "cmd.terminal-copy-selection");
             _ = CopySelectionToClipboardAsync();
             e.Handled = true;
             base.OnKeyDown(e);
@@ -1167,6 +1174,7 @@ public sealed class ConsoleTerminal : Control
 
         if (MatchesTerminalKeybind(e, "TerminalPaste", DefaultPaste))
         {
+            LearningRequested?.Invoke(this, "cmd.terminal-paste-selection");
             _ = PasteFromClipboardAsync();
             e.Handled = true;
             base.OnKeyDown(e);
