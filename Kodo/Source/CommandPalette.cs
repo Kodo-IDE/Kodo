@@ -1852,6 +1852,7 @@ public partial class MainWindow
             tab.IsDirty = !documentUnchanged;
             tab.IsModifiedExternally = false;
             CaptureTabDiskState(tab);
+            RecordOpenDocumentSelfSave(tab);
             if (ReferenceEquals(_activeEditorPane, pane) && ReferenceEquals(EditorTextBox, editor) && ReferenceEquals(pane.ActiveTab, tab))
             {
                 _currentFileEncoding = encoding;
@@ -1903,6 +1904,7 @@ public partial class MainWindow
             tab.IsDirty = !documentUnchanged;
             tab.IsModifiedExternally = false;
             CaptureTabDiskState(tab);
+            RecordOpenDocumentSelfSave(tab);
             if (ReferenceEquals(_activeEditorPane, pane) && ReferenceEquals(EditorTextBox, editor) && ReferenceEquals(pane.ActiveTab, tab))
             {
                 _currentLineEnding = lineEnding;

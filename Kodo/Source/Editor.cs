@@ -2730,6 +2730,7 @@ public partial class MainWindow
             {
                 CaptureTabDiskState(tab);
                 tab.IsModifiedExternally = false;
+                RecordOpenDocumentSelfSave(tab);
             }
         }
         catch (Exception ex)

@@ -6145,6 +6145,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void OpenTabs_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         RefreshPaneTabSelection();
+        RefreshOpenDocumentMonitoring();
         RaiseMany(nameof(HasOpenEditors), nameof(HasMultipleOpenEditors), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(IsHomeOrEditorPageVisible), nameof(HasDocumentOpen), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor));
         RefreshQuickAccessIdlePlaceholder();
         Dispatcher.UIThread.Post(() =>
@@ -7700,6 +7701,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!FileSystemPaths.Equals(_currentFolderPath, path))
             return;
         SetupProjectFolderWatcher(path);
+        RefreshOpenDocumentMonitoring();
         IsFileExplorerVisible = true;
         RefreshState(fullRefresh: true);
         RefreshRunBuildState();
@@ -7712,6 +7714,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DisposeProjectFolderWatcher();
         SmartFileIcons.InvalidateWorkspace(_currentFolderPath);
         _currentFolderPath = null;
+        RefreshOpenDocumentMonitoring();
         InvalidateAtlasProject();
         BookmarkService.LoadForWorkspace(null);
         RefreshBookmarksList();
@@ -7779,6 +7782,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _hasUntitledDocument = false;
             if (ActiveEditorTab is not null)
                 ActiveEditorTab.Rename(newPath, Path.GetFileName(newPath));
+            RefreshOpenDocumentMonitoring();
             if (ActiveEditorTab is { } renamedTab)
             {
                 RefreshSyntaxHighlightingForTabInPanes(renamedTab);
@@ -7895,6 +7899,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 CaptureTabDiskState(savingTab);
                 savingTab.IsModifiedExternally = false;
+                RecordOpenDocumentSelfSave(savingTab);
                 if (ReferenceEquals(_editorPane.ActiveTab, savingTab))
                     RefreshPanePreviewState(_editorPane);
                 if (ReferenceEquals(_secondaryEditorPane.ActiveTab, savingTab))
@@ -8193,6 +8198,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             SmartFileIcons.InvalidateWorkspace(_currentFolderPath);
             RecheckDirtyTabsForExternalChanges();
+            HandleProjectFolderWatcherError(sender);
             RestartFileTreeRefreshTimer();
         });
 
@@ -8884,6 +8890,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                             tab.Encoding = encToUse;
                             tab.IsModifiedExternally = false;
                             CaptureTabDiskState(tab);
+                            RecordOpenDocumentSelfSave(tab);
                         }
                     }
                     catch (Exception ex)
@@ -10841,6 +10848,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 RefreshState(fullRefresh: true);
             }
         }
+        RefreshOpenDocumentMonitoring();
     }
 
     private (EditorPaneState Pane, EditorTab? Tab, EditorPaneState TargetPane) ActivateEditorTabForMenuAction(EditorTab tab)
@@ -12240,6 +12248,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try { _lspManager.Dispose(); } catch { }
         DisposeExtensionFolderWatchers();
         DisposeProjectFolderWatcher();
+        DisposeOpenDocumentMonitoring();
         DisposeDiscordPresence();
         CurrentImagePreview = null;
     }
