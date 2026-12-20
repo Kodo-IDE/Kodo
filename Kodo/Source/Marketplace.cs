@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Kodo.Insight;
 using Kodo.Models;
 using System;
 using System.Collections.Generic;
@@ -1356,8 +1357,11 @@ public partial class MainWindow
         SelectedMarketplaceExtension = ReferenceEquals(SelectedMarketplaceExtension, extension) ? null : extension;
     }
 
-    private void CloseExtensionDetailButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void CloseExtensionDetailButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.marketplace-close-detail");
         SelectedMarketplaceExtension = null;
+    }
 
     private void ExtensionDetailInstallButton_OnClick(object? sender, RoutedEventArgs e)
     {
@@ -1861,12 +1865,16 @@ public partial class MainWindow
     private async void InstallMarketplaceExtensionButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: MarketplaceExtension marketplaceExtension })
+        {
+            RecordPassiveAction("cmd.marketplace-install");
             await InstallMarketplaceExtensionAsync(marketplaceExtension);
+        }
     }
 
     private async void UninstallExtensionButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: LoadedExtension extension }) return;
+        RecordPassiveAction("cmd.marketplace-uninstall");
 
         var confirmed = await ShowConfirmationDialogAsync(
             "Uninstall extension?",
@@ -1882,6 +1890,7 @@ public partial class MainWindow
     private async void ToggleExtensionEnabledButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: LoadedExtension extension }) return;
+        RecordPassiveAction("cmd.marketplace-toggle-enabled");
         await SetExtensionEnabledAsync(extension, extension.IsDisabled);
     }
 
@@ -2086,11 +2095,14 @@ public partial class MainWindow
     private void ExtensionsButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (IsFirstRunTutorialActive) return;
-        OpenMarketplacePage(showMarketplaceTab: false, forceRefresh: false);
+        OpenMarketplacePage(showMarketplaceTab: false, forceRefresh: false, usageSource: InsightPaletteCommandSources.ActivityBar);
     }
 
-    private async void RefreshExtensionsButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void RefreshExtensionsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.marketplace-refresh");
         await RefreshExtensionsDataAsync(force: true);
+    }
 
     private void OpenMarketplaceTab(string tab)
     {
@@ -2117,15 +2129,21 @@ public partial class MainWindow
         OpenMarketplacePage(showMarketplaceTab: true, forceRefresh: false);
     }
 
-    private void OpenMarketplacePage(bool showMarketplaceTab, bool forceRefresh)
+    private void OpenMarketplacePage(bool showMarketplaceTab, bool forceRefresh, string usageSource = "")
     {
-        NavigateTo(AppPage.Extensions);
+        NavigateTo(AppPage.Extensions, recordUsage: true, usageSource: usageSource);
         if (showMarketplaceTab) IsLanguagesTabSelected = true;
         RefreshMarketplaceConnectivityState();
         _ = RefreshExtensionsDataAsync(force: forceRefresh);
     }
 
     private async void OpenExtensionsFolderButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.marketplace-open-folder");
+        await OpenExtensionsFolderAsync();
+    }
+
+    private async Task OpenExtensionsFolderAsync()
     {
         try
         {
@@ -2146,6 +2164,14 @@ public partial class MainWindow
     }
 
     private async void UpdateAllMarketplaceExtensionsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (IsUpdatingAllExtensions || _isAutoUpdatingExtensions)
+            return;
+        RecordPassiveAction("cmd.marketplace-update-all");
+        await UpdateAllMarketplaceExtensionsAsync();
+    }
+
+    private async Task UpdateAllMarketplaceExtensionsAsync()
     {
         if (IsUpdatingAllExtensions || _isAutoUpdatingExtensions)
             return;

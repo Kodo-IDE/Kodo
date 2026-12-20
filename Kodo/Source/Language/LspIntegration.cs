@@ -149,8 +149,11 @@ public partial class MainWindow
         else Dispatcher.UIThread.Post(() => ExtensionsStatusText = text);
     }
 
-    private async void RecheckLanguageServersButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void RecheckLanguageServersButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.recheck-language-servers");
         await RecheckLanguageServersAsync();
+    }
 
     private sealed record LanguageServerSweep(
         List<string> Ready,

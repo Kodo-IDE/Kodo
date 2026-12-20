@@ -2044,6 +2044,15 @@ public partial class MainWindow
     {
         if (string.Equals(_selectedExtensionsTab, tab, StringComparison.Ordinal)) return;
         _selectedExtensionsTab = tab;
+        RecordPassiveAction(tab switch
+        {
+            ExtensionsTabModes.Installed => "cmd.marketplace-tab-installed",
+            ExtensionsTabModes.Languages => "cmd.marketplace-tab-languages",
+            ExtensionsTabModes.Themes => "cmd.marketplace-tab-themes",
+            ExtensionsTabModes.Plugins => "cmd.marketplace-tab-plugins",
+            ExtensionsTabModes.Compilers => "cmd.marketplace-tab-compilers",
+            _ => "cmd.open-marketplace",
+        });
         SelectedMarketplaceExtension = null;
         OnPropertyChanged(nameof(IsInstalledTabSelected));
         OnPropertyChanged(nameof(IsLanguagesTabSelected));

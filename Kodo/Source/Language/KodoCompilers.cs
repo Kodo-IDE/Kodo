@@ -3090,28 +3090,43 @@ public partial class MainWindow
         window.Show();
     }
 
-    private async void RunButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void RunButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.run-current-file");
         await ExecuteCurrentCommandAsync(isBuild: false, extraArgs: null);
+    }
 
-    private async void BuildButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void BuildButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.build-current-file");
         await ExecuteCurrentCommandAsync(isBuild: true, extraArgs: null);
+    }
 
     private void RunMenuButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button button)
+        {
+            RecordPassiveAction("cmd.run-current-file");
             BuildRunBuildMenu(isBuild: false).ShowAt(button);
+        }
     }
 
     private void BuildMenuButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button button)
+        {
+            RecordPassiveAction("cmd.build-current-file");
             BuildRunBuildMenu(isBuild: true).ShowAt(button);
+        }
     }
 
     private void CompilerIconButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button button)
+        {
+            RecordPassiveAction("cmd.select-compiler");
             BuildCompilerSwitchMenu().ShowAt(button);
+        }
     }
 
     private MenuFlyout BuildRunBuildMenu(bool isBuild)

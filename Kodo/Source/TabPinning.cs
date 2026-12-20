@@ -12,12 +12,14 @@ public partial class MainWindow
     private void TogglePinEditorTabMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab) return;
+        RecordPassiveAction("cmd.toggle-pin-active-tab");
         SetEditorTabPinned(tab, !tab.IsPinned);
     }
 
     private void TogglePinTerminalSessionMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<TerminalSession>(sender) is not { } session) return;
+        RecordPassiveAction("cmd.toggle-pin-terminal-session");
         SetTerminalSessionPinned(session, !session.IsPinned);
     }
 

@@ -414,9 +414,17 @@ public partial class MainWindow
         _ = ExploreAtlasDependenciesAsync(incoming: true);
     }
 
-    private void AtlasExpandRelatedButton_OnClick(object? sender, RoutedEventArgs e) => _ = ExploreAtlasRelatedNodesAsync();
+    private void AtlasExpandRelatedButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-expand-related");
+        _ = ExploreAtlasRelatedNodesAsync();
+    }
 
-    private void AtlasReturnToMapButton_OnClick(object? sender, RoutedEventArgs e) => ReturnToAtlasProjectMap();
+    private void AtlasReturnToMapButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-return-to-map");
+        ReturnToAtlasProjectMap();
+    }
 
     private enum AtlasEditorQuickAction
     {
@@ -1333,11 +1341,23 @@ public partial class MainWindow
         SetAtlasStatus("Returned to the project map. Relationship links stay on the map.");
     }
 
-    private void AtlasToggleReferencesButton_OnClick(object? sender, RoutedEventArgs e) => IsAtlasReferencesVisible = !IsAtlasReferencesVisible;
+    private void AtlasToggleReferencesButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-toggle-references");
+        IsAtlasReferencesVisible = !IsAtlasReferencesVisible;
+    }
 
-    private void AtlasToggleCallsButton_OnClick(object? sender, RoutedEventArgs e) => IsAtlasCallsVisible = !IsAtlasCallsVisible;
+    private void AtlasToggleCallsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-toggle-calls");
+        IsAtlasCallsVisible = !IsAtlasCallsVisible;
+    }
 
-    private void AtlasToggleDependenciesButton_OnClick(object? sender, RoutedEventArgs e) => IsAtlasDependenciesVisible = !IsAtlasDependenciesVisible;
+    private void AtlasToggleDependenciesButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.atlas-toggle-dependencies");
+        IsAtlasDependenciesVisible = !IsAtlasDependenciesVisible;
+    }
 
     private void FocusAtlasSelectedNode()
     {
@@ -1676,6 +1696,7 @@ public partial class MainWindow
             return;
         }
 
+        RecordPassiveAction("cmd.atlas-map-codebase");
         _ = MapAtlasCodebaseAsync();
     }
 

@@ -35,9 +35,11 @@ public partial class MainWindow
 
     internal void SetBookmarksPanelOpen(bool isOpen)
     {
+        var wasOpen = IsBookmarksPanelOpen;
         if (isOpen && !IsEditorPageVisible)
             NavigateTo(AppPage.Editor);
         IsBookmarksPanelOpen = isOpen;
+        if (isOpen && !wasOpen) RecordPassiveAction("cmd.show-bookmarks");
     }
 
     public ObservableCollection<BookmarkFileGroup> BookmarkGroups { get; } = new();
@@ -166,6 +168,7 @@ public partial class MainWindow
         var added = BookmarkService.ToggleBookmark(relative, lineNumber, lineText);
         InvalidateBookmarkMargins();
         RefreshBookmarksList();
+        RecordPassiveAction("cmd.toggle-bookmark");
         if (added) RecordObservedAction("ToggleBookmark");
     }
 
