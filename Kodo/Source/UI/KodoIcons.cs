@@ -91,6 +91,12 @@ internal static class KodoIcons
     public static string ProjectTerminal { get; } = Load("project-terminal");
     public static string ProjectSearch { get; } = Load("project-search");
     public static string CopyProjectPath { get; } = Load("copy-project-path");
+    public static string RevealActiveFile { get; } = Load("reveal-active-file");
+    public static string CopyActiveFilePath { get; } = Load("copy-active-file-path");
+    public static string OpenActiveFileToSide { get; } = Load("open-active-file-to-side");
+    public static string PinActiveTab { get; } = Load("pin-active-tab");
+    public static string CloseOtherTabs { get; } = Load("close-other-tabs");
+    public static string OpenActiveFileFolderInTerminal { get; } = Load("open-file-folder-terminal");
     public static string PreviousProblem { get; } = Load("previous-problem");
     public static string ChangeOccurrences { get; } = Load("change-occurrences");
     public static string Cut { get; } = Load("cut");
