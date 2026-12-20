@@ -7,22 +7,21 @@ This file is a quick-start overview. **Full contributor documentation lives in t
 - 📖 [User Guide](https://github.com/Kodo-IDE/Kodo/wiki/User-Guide) - for using Kodo
 - 🤝 [Contributions](https://github.com/Kodo-IDE/Kodo/wiki/Contributions) - for building Kodo and its extensions
 
-Examples for all types of extensions can be found in [Kodo-Extension-Template](https://github.com/Kodo-IDE/Kodo-Extension-Template).
+Examples for all types of extensions and helper tools can be found in [Kodo-Extension-Template](https://github.com/Kodo-IDE/Kodo-Extension-Template).
 
 ---
 
 ## Packages
 
 Kodo uses these NuGet packages:
-- `Avalonia` 12.2.1
-- `Avalonia.Desktop` 12.2.1
+- `Avalonia` 12.2.2
+- `Avalonia.Desktop` 12.2.2
 - `Avalonia.AvaloniaEdit` 12.0.0
-- `Avalonia.Themes.Fluent` 12.2.1
-- `Avalonia.Themes.Fluent2` 12.2.1
-- `Avalonia.Fonts.Inter` 12.2.1
+- `Avalonia.Themes.Fluent2` 12.2.2
+- `Avalonia.Fonts.Inter` 12.2.2
 - `AvaloniaUI.DiagnosticsSupport` 2.2.3
 - `DiscordRichPresence` 1.6.1.70
-- `Svg.Controls.Skia.Avalonia` 12.2.0
+- `Svg.Controls.Skia.Avalonia` 12.2.0.2
 
 ---
 
