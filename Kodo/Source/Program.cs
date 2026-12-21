@@ -1,13 +1,8 @@
 // Licensed under the GNU GPL-v3.0
 using Avalonia;
 using System;
-using System.IO;
-using System.IO.Pipes;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Kodo;
@@ -32,14 +27,26 @@ class Program
         if (InsightWorker.IsWorkerRequest(args))
             return InsightWorker.Run(args);
 
-        var relaunch = args.Any(arg => string.Equals(arg, "--relaunch", StringComparison.OrdinalIgnoreCase));
-        if (!SingleInstance.TryAcquire(relaunch))
+        var parsed = LaunchRequestParser.Parse(args, Environment.CurrentDirectory);
+        if (!parsed.Success || parsed.Request is null)
         {
-            var handoffPath = args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal));
-            SingleInstance.SendActivationRequest(handoffPath);
-            return 0;
+            ReportLaunchFailure(parsed.ErrorCode ?? "invalid-request", parsed.ErrorMessage ?? "The launch arguments are invalid.");
+            return 2;
         }
 
+        if (!SingleInstance.TryAcquire(parsed.Options.Relaunch))
+        {
+            var response = SingleInstance.SendActivationRequest(parsed.Request, SingleInstance.HandoffTimeout);
+            if (response.Success) return 0;
+
+            if (!LaunchResponse.IsTransportFailureCode(response.ErrorCode) || !SingleInstance.TryAcquire(waitForPreviousInstance: false))
+            {
+                ReportLaunchFailure(response.ErrorCode ?? "handoff-failed", response.Message ?? "The launch request could not be handed to the primary Kodo instance.");
+                return 1;
+            }
+        }
+
+        SingleInstance.StartListening();
         StartupRecovery.Begin(SafeModeSession.IsActive, allowPrompt: true);
         AptabaseClient.Initialize();
 
@@ -57,6 +64,12 @@ class Program
         return 0;
     }
 
+    private static void ReportLaunchFailure(string code, string message)
+    {
+        try { Console.Error.WriteLine($"Kodo launch failed ({code}): {message}"); } catch { }
+        try { KodoDiagnostics.LogWarning("Kodo launch failed", new InvalidOperationException($"{code}: {message}"), operation: "Launch request"); } catch { }
+    }
+
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
@@ -70,12 +83,19 @@ class Program
 
 internal static class SingleInstance
 {
+    public static readonly TimeSpan HandoffTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan RelaunchTimeout = TimeSpan.FromSeconds(20);
     private static readonly string MutexName = OperatingSystem.IsWindows()
         ? $@"Local\Kodo_SingleInstance_Mutex_9F3E2C1A_{VersionSuffix()}"
         : $"Kodo_SingleInstance_Mutex_9F3E2C1A_{VersionSuffix()}";
     private static readonly string PipeName = $"Kodo_SingleInstance_Pipe_9F3E2C1A_{VersionSuffix()}";
 
-    private static Mutex? SingleInstanceMutex;
+    private static SingleInstanceLock? InstanceLock;
+    private static SingleInstanceIpcServer? Server;
+    private static TaskCompletionSource<Func<LaunchRequest, Task<LaunchResponse>>> HandlerReady = CreateHandlerReady();
+
+    private static TaskCompletionSource<Func<LaunchRequest, Task<LaunchResponse>>> CreateHandlerReady() =>
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static string VersionSuffix()
     {
@@ -92,94 +112,43 @@ internal static class SingleInstance
 
     public static bool TryAcquire(bool waitForPreviousInstance = false)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        while (true)
-        {
-            SingleInstanceMutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
-            if (createdNew) return true;
-
-            SingleInstanceMutex.Dispose();
-            SingleInstanceMutex = null;
-
-            if (!waitForPreviousInstance || DateTime.UtcNow >= deadline)
-                return false;
-
-            Thread.Sleep(100);
-        }
+        var timeout = waitForPreviousInstance ? RelaunchTimeout : TimeSpan.Zero;
+        InstanceLock = SingleInstanceLock.TryAcquire(MutexName, timeout);
+        return InstanceLock is not null;
     }
 
     public static void Release()
     {
-        try
-        {
-            SingleInstanceMutex?.ReleaseMutex();
-            SingleInstanceMutex?.Dispose();
-        }
-        catch { }
+        try { Server?.Dispose(); } catch { }
+        Server = null;
+        InstanceLock?.Dispose();
+        InstanceLock = null;
     }
 
-    public static void StartListening(Action<string?> onActivationRequested)
+    public static void StartListening()
     {
-        _ = Task.Run(async () =>
+        HandlerReady = CreateHandlerReady();
+        Server = new SingleInstanceIpcServer(PipeName, async request =>
         {
-            RemoveStaleUnixPipeSocket();
-            while (true)
-            {
-                try
-                {
-                    using var server = new NamedPipeServerStream(
-                        PipeName,
-                        PipeDirection.In,
-                        maxNumberOfServerInstances: 1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.Asynchronous);
-
-                    await server.WaitForConnectionAsync();
-
-                    using var reader = new StreamReader(server, Encoding.UTF8, leaveOpen: true);
-                    var payload = await reader.ReadToEndAsync();
-
-                    onActivationRequested(string.IsNullOrWhiteSpace(payload) ? null : payload);
-                }
-                catch (Exception ex)
-                {
-                    KodoDiagnostics.LogDebug($"Single-instance pipe listener for '{PipeName}' failed; retrying in 500ms.", ex);
-                    await Task.Delay(500);
-                }
-            }
+            var handler = await HandlerReady.Task.WaitAsync(TimeSpan.FromSeconds(45)).ConfigureAwait(false);
+            return await handler(request).ConfigureAwait(false);
         });
+        Server.Start();
     }
 
-    private static void RemoveStaleUnixPipeSocket()
+    public static void SetRequestHandler(Func<LaunchRequest, Task<LaunchResponse>> handler) =>
+        HandlerReady.TrySetResult(handler);
+
+    public static LaunchResponse SendActivationRequest(LaunchRequest request, TimeSpan timeout)
     {
-        if (OperatingSystem.IsWindows()) return;
         try
         {
-            var socketPath = Path.Combine(Path.GetTempPath(), "CoreFxPipe_" + PipeName);
-            if (!File.Exists(socketPath)) return;
-            File.Delete(socketPath);
-            KodoDiagnostics.LogDebug($"Removed stale single-instance pipe socket '{socketPath}'.");
+            return SingleInstanceIpcClient.SendAsync(PipeName, request, timeout).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
-            KodoDiagnostics.LogDebug("Could not remove stale single-instance pipe socket.", ex);
-        }
-    }
-
-    public static void SendActivationRequest(string? filePath)
-    {
-        try
-        {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
-            client.Connect(timeout: 2000);
-
-            using var writer = new StreamWriter(client, Encoding.UTF8);
-            writer.Write(filePath ?? string.Empty);
-            writer.Flush();
-        }
-        catch
-        {
-
+            KodoDiagnostics.LogDebug("Single-instance handoff failed.", ex);
+            return LaunchResponse.Fail(request.RequestId, "handoff-failed", ex.Message);
         }
     }
 }

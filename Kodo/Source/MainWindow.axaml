@@ -5827,6 +5827,37 @@
 
                                     <TextBlock Classes="settingsgroupheader"
                                                Margin="0,6,0,0"
+                                               Text="WINDOWS" />
+                                    <StackPanel Spacing="2">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   Text="Open files in new window" />
+                                        <ComboBox ItemsSource="{Binding OpenWindowModeOptions}"
+                                                  SelectedItem="{Binding OpenFilesInNewWindow, Mode=TwoWay}"
+                                                  HorizontalAlignment="Left"
+                                                  MinWidth="140" />
+                                        <TextBlock Margin="0,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="default reuses the existing window when it fits. on asks for a new window. off always reuses. --new-window and --reuse-window override this setting." />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   Text="Open folders in new window" />
+                                        <ComboBox ItemsSource="{Binding OpenWindowModeOptions}"
+                                                  SelectedItem="{Binding OpenFoldersInNewWindow, Mode=TwoWay}"
+                                                  HorizontalAlignment="Left"
+                                                  MinWidth="140" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="default reuses the window for the same or no folder and asks for a new window for a different folder. on asks for a new window. off always reuses." />
+                                    </StackPanel>
+
+                                    <TextBlock Classes="settingsgroupheader"
+                                               Margin="0,6,0,0"
                                                Text="STATUS BAR" />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsStatusBarFilePathVisible, Mode=TwoWay}"
