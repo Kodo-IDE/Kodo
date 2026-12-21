@@ -286,6 +286,28 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
+    public void LongCommandNames_AreNotTruncatedInQuickAccessHints()
+    {
+        var longTitle = "Toggle the Secondary Editor Pane Layout";
+        var commandId = "cmd.long-command";
+        var context = Context(Now, editorFocused: true) with
+        {
+            Commands = new Dictionary<string, QuickAccessHintCommand>(StringComparer.Ordinal)
+            {
+                [commandId] = new(commandId, longTitle, "Editor", "", ""),
+            },
+            PalettePreferences = [new InsightPaletteCommandPreference(commandId, 0.9, Now)],
+        };
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.Contains(longTitle, selection!.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("…", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NextTimeHint_RequiresAnInefficientAction()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());

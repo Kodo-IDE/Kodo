@@ -787,7 +787,7 @@ public static class QuickAccessHintCatalog
 
     private static string CommandAction(QuickAccessHintCommand command)
     {
-        var title = Shorten(command.Title);
+        var title = command.Title;
         return command.Id switch
         {
             "cmd.go-to-home" => "go to Home",
