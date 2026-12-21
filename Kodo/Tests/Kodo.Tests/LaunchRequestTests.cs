@@ -1,5 +1,4 @@
 // Licensed under the GNU GPL-v3.0
-using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +22,6 @@ public sealed class LaunchRequestParserTests
         Assert.NotNull(result.Request);
         Assert.Empty(result.Request!.FilePaths);
         Assert.Empty(result.Request.FolderPaths);
-        Assert.Equal(LaunchWindowIntent.Default, result.Request.WindowIntent);
         Assert.False(result.Options.Relaunch);
         Assert.False(result.Options.ResetKodo);
         Assert.False(result.Options.SafeMode);
@@ -99,20 +97,20 @@ public sealed class LaunchRequestParserTests
         Assert.Single(accepted.Request!.FilePaths);
     }
 
-    [Fact]
-    public void WindowIntentFlags_AreParsedAndConflictsAreRejected()
+    [Theory]
+    [InlineData("--new-window")]
+    [InlineData("-n")]
+    [InlineData("--reuse-window")]
+    [InlineData("-r")]
+    public void RemovedWindowOptions_AreRejected(string option)
     {
         using var temp = new TempDirectory();
         temp.Write("file.txt", "a");
 
-        var newWindow = LaunchRequestParser.Parse(["--new-window", "file.txt"], temp.Path);
-        var reuseWindow = LaunchRequestParser.Parse(["--reuse-window", "file.txt"], temp.Path);
-        var conflict = LaunchRequestParser.Parse(["--new-window", "--reuse-window", "file.txt"], temp.Path);
+        var result = LaunchRequestParser.Parse([option, "file.txt"], temp.Path);
 
-        Assert.Equal(LaunchWindowIntent.NewWindow, newWindow.Request!.WindowIntent);
-        Assert.Equal(LaunchWindowIntent.ReuseWindow, reuseWindow.Request!.WindowIntent);
-        Assert.False(conflict.Success);
-        Assert.Equal("conflicting-window-intent", conflict.ErrorCode);
+        Assert.False(result.Success);
+        Assert.Equal("unsupported-option", result.ErrorCode);
     }
 
     [Fact]
@@ -208,7 +206,6 @@ public sealed class LaunchRequestSerializationTests
             RequestId = "request-42",
             FilePaths = [@"C:\work\a.txt", @"C:\work\b.txt"],
             FolderPaths = [@"C:\work\project"],
-            WindowIntent = LaunchWindowIntent.ReuseWindow,
             GoTo = new LaunchGoToTarget { FilePath = @"C:\work\a.txt", Line = 9, Column = 4 },
             WorkingDirectory = @"C:\work",
             CreatedUtc = new DateTime(2026, 6, 2, 9, 0, 0, DateTimeKind.Utc),
@@ -217,12 +214,12 @@ public sealed class LaunchRequestSerializationTests
         var payload = LaunchRequestSerializer.Serialize(request);
         var parsed = LaunchRequestSerializer.Deserialize(payload);
 
+        Assert.DoesNotContain("windowIntent", payload, StringComparison.OrdinalIgnoreCase);
         Assert.True(parsed.Success);
         var result = parsed.Request!;
         Assert.Equal("request-42", result.RequestId);
         Assert.Equal(request.FilePaths, result.FilePaths);
         Assert.Equal(request.FolderPaths, result.FolderPaths);
-        Assert.Equal(LaunchWindowIntent.ReuseWindow, result.WindowIntent);
         Assert.Equal(9, result.GoTo!.Line);
         Assert.Equal(4, result.GoTo.Column);
         Assert.Equal(request.WorkingDirectory, result.WorkingDirectory);
@@ -262,7 +259,7 @@ public sealed class LaunchRequestSerializationTests
     }
 
     [Fact]
-    public void InvalidGotoAndEnumValues_AreRejected()
+    public void InvalidGotoTarget_IsRejected()
     {
         var absolute = Path.GetFullPath("file.cs");
         var badGoto = JsonSerializer.Serialize(new
@@ -273,10 +270,8 @@ public sealed class LaunchRequestSerializationTests
             filePaths = new[] { absolute },
             goTo = new { filePath = absolute, line = 0, column = 1 },
         });
-        var badIntent = """{"protocol":"kodo-launch","version":1,"requestId":"a","windowIntent":"unsupported"}""";
 
         Assert.Equal("invalid-goto-target", LaunchRequestSerializer.Deserialize(badGoto).ErrorCode);
-        Assert.Equal("malformed-json", LaunchRequestSerializer.Deserialize(badIntent).ErrorCode);
     }
 
     [Fact]
@@ -306,74 +301,40 @@ public sealed class LaunchRoutingTests
     private static readonly string FolderB = Path.Combine(Path.GetTempPath(), "kodo-launch-folder-b");
 
     private static LaunchRequest Files(params string[] files) => new() { FilePaths = [.. files] };
-    private static LaunchRequest WithIntent(LaunchRequest request, LaunchWindowIntent intent)
-    {
-        request.WindowIntent = intent;
-        return request;
-    }
     private static LaunchRequest Folder(string folder) => new() { FolderPaths = [folder] };
-    private static WindowOpenSettings Settings(string files = WindowOpenModes.Default, string folders = WindowOpenModes.Default) =>
-        new(files, folders);
 
     [Fact]
     public void NoArguments_FocusesExistingWindow()
     {
-        var decision = LaunchRoutingPolicy.Decide(new LaunchRequest(), Settings(), hasExistingWindow: true);
+        var decision = LaunchRoutingPolicy.Decide(new LaunchRequest());
 
         Assert.Equal(LaunchRouteKind.OpenInExistingWindow, decision.Kind);
     }
 
     [Fact]
-    public void SingleFile_ReusesExistingWindowByDefault()
+    public void SingleFile_ReusesExistingWindow()
     {
-        var decision = LaunchRoutingPolicy.Decide(Files(FileA), Settings(), hasExistingWindow: true);
+        var decision = LaunchRoutingPolicy.Decide(Files(FileA));
 
         Assert.Equal(LaunchRouteKind.OpenInExistingWindow, decision.Kind);
     }
 
-    [Theory]
-    [InlineData(WindowOpenModes.Default, false)]
-    [InlineData(WindowOpenModes.Off, false)]
-    [InlineData(WindowOpenModes.On, true)]
-    public void FileSetting_ControlsDefaultRoute(string mode, bool expectsNewWindow)
+    [Fact]
+    public void MultipleFiles_ReuseExistingWindowAndStayTogether()
     {
-        var decision = LaunchRoutingPolicy.Decide(Files(FileA), Settings(files: mode), hasExistingWindow: true);
+        var request = Files(FileA, FileB);
 
-        Assert.Equal(expectsNewWindow ? LaunchRouteKind.OpenInNewWindow : LaunchRouteKind.OpenInExistingWindow, decision.Kind);
-    }
+        var decision = LaunchRoutingPolicy.Decide(request);
 
-    [Theory]
-    [InlineData(WindowOpenModes.Default)]
-    [InlineData(WindowOpenModes.Off)]
-    public void FolderSetting_ReusesSameOrEmptyWorkspace(string mode)
-    {
-        var empty = LaunchRoutingPolicy.Decide(Folder(FolderA), Settings(folders: mode), hasExistingWindow: true);
-        var same = LaunchRoutingPolicy.Decide(Folder(FolderA), Settings(folders: mode), hasExistingWindow: true, existingFolderPath: FolderA);
-
-        Assert.Equal(LaunchRouteKind.OpenInExistingWindow, empty.Kind);
-        Assert.Equal(LaunchRouteKind.OpenInExistingWindow, same.Kind);
+        Assert.Equal(LaunchRouteKind.OpenInExistingWindow, decision.Kind);
+        Assert.Equal([FileA, FileB], request.FilePaths);
     }
 
     [Fact]
-    public void FolderDefault_RequestsNewWindowForDifferentFolder_AndOnAlwaysDoes()
+    public void Folder_ReusesExistingWindowForSameOrDifferentFolder()
     {
-        var different = LaunchRoutingPolicy.Decide(Folder(FolderB), Settings(), hasExistingWindow: true, existingFolderPath: FolderA);
-        var on = LaunchRoutingPolicy.Decide(Folder(FolderA), Settings(folders: WindowOpenModes.On), hasExistingWindow: true, existingFolderPath: FolderA);
-
-        Assert.Equal(LaunchRouteKind.OpenInNewWindow, different.Kind);
-        Assert.Equal(LaunchRouteKind.OpenInNewWindow, on.Kind);
-    }
-
-    [Fact]
-    public void ExplicitOverrides_TakePrecedenceOverSettings()
-    {
-        var reuse = WithIntent(Files(FileA), LaunchWindowIntent.ReuseWindow);
-        var newWindow = WithIntent(Files(FileA), LaunchWindowIntent.NewWindow);
-
-        Assert.Equal(LaunchRouteKind.OpenInExistingWindow,
-            LaunchRoutingPolicy.Decide(reuse, Settings(files: WindowOpenModes.On), hasExistingWindow: true).Kind);
-        Assert.Equal(LaunchRouteKind.OpenInNewWindow,
-            LaunchRoutingPolicy.Decide(newWindow, Settings(files: WindowOpenModes.Off), hasExistingWindow: true).Kind);
+        Assert.Equal(LaunchRouteKind.OpenInExistingWindow, LaunchRoutingPolicy.Decide(Folder(FolderA)).Kind);
+        Assert.Equal(LaunchRouteKind.OpenInExistingWindow, LaunchRoutingPolicy.Decide(Folder(FolderB)).Kind);
     }
 
     [Fact]
@@ -381,75 +342,14 @@ public sealed class LaunchRoutingTests
     {
         var request = new LaunchRequest { FolderPaths = [FolderA, FolderB] };
 
-        var decision = LaunchRoutingPolicy.Decide(request, Settings(), hasExistingWindow: true);
+        var decision = LaunchRoutingPolicy.Decide(request);
 
         Assert.Equal(LaunchRouteKind.Reject, decision.Kind);
         Assert.Equal("multiple-folders-unsupported", decision.ErrorCode);
     }
 
     [Fact]
-    public void WindowModes_NormalizeSupportedValues()
-    {
-        Assert.Equal(WindowOpenModes.On, WindowOpenModes.Normalize("ON"));
-        Assert.Equal(WindowOpenModes.Off, WindowOpenModes.Normalize(" off "));
-        Assert.Equal(WindowOpenModes.Default, WindowOpenModes.Normalize(null));
-        Assert.Equal(WindowOpenModes.Default, WindowOpenModes.Normalize("invalid"));
-    }
-
-    [Fact]
-    public void AppSettings_DefaultToDefaultWindowModesAndRoundTrip()
-    {
-        var settings = new AppSettings();
-        Assert.Equal(WindowOpenModes.Default, settings.OpenFilesInNewWindow);
-        Assert.Equal(WindowOpenModes.Default, settings.OpenFoldersInNewWindow);
-
-        settings.OpenFilesInNewWindow = WindowOpenModes.On;
-        settings.OpenFoldersInNewWindow = WindowOpenModes.Off;
-        var reloaded = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings))!;
-
-        Assert.Equal(WindowOpenModes.On, reloaded.OpenFilesInNewWindow);
-        Assert.Equal(WindowOpenModes.Off, reloaded.OpenFoldersInNewWindow);
-    }
-
-    [Fact]
-    public async Task Router_NewWindowRequestFailsInsteadOfReusingExistingWindow()
-    {
-        var targetCalls = 0;
-        var router = new LaunchWindowRouter(
-            () => new LaunchWindowTarget
-            {
-                ApplyAsync = _ => { targetCalls++; return Task.FromResult(LaunchResponse.Ok("x", "reused")); },
-            },
-            () => Settings());
-
-        var response = await router.RouteAsync(WithIntent(Files(FileA), LaunchWindowIntent.NewWindow));
-
-        Assert.False(response.Success);
-        Assert.Equal(LaunchRoutingPolicy.NewWindowUnsupportedCode, response.ErrorCode);
-        Assert.Equal(0, targetCalls);
-    }
-
-    [Fact]
-    public async Task Router_FolderDefaultWithDifferentFolder_FailsInsteadOfReusing()
-    {
-        var targetCalls = 0;
-        var router = new LaunchWindowRouter(
-            () => new LaunchWindowTarget
-            {
-                FolderPathProvider = () => FolderA,
-                ApplyAsync = _ => { targetCalls++; return Task.FromResult(LaunchResponse.Ok("x", "reused")); },
-            },
-            () => Settings());
-
-        var response = await router.RouteAsync(Folder(FolderB));
-
-        Assert.False(response.Success);
-        Assert.Equal(LaunchRoutingPolicy.NewWindowUnsupportedCode, response.ErrorCode);
-        Assert.Equal(0, targetCalls);
-    }
-
-    [Fact]
-    public async Task Router_PassesCompleteReuseRequestAndKeepsRequestId()
+    public async Task Router_PassesCompleteRequestAndKeepsRequestId()
     {
         LaunchRequest? received = null;
         var request = Files(FileA, FileB);
@@ -462,8 +362,7 @@ public sealed class LaunchRoutingTests
                     received = value;
                     return Task.FromResult(LaunchResponse.Ok(value.RequestId, "reused"));
                 },
-            },
-            () => Settings());
+            });
 
         var response = await router.RouteAsync(request);
 
@@ -474,14 +373,68 @@ public sealed class LaunchRoutingTests
     }
 
     [Fact]
+    public async Task Router_AppliesFolderRequestToExistingWindow()
+    {
+        LaunchRequest? received = null;
+        var request = Folder(FolderA);
+        request.RequestId = "folder";
+        var router = new LaunchWindowRouter(
+            () => new LaunchWindowTarget
+            {
+                ApplyAsync = value =>
+                {
+                    received = value;
+                    return Task.FromResult(LaunchResponse.Ok(value.RequestId, "reused"));
+                },
+            });
+
+        var response = await router.RouteAsync(request);
+
+        Assert.True(response.Success);
+        Assert.Equal([FolderA], received!.FolderPaths);
+    }
+
+    [Fact]
+    public async Task Router_MultipleFolders_RejectsWithoutCallingWindow()
+    {
+        var targetCalls = 0;
+        var router = new LaunchWindowRouter(
+            () => new LaunchWindowTarget
+            {
+                ApplyAsync = _ => { targetCalls++; return Task.FromResult(LaunchResponse.Ok("x", "reused")); },
+            });
+        var request = new LaunchRequest { RequestId = "folders", FolderPaths = [FolderA, FolderB] };
+
+        var response = await router.RouteAsync(request);
+
+        Assert.False(response.Success);
+        Assert.Equal("multiple-folders-unsupported", response.ErrorCode);
+        Assert.Equal("folders", response.RequestId);
+        Assert.Equal(0, targetCalls);
+    }
+
+    [Fact]
+    public async Task Router_NoWindow_ReportsFailure()
+    {
+        var router = new LaunchWindowRouter(() => null);
+        var request = Files(FileA);
+        request.RequestId = "no-window";
+
+        var response = await router.RouteAsync(request);
+
+        Assert.False(response.Success);
+        Assert.Equal("no-window", response.ErrorCode);
+        Assert.Equal("no-window", response.RequestId);
+    }
+
+    [Fact]
     public async Task Router_ReportsTargetFailure()
     {
         var router = new LaunchWindowRouter(
             () => new LaunchWindowTarget
             {
                 ApplyAsync = value => Task.FromResult(LaunchResponse.Fail(value.RequestId, "path-not-found", "missing")),
-            },
-            () => Settings());
+            });
         var request = Files(FileA);
         request.RequestId = "missing";
 
@@ -497,8 +450,7 @@ public sealed class LaunchRoutingTests
     {
         var probe = new RouterProbe();
         var router = new LaunchWindowRouter(
-            () => new LaunchWindowTarget { ApplyAsync = probe.ApplyAsync },
-            () => Settings());
+            () => new LaunchWindowTarget { ApplyAsync = probe.ApplyAsync });
         var requests = Enumerable.Range(0, 8)
             .Select(index => new LaunchRequest { RequestId = $"request-{index}", FilePaths = [FileA] })
             .ToList();

@@ -6,27 +6,9 @@ using System.Threading.Tasks;
 
 namespace Kodo;
 
-internal static class WindowOpenModes
-{
-    public const string Default = "default";
-    public const string On = "on";
-    public const string Off = "off";
-
-    public static string Normalize(string? value)
-    {
-        var normalized = (value ?? string.Empty).Trim();
-        if (string.Equals(normalized, On, StringComparison.OrdinalIgnoreCase)) return On;
-        if (string.Equals(normalized, Off, StringComparison.OrdinalIgnoreCase)) return Off;
-        return Default;
-    }
-}
-
-internal sealed record WindowOpenSettings(string OpenFilesInNewWindow, string OpenFoldersInNewWindow);
-
 internal enum LaunchRouteKind
 {
     OpenInExistingWindow,
-    OpenInNewWindow,
     Reject,
 }
 
@@ -34,45 +16,13 @@ internal sealed record LaunchRouteDecision(LaunchRouteKind Kind, string? ErrorCo
 
 internal static class LaunchRoutingPolicy
 {
-    public const string NewWindowUnsupportedCode = "new-window-unsupported";
-    public const string NewWindowUnsupportedMessage = "New window support is not available yet. Use --reuse-window to open in the existing window.";
-
-    public static LaunchRouteDecision Decide(
-        LaunchRequest request,
-        WindowOpenSettings settings,
-        bool hasExistingWindow,
-        string? existingFolderPath = null)
+    public static LaunchRouteDecision Decide(LaunchRequest request)
     {
         if (request.FolderPaths.Count > 1)
             return new LaunchRouteDecision(
                 LaunchRouteKind.Reject,
                 "multiple-folders-unsupported",
                 "Opening multiple folders at once is not supported.");
-
-        if (request.WindowIntent == LaunchWindowIntent.NewWindow)
-            return new LaunchRouteDecision(LaunchRouteKind.OpenInNewWindow);
-
-        if (request.WindowIntent == LaunchWindowIntent.ReuseWindow)
-            return hasExistingWindow
-                ? new LaunchRouteDecision(LaunchRouteKind.OpenInExistingWindow)
-                : new LaunchRouteDecision(LaunchRouteKind.OpenInNewWindow);
-
-        if (!hasExistingWindow)
-            return new LaunchRouteDecision(LaunchRouteKind.OpenInNewWindow);
-
-        if (request.FolderPaths.Count == 0 && request.FilePaths.Count == 0)
-            return new LaunchRouteDecision(LaunchRouteKind.OpenInExistingWindow);
-
-        var hasFolder = request.FolderPaths.Count > 0;
-        var mode = WindowOpenModes.Normalize(hasFolder ? settings.OpenFoldersInNewWindow : settings.OpenFilesInNewWindow);
-        if (mode == WindowOpenModes.On)
-            return new LaunchRouteDecision(LaunchRouteKind.OpenInNewWindow);
-        if (mode == WindowOpenModes.Off)
-            return new LaunchRouteDecision(LaunchRouteKind.OpenInExistingWindow);
-
-        if (hasFolder && !string.IsNullOrWhiteSpace(existingFolderPath) &&
-            !FileSystemPaths.Equals(existingFolderPath, request.FolderPaths[0]))
-            return new LaunchRouteDecision(LaunchRouteKind.OpenInNewWindow);
 
         return new LaunchRouteDecision(LaunchRouteKind.OpenInExistingWindow);
     }
@@ -127,25 +77,17 @@ internal sealed class LaunchResponse
 
 internal sealed class LaunchWindowTarget
 {
-    public Func<string?> FolderPathProvider { get; init; } = static () => null;
     public required Func<LaunchRequest, Task<LaunchResponse>> ApplyAsync { get; init; }
 }
 
 internal sealed class LaunchWindowRouter
 {
     private readonly Func<LaunchWindowTarget?> _targetProvider;
-    private readonly Func<WindowOpenSettings> _settingsProvider;
-    private readonly bool _supportsMultipleWindows;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public LaunchWindowRouter(
-        Func<LaunchWindowTarget?> targetProvider,
-        Func<WindowOpenSettings> settingsProvider,
-        bool supportsMultipleWindows = false)
+    public LaunchWindowRouter(Func<LaunchWindowTarget?> targetProvider)
     {
         _targetProvider = targetProvider;
-        _settingsProvider = settingsProvider;
-        _supportsMultipleWindows = supportsMultipleWindows;
     }
 
     public async Task<LaunchResponse> RouteAsync(LaunchRequest request)
@@ -153,25 +95,11 @@ internal sealed class LaunchWindowRouter
         await _gate.WaitAsync();
         try
         {
-            var target = _targetProvider();
-            var decision = LaunchRoutingPolicy.Decide(
-                request,
-                _settingsProvider(),
-                target is not null,
-                target?.FolderPathProvider());
-
+            var decision = LaunchRoutingPolicy.Decide(request);
             if (decision.Kind == LaunchRouteKind.Reject)
                 return LaunchResponse.Fail(request.RequestId, decision.ErrorCode ?? "rejected", decision.Message ?? "The launch request was rejected.");
 
-            if (decision.Kind == LaunchRouteKind.OpenInNewWindow)
-            {
-                if (_supportsMultipleWindows)
-                    return LaunchResponse.Fail(request.RequestId, "new-window-unavailable", "No new window host is configured.");
-                if (target is not null)
-                    return LaunchResponse.Fail(request.RequestId, LaunchRoutingPolicy.NewWindowUnsupportedCode, LaunchRoutingPolicy.NewWindowUnsupportedMessage);
-                return LaunchResponse.Fail(request.RequestId, "no-window", "No Kodo window is ready.");
-            }
-
+            var target = _targetProvider();
             if (target is null)
                 return LaunchResponse.Fail(request.RequestId, "no-window", "No Kodo window is ready.");
 

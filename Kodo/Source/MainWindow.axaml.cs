@@ -320,8 +320,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _suppressExplorerWidthRefresh;
     private bool _isConfirmBeforeClosingUnsavedTabsEnabled = true;
     private bool _isRestoreOpenTabsOnLaunchEnabled;
-    private string _openFilesInNewWindow = WindowOpenModes.Default;
-    private string _openFoldersInNewWindow = WindowOpenModes.Default;
     private string _selectedExtensionsTab = ExtensionsTabModes.Installed;
     private bool _suppressDirtyTracking;
     private bool _suppressSettingsSave;
@@ -1147,8 +1145,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _dismissedDiagnosticsRevision++;
         _isConfirmBeforeClosingUnsavedTabsEnabled = settings.ConfirmBeforeClosingUnsavedTabsEnabled;
         _isRestoreOpenTabsOnLaunchEnabled = settings.RestoreOpenTabsOnLaunchEnabled && SafeModeSession.Policy.AllowSessionRestore;
-        _openFilesInNewWindow = WindowOpenModes.Normalize(settings.OpenFilesInNewWindow);
-        _openFoldersInNewWindow = WindowOpenModes.Normalize(settings.OpenFoldersInNewWindow);
         _isAutoUpdateExtensionsEnabled = settings.AutoUpdateExtensionsEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
         _isAutoUpdateExtensionsInBackgroundEnabled = settings.AutoUpdateExtensionsInBackgroundEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
         _isAutoUpdateAppEnabled = settings.AutoUpdateAppEnabled && SafeModeSession.Policy.AllowAutomaticAppUpdates;
@@ -5517,34 +5513,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    public IReadOnlyList<string> OpenWindowModeOptions { get; } = [WindowOpenModes.Default, WindowOpenModes.On, WindowOpenModes.Off];
-
-    public string OpenFilesInNewWindow
-    {
-        get => _openFilesInNewWindow;
-        set
-        {
-            var normalized = WindowOpenModes.Normalize(value);
-            if (string.Equals(_openFilesInNewWindow, normalized, StringComparison.Ordinal)) return;
-            _openFilesInNewWindow = normalized;
-            OnPropertyChanged();
-            SaveSettings();
-        }
-    }
-
-    public string OpenFoldersInNewWindow
-    {
-        get => _openFoldersInNewWindow;
-        set
-        {
-            var normalized = WindowOpenModes.Normalize(value);
-            if (string.Equals(_openFoldersInNewWindow, normalized, StringComparison.Ordinal)) return;
-            _openFoldersInNewWindow = normalized;
-            OnPropertyChanged();
-            SaveSettings();
-        }
-    }
-
     public string CurrentThemeName
     {
         get => _currentThemeName;
@@ -7060,8 +7028,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Distinct(FileSystemPaths.Comparer)
             .ToList() ?? [];
-        settings.OpenFilesInNewWindow = WindowOpenModes.Normalize(settings.OpenFilesInNewWindow);
-        settings.OpenFoldersInNewWindow = WindowOpenModes.Normalize(settings.OpenFoldersInNewWindow);
         settings.TabSize = NormalizeTabSize(settings.TabSize);
         settings.TerminalPanelHeight = TerminalShellSupport.NormalizeTerminalPanelHeight(settings.TerminalPanelHeight);
         settings.TerminalSidebarWidth = TerminalShellSupport.NormalizeTerminalSidebarWidth(settings.TerminalSidebarWidth);
@@ -7136,8 +7102,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             TerminalScrollbackLines = TerminalScrollbackLines,
             ConfirmBeforeClosingUnsavedTabsEnabled = IsConfirmBeforeClosingUnsavedTabsEnabled,
             RestoreOpenTabsOnLaunchEnabled = IsRestoreOpenTabsOnLaunchEnabled,
-            OpenFilesInNewWindow = OpenFilesInNewWindow,
-            OpenFoldersInNewWindow = OpenFoldersInNewWindow,
             AutoUpdateExtensionsEnabled = IsAutoUpdateExtensionsEnabled,
             AutoUpdateExtensionsInBackgroundEnabled = IsAutoUpdateExtensionsInBackgroundEnabled,
             AutoUpdateAppEnabled = IsAutoUpdateAppEnabled,
@@ -7301,8 +7265,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
         });
     }
-
-    internal string? CurrentFolderPath => _currentFolderPath;
 
     internal Task<LaunchResponse> ApplyLaunchRequestAsync(LaunchRequest request) =>
         ApplyLaunchRequestCoreAsync(request, startup: false);
