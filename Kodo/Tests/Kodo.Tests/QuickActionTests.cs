@@ -370,3 +370,73 @@ public sealed class QuickActionObservationWrapperTests
         Assert.Throws<ArgumentNullException>(() => QuickActionObservation.Wrap("QuickFix", null, null!));
     }
 }
+
+public sealed class PendingShortcutActionTrackerTests
+{
+    private static readonly DateTime Now = new(2026, 6, 2, 9, 0, 0, DateTimeKind.Utc);
+    private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public void Consume_OnlySuppressesTheMatchingCommandOnce()
+    {
+        var tracker = new PendingShortcutActionTracker(Lifetime);
+        tracker.Mark("cmd.save", Now);
+
+        Assert.False(tracker.Consume("cmd.open-folder", Now));
+        Assert.True(tracker.Consume("cmd.save", Now));
+        Assert.False(tracker.Consume("cmd.save", Now));
+    }
+
+    [Fact]
+    public void RepeatedAction_IsNotSuppressedAfterTheFirstDuplicate()
+    {
+        var tracker = new PendingShortcutActionTracker(Lifetime);
+        tracker.Mark("cmd.save", Now);
+
+        Assert.True(tracker.Consume("cmd.save", Now));
+        Assert.False(tracker.Consume("cmd.save", Now.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void Mark_RefreshesTheWindowForTheSameCommand()
+    {
+        var tracker = new PendingShortcutActionTracker(Lifetime);
+        tracker.Mark("cmd.save", Now);
+        tracker.Mark("cmd.save", Now.AddSeconds(20));
+
+        Assert.True(tracker.Consume("cmd.save", Now.AddSeconds(49)));
+        Assert.False(tracker.Consume("cmd.save", Now.AddSeconds(49)));
+    }
+
+    [Fact]
+    public void Clear_RemovesOldMarkers()
+    {
+        var tracker = new PendingShortcutActionTracker(Lifetime);
+        tracker.Mark("cmd.save", Now);
+
+        tracker.Clear();
+
+        Assert.False(tracker.Consume("cmd.save", Now));
+    }
+
+    [Theory]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
+    public void Consume_HonorsThePendingWindowBoundary(int elapsedSeconds, bool expected)
+    {
+        var tracker = new PendingShortcutActionTracker(Lifetime);
+        tracker.Mark("cmd.save", Now);
+
+        Assert.Equal(expected, tracker.Consume("cmd.save", Now.AddSeconds(elapsedSeconds)));
+    }
+
+    [Fact]
+    public void Mark_IgnoresBlankCommandIds()
+    {
+        var tracker = new PendingShortcutActionTracker(Lifetime);
+        tracker.Mark("   ", Now);
+
+        Assert.False(tracker.Consume("", Now));
+        Assert.False(tracker.Consume("   ", Now));
+    }
+}

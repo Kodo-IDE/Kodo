@@ -30,8 +30,8 @@ public partial class MainWindow
     private List<PaletteCommand>? _quickActionCommandSource;
     private readonly QuickActionObservationPool _observedQuickActions = new();
     private readonly QuickActionObservationLog _quickActionObservations = new();
-    private readonly Dictionary<string, DateTime> _pendingShortcutActions = new(StringComparer.Ordinal);
     private static readonly TimeSpan PendingShortcutActionLifetime = TimeSpan.FromSeconds(30);
+    private readonly PendingShortcutActionTracker _pendingShortcutActions = new(PendingShortcutActionLifetime);
     private int _suppressPassiveLearning;
     public bool IsQuickActionsEnabled
     {
@@ -695,7 +695,7 @@ public partial class MainWindow
         if (commandId.Length > 0)
         {
             RecordPassiveAction(commandId, shortcutId);
-            _pendingShortcutActions[commandId] = DateTime.UtcNow;
+            _pendingShortcutActions.Mark(commandId, DateTime.UtcNow);
             return;
         }
         if (IsQuickAccessHintsEnabled) NoteQuickAccessShortcutUsed(shortcutId);
@@ -703,11 +703,8 @@ public partial class MainWindow
 
     private void ClearPendingShortcutActions() => _pendingShortcutActions.Clear();
 
-    private bool IsPendingShortcutDuplicate(string commandId)
-    {
-        if (!_pendingShortcutActions.Remove(commandId, out var recordedAt)) return false;
-        return DateTime.UtcNow - recordedAt <= PendingShortcutActionLifetime;
-    }
+    private bool IsPendingShortcutDuplicate(string commandId) =>
+        _pendingShortcutActions.Consume(commandId, DateTime.UtcNow);
 
     private bool IsQuickActionCaretWordMasked()
     {
@@ -883,4 +880,27 @@ public partial class MainWindow
         else if (duplicate) EditorDuplicateLines(document, area, direction);
         else EditorMoveLines(document, area, direction);
     }
+}
+
+internal sealed class PendingShortcutActionTracker
+{
+    private readonly Dictionary<string, DateTime> _pending = new(StringComparer.Ordinal);
+    private readonly TimeSpan _lifetime;
+
+    public PendingShortcutActionTracker(TimeSpan lifetime) => _lifetime = lifetime;
+
+    public void Mark(string commandId, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(commandId)) return;
+        _pending[commandId] = utcNow;
+    }
+
+    public bool Consume(string commandId, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(commandId)) return false;
+        if (!_pending.Remove(commandId, out var recordedAt)) return false;
+        return utcNow - recordedAt <= _lifetime;
+    }
+
+    public void Clear() => _pending.Clear();
 }
