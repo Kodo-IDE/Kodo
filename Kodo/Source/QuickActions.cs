@@ -30,6 +30,8 @@ public partial class MainWindow
     private List<PaletteCommand>? _quickActionCommandSource;
     private readonly QuickActionObservationPool _observedQuickActions = new();
     private readonly QuickActionObservationLog _quickActionObservations = new();
+    private readonly Dictionary<string, DateTime> _pendingShortcutActions = new(StringComparer.Ordinal);
+    private static readonly TimeSpan PendingShortcutActionLifetime = TimeSpan.FromSeconds(30);
     private int _suppressPassiveLearning;
     public bool IsQuickActionsEnabled
     {
@@ -611,6 +613,8 @@ public partial class MainWindow
 
         var resolvedId = QuickActionIdentity.ForCommand(actionId);
         if (resolvedId.Length == 0 || QuickActionIdentity.IsSettingsChangeCommand(resolvedId)) return;
+        var commandId = QuickActionIdentity.PaletteCommandForAction(resolvedId);
+        if (commandId.Length > 0 && !QuickActionIdentity.IsSettingsChangeCommand(commandId) && IsPendingShortcutDuplicate(commandId)) return;
         var now = DateTime.UtcNow;
 
         if (IsQuickActionsLearningEnabled)
@@ -625,9 +629,8 @@ public partial class MainWindow
                 RecordQuickActionSelection(action.Id, action);
         }
 
-        var commandId = QuickActionIdentity.PaletteCommandForAction(resolvedId);
         if (commandId.Length == 0 || QuickActionIdentity.IsSettingsChangeCommand(commandId)) return;
-        if (IsQuickAccessHintsEnabled)
+        if (IsQuickAccessHintsEnabled && _suppressPassiveLearning == 0)
             NoteQuickAccessCommandUsed(commandId, inefficientHintUse);
         if (_suppressPassiveLearning > 0 || !IsPaletteLearningEnabled || !UserInsight.RecordPalettePassive(commandId, now)) return;
         OnPropertyChanged(nameof(HasPaletteLearningData));
@@ -635,12 +638,12 @@ public partial class MainWindow
         ScheduleInsightSave();
     }
 
-    internal void RecordPassiveAction(string interactionId, string? shortcutId = null, string source = "")
+    internal void RecordPassiveAction(string interactionId, string? shortcutId = null, string source = "", bool noteQuickAccessHint = true)
     {
         if (string.IsNullOrWhiteSpace(interactionId) || SafeModeSession.IsActive || _suppressPassiveLearning > 0) return;
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => RecordPassiveAction(interactionId, shortcutId, source));
+            Dispatcher.UIThread.Post(() => RecordPassiveAction(interactionId, shortcutId, source, noteQuickAccessHint));
             return;
         }
 
@@ -651,6 +654,7 @@ public partial class MainWindow
             .ToList();
         var commandId = QuickActionIdentity.PaletteCommandForInteraction(interaction);
         if (QuickActionIdentity.IsSettingsChangeCommand(commandId)) commandId = string.Empty;
+        if (string.IsNullOrWhiteSpace(shortcutId) && commandId.Length > 0 && IsPendingShortcutDuplicate(commandId)) return;
         var now = DateTime.UtcNow;
         var recordedQuickAction = false;
         var recordedPalette = false;
@@ -667,7 +671,7 @@ public partial class MainWindow
         if (_suppressPassiveLearning == 0 && IsPaletteLearningEnabled && commandId.Length > 0 && UserInsight.RecordPalettePassive(commandId, now, source))
             recordedPalette = true;
 
-        if (IsQuickAccessHintsEnabled)
+        if (IsQuickAccessHintsEnabled && noteQuickAccessHint)
         {
             if (!string.IsNullOrWhiteSpace(shortcutId))
                 NoteQuickAccessShortcutUsed(shortcutId!);
@@ -686,13 +690,23 @@ public partial class MainWindow
     internal void RecordShortcutAction(string shortcutId)
     {
         if (string.IsNullOrWhiteSpace(shortcutId) || SafeModeSession.IsActive) return;
+        ClearPendingShortcutActions();
         var commandId = QuickActionIdentity.PaletteCommandForShortcut(shortcutId);
         if (commandId.Length > 0)
         {
             RecordPassiveAction(commandId, shortcutId);
+            _pendingShortcutActions[commandId] = DateTime.UtcNow;
             return;
         }
         if (IsQuickAccessHintsEnabled) NoteQuickAccessShortcutUsed(shortcutId);
+    }
+
+    private void ClearPendingShortcutActions() => _pendingShortcutActions.Clear();
+
+    private bool IsPendingShortcutDuplicate(string commandId)
+    {
+        if (!_pendingShortcutActions.Remove(commandId, out var recordedAt)) return false;
+        return DateTime.UtcNow - recordedAt <= PendingShortcutActionLifetime;
     }
 
     private bool IsQuickActionCaretWordMasked()

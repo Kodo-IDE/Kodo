@@ -168,8 +168,8 @@ public partial class MainWindow
         var added = BookmarkService.ToggleBookmark(relative, lineNumber, lineText);
         InvalidateBookmarkMargins();
         RefreshBookmarksList();
-        RecordPassiveAction("cmd.toggle-bookmark");
         if (added) RecordObservedAction("ToggleBookmark");
+        else RecordPassiveAction("cmd.toggle-bookmark");
     }
 
     private void EnsureBookmarkMargin(TextEditor editor)

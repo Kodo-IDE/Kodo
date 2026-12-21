@@ -4729,6 +4729,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnWindowPointerPressedToDismissFocus(object? sender, PointerPressedEventArgs e)
     {
+        ClearPendingShortcutActions();
         if (e.Source is not Visual source) return;
         for (Visual? v = source; v is not null && v != this; v = v.GetVisualParent())
         {
@@ -12429,14 +12430,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (MatchesKeybind(e, "CommandPalette"))
         {
-            NoteQuickAccessShortcutUsed("CommandPalette");
             e.Handled = true;
             ShowCommandPalette(commandsOnly: true);
             return;
         }
         else if (MatchesKeybind(e, "QuickAccess"))
         {
-            NoteQuickAccessShortcutUsed("QuickAccess");
             e.Handled = true;
             ShowCommandPalette();
             return;
@@ -12444,14 +12443,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else if (MatchesKeybind(e, "FindInProject", record: false))
         {
             e.Handled = true;
-            OpenSearchPanel(SearchMode.ProjectSearch);
+            if (CanShowSearchPanelForMode(SearchMode.ProjectSearch))
+            {
+                OpenSearchPanel(SearchMode.ProjectSearch, recordObservation: false);
+                RecordShortcutAction("FindInProject");
+            }
             return;
         }
         else if (MatchesKeybind(e, "FindInFile", record: false))
         {
-            if (CanShowFindInFile) NoteQuickAccessShortcutUsed("FindInFile");
             e.Handled = true;
-            OpenSearchPanel(SearchMode.FindInFile);
+            if (CanShowFindInFile)
+            {
+                OpenSearchPanel(SearchMode.FindInFile, recordObservation: false);
+                RecordShortcutAction("FindInFile");
+            }
             return;
         }
 
@@ -12462,38 +12468,41 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 (ReferenceEquals(focused, TerminalHostControl) ||
                  focused.GetSelfAndVisualAncestors().Any(v => ReferenceEquals(v, TerminalHostControl))))
             {
-                var terminalShortcut = KeybindDefinitions
-                    .FirstOrDefault(definition => definition.IsContextLocal && MatchesKeybind(e, definition.Id))?.Id;
-                if (terminalShortcut is not null) NoteQuickAccessShortcutUsed(terminalShortcut);
+                _ = KeybindDefinitions
+                    .FirstOrDefault(definition => definition.IsContextLocal && MatchesKeybind(e, definition.Id));
                 return;
             }
         }
 
         var hasControl = (e.KeyModifiers & KeyModifiers.Control) == KeyModifiers.Control;
 
-        if (MatchesKeybind(e, "CloseOverlay"))
+        if (MatchesKeybind(e, "CloseOverlay", record: false))
         {
             if (IsSearchPanelVisible)
             {
                 IsSearchPanelVisible = false;
                 FocusEditor();
                 e.Handled = true;
+                RecordShortcutAction("CloseOverlay");
             }
             else if (IsTutorialPageVisible)
             {
                 TryFinishTutorial();
                 e.Handled = true;
+                RecordShortcutAction("CloseOverlay");
             }
             else if (IsMarketplacePageVisible && IsExtensionDetailOpen)
             {
                 SelectedMarketplaceExtension = null;
                 e.Handled = true;
+                RecordShortcutAction("CloseOverlay");
             }
             else if (IsSettingsPageVisible || IsInsightPageVisible || IsMarketplacePageVisible || IsWhatsNewPageVisible || IsAtlasPageVisible)
             {
                 NavigateTo(AppPage.Editor);
                 FocusEditor();
                 e.Handled = true;
+                RecordShortcutAction("CloseOverlay");
             }
             return;
         }
@@ -12501,7 +12510,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (MatchesKeybind(e, "NewFile"))
         {
             NewFile();
-            NoteQuickAccessShortcutUsed("NewFile");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "GoEditor"))
@@ -12529,40 +12537,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "OpenAtlas"))
         {
-            RecordPassiveAction("activity:atlas");
             NavigateTo(AppPage.Atlas);
-            NoteQuickAccessShortcutUsed("OpenAtlas");
             e.Handled = true;
         }
-        else if (MatchesKeybind(e, "AtlasRevealActiveFile"))
+        else if (MatchesKeybind(e, "AtlasRevealActiveFile", record: false))
         {
             e.Handled = true;
             if (ActiveEditorTab is { IsUntitled: false } revealTab && !string.IsNullOrWhiteSpace(revealTab.Path))
             {
-                RecordPassiveAction("activity:atlas");
                 await RevealInAtlasAsync(revealTab.Path);
-                NoteQuickAccessShortcutUsed("AtlasRevealActiveFile");
+                RecordShortcutAction("AtlasRevealActiveFile");
             }
         }
         else if (MatchesKeybind(e, "AtlasFilter"))
         {
             FocusAtlasFilter();
-            NoteQuickAccessShortcutUsed("AtlasFilter");
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "AtlasFit"))
         {
             FitAtlasMap();
-            NoteQuickAccessShortcutUsed("AtlasFit");
             e.Handled = true;
         }
-        else if (MatchesKeybind(e, "AtlasCollapse"))
+        else if (MatchesKeybind(e, "AtlasCollapse", record: false))
         {
             NavigateTo(AppPage.Atlas);
             if (IsFolderOpen)
             {
                 CollapseAtlasMap();
-                NoteQuickAccessShortcutUsed("AtlasCollapse");
+                RecordShortcutAction("AtlasCollapse");
             }
             e.Handled = true;
         }
@@ -12570,96 +12573,101 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             NavigateTo(AppPage.Atlas);
             ExpandAtlasMap();
-            NoteQuickAccessShortcutUsed("AtlasExpand");
             e.Handled = true;
         }
-        else if (MatchesKeybind(e, "AtlasRebuild"))
+        else if (MatchesKeybind(e, "AtlasRebuild", record: false))
         {
             if (IsFolderOpen)
             {
                 UpdateAtlasProject(force: true);
-                NoteQuickAccessShortcutUsed("AtlasRebuild");
+                RecordShortcutAction("AtlasRebuild");
             }
             e.Handled = true;
         }
-        else if (MatchesKeybind(e, "SaveAs"))
+        else if (MatchesKeybind(e, "SaveAs", record: false))
         {
             e.Handled = true;
-            await SaveAsAsync();
+            if (await SaveAsAsync()) RecordShortcutAction("SaveAs");
         }
-        else if (MatchesKeybind(e, "Save"))
+        else if (MatchesKeybind(e, "Save", record: false))
         {
             e.Handled = true;
-            if (await SaveAsync()) NoteQuickAccessShortcutUsed("Save");
+            if (await SaveAsync()) RecordShortcutAction("Save");
         }
-        else if (MatchesKeybind(e, "OpenFile"))
+        else if (MatchesKeybind(e, "OpenFile", record: false))
         {
             var activeBefore = ActiveEditorTab;
             var tabCountBefore = OpenTabs.Count;
             e.Handled = true;
-            await OpenFileAsync();
+            await OpenFileAsync(recordUsage: false);
             if (OpenTabs.Count > tabCountBefore || !ReferenceEquals(ActiveEditorTab, activeBefore))
-                NoteQuickAccessShortcutUsed("OpenFile");
+                RecordShortcutAction("OpenFile");
         }
-        else if (MatchesKeybind(e, "CloseFolder"))
+        else if (MatchesKeybind(e, "CloseFolder", record: false))
         {
             e.Handled = true;
             if (IsFolderOpen)
+            {
+                RecordShortcutAction("CloseFolder");
                 CloseFolder();
+            }
         }
-        else if (MatchesKeybind(e, "OpenFolder"))
+        else if (MatchesKeybind(e, "OpenFolder", record: false))
         {
             var folderBefore = _currentFolderPath;
             e.Handled = true;
-            await OpenFolderAsync();
+            await OpenFolderAsync(recordUsage: false);
             if (!string.Equals(folderBefore, _currentFolderPath, StringComparison.Ordinal))
-                NoteQuickAccessShortcutUsed("OpenFolder");
+                RecordShortcutAction("OpenFolder");
         }
-        else if (MatchesKeybind(e, "ToggleFileExplorer"))
+        else if (MatchesKeybind(e, "ToggleFileExplorer", record: false))
         {
             if (IsFolderOpen)
-                IsFileExplorerVisible = !IsFileExplorerVisible;
-            e.Handled = true;
-        }
-        else if (MatchesKeybind(e, "ToggleBookmark"))
-        {
-            ToggleBookmarkAtCaret();
-            e.Handled = true;
-        }
-        else if (MatchesKeybind(e, "ShowBookmarksPanel"))
-        {
-            ShowBookmarks();
-            if (HasBookmarks) NoteQuickAccessShortcutUsed("ShowBookmarksPanel");
-            e.Handled = true;
-        }
-        else if (MatchesKeybind(e, "QuickActions"))
-        {
-            var canRun = IsQuickActionsEnabled && QuickActions.Count > 0;
-            OpenQuickActions();
-            if (canRun) NoteQuickAccessShortcutUsed("QuickActions");
-            e.Handled = true;
-        }
-        else if (MatchesKeybind(e, "ToggleTerminal") || MatchesKeybind(e, "ToggleTerminalAlt"))
-        {
-            ToggleTerminalPanel();
-            if (IsTerminalSupported) NoteQuickAccessShortcutUsed("ToggleTerminal");
-            e.Handled = true;
-        }
-        else if (MatchesKeybind(e, "NewTerminalSession"))
-        {
-            if (CreateTerminalSession())
             {
-                RecordObservedAction("cmd.new-terminal");
-                NoteQuickAccessShortcutUsed("NewTerminalSession");
+                IsFileExplorerVisible = !IsFileExplorerVisible;
+                RecordShortcutAction("ToggleFileExplorer");
             }
             e.Handled = true;
         }
-        else if (MatchesKeybind(e, "ToggleSplitEditor"))
+        else if (MatchesKeybind(e, "ToggleBookmark", record: false))
+        {
+            if (IsTextEditorVisible && EditorTextBox?.Document is not null)
+            {
+                RecordShortcutAction("ToggleBookmark");
+                ToggleBookmarkAtCaret();
+            }
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "ShowBookmarksPanel", record: false))
+        {
+            RecordShortcutAction("ShowBookmarksPanel");
+            ShowBookmarks();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "QuickActions", record: false))
+        {
+            var canRun = IsQuickActionsEnabled && QuickActions.Count > 0;
+            if (canRun) RecordShortcutAction("QuickActions");
+            OpenQuickActions();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "ToggleTerminal", record: false) || MatchesKeybind(e, "ToggleTerminalAlt", record: false))
+        {
+            if (IsTerminalSupported) RecordShortcutAction("ToggleTerminal");
+            ToggleTerminalPanel();
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "NewTerminalSession", record: false))
+        {
+            if (CreateTerminalSession()) RecordShortcutAction("NewTerminalSession");
+            e.Handled = true;
+        }
+        else if (MatchesKeybind(e, "ToggleSplitEditor", record: false))
         {
             if (CanToggleSplitEditor)
             {
+                RecordShortcutAction("ToggleSplitEditor");
                 ToggleSplitEditorButton_OnClick(null, new RoutedEventArgs());
-                NoteQuickAccessShortcutUsed("ToggleSplitEditor");
             }
             e.Handled = true;
         }
@@ -12673,105 +12681,102 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             FocusEditorPane(_secondaryEditorPane);
             e.Handled = IsSplitScreenVisible;
         }
-        else if (MatchesKeybind(e, "CloseTab"))
+        else if (MatchesKeybind(e, "CloseTab", record: false))
         {
-            if (ActiveEditorTab is not null)
-                await RequestCloseTabAsync(ActiveEditorTab);
+            if (ActiveEditorTab is not null && await RequestCloseTabAsync(ActiveEditorTab))
+                RecordShortcutAction("CloseTab");
             e.Handled = true;
         }
-        else if (MatchesKeybind(e, "FindInProject"))
+        else if (MatchesKeybind(e, "GoToDefinition", record: false))
         {
-            OpenSearchPanel(SearchMode.ProjectSearch);
+            GoToDefinitionAtCaret(() => RecordShortcutAction("GoToDefinition"));
             e.Handled = true;
         }
-        else if (MatchesKeybind(e, "FindInFile"))
-        {
-            OpenSearchPanel(SearchMode.FindInFile);
-            e.Handled = true;
-        }
-        else if (MatchesKeybind(e, "GoToDefinition"))
-        {
-            GoToDefinitionAtCaret(() => NoteQuickAccessShortcutUsed("GoToDefinition"));
-            e.Handled = true;
-        }
-        else if (MatchesKeybind(e, "Cut"))
+        else if (MatchesKeybind(e, "Cut", record: false))
         {
             e.Handled = true;
-            await CutEditorSelectionAsync();
+            if (await CutEditorSelectionAsync()) RecordShortcutAction("Cut");
         }
-        else if (MatchesKeybind(e, "Copy"))
+        else if (MatchesKeybind(e, "Copy", record: false))
         {
             e.Handled = true;
-            await CopyEditorSelectionAsync();
+            if (await CopyEditorSelectionAsync()) RecordShortcutAction("Copy");
         }
-        else if (MatchesKeybind(e, "Paste"))
+        else if (MatchesKeybind(e, "Paste", record: false))
         {
             e.Handled = true;
-            await PasteIntoEditorAsync();
+            if (await PasteIntoEditorAsync()) RecordShortcutAction("Paste");
         }
-        else if (MatchesKeybind(e, "ZoomIn") || (hasControl && e.Key == Key.Add))
+        else if (MatchesKeybind(e, "ZoomIn", record: false) || (hasControl && e.Key == Key.Add))
         {
             if (HasImagePreview)
             {
                 ZoomImageIn();
+                RecordShortcutAction("ZoomIn");
                 e.Handled = true;
             }
         }
-        else if (MatchesKeybind(e, "ZoomOut") || (hasControl && e.Key == Key.Subtract))
+        else if (MatchesKeybind(e, "ZoomOut", record: false) || (hasControl && e.Key == Key.Subtract))
         {
             if (HasImagePreview)
             {
                 ZoomImageOut();
+                RecordShortcutAction("ZoomOut");
                 e.Handled = true;
             }
         }
-        else if (MatchesKeybind(e, "ZoomReset") || (hasControl && e.Key == Key.NumPad0))
+        else if (MatchesKeybind(e, "ZoomReset", record: false) || (hasControl && e.Key == Key.NumPad0))
         {
             if (HasImagePreview)
             {
                 ZoomImageReset();
+                RecordShortcutAction("ZoomReset");
                 e.Handled = true;
             }
         }
     }
 
-    private async Task CopyEditorSelectionAsync()
+    private async Task<bool> CopyEditorSelectionAsync()
     {
-        if (EditorTextBox?.TextArea?.Selection is not { } sel) return;
+        if (EditorTextBox?.TextArea?.Selection is not { } sel) return false;
         var text = sel.GetText();
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text)) return false;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is not null)
-            await clipboard.SetTextAsync(text);
+        if (clipboard is null) return false;
+        await clipboard.SetTextAsync(text);
+        return true;
     }
 
-    private async Task PasteIntoEditorAsync()
+    private async Task<bool> PasteIntoEditorAsync()
     {
-        if (EditorTextBox?.TextArea is not { } textArea) return;
+        if (EditorTextBox?.TextArea is not { } textArea) return false;
         var document = textArea.Document;
         var tab = ActiveEditorTab;
         var activationVersion = _activeTabVersion;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is null) return;
+        if (clipboard is null) return false;
         var text = await clipboard.TryGetTextAsync();
         if (string.IsNullOrEmpty(text) || !ReferenceEquals(textArea.Document, document) ||
-            activationVersion != _activeTabVersion || !ReferenceEquals(tab, ActiveEditorTab)) return;
+            activationVersion != _activeTabVersion || !ReferenceEquals(tab, ActiveEditorTab)) return false;
 
+        var pasted = false;
         try
         {
             textArea.Selection.ReplaceSelectionWithText(text);
+            pasted = true;
         }
         catch (ArgumentException ex) when (ex.Message.Contains("Invalid document", StringComparison.OrdinalIgnoreCase) ||
                                             ex.Message.Contains("document boundary", StringComparison.OrdinalIgnoreCase))
         {
             if (!ReferenceEquals(textArea.Document, document) || activationVersion != _activeTabVersion ||
-                !ReferenceEquals(tab, ActiveEditorTab)) return;
+                !ReferenceEquals(tab, ActiveEditorTab)) return false;
 
             _lspFoldingManager?.UpdateFoldings(Array.Empty<AvaloniaEdit.Folding.NewFolding>(), 0);
             try
             {
                 textArea.TextView.Redraw();
                 textArea.Selection.ReplaceSelectionWithText(text);
+                pasted = true;
             }
             catch (Exception retryException)
             {
@@ -12782,6 +12787,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             KodoDiagnostics.LogDebug("Paste into editor failed.", ex);
         }
+        return pasted;
     }
 
     private static int NormalizeTabSize(int value) => value is 2 or 4 or 8 ? value : 4;

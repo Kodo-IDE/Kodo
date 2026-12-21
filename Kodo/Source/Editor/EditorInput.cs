@@ -135,15 +135,22 @@ public partial class MainWindow
         var doc = EditorTextBox.Document;
         if (MatchesKeybind(e, "FindInProject", record: false))
         {
-            OpenSearchPanel(SearchMode.ProjectSearch);
             e.Handled = true;
+            if (CanShowSearchPanelForMode(SearchMode.ProjectSearch))
+            {
+                OpenSearchPanel(SearchMode.ProjectSearch, recordObservation: false);
+                RecordShortcutAction("FindInProject");
+            }
             return;
         }
         if (MatchesKeybind(e, "FindInFile", record: false))
         {
-            NoteQuickAccessShortcutUsed("FindInFile");
-            OpenSearchPanel(SearchMode.FindInFile);
             e.Handled = true;
+            if (CanShowFindInFile)
+            {
+                OpenSearchPanel(SearchMode.FindInFile, recordObservation: false);
+                RecordShortcutAction("FindInFile");
+            }
             return;
         }
 
@@ -205,12 +212,24 @@ public partial class MainWindow
         if (MatchesKeybind(e, "EditorGoForward")) { _ = NavigateEditorHistoryAsync(false); e.Handled = true; return true; }
         if (MatchesKeybind(e, "NextProblem", record: false))
         {
-            NavigateEditorDiagnostic(1);
-            if (HasDiagnostics) NoteQuickAccessShortcutUsed("NextProblem");
+            if (HasDiagnostics)
+            {
+                RecordShortcutAction("NextProblem");
+                NavigateEditorDiagnostic(1);
+            }
             e.Handled = true;
             return true;
         }
-        if (MatchesKeybind(e, "PreviousProblem", record: false)) { NavigateEditorDiagnostic(-1); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "PreviousProblem", record: false))
+        {
+            if (HasDiagnostics)
+            {
+                RecordShortcutAction("PreviousProblem");
+                NavigateEditorDiagnostic(-1);
+            }
+            e.Handled = true;
+            return true;
+        }
         if (MatchesKeybind(e, "MoveLineUp")) { EditorMoveLines(doc, textArea, -1); e.Handled = true; return true; }
         if (MatchesKeybind(e, "MoveLineDown")) { EditorMoveLines(doc, textArea, 1); e.Handled = true; return true; }
         if (MatchesKeybind(e, "DuplicateLineUp")) { EditorDuplicateLines(doc, textArea, -1); e.Handled = true; return true; }
@@ -220,13 +239,15 @@ public partial class MainWindow
         if (MatchesKeybind(e, "InsertLineBelow")) { EditorInsertLine(doc, textArea, true); e.Handled = true; return true; }
         if (MatchesKeybind(e, "ChangeAllOccurrences", record: false))
         {
-            EditorChangeAllOccurrencesMenuItem_OnClick(null, null!);
             if (EditorTextBox?.TextArea?.Selection is { IsEmpty: false })
-                NoteQuickAccessShortcutUsed("ChangeAllOccurrences");
+            {
+                RecordShortcutAction("ChangeAllOccurrences");
+                EditorChangeAllOccurrencesMenuItem_OnClick(null, null!);
+            }
             e.Handled = true;
             return true;
         }
-        if (MatchesKeybind(e, "GoToLine")) { _ = EditorGoToLineAsync(doc, textArea); NoteQuickAccessShortcutUsed("GoToLine"); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "GoToLine")) { _ = EditorGoToLineAsync(doc, textArea); e.Handled = true; return true; }
         if (MatchesKeybind(e, "SelectCurrentLine")) { EditorSelectCurrentLine(doc, textArea); e.Handled = true; return true; }
         if (MatchesKeybind(e, "ToggleHighlightCurrentLine")) { EditorToggleHighlightCurrentLine(); e.Handled = true; return true; }
         return false;
