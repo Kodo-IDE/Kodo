@@ -150,7 +150,7 @@ internal sealed class LaunchWindowRouter
 
     public async Task<LaunchResponse> RouteAsync(LaunchRequest request)
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
+        await _gate.WaitAsync();
         try
         {
             var target = _targetProvider();
@@ -175,7 +175,7 @@ internal sealed class LaunchWindowRouter
             if (target is null)
                 return LaunchResponse.Fail(request.RequestId, "no-window", "No Kodo window is ready.");
 
-            var result = await target.ApplyAsync(request).ConfigureAwait(false);
+            var result = await target.ApplyAsync(request);
             if (string.IsNullOrWhiteSpace(result.RequestId))
                 result.RequestId = request.RequestId;
             if (string.IsNullOrWhiteSpace(result.Route))

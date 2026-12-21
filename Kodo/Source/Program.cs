@@ -20,9 +20,6 @@ class Program
             try { AttachConsole(0xFFFFFFFF); } catch { }
         }
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-        var startupRequest = SafeModeRequest.Parse(args);
-        if (startupRequest.Explicit)
-            SafeModeSession.Activate(SafeModeActivationSource.CommandLine, "started with --safe-mode");
 
         if (InsightWorker.IsWorkerRequest(args))
             return InsightWorker.Run(args);
@@ -34,8 +31,16 @@ class Program
             return 2;
         }
 
-        if (!SingleInstance.TryAcquire(parsed.Options.Relaunch))
+        var primaryAcquired = SingleInstance.TryAcquire(parsed.Options.Relaunch);
+        if (!primaryAcquired)
         {
+            var startupDecision = LaunchStartupPolicy.Decide(primaryAcquired: false, parsed.Options);
+            if (startupDecision.Kind == LaunchStartupDecisionKind.Reject)
+            {
+                ReportLaunchFailure(startupDecision.ErrorCode ?? "launch-rejected", startupDecision.ErrorMessage ?? "The launch request was rejected.");
+                return 1;
+            }
+
             var response = SingleInstance.SendActivationRequest(parsed.Request, SingleInstance.HandoffTimeout);
             if (response.Success) return 0;
 
@@ -44,7 +49,11 @@ class Program
                 ReportLaunchFailure(response.ErrorCode ?? "handoff-failed", response.Message ?? "The launch request could not be handed to the primary Kodo instance.");
                 return 1;
             }
+            primaryAcquired = true;
         }
+
+        if (LaunchStartupPolicy.ShouldActivateSafeMode(primaryAcquired, parsed.Options))
+            SafeModeSession.Activate(SafeModeActivationSource.CommandLine, "started with --safe-mode");
 
         SingleInstance.StartListening();
         StartupRecovery.Begin(SafeModeSession.IsActive, allowPrompt: true);
