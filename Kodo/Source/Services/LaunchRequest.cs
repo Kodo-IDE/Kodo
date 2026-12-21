@@ -57,6 +57,53 @@ internal sealed class LaunchParseResult
     public bool Success => ErrorCode is null && Request is not null;
 }
 
+internal enum LaunchStartupDecisionKind
+{
+    StartPrimary,
+    Handoff,
+    Reject,
+}
+
+internal sealed record LaunchStartupDecision(
+    LaunchStartupDecisionKind Kind,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+internal static class LaunchStartupPolicy
+{
+    public const string StartupOptionRequiresRestartCode = "startup-option-requires-restart";
+    public const string RelaunchTimeoutCode = "relaunch-timeout";
+    public const string RelaunchTimeoutMessage = "Kodo is still running and did not close in time to relaunch. Close Kodo and try again.";
+
+    public static LaunchStartupDecision Decide(bool primaryAcquired, LaunchCommandOptions options)
+    {
+        if (primaryAcquired)
+            return new LaunchStartupDecision(LaunchStartupDecisionKind.StartPrimary);
+
+        if (options.Relaunch)
+            return new LaunchStartupDecision(LaunchStartupDecisionKind.Reject, RelaunchTimeoutCode, RelaunchTimeoutMessage);
+
+        if (options.SafeMode || options.ResetKodo)
+            return new LaunchStartupDecision(
+                LaunchStartupDecisionKind.Reject,
+                StartupOptionRequiresRestartCode,
+                BuildStartupOptionMessage(options));
+
+        return new LaunchStartupDecision(LaunchStartupDecisionKind.Handoff);
+    }
+
+    public static bool ShouldActivateSafeMode(bool primaryAcquired, LaunchCommandOptions options) =>
+        primaryAcquired && options.SafeMode;
+
+    private static string BuildStartupOptionMessage(LaunchCommandOptions options)
+    {
+        var flags = new List<string>();
+        if (options.SafeMode) flags.Add("--safe-mode");
+        if (options.ResetKodo) flags.Add("--reset-kodo");
+        return $"Kodo is already running. These options only apply when Kodo starts: {string.Join(" and ", flags)}. Close Kodo first, or start Kodo with --relaunch and the option.";
+    }
+}
+
 internal static class LaunchRequestJson
 {
     public static readonly JsonSerializerOptions Options = new()
