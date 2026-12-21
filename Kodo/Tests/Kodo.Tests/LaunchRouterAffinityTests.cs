@@ -42,11 +42,6 @@ public sealed class LaunchRouterAffinityTests
                 VerifyUi("TargetProvider");
                 return new LaunchWindowTarget
                 {
-                    FolderPathProvider = () =>
-                    {
-                        VerifyUi("FolderPathProvider");
-                        return null;
-                    },
                     ApplyAsync = async request =>
                     {
                         VerifyUi("ApplyAsync start");
@@ -67,11 +62,6 @@ public sealed class LaunchRouterAffinityTests
                         return LaunchResponse.Ok(request.RequestId, "reused");
                     },
                 };
-            },
-            () =>
-            {
-                VerifyUi("SettingsProvider");
-                return new WindowOpenSettings(WindowOpenModes.Default, WindowOpenModes.Default);
             });
 
         var firstTask = ui.RunAsync(() => router.RouteAsync(new LaunchRequest

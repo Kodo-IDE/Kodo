@@ -5,16 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Kodo;
-
-internal enum LaunchWindowIntent
-{
-    Default,
-    NewWindow,
-    ReuseWindow,
-}
 
 internal sealed class LaunchGoToTarget
 {
@@ -34,7 +26,6 @@ internal sealed class LaunchRequest
     public string RequestId { get; set; } = Guid.NewGuid().ToString("N");
     public List<string> FilePaths { get; set; } = [];
     public List<string> FolderPaths { get; set; } = [];
-    public LaunchWindowIntent WindowIntent { get; set; }
     public LaunchGoToTarget? GoTo { get; set; }
     public string? WorkingDirectory { get; set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
@@ -112,7 +103,6 @@ internal static class LaunchRequestJson
         PropertyNameCaseInsensitive = true,
         WriteIndented = false,
         MaxDepth = 16,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 }
 
@@ -162,9 +152,6 @@ internal static class LaunchRequestSerializer
 
         if (request.Version != LaunchRequest.CurrentVersion)
             return Invalid("unsupported-version", $"The launch request version {request.Version} is not supported.");
-
-        if (!Enum.IsDefined(typeof(LaunchWindowIntent), request.WindowIntent))
-            return Invalid("invalid-window-intent", "The launch window intent is not valid.");
 
         if (string.IsNullOrWhiteSpace(request.RequestId) || request.RequestId.Length > 128)
             return Invalid("invalid-request-id", "The launch request id is missing or too long.");
@@ -284,20 +271,6 @@ internal static class LaunchRequestParser
                     continue;
                 }
 
-                if (Is(argument, "--new-window") || argument == "-n")
-                {
-                    if (!TrySetIntent(request, LaunchWindowIntent.NewWindow, out var conflict))
-                        return conflict;
-                    continue;
-                }
-
-                if (Is(argument, "--reuse-window") || argument == "-r")
-                {
-                    if (!TrySetIntent(request, LaunchWindowIntent.ReuseWindow, out var conflict))
-                        return conflict;
-                    continue;
-                }
-
                 if (Is(argument, "--goto") || argument == "-g")
                 {
                     if (sawGoTo)
@@ -333,18 +306,6 @@ internal static class LaunchRequestParser
         request.FilePaths = request.FilePaths.Distinct(FileSystemPaths.Comparer).ToList();
         request.FolderPaths = request.FolderPaths.Distinct(FileSystemPaths.Comparer).ToList();
         return new LaunchParseResult { Request = request, Options = options };
-    }
-
-    private static bool TrySetIntent(LaunchRequest request, LaunchWindowIntent intent, out LaunchParseResult failure)
-    {
-        failure = null!;
-        if (request.WindowIntent != LaunchWindowIntent.Default && request.WindowIntent != intent)
-        {
-            failure = Invalid("conflicting-window-intent", "Use either --new-window or --reuse-window, not both.");
-            return false;
-        }
-        request.WindowIntent = intent;
-        return true;
     }
 
     private static bool TryAddGoTo(LaunchRequest request, string value, string directory, out LaunchParseResult failure)

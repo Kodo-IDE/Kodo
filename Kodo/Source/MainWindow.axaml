@@ -5839,52 +5839,6 @@
 
                                     <TextBlock Classes="settingsgroupheader"
                                                Margin="0,6,0,0"
-                                               Text="WINDOWS" />
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Kodo currently supports one window. New-window choices request a new window, but new windows are not available yet and will report an error." />
-                                    <StackPanel Spacing="2">
-                                        <StackPanel Orientation="Horizontal" Spacing="12"
-                                                    VerticalAlignment="Center">
-                                            <TextBlock VerticalAlignment="Center"
-                                                       Foreground="{Binding PrimaryTextBrush}"
-                                                       Text="Open files in new window" />
-                                            <ComboBox Width="220"
-                                                      ItemsSource="{Binding OpenWindowModeOptions}"
-                                                      SelectedItem="{Binding OpenFilesInNewWindow, Mode=TwoWay}"
-                                                      Background="{Binding ButtonBrush}"
-                                                      Foreground="{Binding PrimaryTextBrush}"
-                                                      BorderBrush="{Binding SurfaceBorderBrush}"
-                                                      CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
-                                        </StackPanel>
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="default and off reuse the existing window. on requests a new window, which is not available yet. --new-window and --reuse-window override this setting." />
-                                    </StackPanel>
-                                    <StackPanel Spacing="2">
-                                        <StackPanel Orientation="Horizontal" Spacing="12"
-                                                    VerticalAlignment="Center">
-                                            <TextBlock VerticalAlignment="Center"
-                                                       Foreground="{Binding PrimaryTextBrush}"
-                                                       Text="Open folders in new window" />
-                                            <ComboBox Width="220"
-                                                      ItemsSource="{Binding OpenWindowModeOptions}"
-                                                      SelectedItem="{Binding OpenFoldersInNewWindow, Mode=TwoWay}"
-                                                      Background="{Binding ButtonBrush}"
-                                                      Foreground="{Binding PrimaryTextBrush}"
-                                                      BorderBrush="{Binding SurfaceBorderBrush}"
-                                                      CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
-                                        </StackPanel>
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="default reuses the window for the same or no folder and requests a new window for a different folder. off always reuses. on requests a new window. New windows are not available yet." />
-                                    </StackPanel>
-
-                                    <TextBlock Classes="settingsgroupheader"
-                                               Margin="0,6,0,0"
                                                Text="STATUS BAR" />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsStatusBarFilePathVisible, Mode=TwoWay}"

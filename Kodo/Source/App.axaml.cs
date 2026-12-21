@@ -88,10 +88,8 @@ public partial class App : Application
             var launchRouter = new LaunchWindowRouter(
                 () => new LaunchWindowTarget
                 {
-                    FolderPathProvider = () => mainWindow.CurrentFolderPath,
                     ApplyAsync = request => mainWindow.ApplyLaunchRequestAsync(request),
-                },
-                () => new WindowOpenSettings(mainWindow.OpenFilesInNewWindow, mainWindow.OpenFoldersInNewWindow));
+                });
             SingleInstance.SetRequestHandler(request => RunLaunchRequestOnUiThreadAsync(launchRouter, request));
 
             _ = Task.Run(async () =>
