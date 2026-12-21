@@ -5833,27 +5833,38 @@
                                                TextWrapping="Wrap"
                                                Text="Kodo currently supports one window. New-window choices request a new window, but new windows are not available yet and will report an error." />
                                     <StackPanel Spacing="2">
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                   Foreground="{Binding PrimaryTextBrush}"
-                                                   Text="Open files in new window" />
-                                        <ComboBox ItemsSource="{Binding OpenWindowModeOptions}"
-                                                  SelectedItem="{Binding OpenFilesInNewWindow, Mode=TwoWay}"
-                                                  HorizontalAlignment="Left"
-                                                  MinWidth="140" />
-                                        <TextBlock Margin="0,0,0,0"
-                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                        <StackPanel Orientation="Horizontal" Spacing="12"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Open files in new window" />
+                                            <ComboBox Width="220"
+                                                      ItemsSource="{Binding OpenWindowModeOptions}"
+                                                      SelectedItem="{Binding OpenFilesInNewWindow, Mode=TwoWay}"
+                                                      Background="{Binding ButtonBrush}"
+                                                      Foreground="{Binding PrimaryTextBrush}"
+                                                      BorderBrush="{Binding SurfaceBorderBrush}"
+                                                      CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
+                                        </StackPanel>
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="default and off reuse the existing window. on requests a new window, which is not available yet. --new-window and --reuse-window override this setting." />
                                     </StackPanel>
                                     <StackPanel Spacing="2">
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                   Foreground="{Binding PrimaryTextBrush}"
-                                                   Text="Open folders in new window" />
-                                        <ComboBox ItemsSource="{Binding OpenWindowModeOptions}"
-                                                  SelectedItem="{Binding OpenFoldersInNewWindow, Mode=TwoWay}"
-                                                  HorizontalAlignment="Left"
-                                                  MinWidth="140" />
+                                        <StackPanel Orientation="Horizontal" Spacing="12"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Open folders in new window" />
+                                            <ComboBox Width="220"
+                                                      ItemsSource="{Binding OpenWindowModeOptions}"
+                                                      SelectedItem="{Binding OpenFoldersInNewWindow, Mode=TwoWay}"
+                                                      Background="{Binding ButtonBrush}"
+                                                      Foreground="{Binding PrimaryTextBrush}"
+                                                      BorderBrush="{Binding SurfaceBorderBrush}"
+                                                      CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
+                                        </StackPanel>
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
