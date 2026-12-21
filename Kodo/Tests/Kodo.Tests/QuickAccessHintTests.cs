@@ -947,6 +947,22 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
+    public void InefficientUseRecency_StopsAtThirtyMinutes()
+    {
+        var context = Context(Now) with
+        {
+            QueryAssociations = [new InsightQueryAssociation("format document", "cmd.editor-command", 0.9, Now)],
+        };
+        var atBoundary = new QuickAccessHintEngine(new FakeStateStore());
+        atBoundary.NoteCommandUsed("cmd.editor-command", Now);
+        Assert.NotNull(atBoundary.Evaluate(context with { UtcNow = Now.AddMinutes(30) }));
+
+        var stale = new QuickAccessHintEngine(new FakeStateStore());
+        stale.NoteCommandUsed("cmd.editor-command", Now);
+        Assert.Null(stale.Evaluate(context with { UtcNow = Now.AddMinutes(30).AddTicks(1) }));
+    }
+
+    [Fact]
     public void UnavailableCommand_DropsItsInefficientState()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());

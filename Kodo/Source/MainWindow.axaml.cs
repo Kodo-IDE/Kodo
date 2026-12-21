@@ -12631,11 +12631,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else if (MatchesKeybind(e, "ToggleBookmark", record: false))
         {
-            if (IsTextEditorVisible && EditorTextBox?.Document is not null)
-            {
+            if (IsTextEditorVisible && EditorTextBox?.Document is not null && ToggleBookmarkAtCaret(record: false))
                 RecordShortcutAction("ToggleBookmark");
-                ToggleBookmarkAtCaret();
-            }
             e.Handled = true;
         }
         else if (MatchesKeybind(e, "ShowBookmarksPanel", record: false))
