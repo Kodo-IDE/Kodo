@@ -320,6 +320,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _suppressExplorerWidthRefresh;
     private bool _isConfirmBeforeClosingUnsavedTabsEnabled = true;
     private bool _isRestoreOpenTabsOnLaunchEnabled;
+    private string _openFilesInNewWindow = WindowOpenModes.Default;
+    private string _openFoldersInNewWindow = WindowOpenModes.Default;
     private string _selectedExtensionsTab = ExtensionsTabModes.Installed;
     private bool _suppressDirtyTracking;
     private bool _suppressSettingsSave;
@@ -533,7 +535,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly List<string> _startupSecondaryPaneTabPaths = [];
     private bool _startupSplitEditorVisible;
     private bool _startupActivePaneIsSecondary;
-    private string? _startupFilePath;
+    private readonly LaunchRequest _startupLaunchRequest;
     private string _extensionSearchText = string.Empty;
     private string _settingsSearchText = string.Empty;
     private string _selectedInstalledExtensionSort = ExtensionSortModes.Alphabetical;
@@ -939,19 +941,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    public MainWindow() : this(null) { }
+    public MainWindow() : this((LaunchRequest?)null) { }
 
     private readonly System.Diagnostics.Stopwatch _startupStopwatch = System.Diagnostics.Stopwatch.StartNew();
-    public MainWindow(string? startupFilePath)
+    public MainWindow(string? startupFilePath) : this(LaunchRequestParser.CreatePathRequest(startupFilePath)) { }
+
+    internal MainWindow(LaunchRequest? startupRequest)
     {
         _suppressSettingsSave = true;
         UiThread = System.Threading.Thread.CurrentThread;
-
-        var trimmedStartupPath = startupFilePath?.Trim().Trim('"');
-        _startupFilePath = !string.IsNullOrWhiteSpace(trimmedStartupPath)
-            && (File.Exists(trimmedStartupPath) || Directory.Exists(trimmedStartupPath))
-            ? trimmedStartupPath
-            : null;
+        _startupLaunchRequest = startupRequest ?? new LaunchRequest();
         _activeEditorPane = _editorPane;
         InitializeComponent();
         StartupTrace.Mark("xaml loaded");
@@ -1148,6 +1147,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _dismissedDiagnosticsRevision++;
         _isConfirmBeforeClosingUnsavedTabsEnabled = settings.ConfirmBeforeClosingUnsavedTabsEnabled;
         _isRestoreOpenTabsOnLaunchEnabled = settings.RestoreOpenTabsOnLaunchEnabled && SafeModeSession.Policy.AllowSessionRestore;
+        _openFilesInNewWindow = WindowOpenModes.Normalize(settings.OpenFilesInNewWindow);
+        _openFoldersInNewWindow = WindowOpenModes.Normalize(settings.OpenFoldersInNewWindow);
         _isAutoUpdateExtensionsEnabled = settings.AutoUpdateExtensionsEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
         _isAutoUpdateExtensionsInBackgroundEnabled = settings.AutoUpdateExtensionsInBackgroundEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
         _isAutoUpdateAppEnabled = settings.AutoUpdateAppEnabled && SafeModeSession.Policy.AllowAutomaticAppUpdates;
@@ -5516,6 +5517,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    public IReadOnlyList<string> OpenWindowModeOptions { get; } = [WindowOpenModes.Default, WindowOpenModes.On, WindowOpenModes.Off];
+
+    public string OpenFilesInNewWindow
+    {
+        get => _openFilesInNewWindow;
+        set
+        {
+            var normalized = WindowOpenModes.Normalize(value);
+            if (string.Equals(_openFilesInNewWindow, normalized, StringComparison.Ordinal)) return;
+            _openFilesInNewWindow = normalized;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public string OpenFoldersInNewWindow
+    {
+        get => _openFoldersInNewWindow;
+        set
+        {
+            var normalized = WindowOpenModes.Normalize(value);
+            if (string.Equals(_openFoldersInNewWindow, normalized, StringComparison.Ordinal)) return;
+            _openFoldersInNewWindow = normalized;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
     public string CurrentThemeName
     {
         get => _currentThemeName;
@@ -7031,6 +7060,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Distinct(FileSystemPaths.Comparer)
             .ToList() ?? [];
+        settings.OpenFilesInNewWindow = WindowOpenModes.Normalize(settings.OpenFilesInNewWindow);
+        settings.OpenFoldersInNewWindow = WindowOpenModes.Normalize(settings.OpenFoldersInNewWindow);
         settings.TabSize = NormalizeTabSize(settings.TabSize);
         settings.TerminalPanelHeight = TerminalShellSupport.NormalizeTerminalPanelHeight(settings.TerminalPanelHeight);
         settings.TerminalSidebarWidth = TerminalShellSupport.NormalizeTerminalSidebarWidth(settings.TerminalSidebarWidth);
@@ -7105,6 +7136,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             TerminalScrollbackLines = TerminalScrollbackLines,
             ConfirmBeforeClosingUnsavedTabsEnabled = IsConfirmBeforeClosingUnsavedTabsEnabled,
             RestoreOpenTabsOnLaunchEnabled = IsRestoreOpenTabsOnLaunchEnabled,
+            OpenFilesInNewWindow = OpenFilesInNewWindow,
+            OpenFoldersInNewWindow = OpenFoldersInNewWindow,
             AutoUpdateExtensionsEnabled = IsAutoUpdateExtensionsEnabled,
             AutoUpdateExtensionsInBackgroundEnabled = IsAutoUpdateExtensionsInBackgroundEnabled,
             AutoUpdateAppEnabled = IsAutoUpdateAppEnabled,
@@ -7269,22 +7302,69 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         });
     }
 
-    public async void ActivateFromSecondaryInstance(string? filePath)
+    internal string? CurrentFolderPath => _currentFolderPath;
+
+    internal Task<LaunchResponse> ApplyLaunchRequestAsync(LaunchRequest request) =>
+        ApplyLaunchRequestCoreAsync(request, startup: false);
+
+    private async Task<LaunchResponse> ApplyLaunchRequestCoreAsync(LaunchRequest request, bool startup)
     {
-        if (WindowState == WindowState.Minimized)
-            WindowState = WindowState.Normal;
-
-        Show();
-        Activate();
-
-        var trimmedPath = filePath?.Trim().Trim('"');
-        if (!string.IsNullOrWhiteSpace(trimmedPath))
+        if (!startup)
         {
-            if (Directory.Exists(trimmedPath))
-                await OpenFolderFromPathAsync(trimmedPath);
-            else if (File.Exists(trimmedPath))
-                await OpenFileFromPathAsync(trimmedPath);
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            Show();
+            Activate();
         }
+
+        if (request.FolderPaths.Count > 1)
+            return LaunchResponse.Fail(request.RequestId, "multiple-folders-unsupported", "Opening multiple folders at once is not supported.");
+
+        var missing = new List<string>();
+        if (request.FolderPaths.Count == 1)
+        {
+            var folderPath = request.FolderPaths[0];
+            if (!Directory.Exists(folderPath))
+            {
+                missing.Add(folderPath);
+            }
+            else
+            {
+                if (!FileSystemPaths.Equals(_currentFolderPath, folderPath))
+                    await OpenFolderFromPathAsync(folderPath, deferFileTreePopulation: startup, recordUsage: false);
+                NavigateTo(AppPage.Editor);
+            }
+        }
+
+        foreach (var filePath in request.FilePaths)
+        {
+            if (!File.Exists(filePath))
+            {
+                missing.Add(filePath);
+                continue;
+            }
+            await OpenFileFromPathAsync(filePath, recordUsage: false);
+        }
+
+        if (request.GoTo is { } goTo && File.Exists(goTo.FilePath))
+        {
+            await OpenFileFromPathAsync(goTo.FilePath, recordUsage: false);
+            GoToLineInActiveEditor(goTo.Line, goTo.Column);
+        }
+
+        if (missing.Count > 0)
+        {
+            var message = "Could not open: " + string.Join(", ", missing);
+            if (startup)
+            {
+                KodoDiagnostics.LogDebug(message);
+                ShowStatusBarMessage(message);
+            }
+            return LaunchResponse.Fail(request.RequestId, "path-not-found", message);
+        }
+
+        var route = request.FilePaths.Count == 0 && request.FolderPaths.Count == 0 ? "focused" : "reused";
+        return LaunchResponse.Ok(request.RequestId, route);
     }
 
     private void EnsureCurrentDocumentHasTab()
@@ -7538,13 +7618,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (IsRestoreOpenTabsOnLaunchEnabled && _startupSplitEditorVisible && _startupOpenTabPaths.Count > 0)
                 await RestoreStartupSplitEditorAsync();
 
-            if (!string.IsNullOrWhiteSpace(_startupFilePath))
-            {
-                if (Directory.Exists(_startupFilePath))
-                    await OpenFolderFromPathAsync(_startupFilePath, deferFileTreePopulation: true, recordUsage: false);
-                else
-                    await OpenFileFromPathAsync(_startupFilePath, recordUsage: false);
-            }
+            if (_startupLaunchRequest.FilePaths.Count > 0 || _startupLaunchRequest.FolderPaths.Count > 0)
+                await ApplyLaunchRequestCoreAsync(_startupLaunchRequest, startup: true);
 
             if (IsRestoreOpenTabsOnLaunchEnabled)
             {

@@ -72,17 +72,27 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var resetRequested = desktop.Args?.Any(arg =>
-                string.Equals(arg, "--reset-kodo", StringComparison.OrdinalIgnoreCase)) == true;
+            var launchParse = LaunchRequestParser.Parse(desktop.Args, Environment.CurrentDirectory);
+            var resetRequested = launchParse.Success && launchParse.Options.ResetKodo;
             if (resetRequested)
                 DeleteKodoDataBeforeStartup();
+            if (!launchParse.Success)
+                KodoDiagnostics.LogWarning("Kodo startup arguments could not be parsed", new InvalidOperationException($"{launchParse.ErrorCode}: {launchParse.ErrorMessage}"), operation: "Launch request");
 
-            var startupFilePath = resetRequested
-                ? null
-                : desktop.Args?.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal));
-            var mainWindow = new MainWindow(startupFilePath);
+            var startupRequest = resetRequested || !launchParse.Success
+                ? new LaunchRequest()
+                : launchParse.Request!;
+            var mainWindow = new MainWindow(startupRequest);
             StartupTrace.Mark("main window constructed");
             desktop.MainWindow = mainWindow;
+            var launchRouter = new LaunchWindowRouter(
+                () => new LaunchWindowTarget
+                {
+                    FolderPathProvider = () => mainWindow.CurrentFolderPath,
+                    ApplyAsync = request => mainWindow.ApplyLaunchRequestAsync(request),
+                },
+                () => new WindowOpenSettings(mainWindow.OpenFilesInNewWindow, mainWindow.OpenFoldersInNewWindow));
+            SingleInstance.SetRequestHandler(request => RunLaunchRequestOnUiThreadAsync(launchRouter, request));
 
             _ = Task.Run(async () =>
             {
@@ -94,9 +104,6 @@ public partial class App : Application
                 }
                 catch { }
             });
-
-            SingleInstance.StartListening(handoffPath =>
-                Dispatcher.UIThread.Post(() => mainWindow.ActivateFromSecondaryInstance(handoffPath)));
 
             _ = Task.Run(async () =>
             {
@@ -158,6 +165,27 @@ public partial class App : Application
                 KodoDiagnostics.LogDebug("Deferred hotfix confirmation failed", ex);
             }
         });
+    }
+
+    private static Task<LaunchResponse> RunLaunchRequestOnUiThreadAsync(LaunchWindowRouter router, LaunchRequest request)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            return router.RouteAsync(request);
+
+        var completion = new TaskCompletionSource<LaunchResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                completion.TrySetResult(await router.RouteAsync(request));
+            }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogWarning("Launch request handling failed on the UI thread.", ex);
+                completion.TrySetResult(LaunchResponse.Fail(request.RequestId, "routing-error", ex.Message));
+            }
+        });
+        return completion.Task;
     }
 
     private static async Task WaitForMainWindowAsync()
