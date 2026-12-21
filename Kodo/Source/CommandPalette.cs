@@ -3617,7 +3617,7 @@ public partial class MainWindow
             try { await command.Execute(); }
             finally { _suppressPassiveLearning--; }
             if (QuickActionIdentity.ActionsForInteraction(command.Id).Count > 0)
-                RecordPassiveAction(command.Id);
+                RecordPassiveAction(command.Id, noteQuickAccessHint: false);
             if (command.Confirm is { } confirm)
             {
                 var confirmation = confirm();

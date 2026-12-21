@@ -95,15 +95,16 @@ public partial class MainWindow
         return exception.Message;
     }
 
-    private async Task CutEditorSelectionAsync()
+    private async Task<bool> CutEditorSelectionAsync()
     {
-        if (EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } sel) return;
+        if (EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } sel) return false;
         var text = sel.GetText();
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text)) return false;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is not null)
             await clipboard.SetTextAsync(text);
         sel.ReplaceSelectionWithText(string.Empty);
+        return true;
     }
 
     private async Task<UnsavedTabAction> ShowUnsavedTabDialogAsync(EditorTab tab)

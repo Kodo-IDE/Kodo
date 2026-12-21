@@ -120,6 +120,8 @@ public static class QuickAccessHintScoring
     public const int DiscoveredShortcutBonus = 8;
     public const double ImmediatePriority = 1000;
     public const double SuppressedScore = -1000;
+    public static readonly TimeSpan InefficientUseRecency = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan LearnedPreferenceRecency = TimeSpan.FromDays(30);
 
     public static string? SuppressionReason(QuickAccessHintCandidate candidate, QuickAccessHintState? state, DateTime utcNow)
     {
@@ -158,6 +160,7 @@ public sealed class QuickAccessHintEngine
     private readonly Dictionary<string, string> _shortcutIdOfHint = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _recentShortcutMisses = new(StringComparer.Ordinal);
     private readonly HashSet<string> _inefficientCommands = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> _lastInefficientUseUtc = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _commandsByShortcut = new(StringComparer.Ordinal);
     private string? _activeId;
     private string _activeText = string.Empty;
@@ -181,6 +184,7 @@ public sealed class QuickAccessHintEngine
             return null;
         }
 
+        PruneUnavailableLearning(context);
         var candidates = QuickAccessHintCatalog.Build(context)
             .Concat(extraCandidates ?? Array.Empty<QuickAccessHintCandidate>())
             .Where(candidate => candidate.Id.Length > 0 && candidate.Text.Length > 0)
@@ -199,14 +203,17 @@ public sealed class QuickAccessHintEngine
         if (_activeId is { } activeId)
         {
             var active = candidates.FirstOrDefault(candidate => string.Equals(candidate.Id, activeId, StringComparison.Ordinal));
-            if (SelectImmediate(candidates, context) is { } immediate)
-                return Activate(immediate.Candidate, immediate.Score, context.UtcNow);
             if (active is not null && !IsBlockedByLifecycle(active, candidates, context.UtcNow))
             {
+                if (!active.Immediate && SelectImmediate(candidates, context) is { } immediate)
+                    return Activate(immediate.Candidate, immediate.Score, context.UtcNow);
                 if (SelectInterrupting(candidates, context) is { } interruption)
                     return Activate(interruption.Candidate, interruption.Score, context.UtcNow);
-                return new QuickAccessHintSelection(active.Id, _activeText, 0);
+                _activeText = active.Text;
+                return new QuickAccessHintSelection(active.Id, active.Text, 0, active.ShortcutId, active.CommandId);
             }
+            if (SelectImmediate(candidates, context) is { } replacement)
+                return Activate(replacement.Candidate, replacement.Score, context.UtcNow);
             ClearActive();
         }
 
@@ -240,9 +247,19 @@ public sealed class QuickAccessHintEngine
         _store.RecordQuickAccessHintLearned($"shortcut:{shortcutId}", utcNow);
         _recentShortcutMisses.Remove(shortcutId);
         var mappedCommand = QuickActionIdentity.PaletteCommandForShortcut(shortcutId);
-        if (mappedCommand.Length > 0) _inefficientCommands.Remove(mappedCommand);
+        if (mappedCommand.Length > 0)
+        {
+            _inefficientCommands.Remove(mappedCommand);
+            _lastInefficientUseUtc.Remove(mappedCommand);
+        }
         if (_commandsByShortcut.TryGetValue(shortcutId, out var shortcutCommands))
-            foreach (var commandId in shortcutCommands) _inefficientCommands.Remove(commandId);
+        {
+            foreach (var commandId in shortcutCommands)
+            {
+                _inefficientCommands.Remove(commandId);
+                _lastInefficientUseUtc.Remove(commandId);
+            }
+        }
         if (!_shortcutHints.TryGetValue(shortcutId, out var ids)) return;
         foreach (var id in ids)
             _store.RecordQuickAccessHintLearned(id, utcNow);
@@ -252,8 +269,16 @@ public sealed class QuickAccessHintEngine
     public void NoteCommandUsed(string commandId, DateTime utcNow, bool inefficient = true)
     {
         if (commandId.Length == 0) return;
-        if (inefficient) _inefficientCommands.Add(commandId);
-        else _inefficientCommands.Remove(commandId);
+        if (inefficient)
+        {
+            _inefficientCommands.Add(commandId);
+            _lastInefficientUseUtc[commandId] = utcNow;
+        }
+        else
+        {
+            _inefficientCommands.Remove(commandId);
+            _lastInefficientUseUtc.Remove(commandId);
+        }
         if (!_commandHints.TryGetValue(commandId, out var ids)) return;
         foreach (var id in ids)
         {
@@ -270,8 +295,26 @@ public sealed class QuickAccessHintEngine
     private double ShortcutPressure(QuickAccessHintCandidate candidate) =>
         candidate.ShortcutId.Length == 0 ? 0 : Math.Min(18, MissedCount(candidate.ShortcutId) * 6);
 
-    private bool IsInefficientlyUsed(QuickAccessHintCandidate candidate) =>
-        candidate.CommandId.Length > 0 && _inefficientCommands.Contains(candidate.CommandId);
+    private bool IsInefficientlyUsed(QuickAccessHintCandidate candidate, DateTime utcNow) =>
+        candidate.CommandId.Length > 0 &&
+        _inefficientCommands.Contains(candidate.CommandId) &&
+        _lastInefficientUseUtc.TryGetValue(candidate.CommandId, out var usedAt) &&
+        utcNow - usedAt <= QuickAccessHintScoring.InefficientUseRecency;
+
+    private void PruneUnavailableLearning(QuickAccessHintContext context)
+    {
+        foreach (var commandId in _inefficientCommands.Where(id => !context.Commands.ContainsKey(id)).ToList())
+        {
+            _inefficientCommands.Remove(commandId);
+            _lastInefficientUseUtc.Remove(commandId);
+        }
+        foreach (var shortcutId in _recentShortcutMisses.Keys.ToList())
+        {
+            var mappedCommand = QuickActionIdentity.PaletteCommandForShortcut(shortcutId);
+            if (mappedCommand.Length > 0 && !context.Commands.ContainsKey(mappedCommand))
+                _recentShortcutMisses.Remove(shortcutId);
+        }
+    }
 
     private (QuickAccessHintCandidate Candidate, double Score)? SelectInterrupting(
         IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
@@ -310,7 +353,7 @@ public sealed class QuickAccessHintEngine
                 NoteRejection(rejections, "learned");
                 continue;
             }
-            if (candidate.Kind == QuickAccessHintKind.NextTime && !IsInefficientlyUsed(candidate))
+            if (candidate.Kind == QuickAccessHintKind.NextTime && !IsInefficientlyUsed(candidate, context.UtcNow))
             {
                 NoteRejection(rejections, "inefficient-use");
                 continue;
@@ -342,7 +385,10 @@ public sealed class QuickAccessHintEngine
     {
         _store.RecordQuickAccessHintShown(candidate.Id, utcNow);
         if (candidate.Kind == QuickAccessHintKind.NextTime && candidate.CommandId.Length > 0)
+        {
             _inefficientCommands.Remove(candidate.CommandId);
+            _lastInefficientUseUtc.Remove(candidate.CommandId);
+        }
         _activeId = candidate.Id;
         _activeText = candidate.Text;
         _activeKind = candidate.Kind;
@@ -475,7 +521,7 @@ public static class QuickAccessHintCatalog
                     Urgent: true, ShortcutId: "NextProblem"));
         }
 
-        if (!context.AutoSaveEnabled && context.DirtyTabCount >= 2)
+        if (!context.AutoSaveEnabled && context.DirtyTabCount >= 2 && context.EditorFocused)
         {
             var shortcut = Shortcut(context, "CommandPalette");
             if (shortcut is not null && context.Commands.TryGetValue("cmd.save-all", out var saveAll))
@@ -532,7 +578,7 @@ public static class QuickAccessHintCatalog
                     58, 85, 70, "Sticky scroll pins the enclosing scope while you scroll"));
         }
 
-        if (!context.SplitVisible && context.HasMultipleOpenEditors)
+        if (context.EditorFocused && !context.SplitVisible && context.HasMultipleOpenEditors)
         {
             var shortcut = Shortcut(context, "ToggleSplitEditor");
             if (shortcut is not null)
@@ -618,7 +664,9 @@ public static class QuickAccessHintCatalog
         {
             foreach (var association in context.QueryAssociations.Where(entry => entry.Strength > 0))
             {
+                if (!IsRecent(association.LastUsedUtc, context.UtcNow)) continue;
                 if (!context.Commands.TryGetValue(association.CommandId, out var command)) continue;
+                if (InsightSuggestionEngine.CategoryAffinity(command.Category, suggestion) <= 0) continue;
                 var score = association.Strength * 100 + CommandHintRelevance(command, suggestion);
                 if (!queryByCommand.TryGetValue(command.Id, out var existing) || score > existing.Score)
                     queryByCommand[command.Id] = (association, score);
@@ -626,8 +674,11 @@ public static class QuickAccessHintCatalog
 
             foreach (var preference in context.PalettePreferences.Where(entry => entry.Strength > 0))
             {
+                if (preference.Strength <= InsightLearningStore.PassiveSignalWeight) continue;
+                if (!IsRecent(preference.LastUsedUtc, context.UtcNow)) continue;
                 if (!context.Commands.TryGetValue(preference.CommandId, out var command)) continue;
                 if (QuickActionIdentity.IsSettingsChangeCommand(command.Id)) continue;
+                if (InsightSuggestionEngine.CategoryAffinity(command.Category, suggestion) <= 0) continue;
                 if (!paletteByCommand.TryGetValue(command.Id, out var existing) || preference.Strength > existing.Strength)
                     paletteByCommand[command.Id] = preference;
             }
@@ -638,9 +689,11 @@ public static class QuickAccessHintCatalog
             var focus = FocusOf(context);
             foreach (var preference in context.QuickActionPreferences.Where(entry => entry.Strength > 0))
             {
+                if (!IsRecent(preference.LastUsedUtc, context.UtcNow)) continue;
                 var commandId = QuickActionIdentity.PaletteCommandForAction(preference.ActionId);
                 if (commandId.Length == 0 || QuickActionIdentity.IsSettingsChangeCommand(commandId)) continue;
                 if (!context.Commands.TryGetValue(commandId, out var command)) continue;
+                if (InsightSuggestionEngine.CategoryAffinity(command.Category, suggestion) <= 0) continue;
                 var tier = QuickActionContext.Tier(preference.ContextKey, context.Extension, focus, context.FolderOpen, context.TerminalSupported);
                 if (tier < 0) continue;
                 var score = preference.Strength * 80 + tier * 18 + CommandHintRelevance(command, suggestion);
@@ -681,10 +734,10 @@ public static class QuickAccessHintCatalog
             if (actionByCommand.TryGetValue(commandId, out var action))
             {
                 var shortcut = command.ShortcutText;
-                var extension = context.Extension.Trim().ToLowerInvariant();
+                var actionExtension = PreferenceExtension(action.Preference.ContextKey);
                 var text = shortcut.Length > 0
-                    ? action.Tier == 1 && extension.Length > 0
-                        ? $"Next time: press {shortcut} to {commandAction} in {extension} files"
+                    ? actionExtension.Length > 0
+                        ? $"Next time: press {shortcut} to {commandAction} in {actionExtension} files"
                         : $"Next time: press {shortcut} to {commandAction} here"
                     : $"Next time: press {context.ReturnKeyLabel} to {commandAction} here";
                 add(new QuickAccessHintCandidate(
@@ -747,11 +800,15 @@ public static class QuickAccessHintCatalog
             "cmd.open-settings" => "open Settings",
             "cmd.open-file" => "open a file",
             "cmd.open-folder" => "open a folder",
+            "cmd.close-folder" => "close the folder",
             "cmd.new-file" => "start a new file",
             "cmd.toggle-file-explorer" => "toggle the File Explorer",
             "cmd.toggle-source-control" => "toggle Source Control",
             "cmd.toggle-terminal" => "toggle the terminal",
             "cmd.new-terminal" => "start a new terminal",
+            "cmd.terminal-copy-selection" => "copy the terminal selection",
+            "cmd.terminal-paste-selection" => "paste into the terminal",
+            "cmd.terminal-find" => "search the terminal",
             "cmd.format-document" => "format the document",
             "cmd.go-to-definition" => "go to the definition",
             "cmd.go-to-line" => "go to a line",
@@ -763,13 +820,27 @@ public static class QuickAccessHintCatalog
             "cmd.move-line-down" => "move the line down",
             "cmd.delete-line" => "delete the line",
             "cmd.select-current-line" => "select the current line",
+            "cmd.toggle-current-line-highlight" => "toggle the current line highlight",
             "cmd.toggle-bookmark" => "bookmark the line",
+            "cmd.show-bookmarks" => "show bookmarks",
+            "cmd.toggle-split-editor" => "toggle the split editor",
+            "cmd.focus-first-editor-group" => "focus the first editor pane",
+            "cmd.focus-second-editor-group" => "focus the second editor pane",
+            "cmd.focus-other-editor-pane" => "focus the other editor pane",
+            "cmd.cut" => "cut the selection",
+            "cmd.copy" => "copy the selection",
+            "cmd.paste" => "paste at the caret",
             "cmd.quick-fix" => "apply a quick fix",
             "cmd.rename-symbol" => "rename the symbol",
             "cmd.change-all-occurrences" => "rename every match",
             "cmd.save" => "save the file",
+            "cmd.save-as" => "save the file as",
             "cmd.save-all" => "save all files",
             "cmd.close-active-tab" => "close the active tab",
+            "cmd.scroll-editor-left" => "scroll the editor left",
+            "cmd.scroll-editor-right" => "scroll the editor right",
+            "cmd.scroll-editor-left-by-page" => "scroll the editor left by a page",
+            "cmd.scroll-editor-right-by-page" => "scroll the editor right by a page",
             _ when title.StartsWith("Go to ", StringComparison.Ordinal) => "go to " + title[6..],
             _ when title.StartsWith("Open ", StringComparison.Ordinal) => "open " + title[5..],
             _ when title.StartsWith("Toggle ", StringComparison.Ordinal) => "toggle " + title[7..],
@@ -816,6 +887,17 @@ public static class QuickAccessHintCatalog
     {
         var affinity = InsightSuggestionEngine.CategoryAffinity(command.Category, suggestion);
         return Math.Clamp(58 + (int)Math.Round(Math.Min(32, affinity)), 58, 90);
+    }
+
+    private static bool IsRecent(DateTime lastUsedUtc, DateTime utcNow) =>
+        utcNow - lastUsedUtc <= QuickAccessHintScoring.LearnedPreferenceRecency;
+
+    private static string PreferenceExtension(string contextKey)
+    {
+        if (!QuickActionContext.TryParse(contextKey, out var info)) return string.Empty;
+        return string.Equals(info.Extension, QuickActionContext.AnyExtension, StringComparison.Ordinal)
+            ? string.Empty
+            : info.Extension;
     }
 
     private static string? Shortcut(QuickAccessHintContext context, string id) =>

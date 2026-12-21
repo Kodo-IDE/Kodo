@@ -732,7 +732,7 @@ public partial class MainWindow
             ActivateTab(originalTab, focusEditor: false);
     }
 
-    private async Task OpenFileAsync(string usageSource = "")
+    private async Task OpenFileAsync(string usageSource = "", bool recordUsage = true)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -746,7 +746,7 @@ public partial class MainWindow
         var path = file.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
 
-        await OpenFileFromPathAsync(path, usageSource: usageSource);
+        await OpenFileFromPathAsync(path, usageSource: usageSource, recordUsage: recordUsage);
     }
 
     private const long MaxFileSizeForFullLoad = 5_000_000;
@@ -874,7 +874,7 @@ public partial class MainWindow
         return await reader.ReadToEndAsync().ConfigureAwait(false);
     }
 
-    private async Task OpenFolderAsync(string usageSource = "")
+    private async Task OpenFolderAsync(string usageSource = "", bool recordUsage = true)
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -888,7 +888,7 @@ public partial class MainWindow
         var path = folder.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
 
-        await OpenFolderFromPathAsync(path, usageSource: usageSource);
+        await OpenFolderFromPathAsync(path, usageSource: usageSource, recordUsage: recordUsage);
         NavigateTo(AppPage.Editor);
     }
 

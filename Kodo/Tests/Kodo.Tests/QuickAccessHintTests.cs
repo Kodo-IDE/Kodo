@@ -1,6 +1,7 @@
 // Licensed under the GNU GPL-v3.0
 using Kodo.Insight;
 using Kodo.Models;
+using Kodo.QuickActions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -480,6 +481,38 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
+    public void ActiveImmediateHint_DoesNotSwitchToOtherImmediateCandidates()
+    {
+        var store = new FakeStateStore();
+        var engine = new QuickAccessHintEngine(store);
+        var first = Candidate("selection-a", "selection-a", immediate: true);
+        var second = Candidate("selection-b", "selection-b", immediate: true);
+
+        var selected = engine.Evaluate(Context(Now), [first, second]);
+        var repeated = engine.Evaluate(Context(Now.AddSeconds(2)), [first, second]);
+
+        Assert.NotNull(selected);
+        Assert.Equal(selected!.Id, repeated!.Id);
+        Assert.Equal(1, store.GetQuickAccessHintState(selected.Id)!.ShownCount);
+    }
+
+    [Fact]
+    public void TerminalFocus_KeepsOneImmediateHintActive()
+    {
+        var store = new FakeStateStore();
+        var engine = new QuickAccessHintEngine(store);
+        var context = Context(Now) with { TerminalFocused = true, TerminalSupported = true };
+
+        var selected = engine.Evaluate(context);
+        var repeated = engine.Evaluate(context with { UtcNow = Now.AddSeconds(3) });
+
+        Assert.NotNull(selected);
+        Assert.StartsWith("terminal-", selected!.Id, StringComparison.Ordinal);
+        Assert.Equal(selected.Id, repeated!.Id);
+        Assert.Equal(1, store.GetQuickAccessHintState(selected.Id)!.ShownCount);
+    }
+
+    [Fact]
     public void ImmediateHint_CanRepeatWithoutACooldown()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
@@ -881,6 +914,149 @@ public sealed class QuickAccessHintEngineTests
         };
 
         Assert.Null(engine.Evaluate(context));
+    }
+
+    [Fact]
+    public void ActiveHint_RefreshesTextAndKeepsMetadata()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var candidate = Candidate("hinted", "hinted", shortcutId: "FormatDocument", commandId: "cmd.editor-command");
+        Assert.NotNull(engine.Evaluate(Context(Now), [candidate]));
+
+        var updated = candidate with { Text = "updated text", ShortcutId = "Save", CommandId = "cmd.save-all" };
+        var selection = engine.Evaluate(Context(Now.AddSeconds(2)), [updated]);
+
+        Assert.NotNull(selection);
+        Assert.Equal("hinted", selection!.Id);
+        Assert.Equal("updated text", selection.Text);
+        Assert.Equal("Save", selection.ShortcutId);
+        Assert.Equal("cmd.save-all", selection.CommandId);
+    }
+
+    [Fact]
+    public void StaleInefficientUse_DoesNotProduceANextTimeHint()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now) with
+        {
+            QueryAssociations = [new InsightQueryAssociation("format document", "cmd.editor-command", 0.9, Now)],
+        };
+        engine.NoteCommandUsed("cmd.editor-command", Now);
+
+        Assert.Null(engine.Evaluate(context with { UtcNow = Now.AddHours(1) }));
+    }
+
+    [Fact]
+    public void UnavailableCommand_DropsItsInefficientState()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now) with
+        {
+            QueryAssociations = [new InsightQueryAssociation("format document", "cmd.editor-command", 0.9, Now)],
+        };
+        engine.NoteCommandUsed("cmd.editor-command", Now.AddSeconds(1));
+
+        var unavailable = context with { Commands = new Dictionary<string, QuickAccessHintCommand>(StringComparer.Ordinal) };
+        Assert.Null(engine.Evaluate(unavailable));
+        Assert.Null(engine.Evaluate(context));
+    }
+
+    [Fact]
+    public void LearnedPaletteHint_RequiresStrongRecentAndRelevantEvidence()
+    {
+        var weak = new QuickAccessHintEngine(new FakeStateStore());
+        Assert.Null(weak.Evaluate(Context(Now) with
+        {
+            PalettePreferences = [new InsightPaletteCommandPreference("cmd.editor-command", 0.5, Now)],
+        }));
+
+        var old = new QuickAccessHintEngine(new FakeStateStore());
+        Assert.Null(old.Evaluate(Context(Now) with
+        {
+            PalettePreferences = [new InsightPaletteCommandPreference("cmd.editor-command", 0.9, Now.AddDays(-31))],
+        }));
+
+        var irrelevant = new QuickAccessHintEngine(new FakeStateStore());
+        Assert.Null(irrelevant.Evaluate(Context(Now) with
+        {
+            Focus = "terminal",
+            PalettePreferences = [new InsightPaletteCommandPreference("cmd.editor-command", 0.9, Now)],
+        }));
+    }
+
+    [Fact]
+    public void NextTimeActionHint_DoesNotClaimWildcardExtension()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with
+        {
+            Focus = "editor",
+            Extension = ".cs",
+            QuickActionsLearningEnabled = true,
+            QuickActionPreferences = [new InsightQuickActionPreference("cmd.editor-command", QuickActionContext.Key("file", null, "editor", true, true), 0.9, Now)],
+        };
+        engine.NoteCommandUsed("cmd.editor-command", Now.AddSeconds(1));
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.StartsWith("next-time:action:", selection!.Id, StringComparison.Ordinal);
+        Assert.DoesNotContain(".cs files", selection.Text, StringComparison.Ordinal);
+        Assert.Contains("here", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NextTimeActionHint_UsesPreferenceExtension()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with
+        {
+            Focus = "editor",
+            Extension = ".cs",
+            QuickActionsLearningEnabled = true,
+            QuickActionPreferences = [new InsightQuickActionPreference("cmd.editor-command", QuickActionContext.Key("file", ".cs", "editor", true, true), 0.9, Now)],
+        };
+        engine.NoteCommandUsed("cmd.editor-command", Now.AddSeconds(1));
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.StartsWith("next-time:action:", selection!.Id, StringComparison.Ordinal);
+        Assert.Contains("in .cs files", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CloseFolderHint_UsesPlainActionText()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var commands = StandardCommands();
+        commands["cmd.close-folder"] = new("cmd.close-folder", "Close Folder", "File", "CloseFolder", "Ctrl+Shift+W");
+        var context = Context(Now, editorFocused: true) with
+        {
+            Commands = commands,
+            QueryAssociations = [new InsightQueryAssociation("close folder", "cmd.close-folder", 0.9, Now)],
+        };
+        engine.NoteCommandUsed("cmd.close-folder", Now.AddSeconds(1));
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.StartsWith("next-time:query:", selection!.Id, StringComparison.Ordinal);
+        Assert.Contains("close the folder", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SplitOpenAndSaveAllHints_RequireEditorFocus()
+    {
+        var unfocused = Context(Now) with { HasMultipleOpenEditors = true, DirtyTabCount = 3, AutoSaveEnabled = false };
+        var unfocusedIds = QuickAccessHintCatalog.Build(unfocused).Select(candidate => candidate.Id).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain("split-open", unfocusedIds);
+        Assert.DoesNotContain("save-all", unfocusedIds);
+
+        var focusedIds = QuickAccessHintCatalog.Build(unfocused with { EditorFocused = true })
+            .Select(candidate => candidate.Id).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("split-open", focusedIds);
+        Assert.Contains("save-all", focusedIds);
     }
 
     [Fact]
