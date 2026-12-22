@@ -10492,6 +10492,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         TryDeleteFile(PluginsIndexETagPath);
 
         TryDeleteDirectory(IconDiskCacheDir);
+        TryDeleteDirectory(KodoPaths.PluginCacheDir);
 
         _marketplaceIndexETag = null;
         _compilerIndexETag = null;
