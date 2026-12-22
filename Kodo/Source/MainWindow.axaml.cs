@@ -332,6 +332,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private int _tabSize = 4;
     private bool _insertSpaces = true;
     private bool _autoDetectIndentationEnabled = true;
+    private bool _smartSyntaxEnabled = true;
     private int _editorFontSize = 14;
     private string _editorFontFamily = "";
     private int _terminalScrollbackLines = 5000;
@@ -708,18 +709,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         )
     ];
 
-    private static readonly Dictionary<char, char> BracketPairs = new()
-    {
-        { '(', ')' },
-        { '[', ']' },
-        { '{', '}' },
-        { '<', '>' },
-        { '"', '"' },
-        { '\'', '\'' },
-        { '`', '`' },
-    };
-
-    private static readonly HashSet<char> ClosingChars = new() { ')', ']', '}', '>', '"', '\'', '`' };
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -951,6 +940,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _startupLaunchRequest = startupRequest ?? new LaunchRequest();
         _activeEditorPane = _editorPane;
         InitializeComponent();
+        InitializeSmartSyntax();
         StartupTrace.Mark("xaml loaded");
         RefreshAccentDepthResources();
         InitializeQuickAccessPlaceholder();
@@ -1191,6 +1181,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _tabSize = NormalizeTabSize(settings.TabSize);
         _insertSpaces = settings.InsertSpaces;
         _autoDetectIndentationEnabled = settings.AutoDetectIndentationEnabled;
+        _smartSyntaxEnabled = settings.SmartSyntaxEnabled;
         _editorFontSize = settings.EditorFontSize is >= 8 and <= 32 ? settings.EditorFontSize : 14;
         _editorFontFamily = string.IsNullOrWhiteSpace(settings.EditorFontFamily) ? "Default" : settings.EditorFontFamily;
         _terminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 200, 200000);
@@ -2152,16 +2143,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return colorTokens;
     }
 
-    private static bool IsPlainTextFile(string? filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-            return false;
-
-        var ext = Path.GetExtension(filePath);
-        return ext.Equals(".txt", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".text", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".log", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsPlainTextFile(string? filePath) =>
+        SmartSyntaxContextFactory.IsPlainTextFile(filePath);
 
     private static bool HasNoFileExtension(string? filePath)
     {
@@ -2171,15 +2154,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return Path.GetExtension(filePath).Length == 0;
     }
 
-    private static bool IsMarkdownFile(string? filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-            return false;
-
-        var ext = Path.GetExtension(filePath);
-        return ext.Equals(".md", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".markdown", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsMarkdownFile(string? filePath) =>
+        SmartSyntaxContextFactory.IsMarkdownFile(filePath);
 
     private static bool IsImagePreviewFile(string? filePath)
     {
@@ -2247,9 +2223,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     private bool IsSmartSyntaxEnabled() =>
-        !IsPlainTextMode() &&
-        HasFileOpen &&
-        ActiveEditorTab is { IsUntitled: false };
+        IsSmartSyntaxEnabledFor(EditorTextBox);
 
     private static Color PushTowardExtreme(Color color, bool towardWhite, double amount)
     {
@@ -4585,6 +4559,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             if (value && EditorTextBox?.Document is { } document)
                 ApplyIndentationForContent(DetectIndentation(document.Text));
+            SaveSettings();
+        }
+    }
+
+    public bool SmartSyntaxEnabled
+    {
+        get => _smartSyntaxEnabled;
+        set
+        {
+            if (_smartSyntaxEnabled == value) return;
+            _smartSyntaxEnabled = value;
+            OnPropertyChanged();
+            if (!value)
+                ClosePendingSmartSyntaxUndoGroups();
             SaveSettings();
         }
     }
@@ -7097,6 +7085,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             TabSize = TabSize,
             InsertSpaces = InsertSpaces,
             AutoDetectIndentationEnabled = AutoDetectIndentationEnabled,
+            SmartSyntaxEnabled = SmartSyntaxEnabled,
             EditorFontSize = EditorFontSize,
             EditorFontFamily = EditorFontFamily,
             TerminalScrollbackLines = TerminalScrollbackLines,
@@ -12125,39 +12114,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try { caret.BringCaretToView(); } catch { }
     }
 
-    private string GetIndentUnit() => InsertSpaces ? new string(' ', TabSize) : "\t";
-
-    private static bool StartsWithClosingDelimiter(string text)
-    {
-        var trimmed = text.TrimStart();
-        return trimmed.StartsWith("}", StringComparison.Ordinal) ||
-               trimmed.StartsWith("]", StringComparison.Ordinal) ||
-               trimmed.StartsWith(")", StringComparison.Ordinal);
-    }
-
-    private bool TryAlignClosingDelimiterBeforeInsert(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.Caret caret, char closing)
-    {
-        var offset = caret.Offset;
-        var line = doc.GetLineByOffset(offset);
-        var lineText = doc.GetText(line);
-        var caretColumnInLine = offset - line.Offset;
-        var textBeforeCaret = lineText[..Math.Min(caretColumnInLine, lineText.Length)];
-
-        if (textBeforeCaret.Length == 0 || !string.IsNullOrWhiteSpace(textBeforeCaret))
-            return false;
-
-        var removable = GetOutdentLength(textBeforeCaret, textBeforeCaret.Length);
-        if (removable <= 0)
-            return false;
-
-        doc.Remove(line.Offset, removable);
-        SetCaretOffsetSafely(caret, doc, offset - removable);
-        return true;
-    }
-
-    private static string NormalizeLineEndings(string text) =>
-        text.Replace("\r\n", "\n").Replace('\r', '\n');
-
     private static Kodo.Models.LineEnding DetectLineEnding(string text)
     {
         if (string.IsNullOrEmpty(text))
@@ -12240,45 +12196,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         return builder.ToString();
-    }
-
-    private static string GetSharedIndent(string left, string right)
-    {
-        var max = Math.Min(left.Length, right.Length);
-        var length = 0;
-        while (length < max && left[length] == right[length])
-            length++;
-
-        return left[..length];
-    }
-
-    private string RemoveOneIndentUnit(string indent)
-    {
-        var indentUnit = GetIndentUnit();
-        if (indent.EndsWith(indentUnit, StringComparison.Ordinal))
-            return indent[..^indentUnit.Length];
-
-        return indent.Length > 0 ? indent[..^1] : indent;
-    }
-
-    private int GetOutdentLength(ReadOnlySpan<char> lineText, int availableLength, string? indentUnitOverride = null)
-    {
-        if (lineText.IsEmpty || availableLength <= 0)
-            return 0;
-
-        var maxLength = Math.Min(availableLength, lineText.Length);
-        var indentUnit = indentUnitOverride ?? GetIndentUnit();
-        if (maxLength >= indentUnit.Length &&
-            lineText[..indentUnit.Length].SequenceEqual(indentUnit.AsSpan()))
-        {
-            return indentUnit.Length;
-        }
-
-        var whitespaceCount = 0;
-        while (whitespaceCount < maxLength && (lineText[whitespaceCount] == ' ' || lineText[whitespaceCount] == '\t'))
-            whitespaceCount++;
-
-        return whitespaceCount > 0 ? 1 : 0;
     }
 
     private static List<AvaloniaEdit.Document.DocumentLine> GetSelectedLines(

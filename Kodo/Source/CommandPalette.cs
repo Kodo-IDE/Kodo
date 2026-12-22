@@ -2377,7 +2377,7 @@ public partial class MainWindow
             new("Scroll Editor Right by Page", "Editor", "ScrollEditorPageRight", () => { ScrollEditorHorizontallyByPage(1); return Task.CompletedTask; }, HasDocument, "horizontal view", Id: "cmd.scroll-editor-right-by-page"),
             new("Run Current File", "Run", "", () => RunCompilerCommandAsync(isBuild: false), () => IsRunButtonEnabled, "execute start launch", Id: "cmd.run-current-file"),
             new("Build Current File", "Build", "", () => RunCompilerCommandAsync(isBuild: true), () => IsBuildButtonEnabled, "compile project", Id: "cmd.build-current-file"),
-            new("Toggle Line Comment", "Editor", "ToggleLineComment", () => WithEditor((doc, area) => ToggleLineComment(doc, area, area.Selection, area.Caret)), () => HasDocument() && IsSmartSyntaxEnabled(), "comment uncomment", Id: "cmd.toggle-line-comment"),
+            new("Toggle Line Comment", "Editor", "ToggleLineComment", () => WithEditor((_, _) => ToggleLineCommentForActiveEditor()), () => HasDocument() && IsSmartSyntaxEnabled(), "comment uncomment", Id: "cmd.toggle-line-comment"),
             new("Move Line Up", "Editor", "MoveLineUp", () => WithEditor((doc, area) => EditorMoveLines(doc, area, -1)), HasDocument, Id: "cmd.move-line-up"),
             new("Move Line Down", "Editor", "MoveLineDown", () => WithEditor((doc, area) => EditorMoveLines(doc, area, 1)), HasDocument, Id: "cmd.move-line-down"),
             new("Duplicate Line Up", "Editor", "DuplicateLineUp", () => WithEditor((doc, area) => EditorDuplicateLines(doc, area, -1)), HasDocument, "copy", Id: "cmd.duplicate-line-up"),
@@ -2483,6 +2483,7 @@ public partial class MainWindow
         AddSettingToggle("Auto Update Kodo", () => IsAutoUpdateAppEnabled, value => IsAutoUpdateAppEnabled = value, "application update");
         AddSettingToggle("Background App Updates", () => IsAutoUpdateAppInBackgroundEnabled, value => IsAutoUpdateAppInBackgroundEnabled = value, "application background update");
         AddSettingToggle("Auto Detect Indentation", () => AutoDetectIndentationEnabled, value => AutoDetectIndentationEnabled = value, "tabs spaces format");
+        AddSettingToggle("Smart Syntax", () => SmartSyntaxEnabled, value => SmartSyntaxEnabled = value, "brackets quotes auto close indent paste comment");
         AddSettingToggle("Atlas Show Tips", () => IsAtlasTipsVisible, value => IsAtlasTipsVisible = value, "project map help hints");
         AddSettingToggle("Atlas Show Grid", () => IsAtlasGridVisible, value => IsAtlasGridVisible = value, "project map dots background");
         AddSettingToggle("Atlas Confirm Rebuild", () => ConfirmAtlasRebuild, value => ConfirmAtlasRebuild = value, "project map rebuild prompt");

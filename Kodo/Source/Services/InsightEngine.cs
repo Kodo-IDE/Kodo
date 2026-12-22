@@ -134,7 +134,7 @@ public sealed class InsightEngine
         return result;
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, (string ext, string masked)> MaskedCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, (string ext, string masked, bool[]? flags)> MaskedCache = new();
 
     private static ulong HashText64(string text, string extKey)
     {
@@ -416,15 +416,22 @@ public sealed class InsightEngine
         else freq[word] = nv;
     }
 
-    private static string BuildMaskedDocument(string documentText, LoadedExtension? extension)
+    private static string BuildMaskedDocument(string documentText, LoadedExtension? extension) =>
+        BuildMaskedDocument(documentText, extension, createFlags: false, out _);
+
+    private static string BuildMaskedDocument(string documentText, LoadedExtension? extension, bool createFlags, out bool[]? flags)
     {
+        flags = null;
         if (string.IsNullOrEmpty(documentText))
             return documentText;
 
         var extKey = extension?.Id ?? "plain";
         var hash = HashText64(documentText, extKey);
-        if (MaskedCache.TryGetValue(hash, out var cached) && cached.ext == extKey)
+        if (MaskedCache.TryGetValue(hash, out var cached) && cached.ext == extKey && (!createFlags || cached.flags is not null))
+        {
+            flags = cached.flags;
             return cached.masked;
+        }
 
         var commentLine = extension is null ? "//" : extension.CommentLine;
         var blockStart = extension is null ? "/*" : extension.CommentBlockStart;
@@ -437,6 +444,16 @@ public sealed class InsightEngine
         documentText.AsSpan().CopyTo(chars);
         var masked = System.Buffers.ArrayPool<char>.Shared.Rent(docLen);
         Array.Copy(chars, masked, docLen);
+        var marked = createFlags ? new bool[docLen] : null;
+
+        void Mark(int index)
+        {
+            if (index < 0 || index >= docLen || chars[index] is '\n' or '\r')
+                return;
+            masked[index] = ' ';
+            if (marked is not null)
+                marked[index] = true;
+        }
 
         var inLineComment = false;
         var inBlockComment = false;
@@ -460,7 +477,7 @@ public sealed class InsightEngine
                 }
                 else if (c != '\r')
                 {
-                    masked[i] = ' ';
+                    Mark(i);
                 }
                 continue;
             }
@@ -470,15 +487,13 @@ public sealed class InsightEngine
                 if (MatchesAt(documentText, i, blockEnd))
                 {
                     for (var k = 0; k < blockEnd.Length && i + k < docLen; k++)
-                        if (masked[i + k] != '\n' && masked[i + k] != '\r')
-                            masked[i + k] = ' ';
+                        Mark(i + k);
                     inBlockComment = false;
                     i += blockEnd.Length - 1;
                 }
                 else
                 {
-                    if (c != '\n' && c != '\r')
-                        masked[i] = ' ';
+                    Mark(i);
                 }
                 continue;
             }
@@ -491,15 +506,15 @@ public sealed class InsightEngine
                     {
                         if (c == '{' && i + 1 < docLen && chars[i + 1] == '{')
                         {
-                            masked[i] = ' ';
-                            masked[i + 1] = ' ';
+                            Mark(i);
+                            Mark(i + 1);
                             i++;
                             continue;
                         }
                         if (c == '}' && i + 1 < docLen && chars[i + 1] == '}')
                         {
-                            masked[i] = ' ';
-                            masked[i + 1] = ' ';
+                            Mark(i);
+                            Mark(i + 1);
                             i++;
                             continue;
                         }
@@ -528,15 +543,15 @@ public sealed class InsightEngine
                     {
                         if (c == '{' && i + 1 < docLen && chars[i + 1] == '{')
                         {
-                            masked[i] = ' ';
-                            masked[i + 1] = ' ';
+                            Mark(i);
+                            Mark(i + 1);
                             i++;
                             continue;
                         }
                         if (c == '}' && i + 1 < docLen && chars[i + 1] == '}')
                         {
-                            masked[i] = ' ';
-                            masked[i + 1] = ' ';
+                            Mark(i);
+                            Mark(i + 1);
                             i++;
                             continue;
                         }
@@ -549,12 +564,12 @@ public sealed class InsightEngine
                     }
                 }
 
-                if (c == '\\' && !inMulti && !isVerbatim)
+                if (c == '\\' && (!inMulti || delim == '`') && !isVerbatim)
                 {
-                    masked[i] = ' ';
+                    Mark(i);
                     if (i + 1 < docLen && chars[i + 1] != '\n' && chars[i + 1] != '\r')
                     {
-                        masked[i + 1] = ' ';
+                        Mark(i + 1);
                         i++;
                     }
                     continue;
@@ -567,22 +582,25 @@ public sealed class InsightEngine
                     isInterpolated = false;
                     isVerbatim = false;
                     inInterpolationCode = false;
+                    delim = '\0';
                     continue;
                 }
 
                 string? closing = null;
-                if (inMulti)
-                    closing = multiDelims.FirstOrDefault(d => MatchesAt(documentText, i, d));
-                else if (delim != '\0' && MatchesAt(documentText, i, delim.ToString()))
+                if (delim != '\0' && MatchesAt(documentText, i, delim.ToString()))
                 {
                     if (isVerbatim && i + 1 < docLen && chars[i + 1] == delim)
                     {
-                        masked[i] = ' ';
-                        masked[i + 1] = ' ';
+                        Mark(i);
+                        Mark(i + 1);
                         i++;
                         continue;
                     }
                     closing = delim.ToString();
+                }
+                else if (inMulti)
+                {
+                    closing = multiDelims.FirstOrDefault(d => MatchesAt(documentText, i, d));
                 }
 
                 if (closing is not null)
@@ -592,20 +610,19 @@ public sealed class InsightEngine
                     isInterpolated = false;
                     isVerbatim = false;
                     inInterpolationCode = false;
+                    delim = '\0';
                     i += closing.Length - 1;
                     continue;
                 }
 
-                if (c != '\n' && c != '\r')
-                    masked[i] = ' ';
+                Mark(i);
                 continue;
             }
 
             if (!string.IsNullOrEmpty(commentLine) && MatchesAt(documentText, i, commentLine))
             {
                 for (var k = 0; k < commentLine.Length && i + k < docLen; k++)
-                    if (masked[i + k] != '\n' && masked[i + k] != '\r')
-                        masked[i + k] = ' ';
+                    Mark(i + k);
                 inLineComment = true;
                 i += commentLine.Length - 1;
                 continue;
@@ -614,8 +631,7 @@ public sealed class InsightEngine
             if (!string.IsNullOrEmpty(blockStart) && MatchesAt(documentText, i, blockStart))
             {
                 for (var k = 0; k < blockStart.Length && i + k < docLen; k++)
-                    if (masked[i + k] != '\n' && masked[i + k] != '\r')
-                        masked[i + k] = ' ';
+                    Mark(i + k);
                 inBlockComment = true;
                 i += blockStart.Length - 1;
                 continue;
@@ -628,6 +644,7 @@ public sealed class InsightEngine
                 inMulti = true;
                 isInterpolated = false;
                 isVerbatim = false;
+                delim = '\0';
                 if (i > 0 && chars[i - 1] == '$')
                     isInterpolated = true;
                 else if (i > 1 && chars[i - 2] == '$' && chars[i - 1] == '@')
@@ -636,10 +653,11 @@ public sealed class InsightEngine
                 continue;
             }
 
-            if (c == '"' || (c == '\'' && !disableSingle))
+            if (c == '"' || (c == '\'' && !disableSingle) || c == '`')
             {
                 var interpolated = false;
                 var verbatim = false;
+                var backtick = c == '`';
                 if (i > 0 && chars[i - 1] == '$')
                     interpolated = true;
                 else if (i > 0 && chars[i - 1] == '@')
@@ -654,10 +672,10 @@ public sealed class InsightEngine
                 }
 
                 inString = true;
-                inMulti = false;
+                inMulti = backtick;
                 delim = c;
-                isInterpolated = interpolated;
-                isVerbatim = verbatim;
+                isInterpolated = !backtick && interpolated;
+                isVerbatim = !backtick && verbatim;
                 inInterpolationCode = false;
                 interpolationDepth = 0;
                 continue;
@@ -667,9 +685,18 @@ public sealed class InsightEngine
         var result = new string(masked, 0, docLen);
         System.Buffers.ArrayPool<char>.Shared.Return(chars);
         System.Buffers.ArrayPool<char>.Shared.Return(masked);
-        MaskedCache[hash] = (extKey, result);
+        MaskedCache[hash] = (extKey, result, marked);
         if (MaskedCache.Count > 32) { foreach (var k in new System.Collections.Generic.List<ulong>(MaskedCache.Keys)) { if (MaskedCache.Count <= 24) break; MaskedCache.TryRemove(k, out _); } }
+        flags = marked;
         return result;
+    }
+
+    internal static bool[] GetMaskedPositions(string documentText, LoadedExtension? extension)
+    {
+        if (string.IsNullOrEmpty(documentText))
+            return Array.Empty<bool>();
+        BuildMaskedDocument(documentText, extension, createFlags: true, out var flags);
+        return flags ?? Array.Empty<bool>();
     }
 
     public static bool HasMaskedCharacterBetween(string documentText, int start, int end, LoadedExtension? extension)
