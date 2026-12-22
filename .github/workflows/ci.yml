@@ -3,8 +3,9 @@ name: Builds
 
 on:
   push:
-    branches: [main, "v*"]
+    branches-ignore: [dev/cpp]
   pull_request:
+    branches-ignore: [dev/cpp]
   workflow_dispatch:
 
 permissions:
