@@ -6,3 +6,6 @@
 Kodo/Kodo.sln
 Kodo/Source/Source.sln
 Kodo/Source/Assets/
+
+# cmake build folder for the C++ rewrite
+Kodo/Source/build/
