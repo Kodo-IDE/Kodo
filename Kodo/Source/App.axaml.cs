@@ -786,9 +786,7 @@ public partial class App : Application
             {
                 var title = Uri.EscapeDataString($"[Crash] {exception.GetType().Name}: {exception.Message}"
                     .Replace("\r", "").Replace("\n", " ").Trim());
-                var url = "https://github.com/Kodo-IDE/Kodo/issues/new?title=" +
-                          Uri.EscapeDataString($"[Crash] {exception.GetType().Name}: {exception.Message}"
-                              .Replace("\r", "").Replace("\n", " ").Trim()) +
+                var url = "https://github.com/Kodo-IDE/Kodo/issues/new?title=" + title +
                           "&body=" + Uri.EscapeDataString(
                     KodoDiagnostics.BuildDiagnosticPayload(source, exception, isTerminating, KodoSeverity.Critical, redactPaths: true)) +
                     "&labels=bug&template=bug_report.md";

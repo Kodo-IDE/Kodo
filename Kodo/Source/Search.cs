@@ -133,11 +133,15 @@ public partial class MainWindow
             .ToDictionary(g => g.Key, g => g.Any(MatchesSettingsSearchCard));
 
         var anyVisible = false;
+        var visibleSectionTags = new HashSet<string>(StringComparer.Ordinal);
         foreach (var card in cards)
         {
-            var visible = IsSettingsCardPlatformSupported(card) && groupVisible[SettingsCardGroupKey(card)];
+            var groupKey = SettingsCardGroupKey(card);
+            var visible = IsSettingsCardPlatformSupported(card) && groupVisible.TryGetValue(groupKey, out var groupShown) && groupShown;
             card.IsVisible = visible;
             anyVisible |= visible;
+            if (visible && card.Tag is string cardSection)
+                visibleSectionTags.Add(cardSection);
         }
 
         foreach (var header in headers)
@@ -157,7 +161,7 @@ public partial class MainWindow
                 header.IsVisible = true;
                 continue;
             }
-            header.IsVisible = cards.Any(c => c.Tag as string == sectionTag && c.IsVisible);
+            header.IsVisible = visibleSectionTags.Contains(sectionTag);
         }
 
         _isSettingsSearchEmpty = !string.IsNullOrWhiteSpace(_settingsSearchText) && !anyVisible;
@@ -576,44 +580,6 @@ public partial class MainWindow
                 SearchMode.FileByName => "cmd.search-file-by-name",
                 _ => "ProjectSearch",
             });
-    }
-
-    private void ToggleSearchPanel(SearchMode mode)
-    {
-        if (IsSearchPanelVisible && _searchMode == mode)
-        {
-            IsSearchPanelVisible = false;
-            FocusEditor();
-            return;
-        }
-
-        OpenSearchPanel(mode);
-    }
-
-    private void SwitchSearchMode(SearchMode mode)
-    {
-        ResetHistoryIndex();
-        _searchMode = mode;
-        NotifySearchModeChanged();
-
-        if (!CanShowSearchPanelForMode(mode))
-        {
-            _searchResults.Clear();
-            _searchDisplayItems.Clear();
-            SearchResultsListBox!.SelectedIndex = -1;
-            SearchStatusText = GetModeUnavailableMessage(mode);
-            return;
-        }
-
-        SearchStatusText = string.Empty;
-        _searchResults.Clear();
-        _searchDisplayItems.Clear();
-        SearchResultsListBox!.SelectedIndex = -1;
-        if (mode == SearchMode.FindInFile)
-            UpdateFindHighlights();
-        else
-            _ = RunActiveSearchAsync();
-        FocusSearchInput();
     }
 
     private bool CanShowSearchPanelForMode(SearchMode mode) => mode switch

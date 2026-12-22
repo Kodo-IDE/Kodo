@@ -1266,33 +1266,6 @@ public partial class MainWindow
         return true;
     }
 
-    private static bool TryGetAlternativeIconUrl(string url, out string altUrl)
-    {
-        altUrl = string.Empty;
-        if (url.StartsWith("https://raw.githubusercontent.com/", StringComparison.OrdinalIgnoreCase))
-        {
-            var remainder = url.Substring("https://raw.githubusercontent.com/".Length);
-            var parts = remainder.Split('/', 4);
-            if (parts.Length == 4)
-            {
-                var owner = parts[0];
-                var repo = parts[1];
-                var path = parts[3];
-                var currentBranch = parts[2];
-                var altBranch = currentBranch.Equals("main", StringComparison.OrdinalIgnoreCase) ? "master" : "main";
-                altUrl = $"https://api.github.com/repos/{owner}/{repo}/contents/{path}";
-                return true;
-            }
-            return false;
-        }
-        if (TryParseGitHubContentsUrl(url, out var owner2, out var repo2, out var path2))
-        {
-            altUrl = $"https://raw.githubusercontent.com/{owner2}/{repo2}/main/{path2}";
-            return true;
-        }
-        return false;
-    }
-
     private void SyncMarketplaceInstallStates()
     {
         foreach (var installedExtension in LoadedExtensions)

@@ -469,26 +469,6 @@ internal sealed class EditorViewState
     public double ImageScrollOffsetY { get; set; }
 }
 
-public class FileNode
-{
-    public FileNode(string name, string path, bool isDirectory)
-    {
-        Name = name;
-        Path = path;
-        IsDirectory = isDirectory;
-    }
-
-    public string Name { get; }
-
-    public string Path { get; }
-
-    public bool IsDirectory { get; }
-
-    public string Icon => IsDirectory ? "▸" : "•";
-
-    public ObservableCollection<FileNode> Children { get; } = [];
-}
-
 public class FileTreeItem : INotifyPropertyChanged
 {
     private bool _isExpanded;

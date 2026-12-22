@@ -1425,14 +1425,6 @@ public partial class MainWindow
         return LspEnabled && GetLspClientForFile(path, capability) is not null;
     }
 
-    private bool AtlasPathHasRelationshipAnalysis(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return false;
-        return LspEnabled &&
-               (GetLspClientForFile(path, AtlasRelationshipService.ReferencesCapability) is not null ||
-                GetLspClientForFile(path, DefinitionCapability) is not null);
-    }
-
     private async Task<AtlasReferencesResult> QueryAtlasLocationsAsync(
         string filePath,
         int line,

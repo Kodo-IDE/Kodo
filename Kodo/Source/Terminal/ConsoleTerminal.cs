@@ -1071,12 +1071,6 @@ public sealed class ConsoleTerminal : Control
         catch (Exception ex) { KodoDiagnostics.LogDebug($"SendInput failed: {ex.Message}"); }
     }
 
-    public void SendKey(Key key, KeyModifiers mods)
-    {
-        var seq = KeyToVt(key, mods);
-        if (seq is not null) SendInput(seq);
-    }
-
     public bool HasLiveProcess
     {
         get

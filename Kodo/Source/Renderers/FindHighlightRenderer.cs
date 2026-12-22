@@ -15,8 +15,6 @@ internal sealed class FindHighlightRenderer : IBackgroundRenderer
 
     public KnownLayer Layer => KnownLayer.Background;
 
-    public void AddMatch(int offset, int length) => _matches.Add((offset, length));
-
     public void SetMatches(List<(int Offset, int Length)> matches) => _matches = matches;
 
     public bool HasMatches => _matches.Count > 0;

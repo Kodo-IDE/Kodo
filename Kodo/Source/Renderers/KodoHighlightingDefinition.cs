@@ -11,8 +11,6 @@ namespace Kodo;
 
 public sealed class KodoHighlightingDefinition : IHighlightingDefinition
 {
-    private const string VariableIdentifierBodyPattern =
-        "[\\p{L}_][\\p{L}\\p{Nd}_]*";
     private const string CommonStringPrefixPattern =
         "(?i)(?<![\\p{L}\\p{Nd}_])(?:fr|rf|br|rb|ur|ru|cr|rc|f|r|u|b|c)(?=(?:\\\"\\\"\\\"|'''|\\\"|'|#+\\\"))";
 
@@ -263,38 +261,6 @@ public sealed class KodoHighlightingDefinition : IHighlightingDefinition
             mainRuleSet.Rules.Add(rule);
 
         return mainRuleSet;
-    }
-
-    private static Regex BuildTokenRegex(IEnumerable<string> tokens)
-    {
-        var distinctTokens = tokens
-            .Where(token => !string.IsNullOrWhiteSpace(token))
-            .Distinct()
-            .OrderByDescending(token => token.Length)
-            .Select(Regex.Escape)
-            .ToArray();
-
-        return new Regex(
-            @"(?<![\p{L}\p{Nd}_])(" + string.Join("|", distinctTokens) + @")(?![\p{L}\p{Nd}_])",
-            RegexOptions.Compiled);
-    }
-
-    private static Regex BuildVariableRegex(IEnumerable<string> reservedTokens)
-    {
-        var reserved = reservedTokens
-            .Where(token => !string.IsNullOrWhiteSpace(token))
-            .Distinct(StringComparer.Ordinal)
-            .OrderByDescending(token => token.Length)
-            .Select(Regex.Escape)
-            .ToArray();
-
-        var reservedPrefix = reserved.Length > 0
-            ? $"(?!{string.Join("|", reserved.Select(r => r + "(?![\\p{L}\\p{Nd}_])"))})"
-            : string.Empty;
-
-        return new Regex(
-            $"(?<![.\\p{{L}}\\p{{Nd}}_#@\\$]){reservedPrefix}{VariableIdentifierBodyPattern}(?!\\s*[:\\.(\"'`]|[\\p{{L}}\\p{{Nd}}_])",
-            RegexOptions.Compiled);
     }
 
     private static HighlightingSpan CreateStringSpan(

@@ -440,15 +440,13 @@ public sealed class InsightEngine
         var disableSingle = extension?.DisableSingleQuoteStrings ?? false;
 
         var docLen = documentText.Length;
-        var chars = System.Buffers.ArrayPool<char>.Shared.Rent(docLen);
-        documentText.AsSpan().CopyTo(chars);
         var masked = System.Buffers.ArrayPool<char>.Shared.Rent(docLen);
-        Array.Copy(chars, masked, docLen);
+        documentText.AsSpan().CopyTo(masked);
         var marked = createFlags ? new bool[docLen] : null;
 
         void Mark(int index)
         {
-            if (index < 0 || index >= docLen || chars[index] is '\n' or '\r')
+            if (index < 0 || index >= docLen || documentText[index] is '\n' or '\r')
                 return;
             masked[index] = ' ';
             if (marked is not null)
@@ -467,7 +465,7 @@ public sealed class InsightEngine
 
         for (var i = 0; i < docLen; i++)
         {
-            var c = chars[i];
+            var c = documentText[i];
 
             if (inLineComment)
             {
@@ -504,14 +502,14 @@ public sealed class InsightEngine
                 {
                     if (inInterpolationCode)
                     {
-                        if (c == '{' && i + 1 < docLen && chars[i + 1] == '{')
+                        if (c == '{' && i + 1 < docLen && documentText[i + 1] == '{')
                         {
                             Mark(i);
                             Mark(i + 1);
                             i++;
                             continue;
                         }
-                        if (c == '}' && i + 1 < docLen && chars[i + 1] == '}')
+                        if (c == '}' && i + 1 < docLen && documentText[i + 1] == '}')
                         {
                             Mark(i);
                             Mark(i + 1);
@@ -541,14 +539,14 @@ public sealed class InsightEngine
                     }
                     else
                     {
-                        if (c == '{' && i + 1 < docLen && chars[i + 1] == '{')
+                        if (c == '{' && i + 1 < docLen && documentText[i + 1] == '{')
                         {
                             Mark(i);
                             Mark(i + 1);
                             i++;
                             continue;
                         }
-                        if (c == '}' && i + 1 < docLen && chars[i + 1] == '}')
+                        if (c == '}' && i + 1 < docLen && documentText[i + 1] == '}')
                         {
                             Mark(i);
                             Mark(i + 1);
@@ -567,7 +565,7 @@ public sealed class InsightEngine
                 if (c == '\\' && (!inMulti || delim == '`') && !isVerbatim)
                 {
                     Mark(i);
-                    if (i + 1 < docLen && chars[i + 1] != '\n' && chars[i + 1] != '\r')
+                    if (i + 1 < docLen && documentText[i + 1] != '\n' && documentText[i + 1] != '\r')
                     {
                         Mark(i + 1);
                         i++;
@@ -589,7 +587,7 @@ public sealed class InsightEngine
                 string? closing = null;
                 if (delim != '\0' && MatchesAt(documentText, i, delim.ToString()))
                 {
-                    if (isVerbatim && i + 1 < docLen && chars[i + 1] == delim)
+                    if (isVerbatim && i + 1 < docLen && documentText[i + 1] == delim)
                     {
                         Mark(i);
                         Mark(i + 1);
@@ -645,9 +643,9 @@ public sealed class InsightEngine
                 isInterpolated = false;
                 isVerbatim = false;
                 delim = '\0';
-                if (i > 0 && chars[i - 1] == '$')
+                if (i > 0 && documentText[i - 1] == '$')
                     isInterpolated = true;
-                else if (i > 1 && chars[i - 2] == '$' && chars[i - 1] == '@')
+                else if (i > 1 && documentText[i - 2] == '$' && documentText[i - 1] == '@')
                     isInterpolated = true;
                 i += multi.Length - 1;
                 continue;
@@ -658,14 +656,14 @@ public sealed class InsightEngine
                 var interpolated = false;
                 var verbatim = false;
                 var backtick = c == '`';
-                if (i > 0 && chars[i - 1] == '$')
+                if (i > 0 && documentText[i - 1] == '$')
                     interpolated = true;
-                else if (i > 0 && chars[i - 1] == '@')
+                else if (i > 0 && documentText[i - 1] == '@')
                     verbatim = true;
-                else if (i > 0 && (chars[i - 1] == 'r' || chars[i - 1] == 'R') &&
-                         (i < 2 || !char.IsLetterOrDigit(chars[i - 2])))
+                else if (i > 0 && (documentText[i - 1] == 'r' || documentText[i - 1] == 'R') &&
+                         (i < 2 || !char.IsLetterOrDigit(documentText[i - 2])))
                     verbatim = true;
-                if (i > 1 && ((chars[i - 2] == '$' && chars[i - 1] == '@') || (chars[i - 2] == '@' && chars[i - 1] == '$')))
+                if (i > 1 && ((documentText[i - 2] == '$' && documentText[i - 1] == '@') || (documentText[i - 2] == '@' && documentText[i - 1] == '$')))
                 {
                     interpolated = true;
                     verbatim = true;
@@ -683,7 +681,6 @@ public sealed class InsightEngine
         }
 
         var result = new string(masked, 0, docLen);
-        System.Buffers.ArrayPool<char>.Shared.Return(chars);
         System.Buffers.ArrayPool<char>.Shared.Return(masked);
         MaskedCache[hash] = (extKey, result, marked);
         if (MaskedCache.Count > 32) { foreach (var k in new System.Collections.Generic.List<ulong>(MaskedCache.Keys)) { if (MaskedCache.Count <= 24) break; MaskedCache.TryRemove(k, out _); } }
@@ -1698,10 +1695,16 @@ public sealed class InsightEngine
     {
         var results = new List<InsightSuggestion>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var enclosingCalls = GetEnclosingCallNames(documentText, caretOffset);
         var blacklist = languageExtension?.Blacklist is { Length: > 0 }
             ? new HashSet<string>(languageExtension.Blacklist, StringComparer.OrdinalIgnoreCase)
             : null;
+        HashSet<string>? blockedCalls = null;
+        if (blacklist is not null)
+        {
+            blockedCalls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var call in GetEnclosingCallNames(documentText, caretOffset))
+                if (blacklist.Contains(call)) blockedCalls.Add(call);
+        }
 
         void AddCandidates(IEnumerable<string> names, InsightKind kind)
         {
@@ -1711,7 +1714,7 @@ public sealed class InsightEngine
                 if (!string.IsNullOrEmpty(prefix) &&
                     !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                     continue;
-                if (blacklist is not null && enclosingCalls.Any(call => blacklist.Contains(call) && string.Equals(call, name, StringComparison.OrdinalIgnoreCase)))
+                if (blockedCalls is not null && blockedCalls.Contains(name))
                     continue;
                 if (!seen.Add(name)) continue;
                 results.Add(new InsightSuggestion(name, kind));

@@ -178,24 +178,6 @@ internal static class AtlasProjectIndexer
         return new AtlasDirectoryListing(directoryPath, entries, skippedDirectories, skippedFiles, truncated);
     }
 
-    public static Task<IReadOnlyList<AtlasDirectoryListing>> ReadDirectoriesAsync(
-        IEnumerable<string> directoryPaths,
-        SearchIgnoreRules rules,
-        CancellationToken cancellationToken) =>
-        Task.Run<IReadOnlyList<AtlasDirectoryListing>>(() =>
-        {
-            var listings = new List<AtlasDirectoryListing>();
-            foreach (var directoryPath in directoryPaths)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                listings.Add(Directory.Exists(directoryPath)
-                    ? ReadDirectory(directoryPath, rules)
-                    : new AtlasDirectoryListing(directoryPath, [], 0, 0, false));
-            }
-
-            return listings;
-        }, cancellationToken);
-
     public static Task<IReadOnlyList<AtlasDirectoryListing>?> ReadSubtreesAsync(
         IEnumerable<string> seedDirectories,
         IReadOnlySet<string> knownDirectories,

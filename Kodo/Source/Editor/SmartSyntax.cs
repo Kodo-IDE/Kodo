@@ -206,10 +206,9 @@ internal sealed class SmartSyntax
         }
 
         var offset = Math.Clamp(_surface.CaretOffset, 0, document.TextLength);
-        var caretMasked = IsCaretMasked(document, context, offset);
         if (ch is ')' or ']' or '}')
         {
-            if (caretMasked)
+            if (IsCaretMasked(document, context, offset))
                 return false;
             if (ch == '}' && AlignClosingDelimiterBeforeInsert(document, context, offset))
                 offset = Math.Clamp(_surface.CaretOffset, 0, document.TextLength);
@@ -223,17 +222,17 @@ internal sealed class SmartSyntax
             return false;
         }
 
+        if (!PairOpenings.TryGetValue(ch, out var closing))
+            return false;
+        var caretMasked = IsCaretMasked(document, context, offset);
         if (IsQuoteCharacter(ch) &&
             offset < document.TextLength &&
             document.GetCharAt(offset) == ch &&
-            CanSkipQuote(document, context, offset, ch))
+            ((offset > 0 && document.GetCharAt(offset - 1) == ch) || caretMasked))
         {
             _surface.CaretOffset = offset + 1;
             return true;
         }
-
-        if (!PairOpenings.TryGetValue(ch, out var closing))
-            return false;
         if (caretMasked)
             return false;
         if (IsQuoteCharacter(ch) && !CanAutoPairQuote(document, offset))
@@ -344,7 +343,7 @@ internal sealed class SmartSyntax
         }
         else if (context.IsCode && !triggerMasked && closingChar != NoPendingCharacter)
         {
-            var closingIndent = FindMatchingOpeningIndent(document, start - 1, closingChar, context) ??
+            var closingIndent = FindMatchingOpeningIndent(document, start - 1, closingChar, context, masked) ??
                                 SmartSyntaxText.RemoveOneIndentUnit(indent, context);
             inserted = newLine + closingIndent;
             if (selection.IsEmpty && string.IsNullOrWhiteSpace(textBeforeCaret))
@@ -911,13 +910,6 @@ internal sealed class SmartSyntax
         return true;
     }
 
-    private static bool CanSkipQuote(TextDocument document, SmartSyntaxContext context, int offset, char quote)
-    {
-        if (offset > 0 && document.GetCharAt(offset - 1) == quote)
-            return true;
-        return IsCaretMasked(document, context, offset);
-    }
-
     private static bool IsWordCharacter(char ch) => char.IsLetterOrDigit(ch) || ch == '_';
 
     private static bool IsQuoteCharacter(char ch) => ch is '"' or '\'' or '`';
@@ -939,14 +931,15 @@ internal sealed class SmartSyntax
         TextDocument document,
         int scanFrom,
         char closingChar,
-        SmartSyntaxContext context)
+        SmartSyntaxContext context,
+        bool[]? maskedPositions = null)
     {
         if (!ClosingToOpening.TryGetValue(closingChar, out var openingChar))
             return null;
         var text = document.Text;
         if (text.Length == 0 || scanFrom < 0)
             return null;
-        var masked = InsightEngine.GetMaskedPositions(text, context.LanguageExtension);
+        var masked = maskedPositions ?? InsightEngine.GetMaskedPositions(text, context.LanguageExtension);
         var depth = 0;
         for (var index = Math.Min(scanFrom, text.Length - 1); index >= 0; index--)
         {
@@ -992,8 +985,6 @@ internal sealed class SmartSyntax
 
     private static bool IsSelectionMasked(TextDocument document, SmartSyntaxSelection selection, SmartSyntaxContext context)
     {
-        if (selection.IsEmpty)
-            return IsCaretMasked(document, context, selection.Offset);
         var text = document.Text;
         if (text.Length == 0)
             return false;

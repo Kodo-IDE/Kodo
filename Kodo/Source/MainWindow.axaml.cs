@@ -448,40 +448,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly List<Action> _deferredExtensionUiActions = new();
     private readonly object _deferredExtensionUiActionsLock = new();
     private void BeginExtensionFilterBatch() => _extensionFilterBatchDepth++;
-    private void EndExtensionFilterBatch()
-    {
-        if (--_extensionFilterBatchDepth > 0) return;
-        List<Action> actions;
-        lock (_deferredExtensionUiActionsLock)
-        {
-            if (_deferredExtensionUiActions.Count == 0)
-            {
-                actions = new List<Action>();
-            }
-            else
-            {
-                actions = new List<Action>(_deferredExtensionUiActions);
-                _deferredExtensionUiActions.Clear();
-            }
-        }
-        if (actions.Count > 0)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                foreach (var a in actions) a();
-                if (_pendingExtensionFilterNotify)
-                {
-                    _pendingExtensionFilterNotify = false;
-                    NotifyExtensionFiltersChangedCore();
-                }
-            }, DispatcherPriority.Background);
-        }
-        else if (_pendingExtensionFilterNotify)
-        {
-            _pendingExtensionFilterNotify = false;
-            NotifyExtensionFiltersChangedCore();
-        }
-    }
     private void NotifyExtensionFiltersChangedCore()
     {
         ReconcileSelectedMarketplaceExtension();
@@ -1533,27 +1499,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         RestoreGitHubStatusBanners();
     }
 
-    private bool LoadCachedAnnouncements()
-    {
-        try
-        {
-            if (!File.Exists(NewsCachePath))
-                return false;
-
-            var json = File.ReadAllText(NewsCachePath);
-            var items = JsonSerializer.Deserialize<List<NewsItem>>(json);
-            if (items is null || items.Count == 0)
-                return false;
-
-            ApplyNewsItems(items);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     private async Task<bool> LoadCachedAnnouncementsAsync()
     {
         try
@@ -1597,30 +1542,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
             catch { }
         });
-    }
-
-    private bool LoadCachedLatestRelease()
-    {
-        try
-        {
-            if (!File.Exists(LatestReleaseCachePath))
-                return false;
-
-            var json = File.ReadAllText(LatestReleaseCachePath);
-            var cached = JsonSerializer.Deserialize<ReleaseInfo>(json);
-            if (cached is null ||
-                (string.IsNullOrWhiteSpace(cached.Name) &&
-                 string.IsNullOrWhiteSpace(cached.Tag) &&
-                 string.IsNullOrWhiteSpace(cached.Notes)))
-                return false;
-
-            LatestRelease = cached;
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     private async Task<bool> LoadCachedLatestReleaseAsync()
@@ -2104,19 +2025,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch { return null; }
     }
 
-    private static Bitmap? DecodeBitmapOnUiThread(byte[]? iconBytes)
-    {
-        if (iconBytes is null) return null;
-        try
-        {
-            using var ms = new MemoryStream(iconBytes);
-            var bmp = new Bitmap(ms);
-            if (bmp.PixelSize.Width != bmp.PixelSize.Height) return null;
-            return bmp;
-        }
-        catch { return null; }
-    }
-
     private static string[] ReadStringArray(JsonElement root, string propertyName) =>
         root.TryGetProperty(propertyName, out var value) ? ReadStringArray(value) : [];
 
@@ -2209,17 +2117,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             return null;
         }
-    }
-
-    private bool IsPlainTextMode()
-    {
-        if (HasImagePreview)
-            return true;
-
-        if (IsPlainTextFile(_currentFilePath))
-            return true;
-
-        return _currentFilePath is null && _hasUntitledDocument;
     }
 
     private bool IsSmartSyntaxEnabled() =>
@@ -2776,11 +2673,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         var (width, delta) = GetFrameGeometry();
         var wasVisible = frame.IsVisible;
-        frame.MinWidth = Math.Min(140, width);
-        frame.MaxWidth = width;
-        frame.Width = width;
-        frame.IsVisible = width >= 140;
-        frame.RenderTransform = new TranslateTransform(delta, 0);
+        var minWidth = Math.Min(140, width);
+        var visible = width >= 140;
+        if (frame.MinWidth != minWidth) frame.MinWidth = minWidth;
+        if (frame.MaxWidth != width) frame.MaxWidth = width;
+        if (frame.Width != width) frame.Width = width;
+        if (frame.IsVisible != visible) frame.IsVisible = visible;
+        if (frame.RenderTransform is not TranslateTransform transform)
+        {
+            transform = new TranslateTransform(delta, 0);
+            frame.RenderTransform = transform;
+        }
+        else if (transform.X != delta)
+        {
+            transform.X = delta;
+        }
         if (wasVisible != frame.IsVisible &&
             _commandPaletteOverlay is { IsVisible: true } &&
             _commandPaletteUsesOverlaySearchBox != (!IsQuickAccessFramePageVisible || !frame.IsVisible))
@@ -8451,21 +8358,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         QueueInsightRefresh();
     }
 
-    private void RefreshAvailableTerminalShells(string? preferredShellId = null)
-    {
-        AvailableTerminalShells.Clear();
-
-        foreach (var shell in TerminalShellSupport.DetectTerminalShells())
-            AvailableTerminalShells.Add(shell);
-
-        var platformDefaultId = TerminalShellSupport.GetDefaultShellId();
-        SelectedTerminalShell = AvailableTerminalShells.FirstOrDefault(shell =>
-            string.Equals(shell.Id, preferredShellId, StringComparison.OrdinalIgnoreCase))
-            ?? AvailableTerminalShells.FirstOrDefault(shell =>
-                string.Equals(shell.Id, platformDefaultId, StringComparison.OrdinalIgnoreCase))
-            ?? AvailableTerminalShells.FirstOrDefault();
-    }
-
     private static string GetWorkspaceDisplayName(string workingDirectory, string fallback)
     {
         if (string.IsNullOrWhiteSpace(workingDirectory))
@@ -8859,9 +8751,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (IsFirstRunTutorialActive) return;
         await OpenFileAsync(InsightPaletteCommandSources.ActivityBar);
     }
-
-    private async void SaveButton_OnClick(object? sender, RoutedEventArgs e) =>
-        await SaveAsync();
 
     private async void ToolbarSaveButton_OnClick(object? sender, RoutedEventArgs e)
     {
@@ -9637,13 +9526,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         NavigateTo(AppPage.Tutorial, recordUsage: true);
     }
 
-    private void OpenWhatsNewButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        NavigateTo(AppPage.WhatsNew, recordUsage: true);
-        IsWhatsNewExpanded = true;
-        _ = RefreshLatestReleaseAsync(forceNetwork: false);
-    }
-
     private void DismissUpdateSplashButton_OnClick(object? sender, RoutedEventArgs e) =>
         IsUpdateSplashVisible = false;
 
@@ -9682,12 +9564,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                        scrollViewer.Offset.Y >= scrollableHeight - epsilon;
 
         if (atBottom) IsPrivacyPolicyScrolledToBottom = true;
-    }
-
-    private void BackToEditorButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        NavigateTo(AppPage.Editor);
-        FocusEditor();
     }
 
     private async void RefreshLatestReleaseButton_OnClick(object? sender, RoutedEventArgs e)
@@ -12196,28 +12072,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         return builder.ToString();
-    }
-
-    private static List<AvaloniaEdit.Document.DocumentLine> GetSelectedLines(
-        AvaloniaEdit.Document.TextDocument doc,
-        int startOffset,
-        int endOffset)
-    {
-        if (endOffset > startOffset)
-            endOffset--;
-
-        var lines = new List<AvaloniaEdit.Document.DocumentLine>();
-        var line = doc.GetLineByOffset(startOffset);
-        while (line is not null)
-        {
-            lines.Add(line);
-            if (line.EndOffset >= endOffset || line.NextLine is null)
-                break;
-
-            line = line.NextLine;
-        }
-
-        return lines;
     }
 
     private void AutoSaveStatusTimer_OnTick(object? sender, EventArgs e)

@@ -263,26 +263,6 @@ internal static class GitCommands
     public static List<string> ParseRemotes(string output) =>
         output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
 
-    public static string? ValidateBranchName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return "Enter a branch name.";
-        name = name.Trim();
-        if (name == "@") return "'@' is not a valid branch name.";
-        if (name.StartsWith('-')) return "A branch name cannot start with '-'.";
-        if (name.StartsWith('/') || name.EndsWith('/')) return "A branch name cannot start or end with '/'.";
-        if (name.EndsWith('.')) return "A branch name cannot end with '.'.";
-        if (name.EndsWith(".lock", StringComparison.Ordinal)) return "A branch name cannot end with '.lock'.";
-        if (name.Contains("..", StringComparison.Ordinal) || name.Contains("//", StringComparison.Ordinal) || name.Contains("@{", StringComparison.Ordinal))
-            return "A branch name cannot contain '..', '//' or '@{'.";
-        foreach (var c in name)
-            if (c <= ' ' || c == 0x7f || c is '~' or '^' or ':' or '?' or '*' or '[' or '\\')
-                return "A branch name cannot contain spaces or any of ~ ^ : ? * [ \\.";
-        foreach (var part in name.Split('/'))
-            if (part.StartsWith('.') || part.EndsWith(".lock", StringComparison.Ordinal))
-                return "No path segment of a branch name may start with '.' or end with '.lock'.";
-        return null;
-    }
-
     public static (string Name, string Directory) SplitPath(string path)
     {
         var normalized = path.Replace('\\', '/');

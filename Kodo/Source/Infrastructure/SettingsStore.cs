@@ -160,44 +160,7 @@ internal static class SettingsStore
         }
         try
         {
-            var writePath = WritePath;
-            var dir = Path.GetDirectoryName(writePath);
-            if (string.IsNullOrWhiteSpace(dir))
-                throw new IOException("Settings path has no parent directory.");
-
-            EnsurePrivateDirectory(dir);
-
-            var tempPath = writePath + ".tmp";
-            try
-            {
-                if (File.Exists(tempPath))
-                    EnsurePrivateFile(tempPath);
-
-                var options = new FileStreamOptions
-                {
-                    Mode = FileMode.Create,
-                    Access = FileAccess.Write,
-                    Share = FileShare.None,
-                };
-                if (!OperatingSystem.IsWindows())
-                    options.UnixCreateMode = PrivateFileMode;
-
-                using (var stream = new FileStream(tempPath, options))
-                using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), 1024, leaveOpen: true))
-                {
-                    writer.Write(JsonSerializer.Serialize(snapshot));
-                    writer.Flush();
-                    stream.Flush(flushToDisk: true);
-                }
-
-                EnsurePrivateFile(tempPath);
-                File.Move(tempPath, writePath, overwrite: true);
-                EnsurePrivateFile(writePath);
-            }
-            finally
-            {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-            }
+            AtomicWrite(WritePath, JsonSerializer.Serialize(snapshot));
 
             lock (Gate)
             {

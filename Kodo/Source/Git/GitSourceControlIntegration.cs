@@ -1744,23 +1744,8 @@ internal sealed class GitSourceControlIntegration
         _window?.OpenBranchPalette();
     }
 
-    private async Task DeleteBranchAsync(string name)
-    {
-        if (!await ShowConfirmationAsync("Delete Branch", $"Delete the local branch '{name}'?", "Delete")) return;
-        await RunGitOperationAsync(GitCommands.DeleteBranch(name, force: false), $"Deleted branch {name}.");
-        if (!_lastOperationSucceeded && _lastOperationError.Contains("not fully merged", StringComparison.OrdinalIgnoreCase))
-        {
-            if (await ShowConfirmationAsync("Delete Unmerged Branch",
-                    $"'{name}' has commits that are not merged anywhere else. Deleting it will lose them. Delete anyway?",
-                    "Force Delete"))
-                await RunGitOperationAsync(GitCommands.DeleteBranch(name, force: true), $"Deleted branch {name}.");
-        }
-    }
-
     private sealed class GitDiffLineColorizer : DocumentColorizingTransformer
     {
-        private static readonly MethodInfo? SetTextRunPropertiesMethod =
-            typeof(VisualLineElement).GetMethod("SetTextRunProperties", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly PropertyInfo? NextLineProperty = typeof(DocumentLine).GetProperty("NextLine");
         private static readonly PropertyInfo? PreviousLineProperty = typeof(DocumentLine).GetProperty("PreviousLine");
         private static readonly IBrush AddedLineBrush = new SolidColorBrush(KodoDesignTokens.SuccessColor, 0.18);
@@ -1794,11 +1779,8 @@ internal sealed class GitSourceControlIntegration
                 {
                     var properties = element.TextRunProperties.Clone();
                     if (background is not null) properties.SetBackgroundBrush(background);
-                    if (foreground is not null)
-                    {
-                        try { TrySetForeground(properties, foreground); } catch { }
-                    }
-                    SetTextRunPropertiesMethod?.Invoke(element, [properties]);
+                    if (foreground is not null) properties.SetForegroundBrush(foreground);
+                    VisualLineElementAccess.SetTextRunProperties(element, properties);
                 });
             }
             catch
@@ -1825,12 +1807,6 @@ internal sealed class GitSourceControlIntegration
         private static string? LineText(AvaloniaEdit.Document.TextDocument document, object? neighbour)
             => neighbour is DocumentLine other ? document.GetText(other.Offset, other.Length) : null;
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void TrySetForeground(object properties, IBrush brush)
-        {
-            try { properties.GetType().GetMethod("SetForegroundBrush", [typeof(IBrush)])?.Invoke(properties, [brush]); }
-            catch { }
-        }
     }
 
     private static string NullDevice => OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
@@ -2026,24 +2002,6 @@ internal sealed class GitSourceControlIntegration
         button.Click += (_, _) => AnimationKit.PulseAccent(button, 320);
         button.Click += async (_, _) => await action();
         TrackQuietButton(button, themeSyncs ?? _dynamicThemeSyncs, foregroundBrush);
-        return button;
-    }
-
-    private Button CreateIconButton(string glyph, string tip, Func<Task> action)
-    {
-        var button = new Button
-        {
-            Content = BuildGlyphImage(glyph, "PrimaryTextBrush", 17),
-            Width = 28,
-            Height = 28,
-            Padding = new Thickness(0),
-            Cursor = HandCursor,
-            CornerRadius = KodoDesignTokens.CompactRadius,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        ToolTip.SetTip(button, tip);
-        button.Click += async (_, _) => await action();
-        TrackButton(button, _fixedThemeSyncs);
         return button;
     }
 
