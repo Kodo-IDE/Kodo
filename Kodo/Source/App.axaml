@@ -1,0 +1,39 @@
+<!--Licensed under the GNU GPL-v3.0-->
+
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:kodo="clr-namespace:Kodo"
+             xmlns:fluent2="using:Avalonia.Themes.Fluent2"
+             x:Class="Kodo.App"
+             RequestedThemeVariant="Dark">
+
+    <Application.Styles>
+        <fluent2:Fluent2Theme>
+            <fluent2:Fluent2Theme.Palettes>
+                <fluent2:ColorPaletteResources x:Key="Dark"
+                                               Accent="#8C00FF" />
+                <fluent2:ColorPaletteResources x:Key="Light"
+                                               Accent="#7B00FF" />
+            </fluent2:Fluent2Theme.Palettes>
+        </fluent2:Fluent2Theme>
+        <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <Style Selector="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="HyperlinkButton">
+            <Setter Property="Foreground" Value="{x:Static kodo:KodoDesignTokens.LinkBrush}" />
+        </Style>
+        <Style Selector="HyperlinkButton:pointerover">
+            <Setter Property="Foreground" Value="{x:Static kodo:KodoDesignTokens.LinkActiveBrush}" />
+        </Style>
+        <Style Selector="Button.depth:pressed">
+            <Setter Property="RenderTransform" Value="translate(0px,1px)" />
+        </Style>
+        <Style Selector="Border.depth Button:pressed">
+            <Setter Property="RenderTransform" Value="translate(0px,1px)" />
+        </Style>
+        <Style Selector="PopupRoot">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+    </Application.Styles>
+</Application>

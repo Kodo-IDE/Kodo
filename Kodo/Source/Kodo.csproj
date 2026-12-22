@@ -1,0 +1,71 @@
+<!--Licensed under the GNU GPL-v3.0-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <OutputType Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))">WinExe</OutputType>
+    <OutputType Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))">app.manifest</ApplicationManifest>
+    <ApplicationManifest Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <UsedAvaloniaProducts></UsedAvaloniaProducts>
+    <ApplicationIcon Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))">..\Assets\kodo_logo.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">..\Assets\kodo_logo.ico</ApplicationIcon>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <UseAppHost>true</UseAppHost>
+    <Version>2.5.0-DEV</Version>
+    <InformationalVersion>v2.5.0-DEV</InformationalVersion>
+    <HotfixStampBaseVersion>2.5.0-DEV</HotfixStampBaseVersion>
+
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
+    <PackageReference Include="Svg.Controls.Skia.Avalonia" Version="12.2.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="../Assets/**" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)" Exclude="../Assets/kodo.desktop" />
+    <None Include="../Assets/kodo.desktop" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../Assets/kodo.desktop')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="KodoUpdater\**\*.cs" />
+    <None Remove="KodoUpdater\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kodo.Tests" />
+  </ItemGroup>
+
+  <Target Name="RemovePdbFilesFromPublish" AfterTargets="Publish" Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <PdbFiles Include="$(PublishDir)**/*.pdb" />
+    </ItemGroup>
+
+    <Delete Files="@(PdbFiles)" />
+  </Target>
+
+  <Target Name="GenerateHotfixBuildStamp" BeforeTargets="AssignTargetPaths" Condition="'$(HotfixBuildStampGenerated)' != 'true'">
+    <WriteLinesToFile File="$(IntermediateOutputPath)hotfix-build.json" Lines="{&quot;baseVersion&quot;:&quot;$(HotfixStampBaseVersion)&quot;,&quot;hotfixLevel&quot;:0}" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)hotfix-build.json" CopyToOutputDirectory="PreserveNewest">
+        <Link>hotfix-build.json</Link>
+      </None>
+    </ItemGroup>
+    <PropertyGroup>
+      <HotfixBuildStampGenerated>true</HotfixBuildStampGenerated>
+    </PropertyGroup>
+  </Target>
+</Project>
