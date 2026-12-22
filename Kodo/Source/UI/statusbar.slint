@@ -1,0 +1,30 @@
+// Licensed under GPL-v3.0
+
+export component StatusBar inherits Rectangle {
+    in property <string> message: "Welcome to Kodo!";
+    in property <string> file: "";
+
+    background: #181818;
+    height: 24px;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+
+        Text {
+            text: root.message;
+            color: #a0a0a0;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: "Terminal (0)";
+            color: #a0a0a0;
+            font-size: 11px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}

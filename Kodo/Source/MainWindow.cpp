@@ -1,0 +1,162 @@
+// Licensed under GPL-v3.0
+
+#include "Log.h"
+#include "mainwindow.h"
+
+#include <slint.h>
+#include <memory>
+#include <string>
+
+void sidebar_wire(MainWindow& win);
+void editor_wire(MainWindow& win);
+void status_wire(MainWindow& win);
+void home_wire(MainWindow& win);
+
+static void open_placeholder(MainWindow& win, const slint::SharedString& name, int index)
+{
+    win.set_selected_index(index);
+    win.set_current_file(name);
+
+    std::string text = "// " + std::string(name) + "\n// placeholder, nothing loaded yet.\n";
+    win.set_editor_text(text.c_str());
+
+    std::string msg = "opened " + std::string(name);
+    win.set_status_message(msg.c_str());
+}
+
+int main()
+{
+    klog("main", "starting up");
+
+    auto win = MainWindow::create();
+
+    sidebar_wire(*win);
+    editor_wire(*win);
+    status_wire(*win);
+    home_wire(*win);
+
+    slint::ComponentWeakHandle<MainWindow> weak(win);
+
+    win->on_file_clicked([weak](int index) {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        if (index < 0) {
+            (*ui)->set_current_file("");
+            (*ui)->set_status_message("Welcome to Kodo!");
+            klog("main", "back to home");
+            return;
+        }
+
+        auto files = (*ui)->get_files();
+        if (index >= files->row_count()) {
+            klog("main", "clicked a file index that does not exist: %d", index);
+            return;
+        }
+
+        auto maybe_name = files->row_data(index);
+        if (!maybe_name.has_value()) {
+            return;
+        }
+
+        slint::SharedString name = *maybe_name;
+        open_placeholder(**ui, name, index);
+        klog("main", "file clicked: %s (index %d)", std::string(name).c_str(), index);
+    });
+
+    win->on_recent_clicked([weak](int index) {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        auto recent = (*ui)->get_recent();
+        if (index < 0 || index >= recent->row_count()) {
+            klog("main", "recent row index does not exist: %d", index);
+            return;
+        }
+
+        auto row = recent->row_data(index);
+        if (!row.has_value()) {
+            return;
+        }
+
+        RecentEntry entry = *row;
+        open_placeholder(**ui, entry.name, index);
+        klog("main", "recent row clicked: %s (index %d)", std::string(entry.name).c_str(), index);
+    });
+
+    win->on_dismiss_banner([weak](int index) {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        auto old_banners = (*ui)->get_banners();
+        auto banners_left = std::make_shared<slint::VectorModel<BannerEntry>>();
+
+        for (int i = 0; i < old_banners->row_count(); ++i) {
+            if (i == index) {
+                continue;
+            }
+            auto banner = old_banners->row_data(i);
+            if (banner.has_value()) {
+                banners_left->push_back(*banner);
+            }
+        }
+
+        (*ui)->set_banners(banners_left);
+        klog("main", "banner %d dismissed, %d left", index, (int)banners_left->row_count());
+    });
+
+    win->on_text_edited([weak](const slint::SharedString& text) {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        std::string typed(text);
+        klog("main", "editor text changed, %zu chars", typed.size());
+
+        std::string msg = std::to_string(typed.size()) + " chars";
+        (*ui)->set_status_message(msg.c_str());
+    });
+
+    win->on_nav_clicked([weak](const slint::SharedString& name) {
+        klog("main", "rail button clicked: %s", std::string(name).c_str());
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        std::string action(name);
+
+        if (action == "clear-recent") {
+            auto empty = std::make_shared<slint::VectorModel<RecentEntry>>();
+            (*ui)->set_recent(empty);
+            (*ui)->set_status_message("Recent list cleared");
+            klog("main", "recent list cleared");
+            return;
+        }
+
+        std::string msg = action + " is not wired up yet";
+        (*ui)->set_status_message(msg.c_str());
+    });
+
+    win->on_terminal_requested([weak]() {
+        klog("main", "create terminal clicked, no terminal code yet");
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+        (*ui)->set_status_message("Terminal is not wired up yet");
+    });
+
+    klog("main", "showing window");
+    win->run();
+    klog("main", "window closed, bye");
+
+    return 0;
+}

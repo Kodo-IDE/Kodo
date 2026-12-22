@@ -1,0 +1,109 @@
+// Licensed under GPL-v3.0
+
+component RailButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: root.active ? #303437 : (touch.has-hover ? #252526 : transparent);
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 18px;
+                height: 18px;
+                colorize: root.active ? #8c00ff : #a0a0a0;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <bool> home-active: true;
+    callback nav-clicked(string);
+
+    width: 48px;
+    background: #181818;
+
+    VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 6px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/home.svg");
+                active: root.home-active;
+                clicked => { root.nav-clicked("home"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/pencil.svg");
+                clicked => { root.nav-clicked("editor"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/atlas.svg");
+                clicked => { root.nav-clicked("atlas"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/insight.svg");
+                clicked => { root.nav-clicked("insight"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/github.svg");
+                clicked => { root.nav-clicked("github"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/document-text.svg");
+                clicked => { root.nav-clicked("explorer"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/puzzle-piece.svg");
+                clicked => { root.nav-clicked("extensions"); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/gear.svg");
+                clicked => { root.nav-clicked("settings"); }
+            }
+        }
+    }
+}

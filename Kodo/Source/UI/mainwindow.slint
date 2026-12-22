@@ -1,0 +1,999 @@
+// Licensed under GPL-v3.0
+
+import { Sidebar } from "sidebar.slint";
+import { EditorView } from "editorview.slint";
+import { StatusBar } from "statusbar.slint";
+
+export struct BannerEntry {
+    title: string,
+    body: string,
+}
+
+export struct NewsEntry {
+    title: string,
+    date: string,
+    body: string,
+}
+
+export struct RecentEntry {
+    name: string,
+    kind: string,
+    when: string,
+    is-folder: bool,
+}
+
+component PillButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    min-width: 68px;
+    height: 28px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : #252526;
+    border-width: 1px;
+    border-color: #3a3a3a;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: 12px;
+        padding-right: 12px;
+
+        Text {
+            text: root.label;
+            color: #f4f4f4;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component SectionTitle inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    alignment: start;
+
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 3px;
+            height: 15px;
+            border-radius: 2px;
+            background: #8c00ff;
+        }
+    }
+
+    Text {
+        text: root.label;
+        color: #f4f4f4;
+        font-size: 15px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+component ActionTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked();
+
+    height: 62px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : #2a2a2c;
+    border-width: 1px;
+    border-color: #3a3a3a;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 18px;
+                height: 18px;
+                colorize: #8c00ff;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: #f4f4f4;
+            font-size: 12px;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component IconSquare inherits Rectangle {
+    in property <image> icon;
+    callback clicked();
+
+    width: 34px;
+    height: 28px;
+    border-radius: 6px;
+    background: touch.has-hover ? #313437 : #252526;
+    border-width: 1px;
+    border-color: #3a3a3a;
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 15px;
+                height: 15px;
+                colorize: #a0a0a0;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component RecentRow inherits Rectangle {
+    in property <string> name;
+    in property <string> kind;
+    in property <string> when;
+    in property <bool> is-folder: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 6px;
+    background: touch.has-hover ? #313437 : transparent;
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.is-folder ? @image-url("../../Assets/Icons/folder.svg") : @image-url("../../Assets/Icons/document-text.svg");
+                width: 14px;
+                height: 14px;
+                colorize: #a0a0a0;
+            }
+        }
+
+        Text {
+            text: root.name;
+            color: #f4f4f4;
+            font-size: 12px;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.kind;
+            color: #a0a0a0;
+            font-size: 11px;
+            width: 110px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.when;
+            color: #a0a0a0;
+            font-size: 11px;
+            width: 80px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../Assets/Icons/pin.svg");
+                width: 12px;
+                height: 12px;
+                colorize: #a0a0a0;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component NewsItem inherits Rectangle {
+    in property <string> title;
+    in property <string> date;
+    in property <string> body;
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 4px;
+        padding-bottom: 10px;
+        spacing: 5px;
+
+        if root.title != "" : Text {
+            text: root.title;
+            color: #f4f4f4;
+            font-size: 13px;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+
+        if root.date != "" : Text {
+            text: root.date;
+            color: #a0a0a0;
+            font-size: 11px;
+        }
+
+        if root.body != "" : Text {
+            text: root.body;
+            color: #a0a0a0;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component TabLabel inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <length> tab-width: 44px;
+    callback clicked();
+
+    width: root.tab-width;
+    height: 28px;
+    background: transparent;
+
+    VerticalLayout {
+        alignment: end;
+        spacing: 5px;
+
+        Text {
+            text: root.label;
+            color: root.active ? #f4f4f4 : #a0a0a0;
+            font-size: 14px;
+            font-weight: root.active ? 700 : 400;
+            horizontal-alignment: left;
+        }
+
+        Rectangle {
+            height: 2px;
+            border-radius: 1px;
+            background: #8c00ff;
+            visible: root.active;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Card inherits Rectangle {
+    background: #252526;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: #2b2b2b;
+}
+
+export component MainWindow inherits Window {
+    title: "Kodo";
+    icon: @image-url("../../Assets/kodo-logo.png");
+    preferred-width: 1440px;
+    preferred-height: 860px;
+    min-width: 1000px;
+    min-height: 620px;
+    background: #1e1e1e;
+
+    in-out property <[string]> files: [];
+    in-out property <[RecentEntry]> recent: [];
+    in-out property <[BannerEntry]> banners: [];
+    in-out property <[NewsEntry]> news: [];
+    in-out property <[NewsEntry]> whats-new: [];
+    in-out property <int> selected-index: 0;
+    in-out property <string> current-file: "";
+    in-out property <string> editor-text: "";
+    in-out property <string> status-message: "Welcome to Kodo!";
+    in-out property <bool> whats-new-tab: false;
+
+    callback file-clicked(int);
+    callback recent-clicked(int);
+    callback dismiss-banner(int);
+    callback text-edited(string);
+    callback nav-clicked(string);
+    callback terminal-requested();
+
+    property <bool> show-editor: root.current-file != "";
+
+    key-handler := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        init => {
+            self.focus();
+        }
+
+        key-pressed(event) => {
+            if (event.text == Key.F11) {
+                root.full-screen = !root.full-screen;
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            max-height: 100000px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                max-height: 100000px;
+
+                Sidebar {
+                    vertical-stretch: 1;
+                    home-active: !root.show-editor;
+                    nav-clicked(name) => {
+                        if (name == "home") {
+                            root.file-clicked(-1);
+                        } else {
+                            root.nav-clicked(name);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    vertical-stretch: 1;
+                    horizontal-stretch: 1;
+                    max-height: 100000px;
+
+                    for banner[idx] in root.banners : Rectangle {
+                        height: 32px;
+                        background: #181818;
+
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 10px;
+                            spacing: 10px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 3px;
+                                    height: 14px;
+                                    border-radius: 1px;
+                                    background: #8c00ff;
+                                }
+                            }
+
+                            Text {
+                                text: banner.title;
+                                color: #f4f4f4;
+                                font-size: 13px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: banner.body;
+                                color: #f4f4f4;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 6px;
+                                    background: close-touch.has-hover ? #252526 : transparent;
+
+                                    Image {
+                                        source: @image-url("../../Assets/Icons/x-mark.svg");
+                                        width: 12px;
+                                        height: 12px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        colorize: #a0a0a0;
+                                    }
+
+                                    close-touch := TouchArea {
+                                        clicked => {
+                                            root.dismiss-banner(idx);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: #2b2b2b;
+                    }
+
+                    Rectangle {
+                        height: 52px;
+                        background: #181818;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 16px;
+                            spacing: 10px;
+
+                            VerticalLayout {
+                                width: 180px;
+                                alignment: center;
+
+                                HorizontalLayout {
+                                    alignment: start;
+                                    padding-left: 10px;
+                                    spacing: 10px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: @image-url("../../Assets/kodo-logo.png");
+                                            width: 28px;
+                                            height: 28px;
+                                            image-fit: contain;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "Kodo";
+                                        color: #f4f4f4;
+                                        font-size: 15px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+
+                            Rectangle {
+                                width: 340px;
+                                height: 32px;
+                                border-radius: 8px;
+                                background: #1e1e1e;
+                                border-width: 1px;
+                                border-color: #2b2b2b;
+
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 6px;
+                                    spacing: 8px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: @image-url("../../Assets/Icons/magnifier.svg");
+                                            width: 14px;
+                                            height: 14px;
+                                            colorize: #a0a0a0;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "Search files (> commands, : line, @ symbol)";
+                                        color: #a0a0a0;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 44px;
+                                            height: 20px;
+                                            border-radius: 4px;
+                                            background: #252526;
+                                            border-width: 1px;
+                                            border-color: #3a3a3a;
+
+                                            Text {
+                                                text: "Ctrl+P";
+                                                color: #a0a0a0;
+                                                font-size: 9px;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: #2b2b2b;
+                    }
+
+                    if root.show-editor : EditorView {
+                        vertical-stretch: 1;
+                        horizontal-stretch: 1;
+                        current-file: root.current-file;
+                        text <=> root.editor-text;
+                        edited(t) => {
+                            root.text-edited(t);
+                        }
+                    }
+
+                    if !root.show-editor : VerticalLayout {
+                        vertical-stretch: 1;
+                        max-height: 100000px;
+                        padding: 16px;
+                        spacing: 12px;
+
+                        Rectangle {
+                            height: 78px;
+                            border-radius: 12px;
+                            background: #381e4d;
+                            border-width: 1px;
+                            border-color: #461c67;
+
+                            HorizontalLayout {
+                                padding-left: 18px;
+                                padding-right: 14px;
+                                spacing: 8px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 3px;
+                                                height: 11px;
+                                                border-radius: 1px;
+                                                background: #8c00ff;
+                                            }
+                                        }
+                                        Text {
+                                            text: "KODO";
+                                            color: #f0c4ff;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "Tuesday momentum - keep it going!";
+                                        color: #f4f4f4;
+                                        font-size: 26px;
+                                        font-weight: 700;
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 86px;
+                                        height: 24px;
+                                        border-radius: 12px;
+                                        background: #2d173f;
+                                        border-width: 1px;
+                                        border-color: #6a2a9e;
+
+                                        Text {
+                                            text: "v3.0.0-DEV";
+                                            color: #f0c4ff;
+                                            font-size: 11px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Card {
+                            height: 56px;
+                            border-color: #461c67;
+
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 12px;
+                                spacing: 8px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 1px;
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 3px;
+                                                height: 10px;
+                                                border-radius: 1px;
+                                                background: #8c00ff;
+                                            }
+                                        }
+                                        Text {
+                                            text: "CONTINUE";
+                                            color: #f0c4ff;
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.current-file == "" ? "Kodo" : root.current-file;
+                                        color: #f4f4f4;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    PillButton {
+                                        label: "Resume";
+                                        clicked => {
+                                            root.file-clicked(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            vertical-stretch: 1;
+                            max-height: 100000px;
+                            spacing: 12px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                vertical-stretch: 1;
+                                max-height: 100000px;
+                                spacing: 12px;
+
+                                Card {
+                                    height: 182px;
+
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 8px;
+
+                                        SectionTitle {
+                                            label: "Get Started";
+                                        }
+
+                                        Text {
+                                            text: "Open a file or folder to get started, or create something new.";
+                                            color: #a0a0a0;
+                                            font-size: 12px;
+                                        }
+
+                                        Rectangle {
+                                            height: 32px;
+                                            border-radius: 8px;
+                                            background: #1e1e1e;
+                                            border-width: 1px;
+                                            border-color: #2b2b2b;
+
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                spacing: 8px;
+
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Image {
+                                                        source: @image-url("../../Assets/Icons/magnifier.svg");
+                                                        width: 13px;
+                                                        height: 13px;
+                                                        colorize: #a0a0a0;
+                                                    }
+                                                }
+
+                                                Text {
+                                                    text: "Open a folder to search files...";
+                                                    color: #a0a0a0;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+
+                                            ActionTile {
+                                                horizontal-stretch: 1;
+                                                icon: @image-url("../../Assets/Icons/page-plus.svg");
+                                                label: "New File";
+                                                clicked => { root.file-clicked(0); }
+                                            }
+                                            ActionTile {
+                                                horizontal-stretch: 1;
+                                                icon: @image-url("../../Assets/Icons/document-text.svg");
+                                                label: "Open File";
+                                                clicked => { root.file-clicked(0); }
+                                            }
+                                            ActionTile {
+                                                horizontal-stretch: 1;
+                                                icon: @image-url("../../Assets/Icons/folder-open.svg");
+                                                label: "Open Folder";
+                                                clicked => { root.file-clicked(0); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Card {
+                                    vertical-stretch: 1;
+
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 6px;
+
+                                        HorizontalLayout {
+                                            SectionTitle {
+                                                label: "Recent";
+                                            }
+
+                                            Rectangle {
+                                                horizontal-stretch: 1;
+                                            }
+
+                                            PillButton {
+                                                label: "Clear";
+                                                clicked => { root.nav-clicked("clear-recent"); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 4px;
+                                        }
+
+                                        for row[idx] in root.recent : RecentRow {
+                                            name: row.name;
+                                            kind: row.kind;
+                                            when: row.when;
+                                            is-folder: row.is-folder;
+                                            clicked => { root.recent-clicked(idx); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                width: 280px;
+                                vertical-stretch: 1;
+                                max-height: 100000px;
+                                spacing: 12px;
+
+                                Card {
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 10px;
+
+                                        HorizontalLayout {
+                                            VerticalLayout {
+                                                spacing: 2px;
+                                                horizontal-stretch: 1;
+                                                SectionTitle {
+                                                    label: "Marketplace";
+                                                }
+                                                Text {
+                                                    text: "Extensions, compilers, and themes";
+                                                    color: #a0a0a0;
+                                                    font-size: 10px;
+                                                }
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                PillButton {
+                                                    label: "Browse";
+                                                    clicked => { root.nav-clicked("marketplace"); }
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            IconSquare {
+                                                icon: @image-url("../../Assets/Icons/discord.svg");
+                                                clicked => { root.nav-clicked("discord"); }
+                                            }
+                                            IconSquare {
+                                                icon: @image-url("../../Assets/Icons/instagram-dot.svg");
+                                                clicked => { root.nav-clicked("instagram"); }
+                                            }
+                                            IconSquare {
+                                                icon: @image-url("../../Assets/Icons/github.svg");
+                                                clicked => { root.nav-clicked("github"); }
+                                            }
+                                            IconSquare {
+                                                icon: @image-url("../../Assets/Icons/globe.svg");
+                                                clicked => { root.nav-clicked("website"); }
+                                            }
+                                            IconSquare {
+                                                icon: @image-url("../../Assets/Icons/droplet.svg");
+                                                clicked => { root.nav-clicked("theme"); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Card {
+                                    vertical-stretch: 1;
+
+                                    VerticalLayout {
+                                        spacing: 0px;
+
+                                        HorizontalLayout {
+                                            padding-left: 16px;
+                                            padding-right: 10px;
+                                            height: 46px;
+                                            spacing: 14px;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                TabLabel {
+                                                    label: "News";
+                                                    active: !root.whats-new-tab;
+                                                    tab-width: 40px;
+                                                    clicked => { root.whats-new-tab = false; }
+                                                }
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                TabLabel {
+                                                    label: "What's New";
+                                                    active: root.whats-new-tab;
+                                                    tab-width: 82px;
+                                                    clicked => { root.whats-new-tab = true; }
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                horizontal-stretch: 1;
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 30px;
+                                                    height: 28px;
+                                                    border-radius: 6px;
+                                                    background: refresh-touch.has-hover ? #313437 : #252526;
+                                                    border-width: 1px;
+                                                    border-color: #3a3a3a;
+
+                                                    HorizontalLayout {
+                                                        alignment: center;
+                                                        VerticalLayout {
+                                                            alignment: center;
+                                                            Image {
+                                                                source: @image-url("../../Assets/Icons/arrow-path.svg");
+                                                                width: 13px;
+                                                                height: 13px;
+                                                                colorize: #a0a0a0;
+                                                            }
+                                                        }
+                                                    }
+
+                                                    refresh-touch := TouchArea {
+                                                        clicked => { root.nav-clicked("refresh-news"); }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 1px;
+                                            background: #8c00ff;
+                                        }
+
+                                        Rectangle {
+                                            vertical-stretch: 1;
+                                            clip: true;
+
+                                            if !root.whats-new-tab : VerticalLayout {
+                                                padding-left: 14px;
+                                                padding-right: 14px;
+                                                padding-top: 6px;
+                                                spacing: 0px;
+
+                                                for item[idx] in root.news : VerticalLayout {
+                                                    spacing: 0px;
+
+                                                    NewsItem {
+                                                        title: item.title;
+                                                        date: item.date;
+                                                        body: item.body;
+                                                    }
+
+                                                    if idx < root.news.length - 1 : Rectangle {
+                                                        height: 1px;
+                                                        background: #2b2b2b;
+                                                    }
+                                                }
+                                            }
+
+                                            if root.whats-new-tab : VerticalLayout {
+                                                padding-left: 14px;
+                                                padding-right: 14px;
+                                                padding-top: 6px;
+                                                spacing: 0px;
+
+                                                for item[idx] in root.whats-new : VerticalLayout {
+                                                    spacing: 0px;
+
+                                                    NewsItem {
+                                                        title: item.title;
+                                                        date: item.date;
+                                                        body: item.body;
+                                                    }
+
+                                                    if idx < root.whats-new.length - 1 : Rectangle {
+                                                        height: 1px;
+                                                        background: #2b2b2b;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            StatusBar {
+                message: root.status-message;
+                file: root.current-file;
+            }
+        }
+    }
+}

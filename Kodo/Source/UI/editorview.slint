@@ -1,0 +1,53 @@
+// Licensed under GPL-v3.0
+
+import { TextEdit } from "std-widgets.slint";
+
+export component EditorView inherits Rectangle {
+    in property <string> current-file: "";
+    in-out property <string> text: "";
+
+    callback edited(string);
+
+    background: #1e1e1e;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: 34px;
+            background: #181818;
+
+            Rectangle {
+                width: 2px;
+                height: 14px;
+                x: 10px;
+                y: 10px;
+                background: #8c00ff;
+                border-radius: 1px;
+            }
+
+            Text {
+                text: root.current-file == "" ? "no file open" : root.current-file;
+                color: #f4f4f4;
+                font-size: 13px;
+                vertical-alignment: center;
+                x: 20px;
+                padding-left: 6px;
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: #2b2b2b;
+        }
+
+        TextEdit {
+            text <=> root.text;
+            edited(t) => {
+                root.edited(t);
+            }
+            font-size: 14px;
+            wrap: no-wrap;
+        }
+    }
+}
