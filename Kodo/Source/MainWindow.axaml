@@ -10893,14 +10893,12 @@
                     <Border x:Name="TabDropIndicator"
                             Grid.Column="0"
                             Grid.ColumnSpan="3"
-                            VerticalAlignment="Top"
-                            Height="2"
                             IsHitTestVisible="False"
                             IsVisible="False"
                             Background="{Binding AccentBrush}"
-                            Opacity="{x:Static kodo:KodoDesignTokens.StripeOpacity}"
+                            Opacity="0.22"
                             BorderBrush="{Binding AccentBrush}"
-                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThick}" />
+                            BorderThickness="2" />
                 </Grid>
                 <Border Grid.Row="2"
                         Background="{Binding EditorBackgroundBrush}"
