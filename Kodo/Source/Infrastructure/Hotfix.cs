@@ -55,25 +55,8 @@ internal static class HotfixVersion
     public static bool IsValidBaseVersion(string? baseVersion) =>
         NormalizeBaseVersion(baseVersion) is not null;
 
-    public static bool AreSameBaseVersion(string? a, string? b)
-    {
-        var na = NormalizeBaseVersion(a);
-        var nb = NormalizeBaseVersion(b);
-        if (na is null || nb is null) return false;
-        var betaA = na.EndsWith("-BETA", StringComparison.OrdinalIgnoreCase);
-        var betaB = nb.EndsWith("-BETA", StringComparison.OrdinalIgnoreCase);
-        if (betaA != betaB) return false;
-        var pa = na.Replace("-BETA", "", StringComparison.OrdinalIgnoreCase).Split('.');
-        var pb = nb.Replace("-BETA", "", StringComparison.OrdinalIgnoreCase).Split('.');
-        var max = Math.Max(pa.Length, pb.Length);
-        for (var i = 0; i < max; i++)
-        {
-            var ia = i < pa.Length && int.TryParse(pa[i], out var va) ? va : 0;
-            var ib = i < pb.Length && int.TryParse(pb[i], out var vb) ? vb : 0;
-            if (ia != ib) return false;
-        }
-        return true;
-    }
+    public static bool AreSameBaseVersion(string? a, string? b) =>
+        Shared.AreSameBaseVersion(a, b);
 
     public static bool IsHotfixUpdateAvailable(
         string localBaseVersion, int localHotfixLevel,

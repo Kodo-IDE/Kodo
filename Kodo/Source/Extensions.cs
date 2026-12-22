@@ -260,12 +260,6 @@ public partial class MainWindow
         ApplyLoadedExtensionsResult(ScanInstalledExtensions());
     }
 
-    private async Task LoadExtensionsAsync()
-    {
-        var scan = await Task.Run(() => ScanInstalledExtensions()).ConfigureAwait(false);
-        await Dispatcher.UIThread.InvokeAsync(() => ApplyLoadedExtensionsResult(scan), DispatcherPriority.Background);
-    }
-
     private ExtensionScanResult ScanInstalledExtensions()
     {
         var loadedExtensions = new List<LoadedExtension>();
@@ -585,6 +579,7 @@ public partial class MainWindow
         var applyWatch = System.Diagnostics.Stopwatch.StartNew();
         var stageWatch = System.Diagnostics.Stopwatch.StartNew();
         _highlightingCache.Clear();
+        InvalidateFileTreeExtensionIcons();
         _compiledSyntaxProfileCache.Clear();
         _contentSniffCache.Clear();
         _appliedSyntaxExtension = null;

@@ -20,6 +20,25 @@ namespace Kodo;
 
 public partial class MainWindow
 {
+    private static readonly (string Key, string Header)[] SettingsSections =
+    [
+        ("appearance", "SectionHeaderAppearance"),
+        ("editor", "SectionHeaderEditor"),
+        ("keyboard", "SectionHeaderKeyboard"),
+        ("insight", "SectionHeaderInsight"),
+        ("atlas", "SectionHeaderAtlas"),
+        ("lsp", "SectionHeaderLsp"),
+        ("general", "SectionHeaderGeneral"),
+        ("terminal", "SectionHeaderTerminal"),
+        ("integrations", "SectionHeaderIntegrations"),
+        ("updates", "SectionHeaderUpdates"),
+        ("performance", "SectionHeaderPerformance"),
+        ("accessibility", "SectionHeaderAccessibility"),
+        ("privacy", "SectionHeaderPrivacy"),
+        ("personalization", "SectionHeaderPersonalization"),
+        ("devoptions", "SectionHeaderDeveloperOptions"),
+        ("helpabout", "SectionHeaderHelpAbout")
+    ];
     private int _settingsNavigationRequestId;
     private double? _settingsNavigationTargetOffset;
     private FoldingMargin? _foldingMargin;
@@ -101,26 +120,7 @@ public partial class MainWindow
         if (sender is not ScrollViewer scrollViewer || Math.Abs(e.OffsetDelta.Y) < 0.1)
             return;
 
-        var settingsSections = new (string Key, string Header)[]
-        {
-            ("appearance", "SectionHeaderAppearance"),
-            ("editor", "SectionHeaderEditor"),
-            ("keyboard", "SectionHeaderKeyboard"),
-            ("insight", "SectionHeaderInsight"),
-            ("atlas", "SectionHeaderAtlas"),
-            ("lsp", "SectionHeaderLsp"),
-            ("general", "SectionHeaderGeneral"),
-            ("terminal", "SectionHeaderTerminal"),
-            ("integrations", "SectionHeaderIntegrations"),
-            ("updates", "SectionHeaderUpdates"),
-            ("performance", "SectionHeaderPerformance"),
-            ("accessibility", "SectionHeaderAccessibility"),
-            ("privacy", "SectionHeaderPrivacy"),
-            ("personalization", "SectionHeaderPersonalization"),
-            ("devoptions", "SectionHeaderDeveloperOptions"),
-            ("helpabout", "SectionHeaderHelpAbout")
-        };
-        var activeSection = settingsSections
+        var activeSection = SettingsSections
             .Select(section => (section.Key, Header: FindSettingsControl<Control>(section.Header)))
             .Where(section => section.Header is { IsVisible: true })
             .Select(section => (section.Key, Position: section.Header!.TranslatePoint(new Point(0, 0), scrollViewer)?.Y ?? double.MaxValue))
@@ -129,7 +129,7 @@ public partial class MainWindow
         var scrollableHeight = scrollViewer.Extent.Height - scrollViewer.Viewport.Height;
         if (scrollableHeight > 0 && scrollViewer.Offset.Y >= scrollableHeight - 4)
         {
-            var lastVisible = settingsSections
+            var lastVisible = SettingsSections
                 .LastOrDefault(section => FindSettingsControl<Control>(section.Header) is { IsVisible: true });
             if (!string.IsNullOrEmpty(lastVisible.Key))
                 activeSection = (lastVisible.Key, 0.0);
@@ -944,16 +944,6 @@ public partial class MainWindow
     {
         if (sender is Control { DataContext: ThemeExtensionGroup group })
             group.IsExpanded = !group.IsExpanded;
-    }
-
-    private void ThemeDarkButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        ApplyTheme("Dark");
-    }
-
-    private void ThemeLightButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        ApplyTheme("Light");
     }
 
     private void ThemesTabButton_OnClick(object? sender, RoutedEventArgs e) =>

@@ -70,12 +70,10 @@ public sealed class MarkdownColorizer : DocumentColorizingTransformer
         new(@"\btype\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s>]+))", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly AsyncDocumentSnapshot<MarkdownSnapshot> _snapshot = new();
-    private LangRulesAdapter? _langRules;
     private Func<string, CompiledSyntaxProfile?>? _languageResolver;
     private Func<string, LoadedExtension?>? _inlineLanguageResolver;
     private readonly Dictionary<string, EmbeddedSyntaxProfile> _embeddedProfileCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EmbeddedSyntaxProfile?> _inlineProfileCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, EmbeddedSyntaxProfile?> _htmlEmbeddedProfileCache = new(StringComparer.OrdinalIgnoreCase);
     private IBrush _keywordBrush = Brushes.White;
     private IBrush _typeBrush = Brushes.White;
     private IBrush _stringBrush = Brushes.White;
@@ -104,7 +102,6 @@ public sealed class MarkdownColorizer : DocumentColorizingTransformer
         _snapshot.Invalidate();
         _embeddedProfileCache.Clear();
         _inlineProfileCache.Clear();
-        _htmlEmbeddedProfileCache.Clear();
         _languageResolver = languageResolver;
         _inlineLanguageResolver = inlineLanguageResolver;
 
@@ -115,7 +112,6 @@ public sealed class MarkdownColorizer : DocumentColorizingTransformer
         }
 
         IsEnabled = true;
-        _langRules = extension.LangRules;
         _keywordBrush = BrushFor(extension, "keyword", "#569CD6");
         _typeBrush = BrushFor(extension, "type", "#BAE6FD");
         _stringBrush = BrushFor(extension, "string", "#CE9178");
@@ -718,55 +714,6 @@ public sealed class MarkdownColorizer : DocumentColorizingTransformer
         }
 
         return segments;
-    }
-
-    private EmbeddedSyntaxProfile? ResolveMarkdownHtmlEmbeddedProfile(string tagName, string? typeAttribute)
-    {
-        if (_languageResolver is null)
-            return null;
-
-        var cacheKey = $"{tagName}|{typeAttribute ?? string.Empty}";
-        if (_htmlEmbeddedProfileCache.TryGetValue(cacheKey, out var cached))
-            return cached;
-
-        var normalizedTag = tagName.Trim().ToLowerInvariant();
-        var normalizedType = (typeAttribute ?? string.Empty).Trim();
-        string languageLabel;
-
-        if (normalizedTag == "style")
-        {
-            languageLabel = "css";
-        }
-        else if (string.IsNullOrWhiteSpace(normalizedType) ||
-                 string.Equals(normalizedType, "module", StringComparison.OrdinalIgnoreCase) ||
-                 normalizedType.Contains("javascript", StringComparison.OrdinalIgnoreCase) ||
-                 normalizedType.Contains("ecmascript", StringComparison.OrdinalIgnoreCase) ||
-                 normalizedType.Contains("jscript", StringComparison.OrdinalIgnoreCase))
-        {
-            languageLabel = "js";
-        }
-        else if (normalizedType.Contains("typescript", StringComparison.OrdinalIgnoreCase))
-        {
-            languageLabel = "ts";
-        }
-        else if (normalizedType.Contains("json", StringComparison.OrdinalIgnoreCase) ||
-                 normalizedType.Contains("importmap", StringComparison.OrdinalIgnoreCase))
-        {
-            languageLabel = "json";
-        }
-        else if (normalizedType.Contains("css", StringComparison.OrdinalIgnoreCase))
-        {
-            languageLabel = "css";
-        }
-        else
-        {
-            _htmlEmbeddedProfileCache[cacheKey] = null;
-            return null;
-        }
-
-        var profile = ResolveEmbeddedProfile(_languageResolver(languageLabel));
-        _htmlEmbeddedProfileCache[cacheKey] = profile;
-        return profile;
     }
 
     private static string? ExtractHtmlTypeAttribute(string attrs)

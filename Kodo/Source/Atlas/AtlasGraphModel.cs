@@ -265,17 +265,6 @@ internal sealed class AtlasGraph
         _relationshipData.Clear();
     }
 
-    public int RemoveRelationshipsFrom(string sourceId) => RemoveRelationshipsWhere(edge => string.Equals(edge.SourceId, sourceId, StringComparison.Ordinal));
-
-    public int RemoveRelationshipsTo(string targetId) => RemoveRelationshipsWhere(edge => string.Equals(edge.TargetId, targetId, StringComparison.Ordinal));
-
-    private int RemoveRelationshipsWhere(Predicate<AtlasEdge> predicate)
-    {
-        var removed = _relationships.RemoveWhere(predicate);
-        if (removed > 0) PruneRelationshipData();
-        return removed;
-    }
-
     public bool HasChildren(string? id) =>
         !string.IsNullOrEmpty(id) && _children.TryGetValue(id, out var childIds) && childIds.Count > 0;
 

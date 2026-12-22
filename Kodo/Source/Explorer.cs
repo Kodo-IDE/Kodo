@@ -35,6 +35,19 @@ public partial class MainWindow
     private bool _projectFolderChangeDispatchPending;
     private bool _projectFolderChangesNeedFullRecheck;
     private int _fileTreeLoadGeneration;
+    private Dictionary<string, string>? _fileTreeExtensionIcons;
+
+    private void InvalidateFileTreeExtensionIcons() => _fileTreeExtensionIcons = null;
+
+    private IReadOnlyDictionary<string, string> GetFileTreeExtensionIcons()
+    {
+        if (_fileTreeExtensionIcons is { } cached)
+            return cached;
+        LoadedExtension[] snapshot;
+        lock (LoadedExtensionsLock) snapshot = LoadedExtensions.ToArray();
+        _fileTreeExtensionIcons = SmartFileIcons.BuildExtensionIcons(snapshot);
+        return _fileTreeExtensionIcons;
+    }
 
     private static double NormalizeExplorerPanelWidth(double value) =>
         double.IsFinite(value)
@@ -1148,38 +1161,6 @@ public partial class MainWindow
         return result;
     }
 
-    private async Task AppendDirectoryContentsAsync(string dirPath, int depth, int insertAfterIndex = -1)
-    {
-        var items = await CreateFileTreeItemsAsync(dirPath, depth);
-        if (items.Count == 0) return;
-
-        _suppressExplorerWidthRefresh = true;
-        FileTreeItems.CollectionChanged -= FileTreeItems_CollectionChanged;
-        try
-        {
-            var pos = insertAfterIndex + 1;
-            foreach (var item in items)
-            {
-                if (insertAfterIndex < 0)
-                    FileTreeItems.Add(item);
-                else
-                {
-                    FileTreeItems.Insert(pos, item);
-                    pos++;
-                }
-            }
-        }
-        finally
-        {
-            FileTreeItems.CollectionChanged += FileTreeItems_CollectionChanged;
-            _suppressExplorerWidthRefresh = false;
-            FileTreeItems_CollectionChanged(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-            OnPropertyChanged(nameof(FileTreeItems));
-            OnPropertyChanged(nameof(ExplorerPanelWidth));
-        }
-        UpdateFileTreeErrorCountsForOpenTabs();
-    }
-
     private void ReplaceFileTreeItems(IReadOnlyList<FileTreeItem> items)
     {
         _suppressExplorerWidthRefresh = true;
@@ -1280,7 +1261,7 @@ public partial class MainWindow
     private Task<List<FileTreeItem>> CreateFileTreeItemsAsync(string dirPath, int depth)
     {
         var workspaceRoot = _currentFolderPath ?? dirPath;
-        var extensionIcons = SmartFileIcons.BuildExtensionIcons(LoadedExtensions.ToArray());
+        var extensionIcons = GetFileTreeExtensionIcons();
         return Task.Run(() =>
         {
             var items = new List<FileTreeItem>();
@@ -1985,23 +1966,6 @@ public partial class MainWindow
         }
     }
 
-    private async Task<bool> CloseTabsForPathAsync(string path, bool isDirectory)
-    {
-        var matchingTabs = OpenTabs
-            .Where(tab => !tab.IsUntitled && (
-                FileSystemPaths.Equals(tab.Path, path) ||
-                (isDirectory && FileSystemPaths.IsPrefixOf(tab.Path, path))))
-            .ToList();
-
-        foreach (var tab in matchingTabs)
-        {
-            if (!await RequestCloseTabAsync(tab))
-                return false;
-        }
-
-        return true;
-    }
-
     private void CloseTabsWithoutPrompt(IEnumerable<EditorTab> tabs)
     {
         foreach (var tab in tabs.ToList())
@@ -2376,14 +2340,6 @@ public partial class MainWindow
     }
 
     public string HomeQuickSearchPlaceholderText => IsFolderOpen ? "Jump to file..." : "Open a folder to search files...";
-
-    private async void HomeQuickSearchButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (IsFolderOpen)
-            OpenSearchPanel(SearchMode.FileByName);
-        else
-            await OpenFolderAsync();
-    }
 
     private bool _isHomeNewsTabActive = true;
     private int _activeTabVersion;
