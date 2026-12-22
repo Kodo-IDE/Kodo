@@ -260,7 +260,7 @@ public partial class MainWindow
         }
 
         CloseCompletionWindow();
-        ClosePendingAutoCloseUndoGroup();
+        ClosePendingSmartSyntaxUndoGroups();
         ActiveEditorTab = tab;
         EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
         ImageZoomLevel = tab.GetViewState(_activeEditorPane.Id).ImageZoomLevel;

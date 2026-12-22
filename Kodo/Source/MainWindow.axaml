@@ -5095,6 +5095,18 @@
                                                    Text="Match each file's existing indentation until you change it here." />
                                     </StackPanel>
                                     <TextBlock Classes="settingsgroupheader"
+                                               Text="SMART SYNTAX" />
+                                    <StackPanel Spacing="2">
+                                        <CheckBox IsChecked="{Binding SmartSyntaxEnabled, Mode=TwoWay}"
+                                                  Foreground="{Binding PrimaryTextBrush}"
+                                                  Content="Enable Smart Syntax" />
+                                        <TextBlock Margin="24,0,0,0"
+                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Pair brackets and quotes, indent blocks, format pasted code, and toggle line comments." />
+                                    </StackPanel>
+                                    <TextBlock Classes="settingsgroupheader"
                                                Text="FONT" />
                                     <StackPanel Orientation="Horizontal" Spacing="12"
                                                 VerticalAlignment="Center">

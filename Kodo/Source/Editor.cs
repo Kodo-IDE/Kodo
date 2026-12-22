@@ -1274,156 +1274,19 @@ public partial class MainWindow
             RecordInsightActivity();
         if (ReferenceEquals(editor, EditorTextBox) && !string.IsNullOrEmpty(e.Text))
             _completionTypingPending = true;
-        if (!IsSmartSyntaxEnabled()) return;
-        var pane = ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane;
-        var filePath = pane.ActiveTab is { IsUntitled: false } tab ? tab.Path : null;
-        var languageExtension = string.IsNullOrWhiteSpace(filePath) ? null : GetLanguageExtension(filePath);
-        if (IsMarkdownFile(filePath)) return;
-        if (string.IsNullOrEmpty(e.Text)) return;
-        var ch = e.Text[0];
-        var caret = editor.TextArea.Caret;
-        var doc = editor.Document;
-        var offset = caret.Offset;
-        var selection = editor.TextArea.Selection;
-        if (languageExtension?.IsFeatureDisabled("bracketAutoClose") == true) return;
-        if (!selection.IsEmpty && BracketPairs.TryGetValue(ch, out var selectionClosing))
-        {
-            var segment = selection.SurroundingSegment;
-            if (segment is not null)
-            {
-                var selectedText = selection.GetText();
-                var documentVersion = doc.Version;
-                var selectionOffset = segment.Offset;
-                var selectionLength = segment.Length;
-                try
-                {
-                    doc.Replace(segment, $"{ch}{selectedText}{selectionClosing}");
-                }
-                catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
-                {
-                    KodoDiagnostics.LogDebug("EditorTextArea_OnTextEntering: Visual line race suppressed", ex);
-                    e.Handled = true;
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        if (!ReferenceEquals(editor.Document, doc) || !ReferenceEquals(doc.Version, documentVersion)) return;
-                        var currentSelection = editor.TextArea.Selection;
-                        if (currentSelection.IsEmpty ||
-                            currentSelection.SurroundingSegment is not { } currentSegment ||
-                            currentSegment.Offset != selectionOffset ||
-                            currentSegment.Length != selectionLength ||
-                            !string.Equals(currentSelection.GetText(), selectedText, StringComparison.Ordinal)) return;
-
-                        try
-                        {
-                            doc.Replace(currentSegment, $"{ch}{selectedText}{selectionClosing}");
-                            caret.Offset = selectionOffset + selectedText.Length + 1;
-                        }
-                        catch { }
-                    }, Avalonia.Threading.DispatcherPriority.Background);
-                    return;
-                }
-                caret.Offset = segment.Offset + selectedText.Length + 1;
-                e.Handled = true;
-                return;
-            }
-        }
-
-        var isPairOpener = BracketPairs.ContainsKey(ch);
-
-        if (!ClosingChars.Contains(ch))
-        {
-            if (isPairOpener) BeginAutoCloseUndoGroup(doc);
-            return;
-        }
-
-        if (ch == '}' && TryAlignClosingDelimiterBeforeInsert(doc, caret, '}'))
-            offset = caret.Offset;
-
-        if (offset >= doc.TextLength || doc.GetCharAt(offset) != ch)
-        {
-            if (isPairOpener) BeginAutoCloseUndoGroup(doc);
-            return;
-        }
-
-        bool skip = ch is ')' or ']' or '}' or '>';
-        if (!skip && (ch == '"' || ch == '\''))
-            skip = offset > 0 && doc.GetCharAt(offset - 1) == ch;
-
-        if (skip)
-        {
-            caret.Offset = offset + 1;
+        if (GetSmartSyntax(editor).HandleTextEntering(e.Text))
             e.Handled = true;
-        }
-        else if (isPairOpener)
-        {
-            BeginAutoCloseUndoGroup(doc);
-        }
-    }
-
-    private AvaloniaEdit.Document.TextDocument? _autoCloseUndoGroupDocument;
-
-    private void BeginAutoCloseUndoGroup(AvaloniaEdit.Document.TextDocument doc)
-    {
-        if (ReferenceEquals(_autoCloseUndoGroupDocument, doc)) return;
-        if (_autoCloseUndoGroupDocument is { } previousDocument)
-        {
-            previousDocument.UndoStack.EndUndoGroup();
-            _autoCloseUndoGroupDocument = null;
-        }
-        doc.UndoStack.StartUndoGroup();
-        _autoCloseUndoGroupDocument = doc;
-    }
-
-    private void EndAutoCloseUndoGroupIfOpen(AvaloniaEdit.Document.TextDocument doc)
-    {
-        if (_autoCloseUndoGroupDocument is not { } groupedDocument) return;
-        groupedDocument.UndoStack.EndUndoGroup();
-        _autoCloseUndoGroupDocument = null;
-    }
-
-    private void ClosePendingAutoCloseUndoGroup()
-    {
-        if (_autoCloseUndoGroupDocument is { } groupedDocument)
-            EndAutoCloseUndoGroupIfOpen(groupedDocument);
     }
 
     private void EditorTextArea_OnTextEntered(object? sender, TextInputEventArgs e)
     {
         var editor = GetEditorForTextInput(sender);
-        var pane = ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane;
-        var filePath = pane.ActiveTab is { IsUntitled: false } tab ? tab.Path : null;
-        var languageExtension = string.IsNullOrWhiteSpace(filePath) ? null : GetLanguageExtension(filePath);
-        var doc = editor.Document;
         try
         {
-            if (!IsSmartSyntaxEnabled()) return;
-            if (IsMarkdownFile(filePath)) return;
-            if (string.IsNullOrEmpty(e.Text)) return;
-            var ch = e.Text[0];
-
-            if (languageExtension?.IsFeatureDisabled("bracketAutoClose") == true)
-                return;
-
-            if (!BracketPairs.TryGetValue(ch, out var closing)) return;
-
-            var caret = editor.TextArea.Caret;
-            var offset = caret.Offset;
-
-            if (ch == '"' || ch == '\'' || ch == '`')
-            {
-                if (offset < doc.TextLength)
-                {
-                    var next = doc.GetCharAt(offset);
-                    if (char.IsLetterOrDigit(next) || next == ch) return;
-                }
-            }
-
-            doc.Insert(offset, closing.ToString());
-            caret.Offset = offset;
+            GetSmartSyntax(editor).HandleTextEntered(e.Text);
         }
         finally
         {
-            EndAutoCloseUndoGroupIfOpen(doc);
             _completionTypingPending = false;
         }
     }

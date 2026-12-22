@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Kodo.Models;
 using System;
@@ -72,8 +73,9 @@ public partial class MainWindow
 
     private void MainWindow_EditorKeyIntercept_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (GetEditorForKeyEvent(e) is { } eventEditor && !ReferenceEquals(eventEditor, EditorTextBox))
-            ActivateEditorPane(ReferenceEquals(eventEditor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane, focusEditor: false);
+        var targetEditor = GetEditorForKeyEvent(e);
+        if (targetEditor is not null && !ReferenceEquals(targetEditor, EditorTextBox))
+            ActivateEditorPane(ReferenceEquals(targetEditor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane, focusEditor: false);
         if (_completionWindow is not null && !ReferenceEquals(_completionEditor, EditorTextBox))
             CloseCompletionWindow();
 
@@ -121,18 +123,17 @@ public partial class MainWindow
                 return;
         }
 
-        if (!IsEditorKeyEvent(e))
+        if (targetEditor is null)
             return;
 
         if (TryHandleEditorHorizontalScrollKey(e))
             return;
 
-        if (EditorTextBox?.Document is null)
+        if (targetEditor.Document is not { } doc || targetEditor.TextArea is not { } textArea)
             return;
 
-        var textArea = EditorTextBox.TextArea;
         var caret = textArea.Caret;
-        var doc = EditorTextBox.Document;
+        var smartSyntax = GetSmartSyntax(targetEditor);
         if (MatchesKeybind(e, "FindInProject", record: false))
         {
             e.Handled = true;
@@ -156,48 +157,41 @@ public partial class MainWindow
 
         switch (e.Key)
         {
-            case Key.Enter when IsSmartSyntaxEnabled() && e.KeyModifiers == KeyModifiers.None:
-                HandleSmartEnter(doc, caret);
+            case Key.Enter when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.None:
+                smartSyntax.HandleEnter();
                 e.Handled = true;
                 return;
 
-            case Key.Tab when IsSmartSyntaxEnabled() && e.KeyModifiers == KeyModifiers.Shift:
-                {
-                    var indentUnit = GetIndentUnit();
-                    HandleTabKey(() => HandleOutdent(doc, textArea, textArea.Selection, caret, indentUnit), doc, caret);
-                    e.Handled = true;
-                    return;
-                }
+            case Key.Tab when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.Shift:
+                smartSyntax.HandleOutdent();
+                e.Handled = true;
+                return;
 
-            case Key.Tab when IsSmartSyntaxEnabled() && e.KeyModifiers == KeyModifiers.None:
-                {
-                    var indentUnit = GetIndentUnit();
-                    HandleTabKey(() => HandleIndent(doc, textArea, textArea.Selection, caret, indentUnit), doc, caret);
-                    e.Handled = true;
-                    return;
-                }
+            case Key.Tab when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.None:
+                smartSyntax.HandleTab();
+                e.Handled = true;
+                return;
 
-            case Key.Back when IsSmartSyntaxEnabled():
-                if (HandleSmartBackspace(doc, textArea, caret))
+            case Key.Back when IsSmartSyntaxEnabledFor(targetEditor):
+                if (smartSyntax.HandleBackspace())
                 {
                     e.Handled = true;
                     return;
                 }
                 break;
 
-            case Key.V when IsSmartSyntaxEnabled() && e.KeyModifiers == KeyModifiers.Control:
+            case Key.V when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.Control:
                 e.Handled = true;
-                _ = HandleSmartPasteAsync(doc, textArea, caret);
+                _ = HandleSmartPasteAsync(smartSyntax, targetEditor, textArea);
                 return;
-
         }
 
         if (TryHandleEditorLineAndNavigationKeys(e))
             return;
 
-        if (IsSmartSyntaxEnabled() && MatchesKeybind(e, "ToggleLineComment"))
+        if (IsSmartSyntaxEnabledFor(targetEditor) && MatchesKeybind(e, "ToggleLineComment"))
         {
-            ToggleLineComment(doc, textArea, textArea.Selection, caret);
+            ToggleLineCommentForActiveEditor(targetEditor);
             e.Handled = true;
         }
     }
@@ -515,356 +509,70 @@ public partial class MainWindow
 
     private bool IsEditorKeyEvent(KeyEventArgs e) => GetEditorForKeyEvent(e) is not null;
 
-    private void HandleTabKey(Action tabAction, AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.Caret caret)
+    private SmartSyntax _primarySmartSyntax = null!;
+    private SmartSyntax _secondarySmartSyntax = null!;
+
+    private void InitializeSmartSyntax()
     {
-        try
-        {
-            tabAction();
-        }
-        catch
-        {
-            var safeOffset = Math.Clamp(caret.Offset, 0, doc.TextLength);
-            doc.Insert(safeOffset, GetIndentUnit());
-            SetCaretOffsetSafely(caret, doc, safeOffset + GetIndentUnit().Length);
-        }
+        _primarySmartSyntax = new SmartSyntax(
+            new TextAreaSmartSyntaxSurface(PrimaryEditorTextBox.TextArea),
+            () => CreateSmartSyntaxContext(PrimaryEditorTextBox));
+        _secondarySmartSyntax = new SmartSyntax(
+            new TextAreaSmartSyntaxSurface(SecondaryEditorTextBox.TextArea),
+            () => CreateSmartSyntaxContext(SecondaryEditorTextBox));
     }
 
-    private void HandleSmartEnter(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.Caret caret)
+    private SmartSyntax GetSmartSyntax(TextEditor editor) =>
+        ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondarySmartSyntax : _primarySmartSyntax;
+
+    private SmartSyntaxContext CreateSmartSyntaxContext(TextEditor editor)
     {
-        var offset = caret.Offset;
-        var line = doc.GetLineByOffset(offset);
-        var lineText = doc.GetText(line);
-        var caretColumnInLine = offset - line.Offset;
-        var textBeforeCaret = lineText[..Math.Min(caretColumnInLine, lineText.Length)];
-        var textAfterCaret = lineText[Math.Min(caretColumnInLine, lineText.Length)..];
-        var indent = GetLeadingWhitespace(textBeforeCaret);
-        var trimmedBeforeCaret = textBeforeCaret.TrimEnd();
-        var extraIndent = ShouldIncreaseIndentAfter(trimmedBeforeCaret) ? GetIndentUnit() : string.Empty;
-
-        if (ShouldInsertStructuredBlock(trimmedBeforeCaret, textAfterCaret))
-        {
-            var blockText = Environment.NewLine + indent + extraIndent + Environment.NewLine + indent;
-            doc.Insert(offset, blockText);
-            caret.Offset = offset + Environment.NewLine.Length + indent.Length + extraIndent.Length;
-            try { caret.BringCaretToView(); } catch { }
-            return;
-        }
-
-        var adjustedIndent = StartsWithClosingDelimiter(textAfterCaret)
-            ? RemoveOneIndentUnit(indent)
-            : indent;
-
-        var newLineText = Environment.NewLine + adjustedIndent + extraIndent;
-        doc.Insert(offset, newLineText);
-        caret.Offset = offset + newLineText.Length;
-        try { caret.BringCaretToView(); } catch { }
+        var pane = ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane;
+        var tab = pane.ActiveTab;
+        var isUntitled = tab is null || tab.IsUntitled;
+        var filePath = tab is { IsUntitled: false } ? tab.Path : null;
+        var languageExtension = string.IsNullOrWhiteSpace(filePath) ? null : GetLanguageExtension(filePath);
+        var isImagePreview = !string.IsNullOrWhiteSpace(filePath) && IsImagePreviewFile(filePath);
+        return SmartSyntaxContextFactory.Create(
+            filePath,
+            isUntitled,
+            isImagePreview,
+            languageExtension,
+            SmartSyntaxEnabled,
+            InsertSpaces,
+            TabSize);
     }
 
-    private bool HandleSmartBackspace(
-        AvaloniaEdit.Document.TextDocument doc,
-        AvaloniaEdit.Editing.TextArea textArea,
-        AvaloniaEdit.Editing.Caret caret)
+    private bool IsSmartSyntaxEnabledFor(TextEditor editor) =>
+        CreateSmartSyntaxContext(editor).IsEnabled;
+
+    private void ClosePendingSmartSyntaxUndoGroups()
     {
-        var selection = textArea.Selection;
-        if (selection is not null && !selection.IsEmpty)
-            return false;
+        _primarySmartSyntax.ClosePendingUndoGroup();
+        _secondarySmartSyntax.ClosePendingUndoGroup();
+    }
 
-        var offset = caret.Offset;
-        if (offset <= 0 || offset >= doc.TextLength)
-            return false;
+    private bool ToggleLineCommentForActiveEditor() =>
+        ToggleLineCommentForActiveEditor(EditorTextBox);
 
-        var opening = doc.GetCharAt(offset - 1);
-        if (!BracketPairs.TryGetValue(opening, out var closing))
+    private bool ToggleLineCommentForActiveEditor(TextEditor editor)
+    {
+        if (!GetSmartSyntax(editor).ToggleLineComment())
             return false;
-
-        if (doc.GetCharAt(offset) != closing)
-            return false;
-
-        var documentVersion = doc.Version;
-        try
-        {
-            doc.Remove(offset - 1, 2);
-        }
-        catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
-        {
-            KodoDiagnostics.LogDebug("HandleSmartBackspace: Visual line race suppressed", ex);
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (!ReferenceEquals(textArea.Document, doc) || !ReferenceEquals(doc.Version, documentVersion) ||
-                    caret.Offset != offset || !textArea.Selection.IsEmpty)
-                    return;
-                try { doc.Remove(offset - 1, 2); SetCaretOffsetSafely(caret, doc, offset - 1); } catch { }
-            }, Avalonia.Threading.DispatcherPriority.Background);
-            return true;
-        }
-        SetCaretOffsetSafely(caret, doc, offset - 1);
+        RecordObservedAction("ToggleComment");
         return true;
     }
 
-    private void HandleIndent(
-        AvaloniaEdit.Document.TextDocument doc,
-        AvaloniaEdit.Editing.TextArea textArea,
-        AvaloniaEdit.Editing.Selection? selection,
-        AvaloniaEdit.Editing.Caret caret,
-        string indentUnit)
-    {
-        if (!ReferenceEquals(textArea.Document, doc)) return;
-        var documentVersion = doc.Version;
-        var originalSelection = selection is { IsEmpty: false } ? selection.SurroundingSegment : null;
-        var originalCaretOffset = caret.Offset;
-        try
-        {
-            if (selection is null || selection.IsEmpty)
-            {
-                var safeOffset = Math.Clamp(caret.Offset, 0, doc.TextLength);
-                doc.Insert(safeOffset, indentUnit);
-                SetCaretOffsetSafely(caret, doc, safeOffset + indentUnit.Length);
-                return;
-            }
-
-            var segment = selection.SurroundingSegment;
-            if (segment is null)
-            {
-                var safeOffset = Math.Clamp(caret.Offset, 0, doc.TextLength);
-                doc.Insert(safeOffset, indentUnit);
-                SetCaretOffsetSafely(caret, doc, safeOffset + indentUnit.Length);
-                return;
-            }
-
-            var (first, last) = EditorGetLineOperationRange(doc, textArea);
-            if (first < 0) return;
-            var firstLine = doc.GetLineByNumber(first);
-            var lastLine = doc.GetLineByNumber(last);
-            var startOffset = firstLine.Offset;
-            var sourceLength = lastLine.EndOffset - startOffset;
-            var sourceText = doc.GetText(startOffset, sourceLength);
-            var indent = indentUnit;
-            var newText = new StringBuilder(sourceText.Length + (indent.Length * (last - first + 1)));
-            newText.Append(indent);
-            for (var index = 0; index < sourceText.Length; index++)
-            {
-                var current = sourceText[index];
-                newText.Append(current);
-                if (current == '\r')
-                {
-                    if (index + 1 < sourceText.Length && sourceText[index + 1] == '\n')
-                        newText.Append(sourceText[++index]);
-                    if (index + 1 < sourceText.Length) newText.Append(indent);
-                }
-                else if (current == '\n' && index + 1 < sourceText.Length)
-                {
-                    newText.Append(indent);
-                }
-            }
-
-            doc.Replace(startOffset, sourceLength, newText.ToString());
-            textArea.Selection = AvaloniaEdit.Editing.Selection.Create(textArea, startOffset, startOffset + newText.Length);
-        }
-        catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
-        {
-            KodoDiagnostics.LogDebug("HandleIndent: Visual line race suppressed", ex);
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (!ReferenceEquals(textArea.Document, doc) || !ReferenceEquals(doc.Version, documentVersion)) return;
-                var currentSelection = textArea.Selection;
-                if (originalSelection is null)
-                {
-                    if (!currentSelection.IsEmpty || caret.Offset != originalCaretOffset) return;
-                }
-                else if (currentSelection.IsEmpty || currentSelection.SurroundingSegment is not { } currentSegment ||
-                         currentSegment.Offset != originalSelection.Offset || currentSegment.Length != originalSelection.Length)
-                {
-                    return;
-                }
-                try { HandleIndent(doc, textArea, currentSelection, caret, indentUnit); } catch { }
-            }, Avalonia.Threading.DispatcherPriority.Background);
-        }
-    }
-
-    private void HandleOutdent(
-        AvaloniaEdit.Document.TextDocument doc,
-        AvaloniaEdit.Editing.TextArea textArea,
-        AvaloniaEdit.Editing.Selection? selection,
-        AvaloniaEdit.Editing.Caret caret,
-        string indentUnit)
-    {
-        if (!ReferenceEquals(textArea.Document, doc)) return;
-        var documentVersion = doc.Version;
-        var originalSelection = selection is { IsEmpty: false } ? selection.SurroundingSegment : null;
-        var originalCaretOffset = caret.Offset;
-        try
-        {
-            doc.UndoStack.StartUndoGroup();
-            if (selection is null || selection.IsEmpty)
-            {
-                var line = doc.GetLineByOffset(caret.Offset);
-                var lineText = doc.GetText(line);
-                var caretColumnInLine = caret.Offset - line.Offset;
-                var removable = GetOutdentLength(lineText, caretColumnInLine, indentUnit);
-                if (removable <= 0)
-                    return;
-
-                doc.Remove(line.Offset, removable);
-                SetCaretOffsetSafely(caret, doc, line.Offset + Math.Max(0, caretColumnInLine - removable));
-                return;
-            }
-
-            var segment = selection.SurroundingSegment;
-            if (segment is null)
-                return;
-
-            var (first, last) = EditorGetLineOperationRange(doc, textArea);
-            if (first < 0) return;
-            var firstLine = doc.GetLineByNumber(first);
-            var lastLine = doc.GetLineByNumber(last);
-            var startOffset = firstLine.Offset;
-            var sourceLength = lastLine.EndOffset - startOffset;
-            var sourceText = doc.GetText(startOffset, sourceLength);
-            var newText = new StringBuilder(sourceText.Length);
-            var changed = false;
-            var lineStart = 0;
-            while (lineStart < sourceText.Length)
-            {
-                var lineEnd = lineStart;
-                while (lineEnd < sourceText.Length && sourceText[lineEnd] is not '\r' and not '\n') lineEnd++;
-                var line = sourceText.AsSpan(lineStart, lineEnd - lineStart);
-                var removable = GetOutdentLength(line, line.Length, indentUnit);
-                newText.Append(line[removable..]);
-                changed |= removable > 0;
-                if (lineEnd < sourceText.Length)
-                {
-                    var delimiterLength = sourceText[lineEnd] == '\r' && lineEnd + 1 < sourceText.Length && sourceText[lineEnd + 1] == '\n' ? 2 : 1;
-                    newText.Append(sourceText, lineEnd, delimiterLength);
-                    lineStart = lineEnd + delimiterLength;
-                }
-                else
-                {
-                    lineStart = sourceText.Length;
-                }
-            }
-
-            if (!changed) return;
-            doc.Replace(startOffset, sourceLength, newText.ToString());
-            textArea.Selection = AvaloniaEdit.Editing.Selection.Create(textArea, startOffset, startOffset + newText.Length);
-        }
-        catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
-        {
-            KodoDiagnostics.LogDebug("HandleOutdent: Visual line race suppressed", ex);
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (!ReferenceEquals(textArea.Document, doc) || !ReferenceEquals(doc.Version, documentVersion)) return;
-                var currentSelection = textArea.Selection;
-                if (originalSelection is null)
-                {
-                    if (!currentSelection.IsEmpty || caret.Offset != originalCaretOffset) return;
-                }
-                else if (currentSelection.IsEmpty || currentSelection.SurroundingSegment is not { } currentSegment ||
-                         currentSegment.Offset != originalSelection.Offset || currentSegment.Length != originalSelection.Length)
-                {
-                    return;
-                }
-                try { HandleOutdent(doc, textArea, currentSelection, caret, indentUnit); } catch { }
-            }, Avalonia.Threading.DispatcherPriority.Background);
-        }
-        finally
-        {
-            try { doc.UndoStack.EndUndoGroup(); } catch { }
-        }
-    }
-
-    private static string GetLeadingWhitespace(string text)
-    {
-        var length = 0;
-        while (length < text.Length && char.IsWhiteSpace(text[length]) && text[length] != '\r' && text[length] != '\n')
-            length++;
-
-        return text[..length];
-    }
-
-    private static bool ShouldIncreaseIndentAfter(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return false;
-
-        return text.EndsWith(":", StringComparison.Ordinal) ||
-               text.EndsWith("{", StringComparison.Ordinal) ||
-               text.EndsWith("[", StringComparison.Ordinal) ||
-               text.EndsWith("(", StringComparison.Ordinal) ||
-               text.EndsWith("=>", StringComparison.Ordinal) ||
-               text.EndsWith(" then", StringComparison.OrdinalIgnoreCase) ||
-               text.EndsWith(" do", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool ShouldInsertStructuredBlock(string textBeforeCaret, string textAfterCaret)
-    {
-        var trimmedAfter = textAfterCaret.TrimStart();
-        if (string.IsNullOrEmpty(trimmedAfter))
-            return false;
-
-        if (!BracketPairs.TryGetValue(textBeforeCaret.LastOrDefault(), out var closing))
-            return false;
-
-        return trimmedAfter.Length > 0 && trimmedAfter[0] == closing && closing is ')' or ']' or '}';
-    }
-
-    private string ReindentPastedText(string text, AvaloniaEdit.Document.TextDocument doc, int offset)
-    {
-        var normalized = NormalizeLineEndings(text);
-        if (!normalized.Contains('\n'))
-            return text;
-
-        var line = doc.GetLineByOffset(Math.Clamp(offset, 0, doc.TextLength));
-        var lineText = doc.GetText(line);
-        var caretColumnInLine = Math.Clamp(offset - line.Offset, 0, lineText.Length);
-        var textBeforeCaret = lineText[..caretColumnInLine];
-        var baseIndent = GetLeadingWhitespace(textBeforeCaret);
-        var caretInsideIndent = textBeforeCaret.Length == baseIndent.Length;
-        var pasteLines = normalized.Split('\n');
-
-        if (pasteLines.Length <= 1)
-            return text;
-
-        var firstNonEmptyIndex = Array.FindIndex(pasteLines, static l => !string.IsNullOrWhiteSpace(l));
-        if (firstNonEmptyIndex < 0)
-            return text;
-
-        var commonIndent = GetLeadingWhitespace(pasteLines[firstNonEmptyIndex]);
-        for (var i = firstNonEmptyIndex + 1; i < pasteLines.Length; i++)
-        {
-            if (string.IsNullOrWhiteSpace(pasteLines[i]))
-                continue;
-
-            commonIndent = GetSharedIndent(commonIndent, GetLeadingWhitespace(pasteLines[i]));
-            if (commonIndent.Length == 0)
-                break;
-        }
-
-        var firstLineIndex = caretInsideIndent ? 0 : 1;
-        for (var i = firstLineIndex; i < pasteLines.Length; i++)
-        {
-            if (pasteLines[i].Length == 0)
-                continue;
-
-            var trimmedLine = pasteLines[i];
-            if (commonIndent.Length > 0 && trimmedLine.StartsWith(commonIndent, StringComparison.Ordinal))
-                trimmedLine = trimmedLine[commonIndent.Length..];
-
-            pasteLines[i] = i == 0 && caretInsideIndent ? trimmedLine : baseIndent + trimmedLine;
-        }
-
-        return string.Join(Environment.NewLine, pasteLines);
-    }
-
-    private async Task HandleSmartPasteAsync(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea, AvaloniaEdit.Editing.Caret caret)
+    private async Task HandleSmartPasteAsync(SmartSyntax smartSyntax, TextEditor editor, TextArea textArea)
     {
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is null)
+        if (clipboard is null || textArea.Document is not { } document)
             return;
 
-        var editor = GetEditorForTextInput(textArea);
+        var caret = textArea.Caret;
         var pane = ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane;
         var tab = pane.ActiveTab;
-        var documentVersion = doc.Version;
+        var documentVersion = document.Version;
         var caretOffset = caret.Offset;
         var initialSelection = textArea.Selection;
         var selectedSegment = initialSelection.IsEmpty ? null : initialSelection.SurroundingSegment;
@@ -891,9 +599,9 @@ public partial class MainWindow
                     !ReferenceEquals(editor, EditorTextBox) ||
                     !ReferenceEquals(_activeEditorPane, pane) ||
                     !ReferenceEquals(pane.ActiveTab, tab) ||
-                    !ReferenceEquals(editor.Document, doc) ||
-                    !ReferenceEquals(textArea.Document, doc) ||
-                    !ReferenceEquals(doc.Version, documentVersion) ||
+                    !ReferenceEquals(editor.Document, document) ||
+                    !ReferenceEquals(textArea.Document, document) ||
+                    !ReferenceEquals(document.Version, documentVersion) ||
                     !ReferenceEquals(editor.TextArea, textArea) ||
                     !ReferenceEquals(textArea.Caret, caret) ||
                     caret.Offset != caretOffset)
@@ -912,151 +620,13 @@ public partial class MainWindow
                     return;
                 }
 
-                var insertionOffset = Math.Clamp(caretOffset, 0, doc.TextLength);
-                var insertionText = ReindentPastedText(text, doc, insertionOffset);
-                var safeOffset = insertionOffset;
-
-                if (selectedSegment is not null && selection.SurroundingSegment is { } currentSelectionSegment)
-                {
-                    try
-                    {
-                        doc.Replace(currentSelectionSegment, insertionText);
-                    }
-                    catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
-                    {
-                        KodoDiagnostics.LogDebug("HandleSmartPasteAsync: Visual line race suppressed", ex);
-                        var activationVersion = _activeTabVersion;
-                        Dispatcher.UIThread.Post(() =>
-                        {
-                            var currentEditor = GetEditorForTextInput(textArea);
-                            if (_activeTabVersion != activationVersion || !ReferenceEquals(_activeEditorPane, pane) ||
-                                !ReferenceEquals(pane.ActiveTab, tab) || !ReferenceEquals(currentEditor, editor) ||
-                                !ReferenceEquals(currentEditor.Document, doc) || !ReferenceEquals(currentEditor.TextArea, textArea) ||
-                                !ReferenceEquals(doc.Version, documentVersion)) return;
-                            var currentSelection = textArea.Selection;
-                            if (currentSelection.IsEmpty || currentSelection.SurroundingSegment is not { } currentSegment ||
-                                currentSegment.Offset != selectedSegment.Offset || currentSegment.Length != selectedSegment.Length ||
-                                !string.Equals(currentSelection.GetText(), selectedText, StringComparison.Ordinal))
-                                return;
-                            try
-                            {
-                                doc.Replace(currentSegment, insertionText);
-                                SetCaretOffsetSafely(caret, doc, currentSegment.Offset + insertionText.Length);
-                            }
-                            catch { }
-                        }, Avalonia.Threading.DispatcherPriority.Background);
-                        return;
-                    }
-                    SetCaretOffsetSafely(caret, doc, currentSelectionSegment.Offset + insertionText.Length);
-                    return;
-                }
-
-                doc.Insert(safeOffset, insertionText);
-                SetCaretOffsetSafely(caret, doc, safeOffset + insertionText.Length);
+                smartSyntax.HandlePaste(text);
             });
         }
         catch (Exception ex)
         {
             KodoDiagnostics.LogDebug("Smart paste failed.", ex);
         }
-    }
-
-    private void ToggleLineComment(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea, AvaloniaEdit.Editing.Selection? selection, AvaloniaEdit.Editing.Caret caret)
-    {
-        var editor = GetEditorForTextInput(textArea);
-        var pane = ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane;
-        var filePath = pane.ActiveTab is { IsUntitled: false } tab ? tab.Path : null;
-        var lineCommentToken = string.IsNullOrWhiteSpace(filePath) ? null : GetLanguageExtension(filePath)?.CommentLine;
-        if (string.IsNullOrWhiteSpace(lineCommentToken))
-            return;
-
-        var selected = selection is not null && !selection.IsEmpty;
-        var (first, last) = EditorGetLineOperationRange(doc, textArea);
-        if (first < 0) return;
-        var firstLine = doc.GetLineByNumber(first);
-        var lastLine = doc.GetLineByNumber(last);
-        var rangeStart = firstLine.Offset;
-        var sourceLength = lastLine.EndOffset - rangeStart;
-        var sourceText = doc.GetText(rangeStart, sourceLength);
-        var shouldUncomment = true;
-        var hasNonWhitespaceLine = false;
-        var lineStart = 0;
-        while (lineStart < sourceText.Length)
-        {
-            var lineEnd = lineStart;
-            while (lineEnd < sourceText.Length && sourceText[lineEnd] is not '\r' and not '\n') lineEnd++;
-            var line = sourceText.AsSpan(lineStart, lineEnd - lineStart);
-            if (!line.Trim().IsEmpty)
-            {
-                hasNonWhitespaceLine = true;
-                var indentLength = 0;
-                while (indentLength < line.Length && char.IsWhiteSpace(line[indentLength])) indentLength++;
-                if (!line[indentLength..].StartsWith(lineCommentToken, StringComparison.Ordinal))
-                    shouldUncomment = false;
-            }
-            if (lineEnd == sourceText.Length) break;
-            lineStart = lineEnd + (sourceText[lineEnd] == '\r' && lineEnd + 1 < sourceText.Length && sourceText[lineEnd + 1] == '\n' ? 2 : 1);
-        }
-
-        if (!hasNonWhitespaceLine) return;
-        var prefixLength = shouldUncomment ? -lineCommentToken.Length : lineCommentToken.Length + 1;
-        var newText = new StringBuilder(Math.Max(0, sourceText.Length + (prefixLength * (last - first + 1))));
-        var originalCaretOffset = caret.Offset;
-        var mappedCaretOffset = originalCaretOffset;
-        lineStart = 0;
-        while (lineStart < sourceText.Length)
-        {
-            var lineEnd = lineStart;
-            while (lineEnd < sourceText.Length && sourceText[lineEnd] is not '\r' and not '\n') lineEnd++;
-            var line = sourceText.AsSpan(lineStart, lineEnd - lineStart);
-            if (line.Trim().IsEmpty)
-            {
-                newText.Append(line);
-            }
-            else
-            {
-                var indentLength = 0;
-                while (indentLength < line.Length && char.IsWhiteSpace(line[indentLength])) indentLength++;
-                if (shouldUncomment)
-                {
-                    var content = line[indentLength..];
-                    var removed = content.StartsWith(lineCommentToken, StringComparison.Ordinal) ? lineCommentToken.Length : 0;
-                    if (removed > 0 && removed < content.Length && content[removed] == ' ') removed++;
-                    newText.Append(line[..indentLength]).Append(content[removed..]);
-                    if (!selected && lineStart == 0 && removed > 0)
-                    {
-                        var removalStart = rangeStart + indentLength;
-                        var removalEnd = removalStart + removed;
-                        mappedCaretOffset = originalCaretOffset >= removalEnd
-                            ? originalCaretOffset - removed
-                            : originalCaretOffset > removalStart ? removalStart : originalCaretOffset;
-                    }
-                }
-                else
-                {
-                    newText.Append(line[..indentLength]).Append(lineCommentToken).Append(' ').Append(line[indentLength..]);
-                    if (!selected && lineStart == 0 && originalCaretOffset >= rangeStart + indentLength)
-                        mappedCaretOffset = originalCaretOffset + lineCommentToken.Length + 1;
-                }
-            }
-
-            if (lineEnd == sourceText.Length) break;
-            var delimiterLength = sourceText[lineEnd] == '\r' && lineEnd + 1 < sourceText.Length && sourceText[lineEnd + 1] == '\n' ? 2 : 1;
-            newText.Append(sourceText, lineEnd, delimiterLength);
-            lineStart = lineEnd + delimiterLength;
-        }
-
-        doc.Replace(rangeStart, sourceLength, newText.ToString());
-        if (selected)
-        {
-            textArea.Selection = AvaloniaEdit.Editing.Selection.Create(textArea, rangeStart, rangeStart + newText.Length);
-        }
-        else
-        {
-            SetCaretOffsetSafely(caret, doc, mappedCaretOffset);
-        }
-
-        RecordObservedAction("ToggleComment");
     }
 
 }

@@ -814,8 +814,7 @@ public partial class MainWindow
             case "Format": _ = FormatDocumentAsync(); break;
             case "FindInFile": if (EditorTextBox?.Document is not null) OpenSearchPanel(SearchMode.FindInFile); break;
             case "ToggleComment":
-                if (EditorTextBox?.Document is { } commentDocument && EditorTextBox.TextArea is { } commentArea)
-                    ToggleLineComment(commentDocument, commentArea, commentArea.Selection, commentArea.Caret);
+                ToggleLineCommentForActiveEditor();
                 break;
             case "MoveLineUp": RunEditorLineAction(-1, duplicate: false, delete: false, insertBelow: null); break;
             case "MoveLineDown": RunEditorLineAction(1, duplicate: false, delete: false, insertBelow: null); break;

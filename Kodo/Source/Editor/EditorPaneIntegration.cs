@@ -438,7 +438,7 @@ public partial class MainWindow
         HideDiagnosticPopup();
         CancelLanguageHoverRequest();
         CancelLspHoverRequest();
-        ClosePendingAutoCloseUndoGroup();
+        ClosePendingSmartSyntaxUndoGroups();
         SaveCurrentEditorStateIntoTab();
         _activeEditorPane = pane;
         EnsurePaneEditorShowsActiveTab(pane, GetEditorForPane(pane));
