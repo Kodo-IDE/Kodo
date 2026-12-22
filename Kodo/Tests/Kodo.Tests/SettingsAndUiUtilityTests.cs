@@ -31,6 +31,7 @@ public sealed class AppSettingsTests
         Assert.Equal(4, settings.TabSize);
         Assert.True(settings.InsertSpaces);
         Assert.True(settings.AutoDetectIndentationEnabled);
+        Assert.True(settings.SmartSyntaxEnabled);
         Assert.Equal(14, settings.EditorFontSize);
         Assert.True(settings.ConfirmBeforeClosingUnsavedTabsEnabled);
         Assert.Equal(AppSettings.DefaultTerminalPanelHeight, settings.TerminalPanelHeight);
@@ -55,6 +56,7 @@ public sealed class AppSettingsTests
         {
             ThemeName = "Light",
             TabSize = 2,
+            SmartSyntaxEnabled = false,
             EditorFontSize = 18,
             EditorFontFamily = "JetBrains Mono",
             StickyScrollMaxLines = 3,
@@ -68,6 +70,7 @@ public sealed class AppSettingsTests
 
         Assert.Equal("Light", restored.ThemeName);
         Assert.Equal(2, restored.TabSize);
+        Assert.False(restored.SmartSyntaxEnabled);
         Assert.Equal(18, restored.EditorFontSize);
         Assert.Equal("JetBrains Mono", restored.EditorFontFamily);
         Assert.Equal(3, restored.StickyScrollMaxLines);
