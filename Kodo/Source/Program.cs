@@ -56,6 +56,7 @@ class Program
             SafeModeSession.Activate(SafeModeActivationSource.CommandLine, "started with --safe-mode");
 
         SingleInstance.StartListening();
+        KodoPaths.MigrateLegacyData();
         StartupRecovery.Begin(SafeModeSession.IsActive, allowPrompt: true);
         AptabaseClient.Initialize();
 

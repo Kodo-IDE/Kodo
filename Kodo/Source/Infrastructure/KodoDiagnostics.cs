@@ -121,6 +121,96 @@ internal static class KodoPaths
         catch { return Directory.Exists(legacy) ? legacy : preferred; }
     }
 
+    private const string LegacyMigrationMarker = ".legacy-data-migrated";
+
+    public static void MigrateLegacyData()
+    {
+        if (OperatingSystem.IsLinux()) return;
+        try
+        {
+            var preferred = DataRoot;
+            var legacy = LegacyDataRoot;
+            if (FileSystemPaths.Equals(preferred, legacy)) return;
+            var marker = Path.Combine(preferred, LegacyMigrationMarker);
+            if (File.Exists(marker)) return;
+            if (!Directory.Exists(legacy)) return;
+            Directory.CreateDirectory(preferred);
+            var visited = new HashSet<string>(FileSystemPaths.Comparer);
+            visited.Add(NormalizeDirectoryIdentity(legacy));
+            var skipActiveLogs = FileSystemPaths.Equals(legacy, KodoDiagnostics.LogDirectoryPath);
+            if (!MoveDirectoryContents(legacy, preferred, visited, skipActiveLogs, 0)) return;
+            try { File.WriteAllText(marker, string.Empty); } catch { }
+            TryDeleteEmptyDirectory(legacy);
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Legacy data migration from '{LegacyDataRoot}' to '{DataRoot}' failed.", ex);
+        }
+    }
+
+    private static bool MoveDirectoryContents(string source, string destination, HashSet<string> visited, bool skipActiveLogs, int depth)
+    {
+        var completed = true;
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            var name = Path.GetFileName(file);
+            if (depth == 0 && skipActiveLogs && IsActiveLogFileName(name)) continue;
+            var target = Path.Combine(destination, name);
+            if (File.Exists(target) || Directory.Exists(target)) continue;
+            if (!TryMoveLegacyFile(file, target)) completed = false;
+        }
+        foreach (var dir in Directory.EnumerateDirectories(source))
+        {
+            var name = Path.GetFileName(dir);
+            var targetDir = Path.Combine(destination, name);
+            if (File.Exists(targetDir)) continue;
+            if (!TryEnterMigratedDirectory(dir, source, visited, depth)) continue;
+            if (!MoveDirectoryContents(dir, targetDir, visited, skipActiveLogs, depth + 1)) completed = false;
+            TryDeleteEmptyDirectory(dir);
+        }
+        return completed;
+    }
+
+    private static bool IsActiveLogFileName(string fileName) =>
+        string.Equals(fileName, "kodo.log", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(fileName, "crash.log", StringComparison.OrdinalIgnoreCase);
+
+    private static bool TryMoveLegacyFile(string source, string destination)
+    {
+        try
+        {
+            File.Move(source, destination);
+            return true;
+        }
+        catch
+        {
+            try
+            {
+                File.Copy(source, destination, overwrite: false);
+                File.Delete(source);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogDebug($"Could not move legacy file '{source}' to '{destination}'.", ex);
+                return false;
+            }
+        }
+    }
+
+    private static void TryDeleteEmptyDirectory(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory) && Directory.GetFileSystemEntries(directory).Length == 0)
+                Directory.Delete(directory);
+        }
+        catch
+        {
+        }
+    }
+
     private const int MaxDirectoryCopyDepth = 64;
 
     private static void CopyDirectoryRecursive(string source, string dest)
@@ -137,22 +227,22 @@ internal static class KodoPaths
             File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), overwrite: false);
         foreach (var dir in Directory.EnumerateDirectories(source))
         {
-            if (!TryEnterCopiedDirectory(dir, source, visited, depth)) continue;
+            if (!TryEnterMigratedDirectory(dir, source, visited, depth)) continue;
             CopyDirectoryRecursiveCore(dir, Path.Combine(dest, Path.GetFileName(dir)), visited, depth + 1);
         }
     }
 
-    private static bool TryEnterCopiedDirectory(string directory, string parentDirectory, HashSet<string> visited, int depth)
+    private static bool TryEnterMigratedDirectory(string directory, string parentDirectory, HashSet<string> visited, int depth)
     {
         if (depth >= MaxDirectoryCopyDepth)
         {
-            KodoDiagnostics.LogDebug($"Stopped copying '{directory}' - the directory tree is deeper than {MaxDirectoryCopyDepth} levels.");
+            KodoDiagnostics.LogDebug($"Stopped migrating '{directory}' - the directory tree is deeper than {MaxDirectoryCopyDepth} levels.");
             return false;
         }
 
         if (IsDirectoryLink(directory))
         {
-            KodoDiagnostics.LogDebug($"Skipped linked directory '{directory}' while copying '{parentDirectory}'.");
+            KodoDiagnostics.LogDebug($"Skipped linked directory '{directory}' while migrating '{parentDirectory}'.");
             return false;
         }
 
@@ -163,14 +253,14 @@ internal static class KodoPaths
         }
         catch (Exception ex)
         {
-            KodoDiagnostics.LogDebug($"Skipped '{directory}' while copying '{parentDirectory}' - the path could not be resolved.", ex);
+            KodoDiagnostics.LogDebug($"Skipped '{directory}' while migrating '{parentDirectory}' - the path could not be resolved.", ex);
             return false;
         }
 
         if (visited.Add(identity))
             return true;
 
-        KodoDiagnostics.LogDebug($"Skipped '{directory}' while copying '{parentDirectory}' - it was already copied.");
+        KodoDiagnostics.LogDebug($"Skipped '{directory}' while migrating '{parentDirectory}' - it was already visited.");
         return false;
     }
 
