@@ -351,6 +351,7 @@ public partial class MainWindow
         CloseCompletionWindow();
         ClosePendingAutoCloseUndoGroup();
         ActiveEditorTab = tab;
+        EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
         ImageZoomLevel = tab.GetViewState(_activeEditorPane.Id).ImageZoomLevel;
         _activeTabVersion++;
         _currentFilePath = tab.IsUntitled ? null : tab.Path;
@@ -653,7 +654,7 @@ public partial class MainWindow
 
         EnsurePaneTabDocument(tab);
         AssignPaneDocumentWithoutDirtyTracking(editor, tab.Document ?? new AvaloniaEdit.Document.TextDocument(string.Empty));
-        if (IsSplitScreenVisible && !ReferenceEquals(pane, _activeEditorPane) && !tab.IsUntitled &&
+        if (IsSplitScreenVisible && !ReferenceEquals(pane, _activeEditorPane) && !tab.IsUntitled && !tab.IsDirty &&
             !IsImagePreviewFile(tab.Path) && (tab.Document is null || tab.Document.TextLength == 0) &&
             TryGetFileLength(tab.Path) > 0)
             _ = RestoreInactivePaneDocumentAsync(pane, editor, tab);
@@ -689,7 +690,7 @@ public partial class MainWindow
             var document = await Task.Run(() => CreateOffThreadDocument(content)).ConfigureAwait(false);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (!IsSplitScreenVisible || !ReferenceEquals(pane.ActiveTab, tab) ||
+                if (!IsSplitScreenVisible || !ReferenceEquals(pane.ActiveTab, tab) || tab.IsDirty ||
                     !ReferenceEquals(editor.Document, observedDocument) ||
                     (tab.Document is not null && tab.Document.TextLength > 0))
                     return;
@@ -697,6 +698,16 @@ public partial class MainWindow
                 tab.Content = string.Empty;
                 AssignPaneDocumentWithoutDirtyTracking(editor, document);
                 ApplyPaneSyntaxHighlighting(pane, editor, tab);
+                var mirrorPane = ReferenceEquals(pane, _editorPane) ? _secondaryEditorPane : _editorPane;
+                var mirrorEditor = GetEditorForPane(mirrorPane);
+                if (ReferenceEquals(mirrorPane.ActiveTab, tab) &&
+                    ReferenceEquals(mirrorEditor.Document, observedDocument))
+                {
+                    AssignPaneDocumentWithoutDirtyTracking(mirrorEditor, document);
+                    var mirrorState = tab.GetViewState(mirrorPane.Id);
+                    mirrorEditor.TextArea.Caret.Offset = Math.Clamp(mirrorState.CaretOffset, 0, document.TextLength);
+                    mirrorEditor.ScrollToLine(Math.Clamp(mirrorState.TopLineNumber, 1, document.LineCount));
+                }
                 var state = tab.GetViewState(pane.Id);
                 editor.TextArea.Caret.Offset = Math.Clamp(state.CaretOffset, 0, document.TextLength);
                 editor.ScrollToLine(Math.Clamp(state.TopLineNumber, 1, document.LineCount));

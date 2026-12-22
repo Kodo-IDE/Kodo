@@ -39,7 +39,13 @@ internal sealed record CompilerIndexEntry(
     string FallbackVersion, string FallbackDownloadUrl, string FallbackFileName,
     string[] FileExtensions, string[] LanguageExtensionIds,
     string? RunCommandTemplate, string? BuildCommandTemplate,
-    IReadOnlyDictionary<string, CompilerFileCommands>? FileCommands);
+    IReadOnlyDictionary<string, CompilerFileCommands>? FileCommands,
+    CompilerDetectionSpec? Detection);
+
+internal sealed record CompilerDetectionSpec(
+    string Id, string Name,
+    string[] Executables, string[] VersionArgs, string[] Paths,
+    bool MultiVersion);
 
 internal sealed record CompilerFileCommands(string? Run, string? Build);
 
