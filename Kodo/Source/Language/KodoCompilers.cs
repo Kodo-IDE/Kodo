@@ -52,11 +52,6 @@ public partial class MainWindow
             LoadManualCompilerRegistry();
         }).ConfigureAwait(false);
         await Dispatcher.UIThread.InvokeAsync(RefreshManualCompilerExtensions, DispatcherPriority.Background);
-        if (!_hasRunCompilerAutoDetect)
-        {
-            _hasRunCompilerAutoDetect = true;
-            await AutoDetectDefaultCompilersAsync();
-        }
 
         _compilerIndexETag ??= TryReadCacheFile(CompilerIndexETagPath)?.Trim();
 
@@ -184,6 +179,21 @@ public partial class MainWindow
             }
         }
 
+        if (compilerEntries.Count == 0)
+        {
+            var cachedJson = await Task.Run(() => TryReadCacheFile(CompilerIndexCachePath)).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(cachedJson))
+            {
+                var cachedFallback = await Task.Run(() => ParseCompilerIndexEntries(cachedJson, new List<string>())).ConfigureAwait(false);
+                if (cachedFallback.Count > 0)
+                {
+                    compilerEntries = cachedFallback;
+                    if (loadErrors.Count == 0)
+                        loadErrors.Add("Compiler index unavailable; using cached copy.");
+                }
+            }
+        }
+
         _compilerIndexEntries = compilerEntries;
         var resolutionCache = LoadCompilerResolutionCache();
         var compilerExtensions = BuildCompilerExtensionsFromCacheOrFallback(compilerEntries, resolutionCache);
@@ -215,6 +225,11 @@ public partial class MainWindow
 
             RefreshManualCompilerExtensions();
         });
+        if (!_hasRunCompilerAutoDetect)
+        {
+            _hasRunCompilerAutoDetect = true;
+            await AutoDetectDefaultCompilersAsync(compilerEntries);
+        }
         if (_extensionFilterBatchDepth > 0)
         {
             DeferExtensionUiAction(() =>
@@ -416,60 +431,105 @@ public partial class MainWindow
         }
     }
 
-    private static readonly (string Id, string DisplayName, string Author, string[] ExeNames, string? CanonicalCompilerId, bool MultiVersion, string? VersionArg)[] AutoDetectCompilerCandidates =
+    private sealed record AutoDetectCandidate(
+        string Id,
+        string DisplayName,
+        string Author,
+        string[] ExeNames,
+        string? CanonicalCompilerId,
+        bool MultiVersion,
+        string[] VersionArgs,
+        string[] Paths);
+
+    private static readonly AutoDetectCandidate[] AutoDetectCompilerCandidates =
     [
-        ("dotnet-cli", ".NET SDK (dotnet)", "Microsoft", new[] { "dotnet.exe" }, "dotnet-sdk", true, "--version"),
-        ("csc", "C# Compiler (csc.exe)", "Microsoft", new[] { "csc.exe" }, "dotnet-sdk", false, null),
-        ("gcc", "GCC", "GNU / MinGW-w64", new[] { "gcc.exe" }, "msys2-mingw", false, null),
-        ("gpp", "G++", "GNU / MinGW-w64", new[] { "g++.exe" }, "msys2-mingw", false, null),
-        ("clang", "Clang", "LLVM Project", new[] { "clang.exe" }, "llvm-clang", false, null),
-        ("python-auto", "Python", "Python Software Foundation", new[] { "python.exe" }, "python", true, "--version"),
-        ("node-auto", "Node.js", "OpenJS Foundation", new[] { "node.exe" }, "nodejs", true, "--version"),
-        ("javac", "Java (JDK)", "OpenJDK", new[] { "javac.exe" }, "temurin-jdk", true, "-version"),
-        ("go-auto", "Go", "Google", new[] { "go.exe" }, "go", false, null),
-        ("rustc", "Rust (rustc)", "Rust Foundation", new[] { "rustc.exe" }, "rust-rustup", false, null),
-        ("perl-auto", "Perl", "Strawberry Perl", new[] { "perl.exe" }, "strawberry-perl", false, null),
-        ("ruby-auto", "Ruby", "RubyInstaller", new[] { "ruby.exe" }, "rubyinstaller", false, null),
-        ("swift-auto", "Swift", "Swift.org", new[] { "swift.exe" }, "swift", false, null),
-        ("julia-auto", "Julia", "JuliaLang", new[] { "julia.exe" }, "julia", false, null)
+        new("dotnet-cli", ".NET SDK (dotnet)", "Microsoft", ["dotnet.exe"], "dotnet-sdk", true, ["--version"], []),
+        new("csc", "C# Compiler (csc.exe)", "Microsoft", ["csc.exe"], "dotnet-sdk", false, [], []),
+        new("gcc", "GCC", "GNU / MinGW-w64", ["gcc.exe"], "msys2-mingw", false, [], []),
+        new("gpp", "G++", "GNU / MinGW-w64", ["g++.exe"], "msys2-mingw", false, [], []),
+        new("clang", "Clang", "LLVM Project", ["clang.exe"], "llvm-clang", false, [], []),
+        new("python-auto", "Python", "Python Software Foundation", ["python.exe", "python3"], "python", true, ["--version"], []),
+        new("node-auto", "Node.js", "OpenJS Foundation", ["node.exe"], "nodejs", true, ["--version"], []),
+        new("javac", "Java (JDK)", "OpenJDK", ["javac.exe"], "temurin-jdk", true, ["-version"], []),
+        new("go-auto", "Go", "Google", ["go.exe"], "go", false, [], []),
+        new("rustc", "Rust (rustc)", "Rust Foundation", ["rustc.exe"], "rust-rustup", false, [], []),
+        new("perl-auto", "Perl", "Strawberry Perl", ["perl.exe"], "strawberry-perl", false, [], []),
+        new("ruby-auto", "Ruby", "RubyInstaller", ["ruby.exe"], "rubyinstaller", false, [], []),
+        new("swift-auto", "Swift", "Swift.org", ["swift.exe"], "swift", false, [], []),
+        new("julia-auto", "Julia", "JuliaLang", ["julia.exe"], "julia", false, [], [])
     ];
 
-    private async Task AutoDetectDefaultCompilersAsync()
+    private static List<AutoDetectCandidate> BuildAutoDetectCandidates(IReadOnlyList<CompilerIndexEntry> compilerEntries)
+    {
+        var candidates = new List<AutoDetectCandidate>();
+        var coveredCanonicalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in compilerEntries)
+        {
+            if (entry.Detection is null || entry.Detection.Executables.Length == 0)
+                continue;
+
+            candidates.Add(new AutoDetectCandidate(
+                entry.Detection.Id,
+                entry.Detection.Name,
+                entry.Author,
+                entry.Detection.Executables,
+                entry.Id,
+                entry.Detection.MultiVersion,
+                entry.Detection.VersionArgs,
+                entry.Detection.Paths));
+            coveredCanonicalIds.Add(entry.Id);
+        }
+
+        foreach (var candidate in AutoDetectCompilerCandidates)
+        {
+            if (candidate.CanonicalCompilerId is not null && coveredCanonicalIds.Contains(candidate.CanonicalCompilerId))
+                continue;
+            candidates.Add(candidate);
+        }
+
+        return candidates;
+    }
+
+    private async Task AutoDetectDefaultCompilersAsync(IReadOnlyList<CompilerIndexEntry> compilerEntries)
     {
         try
         {
+            var candidates = BuildAutoDetectCandidates(compilerEntries);
             var discovered = await Task.Run(() =>
             {
                 var results = new List<(string Id, string Path, string Name, string Author, string? CanonicalCompilerId)>();
+                var seenPaths = new HashSet<string>(FileSystemPaths.Comparer);
 
                 try
                 {
                     var clPath = TryFindMsvcCl();
-                    if (clPath is not null)
+                    if (clPath is not null && seenPaths.Add(clPath))
                         results.Add(("msvc-cl", clPath, "MSVC (cl.exe)", "Microsoft (Visual Studio)", null));
                 }
                 catch
                 {
                 }
 
-                foreach (var candidate in AutoDetectCompilerCandidates)
+                foreach (var candidate in candidates)
                 {
                     try
                     {
-                        foreach (var exeName in GetPlatformExeNames(candidate))
+                        foreach (var exeName in candidate.ExeNames)
                         {
                             var foundBefore = results.Count;
                             if (candidate.MultiVersion)
                             {
-                                var allFound = FindAllOnPath(exeName);
+                                var allFound = FindAllOnPathAndExtraPaths(exeName, candidate.Paths);
                                 foreach (var found in allFound)
                                 {
-                                    if (IsKnownShimOrLauncher(found, candidate.Id))
+                                    if (!seenPaths.Add(found))
+                                        continue;
+                                    if (IsKnownShimOrLauncher(found, candidate.Id, candidate.CanonicalCompilerId))
                                         continue;
 
                                     var version = TryGetVersionFromPath(found);
-                                    if (string.IsNullOrWhiteSpace(version) && candidate.VersionArg is { } arg)
-                                        version = TryGetVersionFromProcess(found, arg);
+                                    if (string.IsNullOrWhiteSpace(version) && candidate.VersionArgs.Length > 0)
+                                        version = TryGetVersionFromProcess(found, candidate.VersionArgs);
                                     var id = string.IsNullOrWhiteSpace(version)
                                         ? candidate.Id
                                         : $"{candidate.Id}-{version}";
@@ -481,8 +541,8 @@ public partial class MainWindow
                             }
                             else
                             {
-                                var found = TryFindOnPath(exeName);
-                                if (found is null)
+                                var found = FindFirstOnPathOrExtraPaths(exeName, candidate.Paths);
+                                if (found is null || !seenPaths.Add(found) || IsKnownShimOrLauncher(found, candidate.Id, candidate.CanonicalCompilerId))
                                     continue;
 
                                 results.Add((candidate.Id, found, candidate.DisplayName, candidate.Author, candidate.CanonicalCompilerId));
@@ -504,7 +564,7 @@ public partial class MainWindow
             foreach (var (id, _, _, _, _) in discovered)
                 discoveredIds.Add("auto:" + id);
 
-            foreach (var candidate in AutoDetectCompilerCandidates.Where(c => c.MultiVersion))
+            foreach (var candidate in candidates.Where(c => c.MultiVersion))
             {
                 var baseId = "auto:" + candidate.Id;
                 var hasVersioned = discoveredIds.Any(d =>
@@ -517,7 +577,7 @@ public partial class MainWindow
             }
 
             var shimKeys = _manualCompilers
-                .Where(kvp => kvp.Value.AutoDetected && IsKnownShimOrLauncher(kvp.Value.ExecutablePath, kvp.Key.Contains("python") ? "python-auto" : kvp.Key.Contains("node") ? "node-auto" : ""))
+                .Where(kvp => kvp.Value.AutoDetected && IsKnownShimOrLauncher(kvp.Value.ExecutablePath, null, kvp.Value.CanonicalCompilerId))
                 .Select(kvp => kvp.Key)
                 .ToList();
             foreach (var key in shimKeys)
@@ -527,6 +587,12 @@ public partial class MainWindow
             }
             if (shimKeys.Count > 0)
                 SaveManualCompilerRegistry();
+
+            var existingAutoDetectedPaths = new HashSet<string>(
+                _manualCompilers.Values
+                    .Where(r => r.AutoDetected && !string.IsNullOrWhiteSpace(r.ExecutablePath))
+                    .Select(r => r.ExecutablePath),
+                FileSystemPaths.Comparer);
 
             var addedAny = false;
             foreach (var (id, path, name, author, canonicalCompilerId) in discovered)
@@ -538,6 +604,9 @@ public partial class MainWindow
                 if (canonicalCompilerId is not null && _installedCompilers.ContainsKey(canonicalCompilerId))
                     continue;
 
+                if (!existingAutoDetectedPaths.Add(path))
+                    continue;
+
                 AddOrUpdateManualCompiler(path, autoDetected: true, displayName: name, author: author, id: resolvedId, canonicalCompilerId: canonicalCompilerId);
                 addedAny = true;
             }
@@ -545,6 +614,7 @@ public partial class MainWindow
             if (addedAny)
             {
                 SaveManualCompilerRegistry();
+                SyncCompilerInstallStates();
                 RefreshManualCompilerExtensions();
                 NotifyExtensionFiltersChanged();
                 RefreshRunBuildState();
@@ -581,13 +651,83 @@ public partial class MainWindow
         return results;
     }
 
-    private static IEnumerable<string> GetPlatformExeNames(
-        (string Id, string DisplayName, string Author, string[] ExeNames, string? CanonicalCompilerId, bool MultiVersion, string? VersionArg) candidate)
+    private static List<string> FindAllOnPathAndExtraPaths(string exeName, string[] extraPaths)
     {
-        foreach (var n in candidate.ExeNames)
-            yield return n;
-        if (!OperatingSystem.IsWindows() && candidate.Id == "python-auto")
-            yield return "python3";
+        var results = FindAllOnPath(exeName);
+        if (extraPaths.Length == 0)
+            return results;
+
+        var seen = new HashSet<string>(results, FileSystemPaths.Comparer);
+        results.AddRange(FindAllInExtraPaths(exeName, extraPaths, seen));
+        return results;
+    }
+
+    private static string? FindFirstOnPathOrExtraPaths(string exeName, string[] extraPaths)
+    {
+        var onPath = TryFindOnPath(exeName);
+        if (onPath is not null || extraPaths.Length == 0)
+            return onPath;
+
+        var seen = new HashSet<string>(FileSystemPaths.Comparer);
+        return FindAllInExtraPaths(exeName, extraPaths, seen).FirstOrDefault();
+    }
+
+    private static IEnumerable<string> FindAllInExtraPaths(string exeName, string[] extraPaths, HashSet<string> seen)
+    {
+        foreach (var template in extraPaths)
+        {
+            var expanded = ExpandCompilerSearchPath(template);
+            if (expanded is null)
+                continue;
+
+            foreach (var probe in CandidateProbes(exeName))
+            {
+                string candidate;
+                try
+                {
+                    candidate = Path.GetFullPath(Path.Combine(expanded, probe));
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (!File.Exists(candidate))
+                    continue;
+                if (seen.Add(candidate))
+                    yield return candidate;
+            }
+        }
+    }
+
+    private static string? ExpandCompilerSearchPath(string template)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+            return null;
+
+        try
+        {
+            var expanded = Environment.ExpandEnvironmentVariables(template.Trim());
+            if (string.IsNullOrWhiteSpace(expanded))
+                return null;
+
+            if (expanded.StartsWith('~'))
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (string.IsNullOrWhiteSpace(home))
+                    return null;
+                var remainder = expanded.TrimStart('~', '/', '\\');
+                expanded = string.IsNullOrWhiteSpace(remainder)
+                    ? home
+                    : Path.Combine(home, remainder);
+            }
+
+            return Path.GetFullPath(expanded);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static IEnumerable<string> CandidateProbes(string exeName)
@@ -640,19 +780,24 @@ public partial class MainWindow
         return string.Empty;
     }
 
-    private static string TryGetVersionFromProcess(string exePath, string versionArg)
+    private static string TryGetVersionFromProcess(string exePath, IReadOnlyList<string> versionArgs)
     {
+        if (versionArgs.Count == 0)
+            return string.Empty;
+
         try
         {
-            using var process = Process.Start(new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
                 FileName = exePath,
-                Arguments = versionArg,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
-            });
+            };
+            foreach (var arg in versionArgs)
+                startInfo.ArgumentList.Add(arg);
+            using var process = Process.Start(startInfo);
             if (process is null)
                 return string.Empty;
 
@@ -678,15 +823,19 @@ public partial class MainWindow
         }
     }
 
-    private static bool IsKnownShimOrLauncher(string exePath, string candidateId)
+    private static bool IsKnownShimOrLauncher(string exePath, string? candidateId = null, string? canonicalCompilerId = null)
     {
         try
         {
             var dir = Path.GetDirectoryName(exePath) ?? string.Empty;
             var dirName = Path.GetFileName(dir);
             var parentDir = Path.GetFileName(Path.GetDirectoryName(dir)) ?? string.Empty;
+            var fileName = Path.GetFileName(exePath);
 
-            if (candidateId is "python-auto")
+            var isPython = candidateId is "python-auto" ||
+                string.Equals(canonicalCompilerId, "python", StringComparison.OrdinalIgnoreCase) ||
+                fileName.StartsWith("python", StringComparison.OrdinalIgnoreCase);
+            if (isPython)
             {
                 if (dirName.Equals("bin", StringComparison.OrdinalIgnoreCase) &&
                     parentDir.Equals("Python", StringComparison.OrdinalIgnoreCase))
@@ -696,7 +845,10 @@ public partial class MainWindow
                     return true;
             }
 
-            if (candidateId is "node-auto" &&
+            var isNode = candidateId is "node-auto" ||
+                string.Equals(canonicalCompilerId, "nodejs", StringComparison.OrdinalIgnoreCase) ||
+                fileName.StartsWith("node", StringComparison.OrdinalIgnoreCase);
+            if (isNode &&
                 dirName.Equals("node_modules", StringComparison.OrdinalIgnoreCase))
                 return true;
         }
@@ -901,6 +1053,47 @@ public partial class MainWindow
                 var runTemplate = GetOptStr("run");
                 var buildTemplate = GetOptStr("build");
 
+                CompilerDetectionSpec? detection = null;
+                if (item.TryGetProperty("detect", out var detectEl) && detectEl.ValueKind == JsonValueKind.Object)
+                {
+                    string[] ParseDetectArray(string prop)
+                    {
+                        var list = new List<string>();
+                        if (detectEl.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var sub in el.EnumerateArray())
+                            {
+                                if (sub.ValueKind != JsonValueKind.String) continue;
+                                var value = sub.GetString();
+                                if (!string.IsNullOrWhiteSpace(value))
+                                    list.Add(value.Trim());
+                            }
+                        }
+                        return list.ToArray();
+                    }
+
+                    var executables = ParseDetectArray("executables");
+                    if (executables.Length > 0)
+                    {
+                        var detectId = detectEl.TryGetProperty("id", out var detectIdEl) && detectIdEl.ValueKind == JsonValueKind.String
+                            ? detectIdEl.GetString() ?? string.Empty
+                            : string.Empty;
+                        var detectName = detectEl.TryGetProperty("name", out var detectNameEl) && detectNameEl.ValueKind == JsonValueKind.String
+                            ? detectNameEl.GetString() ?? string.Empty
+                            : string.Empty;
+                        var versionArgs = ParseDetectArray("versionArgs");
+                        var paths = ParseDetectArray("paths");
+                        var multiVersion = detectEl.TryGetProperty("multiVersion", out var multiVersionEl) && multiVersionEl.ValueKind == JsonValueKind.True;
+                        detection = new CompilerDetectionSpec(
+                            string.IsNullOrWhiteSpace(detectId) ? id : detectId.Trim(),
+                            string.IsNullOrWhiteSpace(detectName) ? GetStr("name") : detectName.Trim(),
+                            executables,
+                            versionArgs,
+                            paths,
+                            multiVersion);
+                    }
+                }
+
                 if (fileExtensions.Length == 0 && BuiltinCompilerFallbacks.TryGetValue(id, out var builtin))
                 {
                     fileExtensions = builtin.FileExtensions;
@@ -922,7 +1115,8 @@ public partial class MainWindow
                     fallbackVersion, fallbackDownloadUrl, fallbackFileName,
                     fileExtensions, languageExtensionIds,
                     runTemplate, buildTemplate,
-                    fileCommands));
+                    fileCommands,
+                    detection));
             }
             catch (Exception itemEx)
             {
