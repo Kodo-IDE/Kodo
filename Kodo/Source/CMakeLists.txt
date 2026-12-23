@@ -34,6 +34,8 @@ target_link_libraries(kodo PRIVATE Slint::Slint)
 target_include_directories(kodo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 if (WIN32)
+    target_link_libraries(kodo PRIVATE winhttp)
+
     add_custom_command(TARGET kodo POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:kodo> $<TARGET_FILE_DIR:kodo>
         COMMAND_EXPAND_LISTS

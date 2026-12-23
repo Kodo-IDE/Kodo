@@ -10,7 +10,8 @@
 void sidebar_wire(MainWindow& win);
 void editor_wire(MainWindow& win);
 void status_wire(MainWindow& win);
-void home_wire(MainWindow& win);
+void home_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
+void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak);
 
 static void open_placeholder(MainWindow& win, const slint::SharedString& name, int index)
 {
@@ -29,13 +30,12 @@ int main()
     klog("main", "starting up");
 
     auto win = MainWindow::create();
+    slint::ComponentWeakHandle<MainWindow> weak(win);
 
     sidebar_wire(*win);
     editor_wire(*win);
     status_wire(*win);
-    home_wire(*win);
-
-    slint::ComponentWeakHandle<MainWindow> weak(win);
+    home_wire(weak);
 
     win->on_file_clicked([weak](int index) {
         auto ui = weak.lock();
@@ -132,6 +132,13 @@ int main()
         }
 
         std::string action(name);
+
+        if (action == "refresh-news") {
+            (*ui)->set_status_message("Refreshing from GitHub...");
+            home_refresh(weak);
+            klog("main", "refreshing news from GitHub");
+            return;
+        }
 
         if (action == "clear-recent") {
             auto empty = std::make_shared<slint::VectorModel<RecentEntry>>();
