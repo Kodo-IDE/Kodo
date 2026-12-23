@@ -26,12 +26,6 @@ struct Announcement {
     std::string type = "News";
 };
 
-struct ReleaseItem {
-    std::string title;
-    std::string date;
-    std::string body;
-};
-
 static slint::ComponentWeakHandle<MainWindow> g_window;
 
 static std::string trim(const std::string& text)
@@ -345,75 +339,6 @@ static std::string pretty_date(const std::string& raw)
     return std::string(months[month - 1]) + " " + std::to_string(day) + ", " + std::to_string(year);
 }
 
-static std::string clean_markdown(const std::string& markdown)
-{
-    std::vector<std::string> lines;
-    size_t pos = 0;
-
-    while (pos <= markdown.size()) {
-        size_t end = markdown.find('\n', pos);
-        std::string line = markdown.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
-        pos = (end == std::string::npos) ? markdown.size() + 1 : end + 1;
-
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        line = trim(line);
-
-        if (line.rfind("```", 0) == 0) {
-            line.clear();
-        }
-        while (!line.empty() && line.front() == '#') {
-            line.erase(line.begin());
-        }
-        line = trim(line);
-
-        size_t open = line.find('[');
-        while (open != std::string::npos) {
-            size_t close = line.find(']', open + 1);
-            if (close == std::string::npos || close + 1 >= line.size() || line[close + 1] != '(') {
-                break;
-            }
-            size_t paren = line.find(')', close + 2);
-            if (paren == std::string::npos) {
-                break;
-            }
-            line = line.substr(0, open) + line.substr(open + 1, close - open - 1) + line.substr(paren + 1);
-            open = line.find('[', open);
-        }
-
-        for (const char* mark : { "**", "__", "`" }) {
-            std::string token = mark;
-            size_t at = line.find(token);
-            while (at != std::string::npos) {
-                line.erase(at, token.size());
-                at = line.find(token, at);
-            }
-        }
-
-        if (line.empty()) {
-            if (!lines.empty() && !lines.back().empty()) {
-                lines.push_back("");
-            }
-        } else {
-            lines.push_back(line);
-        }
-    }
-
-    while (!lines.empty() && lines.back().empty()) {
-        lines.pop_back();
-    }
-
-    std::string out;
-    for (const std::string& line : lines) {
-        if (!out.empty()) {
-            out += "\n";
-        }
-        out += line;
-    }
-    return out;
-}
-
 static std::vector<Announcement> parse_announcements(const std::string& markdown)
 {
     std::vector<Announcement> items;
@@ -482,6 +407,58 @@ static std::vector<Announcement> parse_announcements(const std::string& markdown
     return items;
 }
 
+static std::string prepare_release_markdown(const std::string& raw)
+{
+    std::string out;
+    size_t pos = 0;
+
+    while (pos <= raw.size()) {
+        size_t end = raw.find('\n', pos);
+        std::string line = raw.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+        pos = (end == std::string::npos) ? raw.size() + 1 : end + 1;
+
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
+        size_t first = line.find_first_not_of(" \t");
+        if (first == std::string::npos) {
+            out += "\n";
+            continue;
+        }
+
+        std::string indent = line.substr(0, first);
+        std::string body = line.substr(first);
+
+        if (body.rfind("```", 0) == 0) {
+            continue;
+        }
+
+        if (body.front() == '#') {
+            size_t hashes = 0;
+            while (hashes < body.size() && body[hashes] == '#') {
+                ++hashes;
+            }
+            std::string heading = trim(body.substr(hashes));
+            if (heading.empty()) {
+                continue;
+            }
+            if (!out.empty()) {
+                out += "\n";
+            }
+            body = "**" + heading + "**";
+        }
+
+        if (body.rfind("<details", 0) == 0 || body.rfind("</details", 0) == 0 || body.rfind("<summary", 0) == 0 || body.rfind("</summary", 0) == 0) {
+            continue;
+        }
+
+        out += indent + body + "\n";
+    }
+
+    return out;
+}
+
 static void fetch_announcements()
 {
     std::thread([]() {
@@ -526,13 +503,18 @@ static void fetch_announcements()
                 }
             }
 
-            if (banners->row_count() == 0 && news->row_count() == 0) {
+            const bool failed = banners->row_count() == 0 && news->row_count() == 0;
+
+            (*ui)->set_banners(banners);
+            (*ui)->set_news(news);
+            (*ui)->set_news_loading(false);
+            (*ui)->set_news_error(failed);
+
+            if (failed) {
                 klog("home", "could not load announcements from GitHub");
                 return;
             }
 
-            (*ui)->set_banners(banners);
-            (*ui)->set_news(news);
             klog("home", "loaded %d banner(s) and %d news item(s) from %s",
                  (int)banners->row_count(), (int)news->row_count(), source.c_str());
         });
@@ -549,7 +531,11 @@ static void fetch_releases()
                             L"application/vnd.github+json");
         }
 
-        std::vector<ReleaseItem> release_items;
+        bool found = false;
+        std::string title;
+        std::string tag_label;
+        std::string notes;
+
         if (!json.empty()) {
             std::vector<std::string> releases = json_object_array(json);
             if (releases.empty()) {
@@ -562,39 +548,44 @@ static void fetch_releases()
                 std::string published = json_top_string(release, "published_at");
                 std::string body = json_top_string(release, "body");
 
-                ReleaseItem item;
-                item.title = name.empty() ? tag : name;
-                if (item.title.empty() && body.empty()) {
+                title = name.empty() ? tag : name;
+                if (title.empty() && body.empty()) {
                     continue;
                 }
-                item.date = pretty_date(published.substr(0, 10));
-                item.body = clean_markdown(body);
-                release_items.push_back(item);
+                tag_label = (!tag.empty() && tag != title) ? tag : pretty_date(published.substr(0, 10));
+                notes = body;
+                found = true;
+                break;
             }
         }
 
-        slint::invoke_from_event_loop([release_items]() {
+        slint::invoke_from_event_loop([found, title, tag_label, notes]() {
             auto ui = g_window.lock();
             if (!ui) {
                 return;
             }
 
-            auto whats_new = std::make_shared<slint::VectorModel<NewsEntry>>();
-            for (const ReleaseItem& item : release_items) {
-                NewsEntry entry;
-                entry.title = item.title.c_str();
-                entry.date = item.date.c_str();
-                entry.body = item.body.c_str();
-                whats_new->push_back(entry);
-            }
-
-            if (whats_new->row_count() == 0) {
+            if (!found) {
+                if (std::string((*ui)->get_release_title()).empty()) {
+                    (*ui)->set_release_status("Could not load release info from GitHub.");
+                }
                 klog("home", "could not load release notes from GitHub");
                 return;
             }
 
-            (*ui)->set_whats_new(whats_new);
-            klog("home", "loaded %d release note(s) from GitHub", (int)whats_new->row_count());
+            std::string markdown = notes.empty() ? "No release notes available." : prepare_release_markdown(notes);
+            auto styled = slint::StyledText::from_markdown(markdown);
+            if (styled.has_value()) {
+                (*ui)->set_release_notes(*styled);
+            } else {
+                klog("home", "renderer did not accept the release markdown, showing plain text");
+                (*ui)->set_release_notes(slint::StyledText::from_plain_text(markdown));
+            }
+
+            (*ui)->set_release_title(title.c_str());
+            (*ui)->set_release_tag(tag_label.c_str());
+            (*ui)->set_release_status("");
+            klog("home", "loaded release %s (%s) from GitHub", title.c_str(), tag_label.c_str());
         });
     }).detach();
 }
@@ -602,6 +593,15 @@ static void fetch_releases()
 void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak)
 {
     g_window = weak;
+
+    if (auto ui = weak.lock()) {
+        (*ui)->set_news_loading(true);
+        (*ui)->set_news_error(false);
+        if (std::string((*ui)->get_release_title()).empty()) {
+            (*ui)->set_release_status("Loading latest release...");
+        }
+    }
+
     fetch_announcements();
     fetch_releases();
 }

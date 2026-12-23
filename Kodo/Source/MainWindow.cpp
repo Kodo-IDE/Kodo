@@ -1,6 +1,7 @@
 // Licensed under GPL-v3.0
 
 #include "Log.h"
+#include "UI/Welcome.h"
 #include "mainwindow.h"
 
 #include <slint.h>
@@ -51,6 +52,24 @@ static void load_fonts(MainWindow& win)
     }
 }
 
+static void rebuild_pinned(MainWindow& win)
+{
+    auto recent = win.get_recent();
+    auto pinned = std::make_shared<slint::VectorModel<PinnedEntry>>();
+
+    for (int i = 0; i < recent->row_count(); ++i) {
+        auto row = recent->row_data(i);
+        if (row.has_value() && row->pinned) {
+            PinnedEntry chip;
+            chip.name = row->name;
+            chip.index = i;
+            pinned->push_back(chip);
+        }
+    }
+
+    win.set_pinned(pinned);
+}
+
 static void open_placeholder(MainWindow& win, const slint::SharedString& name, int index)
 {
     win.set_selected_index(index);
@@ -71,6 +90,16 @@ int main()
     slint::ComponentWeakHandle<MainWindow> weak(win);
 
     load_fonts(*win);
+
+    WelcomeMessage welcome = make_welcome_message();
+    win->set_greeting(welcome.text.c_str());
+    win->set_greeting_accent(welcome.accent.c_str());
+    win->set_birthday(kodo_birthday());
+    win->set_version_text("v3.0.0-DEV");
+    win->set_continue_file("ANNOUNCEMENTS");
+    if (kodo_birthday()) {
+        klog("welcome", "%s", kodo_birthday_line().c_str());
+    }
 
     sidebar_wire(*win);
     editor_wire(*win);
@@ -128,6 +157,134 @@ int main()
         klog("main", "recent row clicked: %s (index %d)", std::string(entry.name).c_str(), index);
     });
 
+    win->on_resume_clicked([weak]() {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        slint::SharedString name = (*ui)->get_continue_file();
+        if (name.empty()) {
+            name = "ANNOUNCEMENTS";
+        }
+
+        open_placeholder(**ui, name, 0);
+        klog("home", "resume clicked: %s", std::string(name).c_str());
+    });
+
+    win->on_version_tapped([weak]() {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        static std::chrono::steady_clock::time_point last_tap{};
+        static int tap_count = 0;
+        auto now = std::chrono::steady_clock::now();
+        if (now - last_tap > std::chrono::milliseconds(1200)) {
+            tap_count = 0;
+        }
+        last_tap = now;
+        tap_count++;
+
+        if (tap_count < 7) {
+            return;
+        }
+
+        tap_count = 0;
+        (*ui)->set_version_text("Hehe, that tickles!");
+        (*ui)->set_status_message("Hehe, that tickles!");
+        klog("home", "version badge tickled");
+
+        slint::Timer::single_shot(std::chrono::seconds(3), [weak]() {
+            if (auto ui = weak.lock()) {
+                (*ui)->set_version_text("v3.0.0-DEV");
+            }
+        });
+    });
+
+    win->on_link_clicked([weak](const slint::SharedString& url) {
+        klog("home", "release link clicked: %s", std::string(url).c_str());
+        if (auto ui = weak.lock()) {
+            (*ui)->set_status_message("opening links is not wired up yet");
+        }
+    });
+
+    win->on_recent_action([weak](const slint::SharedString& action_name, int index) {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+
+        std::string action(action_name);
+        auto recent = (*ui)->get_recent();
+        if (index < 0 || index >= recent->row_count()) {
+            klog("home", "recent action %s on missing row %d", action.c_str(), index);
+            return;
+        }
+
+        auto row = recent->row_data(index);
+        if (!row.has_value()) {
+            return;
+        }
+
+        RecentEntry entry = *row;
+
+        if (action == "open") {
+            open_placeholder(**ui, entry.name, index);
+            klog("home", "recent action open: %s", std::string(entry.name).c_str());
+            return;
+        }
+
+        if (action == "pin") {
+            entry.pinned = !entry.pinned;
+            auto updated = std::make_shared<slint::VectorModel<RecentEntry>>();
+            for (int i = 0; i < recent->row_count(); ++i) {
+                if (i == index) {
+                    updated->push_back(entry);
+                    continue;
+                }
+                auto other = recent->row_data(i);
+                if (other.has_value()) {
+                    updated->push_back(*other);
+                }
+            }
+
+            (*ui)->set_recent(updated);
+            rebuild_pinned(**ui);
+
+            std::string msg = (entry.pinned ? "Pinned " : "Unpinned ") + std::string(entry.name);
+            (*ui)->set_status_message(msg.c_str());
+            klog("home", "recent %s: %s", entry.pinned ? "pinned" : "unpinned", std::string(entry.name).c_str());
+            return;
+        }
+
+        if (action == "remove") {
+            auto updated = std::make_shared<slint::VectorModel<RecentEntry>>();
+            for (int i = 0; i < recent->row_count(); ++i) {
+                if (i == index) {
+                    continue;
+                }
+                auto other = recent->row_data(i);
+                if (other.has_value()) {
+                    updated->push_back(*other);
+                }
+            }
+
+            (*ui)->set_recent(updated);
+            rebuild_pinned(**ui);
+
+            std::string msg = "Removed " + std::string(entry.name) + " from recent";
+            (*ui)->set_status_message(msg.c_str());
+            klog("home", "removed %s from recent", std::string(entry.name).c_str());
+            return;
+        }
+
+        std::string msg = action + " is not wired up yet";
+        (*ui)->set_status_message(msg.c_str());
+        klog("home", "recent action not wired up: %s", action.c_str());
+    });
+
     win->on_dismiss_banner([weak](int index) {
         auto ui = weak.lock();
         if (!ui) {
@@ -183,6 +340,7 @@ int main()
         if (action == "clear-recent") {
             auto empty = std::make_shared<slint::VectorModel<RecentEntry>>();
             (*ui)->set_recent(empty);
+            rebuild_pinned(**ui);
             (*ui)->set_status_message("Recent list cleared");
             klog("main", "recent list cleared");
             return;

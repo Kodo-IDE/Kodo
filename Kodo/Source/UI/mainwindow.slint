@@ -21,29 +21,36 @@ export struct RecentEntry {
     kind: string,
     when: string,
     is-folder: bool,
+    pinned: bool,
+}
+
+export struct PinnedEntry {
+    name: string,
+    index: int,
 }
 
 component PillButton inherits Rectangle {
     in property <string> label;
-    in property <length> h: 26px;
+    in property <length> h: 34px;
+    in property <length> pad-x: 14px;
     callback clicked();
 
-    min-width: 64px;
     height: root.h;
     border-radius: 8px;
     background: touch.has-hover ? #313437 : #252526;
     border-width: 1px;
-    border-color: #3a3a3a;
+    border-color: #2b2b2b;
 
     HorizontalLayout {
         alignment: center;
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: root.pad-x;
+        padding-right: root.pad-x;
 
         Text {
             text: root.label;
             color: #f4f4f4;
             font-size: 12px;
+            font-weight: 600;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
@@ -53,6 +60,40 @@ component PillButton inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip: "";
+    callback clicked();
+
+    width: 32px;
+    height: 30px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : transparent;
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 14px;
+                height: 14px;
+                colorize: #f4f4f4;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    if root.tip != "" : Tooltip {
+        text: @markdown("\{root.tip}");
     }
 }
 
@@ -85,13 +126,12 @@ component SectionTitle inherits HorizontalLayout {
 component ActionTile inherits Rectangle {
     in property <image> icon;
     in property <string> label;
+    in property <string> tip: "";
     callback clicked();
 
     height: 72px;
     border-radius: 8px;
-    background: touch.has-hover ? #313437 : #252526;
-    border-width: 1px;
-    border-color: #3a3a3a;
+    background: touch.has-hover ? #313437 : transparent;
 
     VerticalLayout {
         alignment: center;
@@ -122,6 +162,10 @@ component ActionTile inherits Rectangle {
             root.clicked();
         }
     }
+
+    if root.tip != "" : Tooltip {
+        text: @markdown("\{root.tip}");
+    }
 }
 
 component SocialButton inherits Rectangle {
@@ -133,7 +177,7 @@ component SocialButton inherits Rectangle {
     border-radius: 8px;
     background: touch.has-hover ? #313437 : #252526;
     border-width: 1px;
-    border-color: #3a3a3a;
+    border-color: #2b2b2b;
 
     HorizontalLayout {
         alignment: center;
@@ -160,16 +204,101 @@ component SocialButton inherits Rectangle {
     }
 }
 
+component PinnedChip inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    callback action(string);
+
+    horizontal-stretch: 0;
+    height: 28px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : #252526;
+    border-width: 1px;
+    border-color: #2b2b2b;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: 12px;
+        padding-right: 12px;
+
+        Text {
+            text: root.label;
+            max-width: 240px;
+            color: #f4f4f4;
+            font-size: 12px;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    ContextMenuArea {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+
+        Menu {
+            MenuItem {
+                title: "Open";
+                activated => { root.action("open"); }
+            }
+            MenuItem {
+                title: "Reveal in File Explorer";
+                activated => { root.action("reveal-explorer"); }
+            }
+            MenuItem {
+                title: "Reveal in Atlas";
+                activated => { root.action("reveal-atlas"); }
+            }
+            MenuItem {
+                title: "Copy Path";
+                activated => { root.action("copy-path"); }
+            }
+            MenuItem {
+                title: "Open in Terminal";
+                activated => { root.action("open-terminal"); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: "Unpin";
+                activated => { root.action("pin"); }
+            }
+            MenuItem {
+                title: "Remove from Recent";
+                activated => { root.action("remove"); }
+            }
+        }
+    }
+}
+
 component RecentRow inherits Rectangle {
     in property <string> name;
     in property <string> kind;
     in property <string> when;
     in property <bool> is-folder: false;
+    in property <bool> pinned: false;
     callback clicked();
+    callback pin-clicked();
+    callback action(string);
 
-    height: 34px;
-    border-radius: 6px;
+    height: 36px;
+    border-radius: 8px;
     background: touch.has-hover ? #313437 : transparent;
+    border-width: 1px;
+    border-color: touch.has-hover ? #313437 : #2b2b2b;
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -182,22 +311,50 @@ component RecentRow inherits Rectangle {
                 source: root.is-folder ? @image-url("../../Assets/Icons/folder.svg") : @image-url("../../Assets/Icons/document-text.svg");
                 width: 15px;
                 height: 15px;
-                colorize: #a0a0a0;
+                colorize: #7d7d7d;
             }
         }
 
         Text {
             text: root.name;
+            max-width: 420px;
             color: #f4f4f4;
             font-size: 12px;
             font-weight: 600;
-            horizontal-stretch: 1;
             vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.pinned : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                border-radius: 9px;
+                background: #8c00ff;
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-left: 7px;
+                    padding-right: 7px;
+
+                    Text {
+                        text: "Pinned";
+                        color: #ffffff;
+                        font-size: 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
         }
 
         Text {
             text: root.kind;
-            color: #a0a0a0;
+            color: #7b7b7b;
             font-size: 11px;
             width: 110px;
             horizontal-alignment: right;
@@ -206,7 +363,7 @@ component RecentRow inherits Rectangle {
 
         Text {
             text: root.when;
-            color: #a0a0a0;
+            color: #747474;
             font-size: 11px;
             width: 64px;
             horizontal-alignment: right;
@@ -215,18 +372,71 @@ component RecentRow inherits Rectangle {
 
         VerticalLayout {
             alignment: center;
-            Image {
-                source: @image-url("../../Assets/Icons/pin.svg");
-                width: 13px;
-                height: 13px;
-                colorize: #a0a0a0;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 6px;
+                background: pin-touch.has-hover ? #3a3a3a : transparent;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../../Assets/Icons/pin.svg");
+                        width: 13px;
+                        height: 13px;
+                        colorize: root.pinned ? #8c00ff : #8a8a8a;
+                    }
+                }
+
+                pin-touch := TouchArea {
+                    clicked => {
+                        root.pin-clicked();
+                    }
+                }
             }
         }
     }
 
-    touch := TouchArea {
-        clicked => {
-            root.clicked();
+    Tooltip {
+        text: @markdown("**\{root.name}**\n\nLast opened \{root.when}");
+    }
+
+    ContextMenuArea {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+
+        Menu {
+            MenuItem {
+                title: "Open";
+                activated => { root.action("open"); }
+            }
+            MenuItem {
+                title: "Reveal in File Explorer";
+                activated => { root.action("reveal-explorer"); }
+            }
+            MenuItem {
+                title: "Reveal in Atlas";
+                activated => { root.action("reveal-atlas"); }
+            }
+            MenuItem {
+                title: "Copy Path";
+                activated => { root.action("copy-path"); }
+            }
+            MenuItem {
+                title: "Open in Terminal";
+                activated => { root.action("open-terminal"); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: root.pinned ? "Unpin" : "Pin";
+                activated => { root.action("pin"); }
+            }
+            MenuItem {
+                title: "Remove from Recent";
+                activated => { root.action("remove"); }
+            }
         }
     }
 }
@@ -253,7 +463,7 @@ component NewsItem inherits Rectangle {
 
         if root.date != "" : Text {
             text: root.date;
-            color: #a0a0a0;
+            color: #6f6f6f;
             font-size: 11px;
         }
 
@@ -269,11 +479,8 @@ component NewsItem inherits Rectangle {
 component TabLabel inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
-    in property <length> tab-width: 44px;
     callback clicked();
 
-    width: root.tab-width;
-    height: 32px;
     background: transparent;
 
     VerticalLayout {
@@ -282,10 +489,9 @@ component TabLabel inherits Rectangle {
 
         Text {
             text: root.label;
-            color: root.active ? #f4f4f4 : #a0a0a0;
+            color: #f4f4f4;
             font-size: 14px;
             font-weight: root.active ? 600 : 400;
-            horizontal-alignment: left;
         }
 
         Rectangle {
@@ -299,6 +505,35 @@ component TabLabel inherits Rectangle {
     touch := TouchArea {
         clicked => {
             root.clicked();
+        }
+    }
+}
+
+component StateMessage inherits Rectangle {
+    in property <string> icon: "";
+    in property <string> text: "";
+
+    background: transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+
+        if root.icon != "" : Text {
+            text: root.icon;
+            color: #a0a0a0;
+            opacity: 0.35;
+            font-size: 26px;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: root.text;
+            color: #a0a0a0;
+            opacity: 0.55;
+            font-size: 11px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
         }
     }
 }
@@ -322,21 +557,37 @@ export component MainWindow inherits Window {
 
     in-out property <[string]> files: [];
     in-out property <[RecentEntry]> recent: [];
+    in-out property <[PinnedEntry]> pinned: [];
     in-out property <[BannerEntry]> banners: [];
     in-out property <[NewsEntry]> news: [];
-    in-out property <[NewsEntry]> whats-new: [];
     in-out property <int> selected-index: 0;
     in-out property <string> current-file: "";
     in-out property <string> editor-text: "";
     in-out property <string> status-message: "Welcome to Kodo!";
     in-out property <bool> whats-new-tab: false;
+    in-out property <string> greeting: "Code fast. Stay ";
+    in-out property <string> greeting-accent: "light.";
+    in-out property <bool> birthday: false;
+    in-out property <string> version-text: "v3.0.0-DEV";
+    in-out property <string> continue-file: "ANNOUNCEMENTS";
+    in-out property <bool> news-loading: true;
+    in-out property <bool> news-error: false;
+    in-out property <styled-text> release-notes;
+    in-out property <string> release-title: "";
+    in-out property <string> release-tag: "";
+    in-out property <string> release-status: "Loading latest release...";
+    in-out property <bool> marketplace-warning: false;
 
     callback file-clicked(int);
     callback recent-clicked(int);
+    callback recent-action(string, int);
     callback dismiss-banner(int);
     callback text-edited(string);
     callback nav-clicked(string);
     callback terminal-requested();
+    callback version-tapped();
+    callback resume-clicked();
+    callback link-clicked(string);
 
     property <bool> show-editor: root.current-file != "";
 
@@ -445,17 +696,14 @@ export component MainWindow inherits Window {
                     }
 
                     Rectangle {
-                        height: 1px;
-                        background: #2b2b2b;
-                    }
-
-                    Rectangle {
-                        height: 52px;
+                        height: 60px;
                         background: #181818;
 
                         HorizontalLayout {
                             padding-left: 18px;
                             padding-right: 18px;
+                            padding-top: 12px;
+                            padding-bottom: 12px;
                             spacing: 12px;
 
                             HorizontalLayout {
@@ -464,11 +712,18 @@ export component MainWindow inherits Window {
 
                                 VerticalLayout {
                                     alignment: center;
-                                    Image {
-                                        source: @image-url("../../Assets/kodo-logo.png");
+                                    Rectangle {
                                         width: 28px;
                                         height: 28px;
-                                        image-fit: contain;
+                                        border-radius: 8px;
+                                        clip: true;
+
+                                        Image {
+                                            source: @image-url("../../Assets/kodo-logo.png");
+                                            width: 28px;
+                                            height: 28px;
+                                            image-fit: cover;
+                                        }
                                     }
                                 }
 
@@ -486,14 +741,25 @@ export component MainWindow inherits Window {
                             }
 
                             Rectangle {
-                                width: 460px;
+                                width: 530px;
                                 height: 36px;
                                 border-radius: 8px;
-                                background: #1e1e1e;
+                                background: #252526;
                                 border-width: 1px;
                                 border-color: #2b2b2b;
 
+                                Rectangle {
+                                    x: 1px;
+                                    y: parent.height - 3px;
+                                    width: parent.width - 2px;
+                                    height: 2px;
+                                    border-radius: 1px;
+                                    background: #8c00ff;
+                                }
+
                                 HorizontalLayout {
+                                    width: 100%;
+                                    height: 100%;
                                     padding-left: 10px;
                                     padding-right: 8px;
                                     spacing: 8px;
@@ -523,10 +789,10 @@ export component MainWindow inherits Window {
                                         Rectangle {
                                             width: 44px;
                                             height: 20px;
-                                            border-radius: 4px;
+                                            border-radius: 6px;
                                             background: #252526;
                                             border-width: 1px;
-                                            border-color: #3a3a3a;
+                                            border-color: #2b2b2b;
 
                                             Text {
                                                 text: "Ctrl+P";
@@ -542,6 +808,10 @@ export component MainWindow inherits Window {
 
                             Rectangle {
                                 horizontal-stretch: 1;
+                            }
+
+                            Rectangle {
+                                width: 144px;
                             }
                         }
                     }
@@ -567,18 +837,28 @@ export component MainWindow inherits Window {
                         max-height: 100000px;
                         padding-left: 32px;
                         padding-right: 32px;
-                        padding-top: 28px;
+                        padding-top: 24px;
                         padding-bottom: 36px;
                         spacing: 16px;
 
                         Rectangle {
-                            height: 96px;
+                            height: 100px;
                             border-radius: 12px;
-                            background: #381e4d;
+                            background: #252526;
                             border-width: 1px;
-                            border-color: #461c67;
+                            border-color: #2b2b2b;
+
+                            Rectangle {
+                                width: 100%;
+                                height: 100%;
+                                border-radius: 12px;
+                                background: #8c00ff;
+                                opacity: 0.18;
+                            }
 
                             HorizontalLayout {
+                                width: 100%;
+                                height: 100%;
                                 padding-left: 24px;
                                 padding-right: 24px;
                                 spacing: 16px;
@@ -602,18 +882,36 @@ export component MainWindow inherits Window {
                                         }
                                         Text {
                                             text: "KODO";
-                                            color: #f0c4ff;
+                                            color: #8c00ff;
                                             font-size: 11px;
                                             font-weight: 600;
                                             letter-spacing: 0.8px;
                                         }
+                                        if root.birthday : Text {
+                                            text: "🎂";
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                        }
                                     }
 
-                                    Text {
-                                        text: "Tuesday momentum - keep it going!";
-                                        color: #f4f4f4;
-                                        font-size: 30px;
-                                        font-weight: 700;
+                                    HorizontalLayout {
+                                        spacing: 0px;
+                                        alignment: start;
+
+                                        Text {
+                                            text: root.greeting;
+                                            color: #f4f4f4;
+                                            font-size: 30px;
+                                            font-weight: 700;
+                                        }
+
+                                        Text {
+                                            text: root.greeting-accent;
+                                            color: #8c00ff;
+                                            font-size: 30px;
+                                            font-weight: 700;
+                                            visible: root.greeting-accent != "";
+                                        }
                                     }
                                 }
 
@@ -624,31 +922,43 @@ export component MainWindow inherits Window {
                                 VerticalLayout {
                                     alignment: center;
                                     Rectangle {
-                                        width: 104px;
-                                        height: 26px;
-                                        border-radius: 13px;
+                                        height: 28px;
+                                        border-radius: 12px;
                                         background: #1e1e1e;
                                         border-width: 1px;
                                         border-color: #8c00ff;
 
-                                        Text {
-                                            text: "v3.0.0-DEV";
-                                            width: 100%;
-                                            height: 100%;
-                                            color: #f4f4f4;
-                                            font-size: 12px;
-                                            font-weight: 600;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+
+                                            Text {
+                                                text: root.version-text;
+                                                color: #f4f4f4;
+                                                font-size: 12px;
+                                                font-weight: 600;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        version-touch := TouchArea {
+                                            clicked => {
+                                                root.version-tapped();
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
+                        Rectangle {
+                            height: 40px;
+                        }
+
                         Card {
-                            height: 66px;
-                            border-color: #461c67;
+                            height: 64px;
+                            border-color: #8c00ff;
 
                             HorizontalLayout {
                                 padding-left: 18px;
@@ -671,16 +981,18 @@ export component MainWindow inherits Window {
 
                                     Text {
                                         text: "CONTINUE";
-                                        color: #f0c4ff;
+                                        color: #8c00ff;
                                         font-size: 11px;
                                         font-weight: 600;
                                     }
 
                                     Text {
-                                        text: root.current-file == "" ? "Kodo" : root.current-file;
+                                        text: root.current-file == "" ? root.continue-file : root.current-file;
+                                        max-width: 520px;
                                         color: #f4f4f4;
                                         font-size: 14px;
                                         font-weight: 600;
+                                        overflow: elide;
                                     }
                                 }
 
@@ -692,11 +1004,28 @@ export component MainWindow inherits Window {
                                     alignment: center;
                                     PillButton {
                                         label: "Resume";
-                                        h: 32px;
                                         clicked => {
-                                            root.file-clicked(0);
+                                            root.resume-clicked();
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            height: 28px;
+                            alignment: start;
+                            spacing: 8px;
+                            visible: root.pinned.length > 0;
+
+                            for chip in root.pinned : PinnedChip {
+                                horizontal-stretch: 0;
+                                label: chip.name;
+                                clicked => {
+                                    root.recent-clicked(chip.index);
+                                }
+                                action(name) => {
+                                    root.recent-action(name, chip.index);
                                 }
                             }
                         }
@@ -746,7 +1075,7 @@ export component MainWindow inherits Window {
                                                         source: @image-url("../../Assets/Icons/magnifier.svg");
                                                         width: 13px;
                                                         height: 13px;
-                                                        colorize: #a0a0a0;
+                                                        colorize: #8a8a8a;
                                                     }
                                                 }
 
@@ -759,40 +1088,64 @@ export component MainWindow inherits Window {
                                             }
                                         }
 
-                                        HorizontalLayout {
-                                            spacing: 12px;
+                                        Rectangle {
+                                            height: 74px;
+                                            border-radius: 8px;
+                                            background: transparent;
+                                            border-width: 1px;
+                                            border-color: #2b2b2b;
 
-                                            ActionTile {
-                                                horizontal-stretch: 1;
-                                                icon: @image-url("../../Assets/Icons/page-plus.svg");
-                                                label: "New File";
-                                                clicked => { root.file-clicked(0); }
-                                            }
-                                            ActionTile {
-                                                horizontal-stretch: 1;
-                                                icon: @image-url("../../Assets/Icons/arrow-down-tray.svg");
-                                                label: "Open File";
-                                                clicked => { root.file-clicked(0); }
-                                            }
-                                            ActionTile {
-                                                horizontal-stretch: 1;
-                                                icon: @image-url("../../Assets/Icons/folder-plus.svg");
-                                                label: "Open Folder";
-                                                clicked => { root.file-clicked(0); }
+                                            HorizontalLayout {
+                                                width: 100%;
+                                                height: 100%;
+
+                                                ActionTile {
+                                                    horizontal-stretch: 1;
+                                                    icon: @image-url("../../Assets/Icons/page-plus.svg");
+                                                    label: "New File";
+                                                    tip: "Create a new file";
+                                                    clicked => { root.nav-clicked("new-file"); }
+                                                }
+
+                                                Rectangle {
+                                                    width: 1px;
+                                                    background: #2b2b2b;
+                                                }
+
+                                                ActionTile {
+                                                    horizontal-stretch: 1;
+                                                    icon: @image-url("../../Assets/Icons/arrow-down-tray.svg");
+                                                    label: "Open File";
+                                                    tip: "Open a file from disk";
+                                                    clicked => { root.nav-clicked("open-file"); }
+                                                }
+
+                                                Rectangle {
+                                                    width: 1px;
+                                                    background: #2b2b2b;
+                                                }
+
+                                                ActionTile {
+                                                    horizontal-stretch: 1;
+                                                    icon: @image-url("../../Assets/Icons/folder-plus.svg");
+                                                    label: "Open Folder";
+                                                    tip: "Open a folder as a workspace";
+                                                    clicked => { root.nav-clicked("open-folder"); }
+                                                }
                                             }
                                         }
                                     }
                                 }
 
                                 Card {
-                                    min-height: 280px;
+                                    min-height: 380px;
                                     vertical-stretch: 1;
                                     max-height: 100000px;
 
                                     VerticalLayout {
                                         alignment: start;
                                         padding: 20px;
-                                        spacing: 6px;
+                                        spacing: 0px;
 
                                         HorizontalLayout {
                                             SectionTitle {
@@ -807,21 +1160,28 @@ export component MainWindow inherits Window {
                                                 alignment: center;
                                                 PillButton {
                                                     label: "Clear";
+                                                    h: 26px;
+                                                    pad-x: 8px;
+                                                    visible: root.recent.length > 0;
                                                     clicked => { root.nav-clicked("clear-recent"); }
                                                 }
                                             }
                                         }
 
-                                        Rectangle {
-                                            height: 6px;
-                                        }
+                                        VerticalLayout {
+                                            padding-top: 12px;
+                                            spacing: 4px;
 
-                                        for row[idx] in root.recent : RecentRow {
-                                            name: row.name;
-                                            kind: row.kind;
-                                            when: row.when;
-                                            is-folder: row.is-folder;
-                                            clicked => { root.recent-clicked(idx); }
+                                            for row[idx] in root.recent : RecentRow {
+                                                name: row.name;
+                                                kind: row.kind;
+                                                when: row.when;
+                                                is-folder: row.is-folder;
+                                                pinned: row.pinned;
+                                                clicked => { root.recent-clicked(idx); }
+                                                pin-clicked => { root.recent-action("pin", idx); }
+                                                action(name) => { root.recent-action(name, idx); }
+                                            }
                                         }
                                     }
                                 }
@@ -860,15 +1220,28 @@ export component MainWindow inherits Window {
                                                 spacing: 2px;
                                                 horizontal-stretch: 1;
                                                 alignment: center;
-                                                Text {
-                                                    text: "Marketplace";
-                                                    color: #f4f4f4;
-                                                    font-size: 12px;
-                                                    font-weight: 600;
+                                                HorizontalLayout {
+                                                    spacing: 6px;
+                                                    alignment: start;
+
+                                                    Text {
+                                                        text: "Marketplace";
+                                                        color: #f4f4f4;
+                                                        font-size: 12px;
+                                                        font-weight: 600;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    if root.marketplace-warning : Rectangle {
+                                                        width: 6px;
+                                                        height: 6px;
+                                                        border-radius: 3px;
+                                                        background: #f14c4c;
+                                                    }
                                                 }
                                                 Text {
                                                     text: "Extensions, compilers, and themes";
-                                                    color: #a0a0a0;
+                                                    color: #818181;
                                                     font-size: 11px;
                                                 }
                                             }
@@ -877,6 +1250,8 @@ export component MainWindow inherits Window {
                                                 alignment: center;
                                                 PillButton {
                                                     label: "Browse";
+                                                    h: 30px;
+                                                    pad-x: 10px;
                                                     clicked => { root.nav-clicked("marketplace"); }
                                                 }
                                             }
@@ -923,8 +1298,9 @@ export component MainWindow inherits Window {
 
                                         HorizontalLayout {
                                             padding-left: 20px;
-                                            padding-right: 16px;
-                                            height: 46px;
+                                            padding-right: 20px;
+                                            padding-top: 14px;
+                                            padding-bottom: 14px;
                                             spacing: 16px;
 
                                             VerticalLayout {
@@ -932,7 +1308,6 @@ export component MainWindow inherits Window {
                                                 TabLabel {
                                                     label: "News";
                                                     active: !root.whats-new-tab;
-                                                    tab-width: 40px;
                                                     clicked => { root.whats-new-tab = false; }
                                                 }
                                             }
@@ -942,7 +1317,6 @@ export component MainWindow inherits Window {
                                                 TabLabel {
                                                     label: "What's New";
                                                     active: root.whats-new-tab;
-                                                    tab-width: 82px;
                                                     clicked => { root.whats-new-tab = true; }
                                                 }
                                             }
@@ -953,29 +1327,18 @@ export component MainWindow inherits Window {
 
                                             VerticalLayout {
                                                 alignment: center;
-                                                Rectangle {
-                                                    width: 30px;
-                                                    height: 28px;
-                                                    border-radius: 6px;
-                                                    background: refresh-touch.has-hover ? #313437 : #252526;
-                                                    border-width: 1px;
-                                                    border-color: #3a3a3a;
-
-                                                    HorizontalLayout {
-                                                        alignment: center;
-                                                        VerticalLayout {
-                                                            alignment: center;
-                                                            Image {
-                                                                source: @image-url("../../Assets/Icons/arrow-path.svg");
-                                                                width: 14px;
-                                                                height: 14px;
-                                                                colorize: #a0a0a0;
-                                                            }
-                                                        }
-                                                    }
-
-                                                    refresh-touch := TouchArea {
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    IconButton {
+                                                        icon: @image-url("../../Assets/Icons/arrow-path.svg");
+                                                        tip: root.whats-new-tab ? "Check for newer release information" : "Refresh news";
                                                         clicked => { root.nav-clicked("refresh-news"); }
+                                                    }
+                                                    if root.whats-new-tab : PillButton {
+                                                        label: "GitHub";
+                                                        h: 30px;
+                                                        pad-x: 10px;
+                                                        clicked => { root.nav-clicked("github"); }
                                                     }
                                                 }
                                             }
@@ -990,46 +1353,117 @@ export component MainWindow inherits Window {
                                             vertical-stretch: 1;
                                             clip: true;
 
-                                            if !root.whats-new-tab : VerticalLayout {
-                                                padding-left: 20px;
-                                                padding-right: 20px;
-                                                padding-top: 14px;
-                                                spacing: 0px;
+                                            if !root.whats-new-tab : Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                background: transparent;
 
-                                                for item[idx] in root.news : VerticalLayout {
-                                                    spacing: 0px;
+                                                if root.news-loading : StateMessage {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    text: "Loading news...";
+                                                }
 
-                                                    NewsItem {
-                                                        title: item.title;
-                                                        date: item.date;
-                                                        body: item.body;
-                                                    }
+                                                if !root.news-loading && root.news-error : StateMessage {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    icon: "⚠";
+                                                    text: "Could not load news.";
+                                                }
 
-                                                    if idx < root.news.length - 1 : Rectangle {
-                                                        height: 1px;
-                                                        background: #2b2b2b;
+                                                if !root.news-loading && !root.news-error && root.news.length == 0 : StateMessage {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    icon: "📰";
+                                                    text: "No announcements yet.";
+                                                }
+
+                                                if !root.news-loading && !root.news-error && root.news.length > 0 : ScrollView {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    content-width: self.width;
+                                                    vertical-scrollbar-policy: as-needed;
+                                                    horizontal-scrollbar-policy: always-off;
+
+                                                    VerticalLayout {
+                                                        padding-left: 20px;
+                                                        padding-right: 20px;
+                                                        padding-top: 14px;
+                                                        padding-bottom: 14px;
+                                                        spacing: 0px;
+
+                                                        for item[idx] in root.news : VerticalLayout {
+                                                            spacing: 0px;
+
+                                                            NewsItem {
+                                                                title: item.title;
+                                                                date: item.date;
+                                                                body: item.body;
+                                                            }
+
+                                                            if idx < root.news.length - 1 : Rectangle {
+                                                                height: 1px;
+                                                                background: #2b2b2b;
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
 
-                                            if root.whats-new-tab : VerticalLayout {
-                                                padding-left: 20px;
-                                                padding-right: 20px;
-                                                padding-top: 14px;
-                                                spacing: 0px;
+                                            if root.whats-new-tab : Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                background: transparent;
 
-                                                for item[idx] in root.whats-new : VerticalLayout {
-                                                    spacing: 0px;
+                                                if root.release-title == "" : StateMessage {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    text: root.release-status;
+                                                }
 
-                                                    NewsItem {
-                                                        title: item.title;
-                                                        date: item.date;
-                                                        body: item.body;
-                                                    }
+                                                if root.release-title != "" : ScrollView {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    content-width: self.width;
+                                                    vertical-scrollbar-policy: as-needed;
+                                                    horizontal-scrollbar-policy: always-off;
 
-                                                    if idx < root.whats-new.length - 1 : Rectangle {
-                                                        height: 1px;
-                                                        background: #2b2b2b;
+                                                    VerticalLayout {
+                                                        padding-left: 20px;
+                                                        padding-right: 20px;
+                                                        padding-top: 14px;
+                                                        padding-bottom: 14px;
+                                                        spacing: 10px;
+
+                                                        VerticalLayout {
+                                                            spacing: 2px;
+
+                                                            Text {
+                                                                text: root.release-title;
+                                                                color: #8c00ff;
+                                                                font-size: 14px;
+                                                                font-weight: 600;
+                                                                overflow: elide;
+                                                            }
+
+                                                            Text {
+                                                                text: root.release-tag;
+                                                                color: #a0a0a0;
+                                                                opacity: 0.75;
+                                                                font-size: 11px;
+                                                            }
+                                                        }
+
+                                                        StyledText {
+                                                            text: root.release-notes;
+                                                            width: 100%;
+                                                            default-color: #a0a0a0;
+                                                            default-font-size: 12px;
+                                                            link-color: #8c00ff;
+                                                            link-clicked(url) => {
+                                                                root.link-clicked(url);
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }

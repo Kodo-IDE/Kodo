@@ -26,6 +26,7 @@ add_executable(kodo
     UI/EditorView.cpp
     UI/StatusBar.cpp
     UI/HomeData.cpp
+    UI/Welcome.cpp
 )
 
 slint_target_sources(kodo UI/mainwindow.slint)
