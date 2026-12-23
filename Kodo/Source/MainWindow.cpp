@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 
 #include <slint.h>
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -200,7 +201,21 @@ int main()
         (*ui)->set_status_message("Terminal is not wired up yet");
     });
 
-    klog("main", "showing window");
+    klog("main", "showing window, then filling the screen like the original app");
+    slint::Timer::single_shot(std::chrono::milliseconds(300), [weak]() {
+        if (auto ui = weak.lock()) {
+#ifdef _WIN32
+            HWND hwnd = (*ui)->window().win32_hwnd();
+            RECT area{};
+            if (hwnd && SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0)) {
+                SetWindowPos(hwnd, nullptr, area.left, area.top, area.right - area.left, area.bottom - area.top, SWP_SHOWWINDOW);
+                klog("window", "sized the native window to the work area %ldx%ld", (long)(area.right - area.left), (long)(area.bottom - area.top));
+            } else {
+                klog("window", "could not size the native window");
+            }
+#endif
+        }
+    });
     win->run();
     klog("main", "window closed, bye");
 

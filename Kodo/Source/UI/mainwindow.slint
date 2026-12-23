@@ -1,5 +1,6 @@
 // Licensed under GPL-v3.0
 
+import { ScrollView } from "std-widgets.slint";
 import { Sidebar } from "sidebar.slint";
 import { EditorView } from "editorview.slint";
 import { StatusBar } from "statusbar.slint";
@@ -24,10 +25,11 @@ export struct RecentEntry {
 
 component PillButton inherits Rectangle {
     in property <string> label;
+    in property <length> h: 26px;
     callback clicked();
 
-    min-width: 68px;
-    height: 28px;
+    min-width: 64px;
+    height: root.h;
     border-radius: 8px;
     background: touch.has-hover ? #313437 : #252526;
     border-width: 1px;
@@ -35,8 +37,8 @@ component PillButton inherits Rectangle {
 
     HorizontalLayout {
         alignment: center;
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: 10px;
+        padding-right: 10px;
 
         Text {
             text: root.label;
@@ -57,15 +59,16 @@ component PillButton inherits Rectangle {
 component SectionTitle inherits HorizontalLayout {
     in property <string> label;
     in property <length> size: 18px;
-    spacing: 8px;
+    in property <length> pill-height: 22px;
+    spacing: 10px;
     alignment: start;
 
     VerticalLayout {
         alignment: center;
         Rectangle {
             width: 3px;
-            height: 15px;
-            border-radius: 2px;
+            height: root.pill-height;
+            border-radius: 1px;
             background: #8c00ff;
         }
     }
@@ -84,22 +87,23 @@ component ActionTile inherits Rectangle {
     in property <string> label;
     callback clicked();
 
-    height: 62px;
+    height: 72px;
     border-radius: 8px;
-    background: touch.has-hover ? #313437 : #2a2a2c;
+    background: touch.has-hover ? #313437 : #252526;
     border-width: 1px;
     border-color: #3a3a3a;
 
     VerticalLayout {
         alignment: center;
-        spacing: 6px;
+        padding: 14px;
+        spacing: 8px;
 
         HorizontalLayout {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 18px;
-                height: 18px;
+                width: 20px;
+                height: 20px;
                 colorize: #8c00ff;
             }
         }
@@ -120,13 +124,13 @@ component ActionTile inherits Rectangle {
     }
 }
 
-component IconSquare inherits Rectangle {
-    in property <image> icon;
+component SocialButton inherits Rectangle {
+    in property <[image]> layers;
     callback clicked();
 
-    width: 34px;
-    height: 28px;
-    border-radius: 6px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
     background: touch.has-hover ? #313437 : #252526;
     border-width: 1px;
     border-color: #3a3a3a;
@@ -135,11 +139,16 @@ component IconSquare inherits Rectangle {
         alignment: center;
         VerticalLayout {
             alignment: center;
-            Image {
-                source: root.icon;
-                width: 15px;
-                height: 15px;
-                colorize: #a0a0a0;
+            Rectangle {
+                width: 14px;
+                height: 14px;
+
+                for layer in root.layers : Image {
+                    source: layer;
+                    width: 14px;
+                    height: 14px;
+                    colorize: #f4f4f4;
+                }
             }
         }
     }
@@ -158,21 +167,21 @@ component RecentRow inherits Rectangle {
     in property <bool> is-folder: false;
     callback clicked();
 
-    height: 30px;
+    height: 34px;
     border-radius: 6px;
     background: touch.has-hover ? #313437 : transparent;
 
     HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 10px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 14px;
 
         VerticalLayout {
             alignment: center;
             Image {
                 source: root.is-folder ? @image-url("../../Assets/Icons/folder.svg") : @image-url("../../Assets/Icons/document-text.svg");
-                width: 14px;
-                height: 14px;
+                width: 15px;
+                height: 15px;
                 colorize: #a0a0a0;
             }
         }
@@ -199,7 +208,7 @@ component RecentRow inherits Rectangle {
             text: root.when;
             color: #a0a0a0;
             font-size: 11px;
-            width: 80px;
+            width: 64px;
             horizontal-alignment: right;
             vertical-alignment: center;
         }
@@ -208,8 +217,8 @@ component RecentRow inherits Rectangle {
             alignment: center;
             Image {
                 source: @image-url("../../Assets/Icons/pin.svg");
-                width: 12px;
-                height: 12px;
+                width: 13px;
+                height: 13px;
                 colorize: #a0a0a0;
             }
         }
@@ -230,9 +239,9 @@ component NewsItem inherits Rectangle {
     background: transparent;
 
     VerticalLayout {
-        padding-top: 4px;
-        padding-bottom: 10px;
-        spacing: 5px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 6px;
 
         if root.title != "" : Text {
             text: root.title;
@@ -264,12 +273,12 @@ component TabLabel inherits Rectangle {
     callback clicked();
 
     width: root.tab-width;
-    height: 28px;
+    height: 32px;
     background: transparent;
 
     VerticalLayout {
         alignment: end;
-        spacing: 5px;
+        spacing: 6px;
 
         Text {
             text: root.label;
@@ -372,12 +381,12 @@ export component MainWindow inherits Window {
                     max-height: 100000px;
 
                     for banner[idx] in root.banners : Rectangle {
-                        height: 32px;
+                        height: 40px;
                         background: #181818;
 
                         HorizontalLayout {
-                            padding-left: 16px;
-                            padding-right: 10px;
+                            padding-left: 18px;
+                            padding-right: 12px;
                             spacing: 10px;
 
                             VerticalLayout {
@@ -393,7 +402,7 @@ export component MainWindow inherits Window {
                             Text {
                                 text: banner.title;
                                 color: #f4f4f4;
-                                font-size: 13px;
+                                font-size: 14px;
                                 font-weight: 600;
                                 vertical-alignment: center;
                             }
@@ -401,7 +410,7 @@ export component MainWindow inherits Window {
                             Text {
                                 text: banner.body;
                                 color: #f4f4f4;
-                                font-size: 13px;
+                                font-size: 14px;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                                 min-width: 0px;
@@ -411,8 +420,8 @@ export component MainWindow inherits Window {
                             VerticalLayout {
                                 alignment: center;
                                 Rectangle {
-                                    width: 24px;
-                                    height: 24px;
+                                    width: 26px;
+                                    height: 26px;
                                     border-radius: 6px;
                                     background: close-touch.has-hover ? #252526 : transparent;
 
@@ -445,36 +454,30 @@ export component MainWindow inherits Window {
                         background: #181818;
 
                         HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 16px;
-                            spacing: 10px;
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            spacing: 12px;
 
-                            VerticalLayout {
-                                width: 180px;
-                                alignment: center;
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 12px;
 
-                                HorizontalLayout {
-                                    alignment: start;
-                                    padding-left: 10px;
-                                    spacing: 10px;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Image {
-                                            source: @image-url("../../Assets/kodo-logo.png");
-                                            width: 28px;
-                                            height: 28px;
-                                            image-fit: contain;
-                                        }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Image {
+                                        source: @image-url("../../Assets/kodo-logo.png");
+                                        width: 28px;
+                                        height: 28px;
+                                        image-fit: contain;
                                     }
+                                }
 
-                                    Text {
-                                        text: "Kodo";
-                                        color: #f4f4f4;
-                                        font-size: 18px;
-                                        font-weight: 600;
-                                        vertical-alignment: center;
-                                    }
+                                Text {
+                                    text: "Kodo";
+                                    color: #f4f4f4;
+                                    font-size: 18px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
                                 }
                             }
 
@@ -483,8 +486,8 @@ export component MainWindow inherits Window {
                             }
 
                             Rectangle {
-                                width: 340px;
-                                height: 32px;
+                                width: 460px;
+                                height: 36px;
                                 border-radius: 8px;
                                 background: #1e1e1e;
                                 border-width: 1px;
@@ -492,7 +495,7 @@ export component MainWindow inherits Window {
 
                                 HorizontalLayout {
                                     padding-left: 10px;
-                                    padding-right: 6px;
+                                    padding-right: 8px;
                                     spacing: 8px;
 
                                     VerticalLayout {
@@ -511,6 +514,8 @@ export component MainWindow inherits Window {
                                         font-size: 12px;
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        overflow: elide;
                                     }
 
                                     VerticalLayout {
@@ -558,34 +563,39 @@ export component MainWindow inherits Window {
 
                     if !root.show-editor : VerticalLayout {
                         vertical-stretch: 1;
+                        horizontal-stretch: 1;
                         max-height: 100000px;
-                        padding: 16px;
-                        spacing: 12px;
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        padding-top: 28px;
+                        padding-bottom: 36px;
+                        spacing: 16px;
 
                         Rectangle {
-                            height: 78px;
+                            height: 96px;
                             border-radius: 12px;
                             background: #381e4d;
                             border-width: 1px;
                             border-color: #461c67;
 
                             HorizontalLayout {
-                                padding-left: 18px;
-                                padding-right: 14px;
-                                spacing: 8px;
+                                padding-left: 24px;
+                                padding-right: 24px;
+                                spacing: 16px;
 
                                 VerticalLayout {
                                     alignment: center;
-                                    spacing: 6px;
+                                    horizontal-stretch: 1;
+                                    spacing: 10px;
 
                                     HorizontalLayout {
-                                        spacing: 6px;
+                                        spacing: 8px;
                                         alignment: start;
                                         VerticalLayout {
                                             alignment: center;
                                             Rectangle {
                                                 width: 3px;
-                                                height: 11px;
+                                                height: 14px;
                                                 border-radius: 1px;
                                                 background: #8c00ff;
                                             }
@@ -614,16 +624,18 @@ export component MainWindow inherits Window {
                                 VerticalLayout {
                                     alignment: center;
                                     Rectangle {
-                                        width: 86px;
-                                        height: 24px;
-                                        border-radius: 12px;
-                                        background: #2d173f;
+                                        width: 104px;
+                                        height: 26px;
+                                        border-radius: 13px;
+                                        background: #1e1e1e;
                                         border-width: 1px;
-                                        border-color: #6a2a9e;
+                                        border-color: #8c00ff;
 
                                         Text {
                                             text: "v3.0.0-DEV";
-                                            color: #f0c4ff;
+                                            width: 100%;
+                                            height: 100%;
+                                            color: #f4f4f4;
                                             font-size: 12px;
                                             font-weight: 600;
                                             horizontal-alignment: center;
@@ -635,36 +647,33 @@ export component MainWindow inherits Window {
                         }
 
                         Card {
-                            height: 56px;
+                            height: 66px;
                             border-color: #461c67;
 
                             HorizontalLayout {
-                                padding-left: 14px;
-                                padding-right: 12px;
-                                spacing: 8px;
+                                padding-left: 18px;
+                                padding-right: 16px;
+                                spacing: 14px;
 
                                 VerticalLayout {
                                     alignment: center;
-                                    spacing: 1px;
+                                    Rectangle {
+                                        width: 3px;
+                                        height: 30px;
+                                        border-radius: 1px;
+                                        background: #8c00ff;
+                                    }
+                                }
 
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        alignment: start;
-                                        VerticalLayout {
-                                            alignment: center;
-                                            Rectangle {
-                                                width: 3px;
-                                                height: 10px;
-                                                border-radius: 1px;
-                                                background: #8c00ff;
-                                            }
-                                        }
-                                        Text {
-                                            text: "CONTINUE";
-                                            color: #f0c4ff;
-                                            font-size: 11px;
-                                            font-weight: 600;
-                                        }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+
+                                    Text {
+                                        text: "CONTINUE";
+                                        color: #f0c4ff;
+                                        font-size: 11px;
+                                        font-weight: 600;
                                     }
 
                                     Text {
@@ -683,6 +692,7 @@ export component MainWindow inherits Window {
                                     alignment: center;
                                     PillButton {
                                         label: "Resume";
+                                        h: 32px;
                                         clicked => {
                                             root.file-clicked(0);
                                         }
@@ -694,20 +704,20 @@ export component MainWindow inherits Window {
                         HorizontalLayout {
                             vertical-stretch: 1;
                             max-height: 100000px;
-                            spacing: 12px;
+                            spacing: 20px;
 
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 vertical-stretch: 1;
                                 max-height: 100000px;
-                                spacing: 12px;
+                                spacing: 16px;
 
                                 Card {
-                                    height: 182px;
+                                    vertical-stretch: 0;
 
                                     VerticalLayout {
-                                        padding: 14px;
-                                        spacing: 8px;
+                                        padding: 24px;
+                                        spacing: 14px;
 
                                         SectionTitle {
                                             label: "Get Started";
@@ -720,14 +730,14 @@ export component MainWindow inherits Window {
                                         }
 
                                         Rectangle {
-                                            height: 32px;
+                                            height: 34px;
                                             border-radius: 8px;
                                             background: #1e1e1e;
                                             border-width: 1px;
                                             border-color: #2b2b2b;
 
                                             HorizontalLayout {
-                                                padding-left: 10px;
+                                                padding-left: 12px;
                                                 spacing: 8px;
 
                                                 VerticalLayout {
@@ -750,7 +760,7 @@ export component MainWindow inherits Window {
                                         }
 
                                         HorizontalLayout {
-                                            spacing: 10px;
+                                            spacing: 12px;
 
                                             ActionTile {
                                                 horizontal-stretch: 1;
@@ -760,13 +770,13 @@ export component MainWindow inherits Window {
                                             }
                                             ActionTile {
                                                 horizontal-stretch: 1;
-                                                icon: @image-url("../../Assets/Icons/document-text.svg");
+                                                icon: @image-url("../../Assets/Icons/arrow-down-tray.svg");
                                                 label: "Open File";
                                                 clicked => { root.file-clicked(0); }
                                             }
                                             ActionTile {
                                                 horizontal-stretch: 1;
-                                                icon: @image-url("../../Assets/Icons/folder-open.svg");
+                                                icon: @image-url("../../Assets/Icons/folder-plus.svg");
                                                 label: "Open Folder";
                                                 clicked => { root.file-clicked(0); }
                                             }
@@ -775,10 +785,13 @@ export component MainWindow inherits Window {
                                 }
 
                                 Card {
+                                    min-height: 280px;
                                     vertical-stretch: 1;
+                                    max-height: 100000px;
 
                                     VerticalLayout {
-                                        padding: 14px;
+                                        alignment: start;
+                                        padding: 20px;
                                         spacing: 6px;
 
                                         HorizontalLayout {
@@ -790,14 +803,17 @@ export component MainWindow inherits Window {
                                                 horizontal-stretch: 1;
                                             }
 
-                                            PillButton {
-                                                label: "Clear";
-                                                clicked => { root.nav-clicked("clear-recent"); }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                PillButton {
+                                                    label: "Clear";
+                                                    clicked => { root.nav-clicked("clear-recent"); }
+                                                }
                                             }
                                         }
 
                                         Rectangle {
-                                            height: 4px;
+                                            height: 6px;
                                         }
 
                                         for row[idx] in root.recent : RecentRow {
@@ -812,23 +828,43 @@ export component MainWindow inherits Window {
                             }
 
                             VerticalLayout {
-                                width: 280px;
+                                width: 340px;
                                 vertical-stretch: 1;
                                 max-height: 100000px;
-                                spacing: 12px;
+                                spacing: 16px;
 
                                 Card {
+                                    vertical-stretch: 0;
                                     VerticalLayout {
-                                        padding: 14px;
-                                        spacing: 10px;
+                                        alignment: start;
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        padding-top: 14px;
+                                        padding-bottom: 14px;
+                                        spacing: 12px;
 
                                         HorizontalLayout {
+                                            spacing: 10px;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 3px;
+                                                    height: 20px;
+                                                    border-radius: 1px;
+                                                    background: #8c00ff;
+                                                }
+                                            }
+
                                             VerticalLayout {
                                                 spacing: 2px;
                                                 horizontal-stretch: 1;
-                                                SectionTitle {
-                                                    label: "Marketplace";
-                                                    size: 12px;
+                                                alignment: center;
+                                                Text {
+                                                    text: "Marketplace";
+                                                    color: #f4f4f4;
+                                                    font-size: 12px;
+                                                    font-weight: 600;
                                                 }
                                                 Text {
                                                     text: "Extensions, compilers, and themes";
@@ -846,27 +882,33 @@ export component MainWindow inherits Window {
                                             }
                                         }
 
+                                        Rectangle {
+                                            height: 1px;
+                                            background: #8c00ff;
+                                            opacity: 0.18;
+                                        }
+
                                         HorizontalLayout {
-                                            spacing: 8px;
-                                            IconSquare {
-                                                icon: @image-url("../../Assets/Icons/discord.svg");
+                                            spacing: 10px;
+                                            SocialButton {
+                                                layers: [@image-url("../../Assets/Icons/discord.svg")];
                                                 clicked => { root.nav-clicked("discord"); }
                                             }
-                                            IconSquare {
-                                                icon: @image-url("../../Assets/Icons/instagram-dot.svg");
+                                            SocialButton {
+                                                layers: [@image-url("../../Assets/Icons/instagram-circle.svg"), @image-url("../../Assets/Icons/instagram-dot.svg"), @image-url("../../Assets/Icons/instagram-square.svg")];
                                                 clicked => { root.nav-clicked("instagram"); }
                                             }
-                                            IconSquare {
-                                                icon: @image-url("../../Assets/Icons/github.svg");
+                                            SocialButton {
+                                                layers: [@image-url("../../Assets/Icons/github.svg")];
                                                 clicked => { root.nav-clicked("github"); }
                                             }
-                                            IconSquare {
-                                                icon: @image-url("../../Assets/Icons/globe.svg");
+                                            SocialButton {
+                                                layers: [@image-url("../../Assets/Icons/globe.svg")];
                                                 clicked => { root.nav-clicked("website"); }
                                             }
-                                            IconSquare {
-                                                icon: @image-url("../../Assets/Icons/droplet.svg");
-                                                clicked => { root.nav-clicked("theme"); }
+                                            SocialButton {
+                                                layers: [@image-url("../../Assets/Icons/tag.svg")];
+                                                clicked => { root.nav-clicked("releases"); }
                                             }
                                         }
                                     }
@@ -874,15 +916,16 @@ export component MainWindow inherits Window {
 
                                 Card {
                                     vertical-stretch: 1;
+                                    max-height: 100000px;
 
                                     VerticalLayout {
                                         spacing: 0px;
 
                                         HorizontalLayout {
-                                            padding-left: 16px;
-                                            padding-right: 10px;
+                                            padding-left: 20px;
+                                            padding-right: 16px;
                                             height: 46px;
-                                            spacing: 14px;
+                                            spacing: 16px;
 
                                             VerticalLayout {
                                                 alignment: center;
@@ -924,8 +967,8 @@ export component MainWindow inherits Window {
                                                             alignment: center;
                                                             Image {
                                                                 source: @image-url("../../Assets/Icons/arrow-path.svg");
-                                                                width: 13px;
-                                                                height: 13px;
+                                                                width: 14px;
+                                                                height: 14px;
                                                                 colorize: #a0a0a0;
                                                             }
                                                         }
@@ -948,9 +991,9 @@ export component MainWindow inherits Window {
                                             clip: true;
 
                                             if !root.whats-new-tab : VerticalLayout {
-                                                padding-left: 14px;
-                                                padding-right: 14px;
-                                                padding-top: 6px;
+                                                padding-left: 20px;
+                                                padding-right: 20px;
+                                                padding-top: 14px;
                                                 spacing: 0px;
 
                                                 for item[idx] in root.news : VerticalLayout {
@@ -970,9 +1013,9 @@ export component MainWindow inherits Window {
                                             }
 
                                             if root.whats-new-tab : VerticalLayout {
-                                                padding-left: 14px;
-                                                padding-right: 14px;
-                                                padding-top: 6px;
+                                                padding-left: 20px;
+                                                padding-right: 20px;
+                                                padding-top: 14px;
                                                 spacing: 0px;
 
                                                 for item[idx] in root.whats-new : VerticalLayout {
