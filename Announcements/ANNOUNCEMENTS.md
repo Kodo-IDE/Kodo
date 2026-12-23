@@ -137,11 +137,11 @@ We will be rewriting Kodo in C++, this does not mean Kodo will stop receiving up
 
 ## v2.4.4 are here!
 > 2026-12-22
-This patch fixes a split editor glitch and improves compiler auto-detection.
+This patch fixes a glitch in the split editor causing documents to display incorrectly, as well as improving compiler auto-detection and making it easy for contributors to make their compilers auto-detectable.
 ---
 
 ## v2.4.4 is out now!
 > 2026-12-22
 ~Banner~
-This patch fixes a glitch in the split editor causing documents to display incorrectly, as well as improving compiler auto-detection and making it easy for contributors to make their compilers auto-detectable.
+This patch fixes a split editor glitch and improves compiler auto-detection.
 ---
