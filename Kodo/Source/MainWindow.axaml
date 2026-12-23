@@ -9602,7 +9602,7 @@
                                         Spacing="6"
                                         Margin="8,0,0,0"
                                         VerticalAlignment="Center"
-                                        IsVisible="{Binding IsEditorTabsVisible}">
+                                        IsVisible="{Binding IsNormalEditorToolbarVisible}">
                                 <Button Classes="toolbarprimary toolbaricon"
                                         ToolTip.Tip="Undo (Ctrl+Z)"
                                         IsEnabled="{Binding CanUndoEdit}"
@@ -9768,7 +9768,7 @@
                         <StackPanel Orientation="Horizontal"
                                     Spacing="6"
                                     VerticalAlignment="Center"
-                                    IsVisible="{Binding IsEditorTabsVisible}">
+                                    IsVisible="{Binding IsNormalEditorToolbarVisible}">
 
                             <Border Classes="savegroup">
                                 <Grid ColumnDefinitions="Auto,Auto">
@@ -9807,12 +9807,12 @@
                                 Height="20"
                                 Background="{Binding SurfaceBorderBrush}"
                                 VerticalAlignment="Center"
-                                IsVisible="{Binding IsEditorTabsVisible}" />
+                                IsVisible="{Binding IsNormalEditorToolbarVisible}" />
 
                         <StackPanel Orientation="Horizontal"
                                     Spacing="12"
                                     VerticalAlignment="Center"
-                                    IsVisible="{Binding IsEditorTabsVisible}">
+                                    IsVisible="{Binding IsNormalEditorToolbarVisible}">
 
                             <Border Classes="runbuildgroup" Classes.disabled="{Binding !IsRunButtonEnabled}">
                                 <Grid ColumnDefinitions="Auto,Auto">
@@ -9874,6 +9874,40 @@
                                 </Panel>
                             </Button>
                             </Border>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="8"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding IsDiffPreviewToolbarVisible}">
+                            <Border Background="{Binding ButtonBrush}"
+                                    BorderBrush="{Binding SurfaceBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                    Padding="10,7"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="Read-only diff"
+                                           FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{Binding MutedTextBrush}"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                            <Button Classes="toolbarprimary"
+                                    Content="Copy Diff"
+                                    ToolTip.Tip="Copy the full diff text"
+                                    Click="ToolbarCopyDiffButton_OnClick"
+                                    AutomationProperties.Name="Copy Diff" />
+                            <Button Classes="toolbarprimary"
+                                    Content="Open File"
+                                    ToolTip.Tip="Open the source file"
+                                    IsVisible="{Binding IsDiffPreviewSourceVisible}"
+                                    Click="ToolbarOpenDiffSourceButton_OnClick"
+                                    AutomationProperties.Name="Open File" />
+                            <Button Classes="toolbarprimary"
+                                    Content="Close Diff"
+                                    ToolTip.Tip="Close this diff tab"
+                                    Click="ToolbarCloseDiffButton_OnClick"
+                                    AutomationProperties.Name="Close Diff" />
                         </StackPanel>
                         </StackPanel>
                     </Grid>

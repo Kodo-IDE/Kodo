@@ -21,7 +21,6 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -30,7 +29,7 @@ using System.Threading.Tasks;
 
 namespace GitSourceControl;
 
-internal sealed class GitSourceControlIntegration
+internal sealed partial class GitSourceControlIntegration
 {
     private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
     private MainWindow? _window;
@@ -105,6 +104,7 @@ internal sealed class GitSourceControlIntegration
     private GitDiffLineColorizer? _editorDiffColorizer;
     private readonly Dictionary<string, string> _diffPreviewPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _diffPreviewSources = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _diffPreviewNames = new(StringComparer.OrdinalIgnoreCase);
 
     public void OnLoad(MainWindow window)
     {
@@ -141,6 +141,7 @@ internal sealed class GitSourceControlIntegration
         DisposeThemeSyncs(_dynamicThemeSyncs);
         DisposeThemeSyncs(_fixedThemeSyncs);
         RestoreEditorAfterDiff();
+        _window?.SetDiffPreviewState(false, null);
         _window = null;
     }
 
@@ -165,15 +166,15 @@ internal sealed class GitSourceControlIntegration
         return BuildGlyphImage(svg, brush?.Color ?? Colors.White, size);
     }
 
-    private StackPanel BuildGlyphText(string svg, string text, double textFontSize = 12, FontWeight? weight = null)
+    private StackPanel BuildGlyphText(string svg, string text, double textFontSize = 12, FontWeight? weight = null, string foregroundBrush = "PrimaryTextBrush")
     {
-        var image = BuildGlyphImage(svg, "PrimaryTextBrush", 16);
+        var image = BuildGlyphImage(svg, foregroundBrush, 16);
         var label = new TextBlock
         {
             Text = text,
             FontSize = textFontSize,
             FontWeight = weight ?? FontWeight.Normal,
-            Foreground = GetWindowBrush("PrimaryTextBrush"),
+            Foreground = GetWindowBrush(foregroundBrush),
         };
         return new StackPanel
         {
@@ -239,14 +240,21 @@ internal sealed class GitSourceControlIntegration
     {
         if (e.OldItems is not null)
         {
+            var removedPreview = false;
             foreach (var item in e.OldItems.OfType<EditorTab>())
             {
-                var key = _diffPreviewPaths.FirstOrDefault(pair => string.Equals(pair.Value, item.Path, StringComparison.OrdinalIgnoreCase)).Key;
-                if (key is null) continue;
-                _diffPreviewPaths.Remove(key);
+                var keys = _diffPreviewPaths
+                    .Where(pair => string.Equals(pair.Value, item.Path, StringComparison.OrdinalIgnoreCase))
+                    .Select(pair => pair.Key)
+                    .ToList();
+                if (keys.Count == 0) continue;
+                foreach (var key in keys) _diffPreviewPaths.Remove(key);
+                _diffPreviewNames.Remove(item.Path);
                 _diffPreviewSources.Remove(item.Path);
+                removedPreview = true;
                 try { File.Delete(item.Path); } catch { }
             }
+            if (removedPreview) Dispatcher.UIThread.Post(UpdateDiffEditorState, DispatcherPriority.Background);
         }
         if (_panelOpen) _ = RefreshRepositoryAsync();
     }
@@ -333,6 +341,7 @@ internal sealed class GitSourceControlIntegration
         SetActivitySelected(true);
         SetOperationBusy(_operationRunning);
         _lastSignature = string.Empty;
+        _forceFullRefresh = true;
         RefreshPanelContent();
         _window.SyncSidebarSplitLayout();
         _ = RefreshRepositoryAsync();
@@ -351,7 +360,7 @@ internal sealed class GitSourceControlIntegration
         }
         _sourcePanel = null;
         ForgetPanelControls();
-        RestoreEditorAfterDiff();
+        UpdateDiffEditorState();
         _panelOpen = false;
         SetActivitySelected(false);
         DisposeThemeSyncs(_dynamicThemeSyncs);
@@ -384,6 +393,7 @@ internal sealed class GitSourceControlIntegration
         _undoCommitButton = null;
         _discardAllButton = null;
         _remoteActionButtons.Clear();
+        ForgetViewControls();
     }
 
     private void UpdateSidebarWidth()
@@ -496,9 +506,9 @@ internal sealed class GitSourceControlIntegration
         var branchRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*") };
         var branch = new Button
         {
-            Content = BuildGlyphText(KodoIcons.Branch, "Select branch"),
+            Content = BuildGlyphText(KodoIcons.Branch, "Select branch", 12, FontWeight.SemiBold),
             HorizontalContentAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(9, 7),
+            Padding = new Thickness(9, 8),
             CornerRadius = KodoDesignTokens.ControlRadius,
             Cursor = HandCursor
         };
@@ -506,7 +516,7 @@ internal sealed class GitSourceControlIntegration
         TrackButton(branch, _fixedThemeSyncs);
         _branchButton = branch;
         ToolTip.SetTip(branch, "Switch or create a branch");
-        branchRow.Children.Add(branch);
+        branchRow.Children.Add(DialogHeader.WithDepth(branch));
         repositoryHeader.Children.Add(branchRow);
 
         var remoteActions = new Grid
@@ -514,33 +524,30 @@ internal sealed class GitSourceControlIntegration
             ColumnDefinitions = new ColumnDefinitions("*,*,*"),
             ColumnSpacing = 5
         };
-        var fetch = CreateTextButton(KodoIcons.CloudArrowDown, "Fetch", "Fetch remote refs", async () =>
+        var fetch = CreateViewActionButton(null, "Fetch", "Fetch remote refs", async () =>
         {
             _window?.RecordPassiveAction("cmd.git-fetch");
             await RunGitOperationAsync(["fetch", "--prune"], "Fetched from remote.");
-        }, _fixedThemeSyncs);
+        }, compact: true, syncs: _fixedThemeSyncs);
         _remoteActionButtons.Add(fetch);
-        fetch.Padding = new Thickness(5, 6);
-        fetch.FontSize = 11;
-        Grid.SetColumn(fetch, 0);
-        remoteActions.Children.Add(fetch);
-        var pull = CreateTextButton(KodoIcons.ArrowDownLine, "Pull", "Pull with fast-forward only", async () =>
+        var fetchHost = DialogHeader.WithDepth(fetch);
+        Grid.SetColumn(fetchHost, 0);
+        remoteActions.Children.Add(fetchHost);
+        var pull = CreateViewActionButton(null, "Pull", "Pull with fast-forward only", async () =>
         {
             _window?.RecordPassiveAction("cmd.git-pull");
             await RunGitOperationAsync(["pull", "--ff-only"], "Pulled changes.");
-        }, _fixedThemeSyncs);
+        }, compact: true, syncs: _fixedThemeSyncs);
         _pullButton = pull;
-        pull.Padding = new Thickness(5, 6);
-        pull.FontSize = 11;
-        Grid.SetColumn(pull, 1);
-        remoteActions.Children.Add(pull);
-        var push = CreateTextButton(KodoIcons.CloudArrowUp, "Push", "Push to remote", PushAsync, _fixedThemeSyncs);
+        var pullHost = DialogHeader.WithDepth(pull);
+        Grid.SetColumn(pullHost, 1);
+        remoteActions.Children.Add(pullHost);
+        var push = CreateViewActionButton(null, "Push", "Push to remote", PushAsync, compact: true, syncs: _fixedThemeSyncs);
         _pushButton = push;
         _remoteActionButtons.Add(push);
-        push.Padding = new Thickness(5, 6);
-        push.FontSize = 11;
-        Grid.SetColumn(push, 2);
-        remoteActions.Children.Add(push);
+        var pushHost = DialogHeader.WithDepth(push);
+        Grid.SetColumn(pushHost, 2);
+        remoteActions.Children.Add(pushHost);
         repositoryHeader.Children.Add(remoteActions);
 
         _syncLabel = new TextBlock
@@ -558,6 +565,14 @@ internal sealed class GitSourceControlIntegration
         DockPanel.SetDock(repositoryCard, Dock.Top);
         dock.Children.Add(repositoryCard);
 
+        var tabStrip = CreateViewTabStrip();
+        DockPanel.SetDock(tabStrip, Dock.Top);
+        dock.Children.Add(tabStrip);
+
+        _operationBannerHost = new StackPanel();
+        DockPanel.SetDock(_operationBannerHost, Dock.Top);
+        dock.Children.Add(_operationBannerHost);
+
         var actionsCard = new Border
         {
             Margin = new Thickness(12, 0, 12, 6),
@@ -571,29 +586,14 @@ internal sealed class GitSourceControlIntegration
         TrackTheme(actionsCard, Border.BackgroundProperty, "CardBrush", _fixedThemeSyncs);
         TrackTheme(actionsCard, Border.BorderBrushProperty, "SurfaceBorderBrush", _fixedThemeSyncs);
         var actionsRows = new StackPanel { Spacing = 5 };
-        Grid NewActionRow()
-        {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 5 };
-            actionsRows.Children.Add(row);
-            return row;
-        }
-        var actionsRowOne = NewActionRow();
-        var actionsRowTwo = NewActionRow();
-        _stashButton = CreateTextButton(KodoIcons.ArchiveBox, "Stash", "Stash all changes, including untracked files", StashAsync, _fixedThemeSyncs);
-        _popStashButton = CreateTextButton(KodoIcons.ArrowUpTray, "Pop Stash", "Apply and remove the most recent stash", PopStashAsync, _fixedThemeSyncs);
-        _undoCommitButton = CreateTextButton(KodoIcons.ArrowUturnLeft, "Undo Last Commit", "Undo the last commit but keep its changes staged", UndoLastCommitAsync, _fixedThemeSyncs);
-        _discardAllButton = CreateTextButton(KodoIcons.Trash, "Discard All…", "Discard all unstaged changes and delete untracked files", DiscardAllAsync, _fixedThemeSyncs, "DangerBrush", "DangerForegroundBrush");
-        void PlaceAction(Grid row, Button button, int column)
-        {
-            button.Padding = new Thickness(5, 6);
-            button.FontSize = 11;
-            Grid.SetColumn(button, column);
-            row.Children.Add(button);
-        }
-        PlaceAction(actionsRowOne, _stashButton, 0);
-        PlaceAction(actionsRowOne, _popStashButton, 1);
-        PlaceAction(actionsRowTwo, _undoCommitButton, 0);
-        PlaceAction(actionsRowTwo, _discardAllButton, 1);
+        _stashButton = CreateViewActionButton(KodoIcons.ArchiveBox, "Stash", "Stash all changes, including untracked files", StashAsync, compact: false, syncs: _fixedThemeSyncs);
+        _popStashButton = CreateViewActionButton(KodoIcons.ArrowUpTray, "Pop Stash", "Apply and remove the most recent stash", PopStashAsync, compact: false, syncs: _fixedThemeSyncs);
+        _undoCommitButton = CreateViewActionButton(KodoIcons.ArrowUturnLeft, "Undo Last Commit", "Undo the last commit but keep its changes staged", UndoLastCommitAsync, compact: false, syncs: _fixedThemeSyncs);
+        _discardAllButton = CreateViewActionButton(KodoIcons.Trash, "Discard All…", "Discard all unstaged changes and delete untracked files", DiscardAllAsync, danger: true, compact: false, syncs: _fixedThemeSyncs);
+        actionsRows.Children.Add(DialogHeader.WithDepth(_stashButton));
+        actionsRows.Children.Add(DialogHeader.WithDepth(_popStashButton));
+        actionsRows.Children.Add(DialogHeader.WithDepth(_undoCommitButton));
+        actionsRows.Children.Add(DialogHeader.WithDepth(_discardAllButton));
         actionsCard.Child = actionsRows;
         DockPanel.SetDock(actionsCard, Dock.Top);
         _actionsPanel = new StackPanel { Children = { actionsCard } };
@@ -606,10 +606,21 @@ internal sealed class GitSourceControlIntegration
             Text = "Commit",
             FontSize = 12,
             FontWeight = FontWeight.SemiBold,
-            Foreground = GetWindowBrush("PrimaryTextBrush")
+            Foreground = GetWindowBrush("PrimaryTextBrush"),
+            VerticalAlignment = VerticalAlignment.Center
         };
         TrackTheme(commitHeading, TextBlock.ForegroundProperty, "PrimaryTextBrush", _fixedThemeSyncs);
-        commitPanel.Children.Add(commitHeading);
+        var commitHeadingRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+        commitHeadingRow.Children.Add(commitHeading);
+        _commitOptionsToggle = CreateSmallButton(KodoIcons.EllipsisHorizontal, "Show commit options: allow empty, amend message only, sign", () =>
+        {
+            _commitOptionsExpanded = !_commitOptionsExpanded;
+            ApplyControlStates();
+            return Task.CompletedTask;
+        }, _fixedThemeSyncs);
+        Grid.SetColumn(_commitOptionsToggle, 1);
+        commitHeadingRow.Children.Add(_commitOptionsToggle);
+        commitPanel.Children.Add(commitHeadingRow);
         _commitMessage = new TextBox
         {
             PlaceholderText = $"Message (Ctrl+{MainWindow.EnterKeyLabel} to commit)",
@@ -630,7 +641,7 @@ internal sealed class GitSourceControlIntegration
         commitPanel.Children.Add(_commitMessage);
         _amendButton = new Button
         {
-            Content = BuildGlyphText(KodoIcons.Square, "Amend last commit", 11),
+            Content = BuildGlyphText(KodoIcons.Square, "Amend last commit", 11, null, "MutedTextBrush"),
             HorizontalAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(6, 3),
             FontSize = 11,
@@ -640,10 +651,58 @@ internal sealed class GitSourceControlIntegration
         _amendButton.Click += async (_, _) => await ToggleAmendAsync();
         ToolTip.SetTip(_amendButton, "Replace the previous commit instead of creating a new one");
         TrackQuietButton(_amendButton, _fixedThemeSyncs, "MutedTextBrush");
-        commitPanel.Children.Add(_amendButton);
+        _fixupButton = new Button
+        {
+            Content = BuildGlyphText(KodoIcons.Plus, "Fixup…", 11, null, "MutedTextBrush"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(6, 3),
+            FontSize = 11,
+            CornerRadius = KodoDesignTokens.CompactRadius,
+            Cursor = HandCursor
+        };
+        _fixupButton.Click += async (_, _) => await ShowFixupDialogAsync();
+        ToolTip.SetTip(_fixupButton, "Create a fixup! or squash! commit from staged changes");
+        TrackQuietButton(_fixupButton, _fixedThemeSyncs, "MutedTextBrush");
+        var amendRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _amendButton, _fixupButton } };
+        commitPanel.Children.Add(amendRow);
+        var commitOptions = new StackPanel { Spacing = 1, IsVisible = false };
+        _allowEmptyCheck = new CheckBox
+        {
+            Content = "Allow empty commit",
+            IsChecked = _allowEmptyCommit,
+            FontSize = 11,
+            Foreground = GetWindowBrush("PrimaryTextBrush")
+        };
+        _allowEmptyCheck.IsCheckedChanged += (_, _) => _allowEmptyCommit = _allowEmptyCheck.IsChecked == true;
+        TrackTheme(_allowEmptyCheck, CheckBox.ForegroundProperty, "PrimaryTextBrush", _fixedThemeSyncs);
+        commitOptions.Children.Add(_allowEmptyCheck);
+        _amendMessageOnlyCheck = new CheckBox
+        {
+            Content = "Amend message only (keep tree)",
+            IsChecked = _amendMessageOnly,
+            FontSize = 11,
+            Foreground = GetWindowBrush("PrimaryTextBrush"),
+            IsVisible = false
+        };
+        _amendMessageOnlyCheck.IsCheckedChanged += (_, _) => _amendMessageOnly = _amendMessageOnlyCheck.IsChecked == true;
+        TrackTheme(_amendMessageOnlyCheck, CheckBox.ForegroundProperty, "PrimaryTextBrush", _fixedThemeSyncs);
+        commitOptions.Children.Add(_amendMessageOnlyCheck);
+        _commitSignCheck = new CheckBox
+        {
+            Content = "Sign commit (-S)",
+            IsChecked = _signCommit,
+            FontSize = 11,
+            Foreground = GetWindowBrush("PrimaryTextBrush")
+        };
+        ToolTip.SetTip(_commitSignCheck, "Pass -S explicitly. Git still respects commit.gpgsign when this is unchecked.");
+        _commitSignCheck.IsCheckedChanged += (_, _) => _signCommit = _commitSignCheck.IsChecked == true;
+        TrackTheme(_commitSignCheck, CheckBox.ForegroundProperty, "PrimaryTextBrush", _fixedThemeSyncs);
+        commitOptions.Children.Add(_commitSignCheck);
+        _commitOptionsPanel = commitOptions;
+        commitPanel.Children.Add(commitOptions);
         _commitButton = new Button
         {
-            Content = BuildGlyphText(KodoIcons.Check, "Commit Changes"),
+            Content = BuildGlyphText(KodoIcons.Check, "Commit Changes", 12, FontWeight.SemiBold, "AccentForegroundBrush"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             Padding = new Thickness(9, 8),
@@ -655,6 +714,7 @@ internal sealed class GitSourceControlIntegration
         _commitButton.Click += CommitButton_OnClick;
         TrackButton(_commitButton, _fixedThemeSyncs, "AccentBrush", "AccentForegroundBrush");
         commitPanel.Children.Add(DialogHeader.WithDepth(_commitButton));
+        _commitPanel = commitPanel;
         DockPanel.SetDock(commitPanel, Dock.Top);
         dock.Children.Add(commitPanel);
 
@@ -690,15 +750,25 @@ internal sealed class GitSourceControlIntegration
         DockPanel.SetDock(statusBorder, Dock.Bottom);
         dock.Children.Add(statusBorder);
 
+        var contentHost = new Grid();
         _contentScroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
         };
-        DockPanel.SetDock(_contentScroll, Dock.Top);
         _groupsPanel = new StackPanel { Spacing = 1, Margin = new Thickness(0, 3, 0, 12) };
         _contentScroll.Content = _groupsPanel;
-        dock.Children.Add(_contentScroll);
+        _viewScroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            IsVisible = false
+        };
+        _viewContent = new StackPanel { Spacing = 1, Margin = new Thickness(0, 3, 0, 14) };
+        _viewScroll.Content = _viewContent;
+        contentHost.Children.Add(_contentScroll);
+        contentHost.Children.Add(_viewScroll);
+        dock.Children.Add(contentHost);
 
         var sourcePanel = new Border
         {
@@ -723,6 +793,14 @@ internal sealed class GitSourceControlIntegration
 
     private void UpdatePanel()
     {
+        if (_activeView != GitViewTab.Changes)
+        {
+            var viewSignature = BuildViewSignature();
+            if (_viewContent is not null && string.Equals(viewSignature, _lastSignature, StringComparison.Ordinal)) return;
+            _lastSignature = viewSignature;
+            RefreshPanelContent();
+            return;
+        }
         var signature = BuildSignature();
         if (_groupsPanel is not null && string.Equals(signature, _lastSignature, StringComparison.Ordinal)) return;
         _lastSignature = signature;
@@ -747,6 +825,10 @@ internal sealed class GitSourceControlIntegration
         Part(_actionsExpanded ? "actions" : "-");
         Part(_stashCount.ToString());
         Part(_themeVersion.ToString());
+        Part(_activeView.ToString());
+        Part(_viewRenderVersion.ToString());
+        Part(_operationState.Kind.ToString());
+        Part(_operationState.Detail);
         Part(string.Join(",", _collapsedGroups.OrderBy(g => g, StringComparer.Ordinal)));
         Part(string.Join(",", _rowLimits.OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Value}")));
         foreach (var change in _changes)
@@ -778,7 +860,7 @@ internal sealed class GitSourceControlIntegration
             var pushLabel = canPublish ? "Publish" : "Push";
             if (!string.Equals(_pushContentKey, pushLabel, StringComparison.Ordinal))
             {
-                _pushButton.Content = BuildGlyphText(KodoIcons.CloudArrowUp, pushLabel);
+                _pushButton.Content = pushLabel;
                 _pushContentKey = pushLabel;
             }
             ToolTip.SetTip(_pushButton, canPublish ? "Publish this branch to the remote and set its upstream" : "Push to remote");
@@ -788,7 +870,7 @@ internal sealed class GitSourceControlIntegration
         {
             if (_amendContentKey != _amend)
             {
-                _amendButton.Content = BuildGlyphText(_amend ? KodoIcons.CheckSquare : KodoIcons.Square, "Amend last commit", 11);
+                _amendButton.Content = BuildGlyphText(_amend ? KodoIcons.CheckSquare : KodoIcons.Square, "Amend last commit", 11, null, "MutedTextBrush");
                 _amendContentKey = _amend;
             }
             _amendButton.IsEnabled = repositoryAvailable && _hasHead;
@@ -797,12 +879,18 @@ internal sealed class GitSourceControlIntegration
         {
             if (_commitContentKey != _amend)
             {
-                _commitButton.Content = BuildGlyphText(KodoIcons.Check, _amend ? "Amend Commit" : "Commit Changes");
+                _commitButton.Content = BuildGlyphText(KodoIcons.Check, _amend ? "Amend Commit" : "Commit Changes", 12, FontWeight.SemiBold, "AccentForegroundBrush");
                 _commitContentKey = _amend;
             }
-            _commitButton.IsEnabled = repositoryAvailable && !hasConflicts && (hasStaged || (_amend && _hasHead));
+            _commitButton.IsEnabled = repositoryAvailable && !hasConflicts && (hasStaged || (_amend && _hasHead) || (_allowEmptyCommit && _hasHead));
             ToolTip.SetTip(_commitButton, hasConflicts ? "Resolve merge conflicts and stage the resolved files before committing" : null);
         }
+        if (_commitOptionsPanel is not null) _commitOptionsPanel.IsVisible = _commitOptionsExpanded && repositoryAvailable;
+        if (_commitOptionsToggle is not null) ToolTip.SetTip(_commitOptionsToggle, _commitOptionsExpanded ? "Hide commit options" : "Show commit options: allow empty, amend message only, sign");
+        if (_amendMessageOnlyCheck is not null) _amendMessageOnlyCheck.IsVisible = _amend;
+        if (_allowEmptyCheck is not null) _allowEmptyCheck.IsEnabled = repositoryAvailable && (!_amend || _amendMessageOnly);
+        if (_commitSignCheck is not null) _commitSignCheck.IsEnabled = repositoryAvailable;
+        if (_fixupButton is not null) _fixupButton.IsEnabled = repositoryAvailable && hasStaged;
         if (_cancelButton is not null) _cancelButton.IsVisible = _operationRunning && _operationIsNetwork;
         if (_stashButton is not null) _stashButton.IsEnabled = repositoryAvailable && _hasHead && _changes.Count > 0;
         if (_popStashButton is not null)
@@ -810,19 +898,19 @@ internal sealed class GitSourceControlIntegration
             _popStashButton.IsEnabled = repositoryAvailable && _stashCount > 0;
             if (_popStashContentKey != _stashCount)
             {
-                _popStashButton.Content = BuildGlyphText(KodoIcons.ArrowUpTray, _stashCount > 0 ? $"Pop Stash ({_stashCount})" : "Pop Stash");
+                _popStashButton.Content = BuildGlyphText(KodoIcons.ArrowUpTray, _stashCount > 0 ? $"Pop Stash ({_stashCount})" : "Pop Stash", 12, FontWeight.SemiBold);
                 _popStashContentKey = _stashCount;
             }
         }
         if (_undoCommitButton is not null) _undoCommitButton.IsEnabled = repositoryAvailable && _hasHead;
         if (_discardAllButton is not null) _discardAllButton.IsEnabled = repositoryAvailable && _changes.Any(c => c.IsUnstaged);
-        if (_actionsPanel is not null) _actionsPanel.IsVisible = _actionsExpanded && _repositoryRoot is not null;
+        if (_actionsPanel is not null) _actionsPanel.IsVisible = _actionsExpanded && _repositoryRoot is not null && _activeView == GitViewTab.Changes;
     }
 
     private void RefreshPanelContent()
     {
         if (!_panelOpen || _window is null || _groupsPanel is null) return;
-        _lastSignature = BuildSignature();
+        _lastSignature = _activeView != GitViewTab.Changes ? BuildViewSignature() : BuildSignature();
         var previousOffset = _contentScroll?.Offset ?? default;
         DisposeThemeSyncs(_dynamicThemeSyncs);
         _groupsPanel.Children.Clear();
@@ -834,7 +922,7 @@ internal sealed class GitSourceControlIntegration
         if (_branchButton is not null)
         {
             var text = _snapshot?.BranchDisplay ?? "Select branch";
-            _branchButton.Content = BuildGlyphText(KodoIcons.Branch, text);
+            _branchButton.Content = BuildGlyphText(KodoIcons.Branch, text, 12, FontWeight.SemiBold);
         }
         if (_syncLabel is not null)
         {
@@ -845,6 +933,12 @@ internal sealed class GitSourceControlIntegration
             ToolTip.SetTip(_syncLabel, syncSummary);
         }
         ApplyControlStates();
+        UpdateViewChrome();
+        if (_activeView != GitViewTab.Changes)
+        {
+            RenderActiveViewContent();
+            return;
+        }
 
         if (_repositoryRoot is null)
         {
@@ -907,9 +1001,9 @@ internal sealed class GitSourceControlIntegration
         content.Children.Add(label);
         if (showInitialize)
         {
-            var initialize = CreateTextButton(null, "Initialize Repository", "Create a Git repository in the current folder", async () => await InitializeRepositoryAsync(), _dynamicThemeSyncs, "AccentBrush", "AccentForegroundBrush");
+            var initialize = CreateViewActionButton(null, "Initialize Repository", "Create a Git repository in the current folder", async () => await InitializeRepositoryAsync(), accent: true, compact: false);
             initialize.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(initialize);
+            content.Children.Add(DialogHeader.WithDepth(initialize));
         }
         var panel = new Border
         {
@@ -933,7 +1027,7 @@ internal sealed class GitSourceControlIntegration
         var collapsed = _collapsedGroups.Contains(key);
         var toggle = new Button
         {
-            Content = BuildGlyphText(collapsed ? KodoIcons.ChevronRight : KodoIcons.ChevronDown, title.ToUpperInvariant(), 10, FontWeight.SemiBold),
+            Content = BuildGlyphText(collapsed ? KodoIcons.ChevronRight : KodoIcons.ChevronDown, title.ToUpperInvariant(), 10, FontWeight.SemiBold, "MutedTextBrush"),
             FontSize = 10,
             FontWeight = FontWeight.SemiBold,
             Padding = new Thickness(6, 3),
@@ -1037,7 +1131,7 @@ internal sealed class GitSourceControlIntegration
         var staged = kind == ChangeGroupKind.Staged;
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto"),
             Margin = new Thickness(6, 1, 6, 1),
             ColumnSpacing = 2
         };
@@ -1067,6 +1161,7 @@ internal sealed class GitSourceControlIntegration
                 await ShowDiffAsync(change, staged);
             }
         };
+        AttachChangeContextMenu(open, change, kind);
         TrackQuietButton(open, _dynamicThemeSyncs);
         row.Children.Add(open);
 
@@ -1110,6 +1205,10 @@ internal sealed class GitSourceControlIntegration
             Grid.SetColumn(discard, 3);
             row.Children.Add(discard);
         }
+
+        var more = CreateSmallButton(KodoIcons.EllipsisHorizontal, "More actions", async () => await ShowChangeActionsDialogAsync(change, kind));
+        Grid.SetColumn(more, 4);
+        row.Children.Add(more);
         return row;
     }
 
@@ -1176,7 +1275,7 @@ internal sealed class GitSourceControlIntegration
             {
                 Text = commit.ShortHash,
                 FontSize = 11,
-                FontFamily = new FontFamily("Cascadia Code,Consolas,Menlo,Monospace"),
+                FontFamily = KodoFonts.MonoFamily,
                 Foreground = GetWindowBrush("AccentBrush"),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -1255,6 +1354,10 @@ internal sealed class GitSourceControlIntegration
         _hasHead = false;
         _lastOid = null;
         _repositoryProblem = problem;
+        _repository = null;
+        _gitDirectory = null;
+        _operationState = GitOperationState.Idle;
+        ResetViewData();
     }
 
     private async Task RefreshRepositoryCoreAsync(bool fromPoll)
@@ -1277,9 +1380,16 @@ internal sealed class GitSourceControlIntegration
                 && Directory.Exists(_repositoryRoot))
             {
                 repository = _repositoryRoot;
+                if (_repository is null)
+                {
+                    _repository = await GitRepository.DiscoverAsync(candidate, token);
+                    _gitDirectory = _repository?.GitDirectory ?? Path.Combine(repository, ".git");
+                }
             }
             else
             {
+                _repository = null;
+                _gitDirectory = null;
                 var rootResult = await GitProcess.RunAsync(candidate, ["rev-parse", "--show-toplevel"], TimeSpan.FromSeconds(10), token);
                 if (!rootResult.Success)
                 {
@@ -1300,6 +1410,8 @@ internal sealed class GitSourceControlIntegration
                 }
                 _cachedCandidate = candidate;
                 _forceFullRefresh = true;
+                _repository = await GitRepository.DiscoverAsync(candidate, token);
+                _gitDirectory = _repository?.GitDirectory ?? Path.Combine(repository, ".git");
             }
 
             var status = await GitProcess.RunAsync(repository, GitCommands.StatusArgs, TimeSpan.FromSeconds(30), token);
@@ -1347,6 +1459,8 @@ internal sealed class GitSourceControlIntegration
                 _forceFullRefresh = false;
             }
 
+            var previousOperation = _operationState;
+            _operationState = GitOperationState.Detect(_gitDirectory ?? Path.Combine(repository, ".git"));
             _repositoryRoot = repository;
             _repositoryProblem = null;
             _snapshot = snapshot;
@@ -1355,6 +1469,24 @@ internal sealed class GitSourceControlIntegration
             _upstreamStatus = snapshot.UpstreamSummary;
             _changes = snapshot.Changes.ToList();
             _hasHead = snapshot.HasCommits;
+            if (_repository is not null && !string.Equals(_templateLoadedFor, repository, StringComparison.Ordinal))
+            {
+                _templateLoadedFor = repository;
+                try
+                {
+                    var template = await _repository.GetCommitTemplateAsync(token);
+                    if (!string.IsNullOrWhiteSpace(template))
+                    {
+                        if (string.IsNullOrWhiteSpace(_commitMessageDraft) && _commitMessage is null or { Text.Length: 0 })
+                            _commitMessageDraft = template;
+                        if (_commitMessage is not null && string.IsNullOrWhiteSpace(_commitMessage.Text))
+                            _commitMessage.Text = template;
+                    }
+                }
+                catch (OperationCanceledException) { }
+            }
+            if (_activeView != GitViewTab.Changes && (full || !_viewDataLoaded || previousOperation.Kind != _operationState.Kind || !string.Equals(previousOperation.Detail, _operationState.Detail, StringComparison.Ordinal)))
+                await LoadActiveViewDataAsync(token);
             UpdatePanel();
 
             if (!_operationRunning && (!fromPoll || _statusFromPoll))
@@ -1471,7 +1603,8 @@ internal sealed class GitSourceControlIntegration
                 var timeout = IsNetworkCommand(command) ? TimeSpan.FromMinutes(10.0) : TimeSpan.FromSeconds(90);
                 var result = await GitProcess.RunAsync(directory, command, timeout, cts.Token);
                 if (result.Success) continue;
-                operationStatus = FormatGitError(result);
+                var errorInfo = GitErrorClassifier.Classify(result);
+                operationStatus = string.IsNullOrWhiteSpace(errorInfo.Guidance) ? errorInfo.Message : errorInfo.Message + " " + errorInfo.Guidance;
                 _lastOperationError = operationStatus;
                 failed = true;
                 break;
@@ -1558,6 +1691,7 @@ internal sealed class GitSourceControlIntegration
             return;
         }
         _amend = !_amend;
+        if (!_amend) _amendMessageOnly = false;
         _window?.RecordPassiveAction(_amend ? "cmd.git-amend" : "cmd.git-commit");
         if (_amend && string.IsNullOrWhiteSpace(_commitMessage?.Text))
         {
@@ -1576,32 +1710,42 @@ internal sealed class GitSourceControlIntegration
 
     private async Task CommitAsync()
     {
-        if (_operationRunning) return;
+        if (_operationRunning || _repository is null) return;
         _lastOperationSucceeded = false;
         if (_changes.Any(c => c.IsConflicted))
         {
             SetStatus("Resolve the merge conflicts (and stage the resolved files) before committing.");
             return;
         }
-        var message = _commitMessage?.Text?.Trim() ?? string.Empty;
+        var message = _commitMessage?.Text ?? string.Empty;
         var amend = _amend;
-        if (!amend && message.Length == 0)
+        var amendMessageOnly = amend && _amendMessageOnly;
+        var allowEmpty = _allowEmptyCommit;
+        if (!amend && string.IsNullOrWhiteSpace(message))
         {
             SetStatus("Enter a commit message first.");
             _commitMessage?.Focus();
             return;
         }
-        if (!amend && !_changes.Any(c => c.IsStaged))
+        if (!amendMessageOnly && !_changes.Any(c => c.IsStaged) && !(allowEmpty && !amend))
         {
             SetStatus("Stage some changes first.");
             return;
         }
+        if (amend && !_hasHead)
+        {
+            SetStatus("There is no commit to amend yet.");
+            return;
+        }
         _window?.RecordPassiveAction("cmd.git-commit");
-        await RunGitOperationAsync(GitCommands.Commit(message, amend), amend ? "Commit amended." : "Commit created.");
+        var options = new GitCommitOptions(amend, amendMessageOnly, allowEmpty, _signCommit);
+        await RunRepositoryOperationAsync(ct => _repository!.CommitAsync(message, options, ct), amend ? "Commit amended." : "Commit created.", "Commit Error");
         if (_lastOperationSucceeded)
         {
             _commitMessageDraft = string.Empty;
             if (_commitMessage is not null) _commitMessage.Text = string.Empty;
+            if (_amendMessageOnly && _amendMessageOnlyCheck is not null) _amendMessageOnlyCheck.IsChecked = false;
+            _amendMessageOnly = false;
             if (amend)
             {
                 _amend = false;
@@ -1670,61 +1814,8 @@ internal sealed class GitSourceControlIntegration
 
     private async Task<bool> ShowConfirmationAsync(string title, string message, string confirmText)
     {
-        if (_window is null) return false;
-        var syncs = new List<IDisposable>();
-        var dialog = CreateDialogWindow(title, 520, 240);
-        dialog.SizeToContent = SizeToContent.Height;
-        dialog.MaxWidth = 560;
-        dialog.MaxHeight = 640;
-        dialog.CanResize = false;
-        TrackTheme(dialog, Window.BackgroundProperty, "CardBrush", syncs);
-        var header = DialogHeader.Create(
-            GetWindowBrush("DangerBrush") ?? new SolidColorBrush(Color.Parse("#B91C1C")),
-            GetWindowBrush("PrimaryTextBrush") ?? Brushes.White,
-            GetWindowBrush("DangerForegroundBrush") ?? Brushes.White,
-            KodoIcons.Trash,
-            title);
-        var headerDivider = DialogHeader.CreateDivider(GetWindowBrush("SurfaceBorderBrush") ?? Brushes.Transparent);
-        TrackTheme(headerDivider, Border.BackgroundProperty, "SurfaceBorderBrush", syncs);
-        var messageLabel = new TextBlock
-        {
-            Text = message,
-            FontSize = 13,
-            Foreground = GetWindowBrush("PrimaryTextBrush"),
-            TextWrapping = TextWrapping.Wrap
-        };
-        TrackTheme(messageLabel, TextBlock.ForegroundProperty, "PrimaryTextBrush", syncs);
-
-        var footerDivider = DialogHeader.CreateDivider(GetWindowBrush("SurfaceBorderBrush") ?? Brushes.Transparent);
-        TrackTheme(footerDivider, Border.BackgroundProperty, "SurfaceBorderBrush", syncs);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        var cancel = CreateTextButton(null, "Cancel", "Close without changing anything", async () => { dialog.Close(false); await Task.CompletedTask; }, syncs);
-        var confirm = CreateTextButton(null, confirmText, confirmText, async () => { dialog.Close(true); await Task.CompletedTask; }, syncs, "DangerBrush", "DangerForegroundBrush");
-        cancel.Padding = new Thickness(16, 8);
-        cancel.CornerRadius = KodoDesignTokens.ControlRadius;
-        cancel.MinWidth = 80;
-        confirm.Padding = new Thickness(20, 8);
-        confirm.CornerRadius = KodoDesignTokens.ControlRadius;
-        confirm.MinWidth = 100;
-        confirm.BorderThickness = new Thickness(0);
-        buttons.Children.Add(DialogHeader.WithDepth(cancel));
-        buttons.Children.Add(DialogHeader.WithDepth(confirm));
-        var content = new StackPanel
-        {
-            Spacing = 12,
-            MaxWidth = 520,
-            Margin = new Thickness(20),
-            Children = { header, headerDivider, messageLabel, footerDivider, buttons }
-        };
-        dialog.Content = CreateDialogSurface(content, syncs);
-        try
-        {
-            return await dialog.ShowDialog<bool>(_window);
-        }
-        finally
-        {
-            DisposeThemeSyncs(syncs);
-        }
+        var result = await ShowFormDialogAsync(title, message, [], confirmText, KodoIcons.Trash, danger: true);
+        return result is not null;
     }
 
     private void CommitMessage_OnKeyDown(object? sender, KeyEventArgs e)
@@ -1746,8 +1837,6 @@ internal sealed class GitSourceControlIntegration
 
     private sealed class GitDiffLineColorizer : DocumentColorizingTransformer
     {
-        private static readonly PropertyInfo? NextLineProperty = typeof(DocumentLine).GetProperty("NextLine");
-        private static readonly PropertyInfo? PreviousLineProperty = typeof(DocumentLine).GetProperty("PreviousLine");
         private static readonly IBrush AddedLineBrush = new SolidColorBrush(KodoDesignTokens.SuccessColor, 0.18);
         private static readonly IBrush RemovedLineBrush = new SolidColorBrush(KodoDesignTokens.DangerColor, 0.18);
         private static readonly IBrush HunkBrush = KodoDesignTokens.ChangedHunkBrush;
@@ -1792,21 +1881,19 @@ internal sealed class GitSourceControlIntegration
         {
             if (!text.StartsWith("--- ", StringComparison.Ordinal) && !text.StartsWith("+++ ", StringComparison.Ordinal))
                 return GitDiffClassifier.Classify(text, null, null);
-            if (NextLineProperty is null || PreviousLineProperty is null)
-                return GitDiffClassifier.ClassifyWithoutNeighbours(text);
             try
             {
-                return GitDiffClassifier.Classify(text, LineText(document, PreviousLineProperty.GetValue(line)), LineText(document, NextLineProperty.GetValue(line)));
+                var previous = line.LineNumber > 1 ? document.GetLineByNumber(line.LineNumber - 1) : null;
+                var next = line.LineNumber < document.LineCount ? document.GetLineByNumber(line.LineNumber + 1) : null;
+                var previousText = previous is null ? null : document.GetText(previous.Offset, previous.Length);
+                var nextText = next is null ? null : document.GetText(next.Offset, next.Length);
+                return GitDiffClassifier.Classify(text, previousText, nextText);
             }
             catch
             {
                 return GitDiffClassifier.ClassifyWithoutNeighbours(text);
             }
         }
-
-        private static string? LineText(AvaloniaEdit.Document.TextDocument document, object? neighbour)
-            => neighbour is DocumentLine other ? document.GetText(other.Offset, other.Length) : null;
-
     }
 
     private static string NullDevice => OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
@@ -1826,7 +1913,15 @@ internal sealed class GitSourceControlIntegration
         var content = result.ExitCode is 0 or 1
             ? string.IsNullOrWhiteSpace(result.Output) ? "No textual diff is available for this file." : result.Output
             : FormatGitError(result);
-        await OpenPreviewAsync(GetDiffPreviewPath(change.Path, staged), content);
+        var sourcePath = Path.GetFullPath(Path.Combine(_repositoryRoot, change.Path));
+        await OpenDiffPreviewAsync(
+            $"diff|{change.Path}|{(staged ? "staged" : "working")}",
+            Path.GetExtension(change.Path),
+            change.Path,
+            $"{change.Path} ({(staged ? "Staged" : "Working Tree")})",
+            content,
+            sourcePath: sourcePath,
+            workspacePath: _repositoryRoot);
     }
 
     private async Task ShowCommitAsync(GitCommit commit)
@@ -1834,12 +1929,46 @@ internal sealed class GitSourceControlIntegration
         if (_window is null || _repositoryRoot is null) return;
         _window.RecordPassiveAction("cmd.git-view-commit");
         var request = ++_commitRequest;
-        var result = await GitProcess.RunAsync(_repositoryRoot, GitCommands.ShowCommit(commit.Hash), TimeSpan.FromSeconds(30), _lifetime?.Token ?? CancellationToken.None);
+        string content;
+        if (_repository is not null)
+        {
+            try
+            {
+                content = await _repository.GetCommitPatchAsync(commit.Hash, _lifetime?.Token ?? CancellationToken.None);
+            }
+            catch (GitCommandException ex)
+            {
+                content = ex.Message + Environment.NewLine + Environment.NewLine + ex.Error.Guidance;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+        else
+        {
+            var result = await GitProcess.RunAsync(_repositoryRoot, GitCommands.ShowCommit(commit.Hash), TimeSpan.FromSeconds(30), _lifetime?.Token ?? CancellationToken.None);
+            content = result.Success ? result.Output : FormatGitError(result);
+        }
         if (request != _commitRequest || _window is null) return;
-        var content = result.Success
-            ? string.IsNullOrWhiteSpace(result.Output) ? "This commit has no changes to show." : result.Output
-            : FormatGitError(result);
-        await OpenPreviewAsync(GetCommitPreviewPath(commit), content);
+        if (string.IsNullOrWhiteSpace(content)) content = "This commit has no changes to show.";
+        await OpenDiffPreviewAsync(
+            $"commit|{commit.Hash}",
+            ".diff",
+            $"commit-{commit.ShortHash}",
+            $"Commit {commit.ShortHash}",
+            content,
+            workspacePath: _repositoryRoot);
+    }
+
+    private async Task OpenDiffPreviewAsync(string key, string? extension, string? nameHint, string displayName, string content, string? sourcePath = null, string? workspacePath = null)
+    {
+        var previewPath = GetPreviewPath(key, extension, nameHint);
+        _diffPreviewNames[previewPath] = displayName;
+        if (!string.IsNullOrWhiteSpace(sourcePath)) _diffPreviewSources[previewPath] = sourcePath;
+        else if (!string.IsNullOrWhiteSpace(workspacePath)) _diffPreviewSources[previewPath] = workspacePath;
+        else if (_repositoryRoot is not null) _diffPreviewSources[previewPath] = _repositoryRoot;
+        await OpenPreviewAsync(previewPath, content);
     }
 
     private async Task OpenPreviewAsync(string previewPath, string content)
@@ -1877,40 +2006,44 @@ internal sealed class GitSourceControlIntegration
         }
     }
 
-    private string GetDiffPreviewPath(string sourcePath, bool staged)
+    private string GetPreviewPath(string key, string? extension, string? nameHint)
     {
-        var extension = Path.GetExtension(sourcePath);
-        if (string.IsNullOrWhiteSpace(extension)) extension = ".diff";
-        var key = $"{sourcePath}|{(staged ? "staged" : "working")}";
         if (_diffPreviewPaths.TryGetValue(key, out var existing)) return existing;
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16];
-        var path = Path.Combine(Path.GetTempPath(), "Kodo", "GitDiffPreviews", $"{Path.GetFileNameWithoutExtension(sourcePath)}-{(staged ? "staged" : "working")}-{id}{extension}");
+        if (string.IsNullOrWhiteSpace(extension)) extension = ".diff";
+        var name = SanitizePreviewName(nameHint);
+        var path = Path.Combine(Path.GetTempPath(), "Kodo", "GitDiffPreviews", $"{name}-{id}{extension}");
         _diffPreviewPaths[key] = path;
-        _diffPreviewSources[path] = _repositoryRoot is null ? sourcePath : Path.GetFullPath(Path.Combine(_repositoryRoot, sourcePath));
         return path;
     }
 
-    private string GetCommitPreviewPath(GitCommit commit)
+    private static string SanitizePreviewName(string? value)
     {
-        var key = $"commit|{commit.Hash}";
-        if (_diffPreviewPaths.TryGetValue(key, out var existing)) return existing;
-        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16];
-        var path = Path.Combine(Path.GetTempPath(), "Kodo", "GitDiffPreviews", $"commit-{commit.ShortHash}-{id}.diff");
-        _diffPreviewPaths[key] = path;
-        _diffPreviewSources[path] = _repositoryRoot ?? string.Empty;
-        return path;
+        var name = Path.GetFileNameWithoutExtension(value ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(name)) return "git-preview";
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = name.Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) ? '-' : c).ToArray();
+        var clean = new string(chars).Trim('-');
+        if (clean.Length == 0) return "git-preview";
+        return clean[..Math.Min(clean.Length, 48)];
     }
+
+    private string GetPreviewTitle(string path)
+        => _diffPreviewNames.TryGetValue(path, out var title) && !string.IsNullOrWhiteSpace(title) ? title : Path.GetFileName(path);
 
     private async Task OpenDiffPreviewInEditorAsync(string path)
     {
         if (_window is null) return;
+        var freshContent = await File.ReadAllTextAsync(path, _lifetime?.Token ?? CancellationToken.None);
         var existingTab = _window.OpenTabs.FirstOrDefault(tab => string.Equals(tab.Path, path, StringComparison.OrdinalIgnoreCase));
         if (existingTab is not null)
         {
-            existingTab.Content = await File.ReadAllTextAsync(path);
+            existingTab.Content = freshContent;
+            existingTab.Document = null;
+            existingTab.IsDirty = false;
             if (ReferenceEquals(_window.ActiveEditorTab, existingTab))
             {
-                _window.SetEditorContent(existingTab.Content);
+                _window.SetEditorContent(freshContent);
                 _window.UpdateCurrentDocumentPresentation();
             }
             else
@@ -1921,13 +2054,10 @@ internal sealed class GitSourceControlIntegration
         else
         {
             await _window.OpenFileFromPathAsync(path);
+            existingTab = _window.OpenTabs.FirstOrDefault(tab => string.Equals(tab.Path, path, StringComparison.OrdinalIgnoreCase));
         }
-        _editorText ??= _window.EditorTextBox;
-        if (_editorText is null) return;
-        _editorTextBeforeDiffReadOnly ??= _editorText.IsReadOnly;
-        _editorText.IsReadOnly = true;
-        AttachDiffColorizer();
-        _editorText.SyntaxHighlighting = _window.GetSyntaxHighlightingForPath(path);
+        existingTab?.SetDisplayName(GetPreviewTitle(path));
+        UpdateDiffEditorState();
         _window.ShowEditorPage();
     }
 
@@ -1936,25 +2066,38 @@ internal sealed class GitSourceControlIntegration
     private void UpdateDiffEditorState()
     {
         if (_window is null) return;
-        _editorText ??= _window.EditorTextBox;
-        if (_editorText is null) return;
+        var editor = _window.EditorTextBox;
+        if (editor is null) return;
+        if (!ReferenceEquals(editor, _editorText))
+        {
+            RestoreEditorAfterDiff();
+            _editorText = editor;
+        }
         var activePath = _window.ActiveEditorTab?.Path;
         var isDiff = activePath is not null && _diffPreviewPaths.Values.Contains(activePath, StringComparer.OrdinalIgnoreCase);
         if (isDiff)
         {
-            _editorTextBeforeDiffReadOnly ??= _editorText.IsReadOnly;
-            _editorText.IsReadOnly = true;
+            _editorTextBeforeDiffReadOnly ??= editor.IsReadOnly;
+            editor.IsReadOnly = true;
             AttachDiffColorizer();
-            _editorText.SyntaxHighlighting = _window.GetSyntaxHighlightingForPath(activePath!);
+            editor.SyntaxHighlighting = _window.GetSyntaxHighlightingForPath(activePath!);
+            if (editor.TextArea?.TextView is { } view)
+            {
+                view.InvalidateLayer(KnownLayer.Text);
+                view.Redraw();
+            }
+            var sourceFile = _diffPreviewSources.TryGetValue(activePath!, out var source) && File.Exists(source) ? source : null;
+            _window.SetDiffPreviewState(true, sourceFile);
         }
         else
         {
             DetachDiffColorizer();
             if (_editorTextBeforeDiffReadOnly is { } wasReadOnly)
             {
-                _editorText.IsReadOnly = wasReadOnly;
+                editor.IsReadOnly = wasReadOnly;
                 _editorTextBeforeDiffReadOnly = null;
             }
+            _window.SetDiffPreviewState(false, null);
         }
     }
 
@@ -1981,6 +2124,7 @@ internal sealed class GitSourceControlIntegration
             _editorText.IsReadOnly = wasReadOnly;
             _editorTextBeforeDiffReadOnly = null;
         }
+        _editorText = null;
     }
 
     private Button CreateSmallButton(string glyph, string tip, Func<Task> action, List<IDisposable>? themeSyncs = null, string foregroundBrush = "MutedTextBrush")
@@ -2018,11 +2162,12 @@ internal sealed class GitSourceControlIntegration
         {
             Content = glyph is null
                 ? text
-                : BuildGlyphText(glyph, text),
-            Padding = new Thickness(10, 6),
+                : BuildGlyphText(glyph, text, 12, null, foregroundBrush),
+            Padding = new Thickness(12, 8),
             FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
             Cursor = HandCursor,
-            CornerRadius = KodoDesignTokens.CompactRadius,
+            CornerRadius = KodoDesignTokens.ControlRadius,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center
         };
@@ -2082,6 +2227,7 @@ internal sealed class GitSourceControlIntegration
         "TopBarBrush" => window.TopBarBrush,
         "SurfaceBorderBrush" => window.SurfaceBorderBrush,
         "CardBrush" => window.CardBrush,
+        "WindowBackgroundBrush" => window.WindowBackgroundBrush,
         "PrimaryTextBrush" => window.PrimaryTextBrush,
         "MutedTextBrush" => window.MutedTextBrush,
         "AccentBrush" => window.AccentBrush,
@@ -2147,17 +2293,25 @@ internal sealed class GitSourceControlIntegration
         catch { return null; }
     }
 
-    private Window CreateDialogWindow(string title, double width, double height) => new()
+    private Window CreateDialogWindow(string title, double width, double? height = null)
     {
-        Title = title,
-        Width = width,
-        Height = height,
-        MinWidth = Math.Min(width, 320),
-        MinHeight = Math.Min(height, 220),
-        WindowStartupLocation = WindowStartupLocation.CenterOwner,
-        ShowInTaskbar = false,
-        Background = GetWindowBrush("CardBrush")
-    };
+        var dialog = new Window
+        {
+            Title = title,
+            Width = width,
+            MinWidth = Math.Min(width, height is null ? 420 : 320),
+            MaxWidth = 780,
+            MinHeight = height is null ? 200 : Math.Min(height.Value, 220),
+            MaxHeight = 720,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+            Background = GetWindowBrush("WindowBackgroundBrush") ?? GetWindowBrush("CardBrush")
+        };
+        if (height is { } fixedHeight) dialog.Height = fixedHeight;
+        else dialog.SizeToContent = SizeToContent.Height;
+        return dialog;
+    }
 
     private Border CreateDialogSurface(Control content, List<IDisposable> themeSyncs)
     {
@@ -2165,14 +2319,47 @@ internal sealed class GitSourceControlIntegration
             content,
             GetWindowBrush("CardBrush") ?? Brushes.Transparent,
             GetWindowBrush("SurfaceBorderBrush") ?? Brushes.Transparent,
-            default,
-            new Thickness(12),
-            clip: true);
-        surface.Opacity = AnimationKit.ReduceMotion ? 1d : 0d;
+            KodoDesignTokens.DialogPadding,
+            new Thickness(16));
+        AnimationKit.PresetFade(surface, 14);
         surface.AttachedToVisualTree += (_, _) => AnimationKit.FadeIn(surface, 170, 14);
         TrackTheme(surface, Border.BackgroundProperty, "CardBrush", themeSyncs);
         TrackTheme(surface, Border.BorderBrushProperty, "SurfaceBorderBrush", themeSyncs);
         return surface;
+    }
+
+    private Control CreateDialogButton(
+        string text,
+        string tip,
+        Func<Task> action,
+        List<IDisposable> syncs,
+        string backgroundBrush = "ButtonBrush",
+        string foregroundBrush = "PrimaryTextBrush",
+        string? borderBrush = null,
+        bool isDefault = false)
+    {
+        var resolvedBorder = borderBrush ?? (backgroundBrush is "AccentBrush" or "DangerBrush" ? backgroundBrush : "SurfaceBorderBrush");
+        var button = new Button
+        {
+            Content = text,
+            Background = GetWindowBrush(backgroundBrush),
+            BorderBrush = GetWindowBrush(resolvedBorder),
+            BorderThickness = new Thickness(1),
+            Foreground = GetWindowBrush(foregroundBrush),
+            Padding = KodoDesignTokens.ButtonPadding,
+            CornerRadius = KodoDesignTokens.ControlRadius,
+            MinWidth = 86,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            IsDefault = isDefault
+        };
+        if (!string.IsNullOrWhiteSpace(tip)) ToolTip.SetTip(button, tip);
+        button.Click += (_, _) => AnimationKit.Pulse(button, 0.42, 360);
+        button.Click += async (_, _) => await action();
+        TrackTheme(button, Button.BackgroundProperty, backgroundBrush, syncs);
+        TrackTheme(button, Button.BorderBrushProperty, resolvedBorder, syncs);
+        TrackTheme(button, Button.ForegroundProperty, foregroundBrush, syncs);
+        return DialogHeader.WithDepth(button);
     }
 
     private void ShowFallbackWindow()

@@ -406,6 +406,16 @@ public class EditorTab : INotifyPropertyChanged
         OnPropertyChanged(nameof(Icon));
     }
 
+    internal void SetDisplayName(string displayName)
+    {
+        if (string.Equals(DisplayName, displayName, StringComparison.Ordinal))
+            return;
+        DisplayName = displayName;
+        OnPropertyChanged(nameof(DisplayName));
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(Icon));
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)

@@ -2441,12 +2441,12 @@ public partial class MainWindow
         }
     }
 
-    public bool IsCompilerIconVisible => ActiveCompilerExtension is not null;
+    public bool IsCompilerIconVisible => !IsDiffPreviewActive && ActiveCompilerExtension is not null;
 
     public string ActiveCompilerDisplayName => ActiveCompilerExtension?.Name ?? "No compiler";
 
-    public bool IsRunButtonEnabled => _currentFilePath is not null && _activeRunCommandLine is not null;
-    public bool IsBuildButtonEnabled => _currentFilePath is not null && _activeBuildCommandLine is not null;
+    public bool IsRunButtonEnabled => !IsDiffPreviewActive && _currentFilePath is not null && _activeRunCommandLine is not null;
+    public bool IsBuildButtonEnabled => !IsDiffPreviewActive && _currentFilePath is not null && _activeBuildCommandLine is not null;
 
     public string? ActiveRunCommandText => _activeRunCommandLine;
     public string? ActiveBuildCommandText => _activeBuildCommandLine;

@@ -370,6 +370,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private ReleaseInfo? _latestRelease;
     private LoadedExtension? _currentLanguageExtension;
     private Bitmap? _currentImagePreview;
+    private bool _isDiffPreviewActive;
+    private string? _diffPreviewSourcePath;
     private double _imageZoomLevel = 1.0;
     private const double ImageZoomMin = 0.1;
     private const double ImageZoomMax = 10.0;
@@ -2401,6 +2403,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible),
         nameof(IsProjectFileContext),
         nameof(IsCompilerIconVisible), nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled),
+        nameof(IsNormalEditorToolbarVisible), nameof(IsDiffPreviewToolbarVisible), nameof(IsDiffPreviewSourceVisible),
     ];
 
     public bool IsSettingsPageVisible
@@ -2773,7 +2776,27 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsEditorTabsVisible => OpenTabs.Count >= 1 && IsEditorPageVisible && !IsHomePageVisible;
     public bool IsSharedEditorTabsVisible => IsEditorTabsVisible && !IsSplitScreenVisible;
 
-    public bool CanShowSaveActions => IsTextEditorVisible;
+    public bool IsDiffPreviewActive => _isDiffPreviewActive;
+    public bool IsNormalEditorToolbarVisible => IsEditorTabsVisible && !_isDiffPreviewActive;
+    public bool IsDiffPreviewToolbarVisible => IsEditorTabsVisible && _isDiffPreviewActive;
+    public bool IsDiffPreviewSourceVisible => _isDiffPreviewActive && !string.IsNullOrWhiteSpace(_diffPreviewSourcePath);
+
+    internal void SetDiffPreviewState(bool active, string? sourcePath)
+    {
+        var normalizedSource = active && !string.IsNullOrWhiteSpace(sourcePath) ? sourcePath : null;
+        if (_isDiffPreviewActive == active && string.Equals(_diffPreviewSourcePath, normalizedSource, StringComparison.OrdinalIgnoreCase))
+            return;
+        _isDiffPreviewActive = active;
+        _diffPreviewSourcePath = normalizedSource;
+        OnPropertyChanged(nameof(IsDiffPreviewActive));
+        OnPropertyChanged(nameof(IsNormalEditorToolbarVisible));
+        OnPropertyChanged(nameof(IsDiffPreviewToolbarVisible));
+        OnPropertyChanged(nameof(IsDiffPreviewSourceVisible));
+        OnPropertyChanged(nameof(CanShowSaveActions));
+        RefreshRunBuildState();
+    }
+
+    public bool CanShowSaveActions => IsTextEditorVisible && !IsDiffPreviewActive;
 
     public string WhatsNewToggleText => IsWhatsNewExpanded ? "Hide release notes" : "Show release notes";
 
@@ -6546,6 +6569,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible),
         nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(IsWordCountVisible), nameof(HasFileOpen), nameof(IsFolderOpen), nameof(IsProjectFileContext),
         nameof(IsCompilerIconVisible), nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled),
+        nameof(IsNormalEditorToolbarVisible), nameof(IsDiffPreviewToolbarVisible), nameof(IsDiffPreviewSourceVisible),
         nameof(HomeQuickSearchPlaceholderText), nameof(WorkspaceFolderPath), nameof(IsEmptyStateVisible), nameof(HasRecentFiles), nameof(FileSummaryText),
         nameof(FilePathText), nameof(StatusBarFileIconText), nameof(StatusBarFilePathTooltip), nameof(IsDocumentDirty),
         nameof(StatusBarCaretText), nameof(StatusBarSelectionText), nameof(StatusBarDocumentText), nameof(HasSelection),
@@ -8767,6 +8791,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void ToolbarSaveAllButton_OnClick(object? sender, RoutedEventArgs e) =>
         await SaveAllAsync();
+
+    private async void ToolbarCopyDiffButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Visual source) AnimationKit.Pulse(source, 0.45, 380);
+        var text = EditorTextBox?.Text ?? string.Empty;
+        try { await TopLevel.GetTopLevel(this)!.Clipboard!.SetTextAsync(text); } catch { }
+    }
+
+    private async void ToolbarOpenDiffSourceButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_diffPreviewSourcePath) || !File.Exists(_diffPreviewSourcePath)) return;
+        await OpenFileFromPathAsync(_diffPreviewSourcePath);
+        ShowEditorPage();
+    }
+
+    private async void ToolbarCloseDiffButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (ActiveEditorTab is not { } tab) return;
+        await RequestCloseTabAsync(tab);
+    }
 
     private async Task SaveAllAsync()
     {
