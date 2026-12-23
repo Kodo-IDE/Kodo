@@ -4312,6 +4312,24 @@
                                        TextWrapping="Wrap"
                                        Text="{Binding DependenciesText}" />
                         </StackPanel>
+                        <StackPanel Spacing="2" IsVisible="{Binding HasLinkedPlugins}">
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                       Foreground="{Binding #RootWindow.MutedTextBrush}"
+                                       Text="Linked plugins" />
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                       Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                       TextWrapping="Wrap"
+                                       Text="{Binding LinkedPluginsText}" />
+                        </StackPanel>
+                        <StackPanel Spacing="2" IsVisible="{Binding HasLinkedLanguageExtensions}">
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                       Foreground="{Binding #RootWindow.MutedTextBrush}"
+                                       Text="Linked language extensions" />
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                       Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                       TextWrapping="Wrap"
+                                       Text="{Binding LinkedLanguageExtensionsText}" />
+                        </StackPanel>
                     </StackPanel>
                         </ScrollViewer>
                 </Border>

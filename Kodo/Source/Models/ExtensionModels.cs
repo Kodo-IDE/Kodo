@@ -202,6 +202,9 @@ public record class LoadedExtension : INotifyPropertyChanged
     public string Description { get; init; } = string.Empty;
     public string[] Extensions { get; init; } = [];
     public string[] Dependencies { get; init; } = [];
+    public string[] LinkedPlugins { get; init; } = [];
+    public string[] LinkedLanguageExtensions { get; init; } = [];
+    public string[] LinkedExtensions { get; init; } = [];
     public Dictionary<string, string> LangRulesOptions { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public string[] Keywords { get; set; } = [];
     public string[] Types { get; set; } = [];
@@ -365,6 +368,19 @@ public class MarketplaceExtension : INotifyPropertyChanged
     public string[] FileExtensions { get; init; } = [];
     public string[] LanguageExtensionIds { get; init; } = [];
     public string[] Dependencies { get; init; } = [];
+    public string[] LinkedPlugins { get; init; } = [];
+    public string[] LinkedLanguageExtensions { get; init; } = [];
+    public string[] LinkedExtensions { get; init; } = [];
+    private string[] _linkedPluginIds = [];
+    private string[] _linkedLanguageExtensionIds = [];
+    private string _linkedPluginsText = string.Empty;
+    private string _linkedLanguageExtensionsText = string.Empty;
+    public string[] LinkedPluginIds => _linkedPluginIds;
+    public string[] LinkedLanguageExtensionIds => _linkedLanguageExtensionIds;
+    public string LinkedPluginsText => _linkedPluginsText;
+    public bool HasLinkedPlugins => _linkedPluginIds.Length > 0;
+    public string LinkedLanguageExtensionsText => _linkedLanguageExtensionsText;
+    public bool HasLinkedLanguageExtensions => _linkedLanguageExtensionIds.Length > 0;
     public string[] Os { get; init; } = [];
     public string[] Arch { get; init; } = [];
     public string? Sha256 { get; init; }
@@ -416,6 +432,32 @@ public class MarketplaceExtension : INotifyPropertyChanged
 
     public string DependenciesText => string.Join(", ", Dependencies);
     public bool HasDependencies => Dependencies.Length > 0;
+
+    public void SetLinkedExtensions(string[] pluginIds, string[] languageExtensionIds, string pluginNames, string languageExtensionNames)
+    {
+        if (!_linkedPluginIds.SequenceEqual(pluginIds, StringComparer.OrdinalIgnoreCase))
+        {
+            _linkedPluginIds = pluginIds;
+            OnPropertyChanged(nameof(LinkedPluginIds));
+            OnPropertyChanged(nameof(HasLinkedPlugins));
+        }
+        if (!_linkedLanguageExtensionIds.SequenceEqual(languageExtensionIds, StringComparer.OrdinalIgnoreCase))
+        {
+            _linkedLanguageExtensionIds = languageExtensionIds;
+            OnPropertyChanged(nameof(LinkedLanguageExtensionIds));
+            OnPropertyChanged(nameof(HasLinkedLanguageExtensions));
+        }
+        if (!string.Equals(_linkedPluginsText, pluginNames, StringComparison.Ordinal))
+        {
+            _linkedPluginsText = pluginNames;
+            OnPropertyChanged(nameof(LinkedPluginsText));
+        }
+        if (!string.Equals(_linkedLanguageExtensionsText, languageExtensionNames, StringComparison.Ordinal))
+        {
+            _linkedLanguageExtensionsText = languageExtensionNames;
+            OnPropertyChanged(nameof(LinkedLanguageExtensionsText));
+        }
+    }
 
     public bool IsInstalling
     {
