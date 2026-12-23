@@ -124,20 +124,24 @@ This update features Sticky Scroll, bookmarks with their own panel, Quick Action
 This patch reworks the top toolbar so the Command Palette keeps a usable width on small displays, with secondary actions collapsing into a menu instead of squeezing it, and fixes display issues across the app, especially on narrower windows.
 ---
 
-
 ## v2.4.3a/b are here!
 > 2026-12-19
 These hotfixes fix a critical ghost pane issue in the split editor that could fire under certain conditions, as well as minor UI issues in the Settings menu.
----
-
-## v2.4.3a/b is out now!
-> 2026-12-19
-~Banner~
-These hotfixes fix a critical ghost pane issue in the split editor, as well as minor UI issues.
 ---
 
 ## Rewrite Announcement
 > 2026-12-22
 ~News~
 We will be rewriting Kodo in C++, this does not mean Kodo will stop receiving updates, we will be working on both at a time. When it matches the latest release (and brings meaningful improvements) we will update Kodo and merge into main.
+---
+
+## v2.4.4 are here!
+> 2026-12-22
+This patch fixes a split editor glitch and improves compiler auto-detection.
+---
+
+## v2.4.4 is out now!
+> 2026-12-22
+~Banner~
+This patch fixes a glitch in the split editor causing documents to display incorrectly, as well as improving compiler auto-detection and making it easy for contributors to make their compilers auto-detectable.
 ---
