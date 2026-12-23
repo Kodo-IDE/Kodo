@@ -4,14 +4,51 @@
 #include "mainwindow.h"
 
 #include <slint.h>
+#include <filesystem>
 #include <memory>
 #include <string>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 void sidebar_wire(MainWindow& win);
 void editor_wire(MainWindow& win);
 void status_wire(MainWindow& win);
 void home_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
 void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak);
+
+static std::filesystem::path app_dir()
+{
+#ifdef _WIN32
+    wchar_t buffer[MAX_PATH];
+    DWORD len = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+    return std::filesystem::path(std::wstring(buffer, len)).parent_path();
+#else
+    return std::filesystem::current_path();
+#endif
+}
+
+static void load_fonts(MainWindow& win)
+{
+    const char* files[] = { "Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf" };
+    std::filesystem::path dir = app_dir() / "Assets" / "Fonts";
+
+    for (const char* name : files) {
+        std::filesystem::path path = dir / name;
+        std::u8string u8 = path.u8string();
+        std::string utf8(reinterpret_cast<const char*>(u8.data()), u8.size());
+
+        auto error = win.window().window_handle().register_font_from_path(slint::SharedString(utf8));
+        if (error.has_value()) {
+            klog("fonts", "could not load %s: %s", name, std::string(*error).c_str());
+        } else {
+            klog("fonts", "loaded %s", name);
+        }
+    }
+}
 
 static void open_placeholder(MainWindow& win, const slint::SharedString& name, int index)
 {
@@ -31,6 +68,8 @@ int main()
 
     auto win = MainWindow::create();
     slint::ComponentWeakHandle<MainWindow> weak(win);
+
+    load_fonts(*win);
 
     sidebar_wire(*win);
     editor_wire(*win);

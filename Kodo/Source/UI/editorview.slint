@@ -29,7 +29,7 @@ export component EditorView inherits Rectangle {
             Text {
                 text: root.current-file == "" ? "no file open" : root.current-file;
                 color: #f4f4f4;
-                font-size: 13px;
+                font-size: 12px;
                 vertical-alignment: center;
                 x: 20px;
                 padding-left: 6px;
@@ -46,7 +46,8 @@ export component EditorView inherits Rectangle {
             edited(t) => {
                 root.edited(t);
             }
-            font-size: 14px;
+            font-family: "Cascadia Code";
+            font-size: 15px;
             wrap: no-wrap;
         }
     }

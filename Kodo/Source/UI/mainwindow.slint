@@ -56,6 +56,7 @@ component PillButton inherits Rectangle {
 
 component SectionTitle inherits HorizontalLayout {
     in property <string> label;
+    in property <length> size: 18px;
     spacing: 8px;
     alignment: start;
 
@@ -72,7 +73,7 @@ component SectionTitle inherits HorizontalLayout {
     Text {
         text: root.label;
         color: #f4f4f4;
-        font-size: 15px;
+        font-size: root.size;
         font-weight: 600;
         vertical-alignment: center;
     }
@@ -107,6 +108,7 @@ component ActionTile inherits Rectangle {
             text: root.label;
             color: #f4f4f4;
             font-size: 12px;
+            font-weight: 600;
             horizontal-alignment: center;
         }
     }
@@ -179,6 +181,7 @@ component RecentRow inherits Rectangle {
             text: root.name;
             color: #f4f4f4;
             font-size: 12px;
+            font-weight: 600;
             horizontal-stretch: 1;
             vertical-alignment: center;
         }
@@ -234,8 +237,8 @@ component NewsItem inherits Rectangle {
         if root.title != "" : Text {
             text: root.title;
             color: #f4f4f4;
-            font-size: 13px;
-            font-weight: 700;
+            font-size: 12px;
+            font-weight: 600;
             wrap: word-wrap;
         }
 
@@ -272,7 +275,7 @@ component TabLabel inherits Rectangle {
             text: root.label;
             color: root.active ? #f4f4f4 : #a0a0a0;
             font-size: 14px;
-            font-weight: root.active ? 700 : 400;
+            font-weight: root.active ? 600 : 400;
             horizontal-alignment: left;
         }
 
@@ -306,6 +309,7 @@ export component MainWindow inherits Window {
     min-width: 1000px;
     min-height: 620px;
     background: #1e1e1e;
+    default-font-family: "Inter";
 
     in-out property <[string]> files: [];
     in-out property <[RecentEntry]> recent: [];
@@ -400,6 +404,8 @@ export component MainWindow inherits Window {
                                 font-size: 13px;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
+                                min-width: 0px;
+                                overflow: elide;
                             }
 
                             VerticalLayout {
@@ -465,8 +471,8 @@ export component MainWindow inherits Window {
                                     Text {
                                         text: "Kodo";
                                         color: #f4f4f4;
-                                        font-size: 15px;
-                                        font-weight: 700;
+                                        font-size: 18px;
+                                        font-weight: 600;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -520,7 +526,7 @@ export component MainWindow inherits Window {
                                             Text {
                                                 text: "Ctrl+P";
                                                 color: #a0a0a0;
-                                                font-size: 9px;
+                                                font-size: 10px;
                                                 horizontal-alignment: center;
                                                 vertical-alignment: center;
                                             }
@@ -570,7 +576,7 @@ export component MainWindow inherits Window {
 
                                 VerticalLayout {
                                     alignment: center;
-                                    spacing: 2px;
+                                    spacing: 6px;
 
                                     HorizontalLayout {
                                         spacing: 6px;
@@ -587,15 +593,16 @@ export component MainWindow inherits Window {
                                         Text {
                                             text: "KODO";
                                             color: #f0c4ff;
-                                            font-size: 10px;
-                                            font-weight: 700;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            letter-spacing: 0.8px;
                                         }
                                     }
 
                                     Text {
                                         text: "Tuesday momentum - keep it going!";
                                         color: #f4f4f4;
-                                        font-size: 26px;
+                                        font-size: 30px;
                                         font-weight: 700;
                                     }
                                 }
@@ -617,7 +624,8 @@ export component MainWindow inherits Window {
                                         Text {
                                             text: "v3.0.0-DEV";
                                             color: #f0c4ff;
-                                            font-size: 11px;
+                                            font-size: 12px;
+                                            font-weight: 600;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                         }
@@ -654,15 +662,15 @@ export component MainWindow inherits Window {
                                         Text {
                                             text: "CONTINUE";
                                             color: #f0c4ff;
-                                            font-size: 9px;
-                                            font-weight: 700;
+                                            font-size: 11px;
+                                            font-weight: 600;
                                         }
                                     }
 
                                     Text {
                                         text: root.current-file == "" ? "Kodo" : root.current-file;
                                         color: #f4f4f4;
-                                        font-size: 13px;
+                                        font-size: 14px;
                                         font-weight: 600;
                                     }
                                 }
@@ -820,11 +828,12 @@ export component MainWindow inherits Window {
                                                 horizontal-stretch: 1;
                                                 SectionTitle {
                                                     label: "Marketplace";
+                                                    size: 12px;
                                                 }
                                                 Text {
                                                     text: "Extensions, compilers, and themes";
                                                     color: #a0a0a0;
-                                                    font-size: 10px;
+                                                    font-size: 11px;
                                                 }
                                             }
 
