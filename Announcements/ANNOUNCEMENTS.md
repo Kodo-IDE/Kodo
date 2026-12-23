@@ -135,3 +135,9 @@ These hotfixes fix a critical ghost pane issue in the split editor that could fi
 ~Banner~
 These hotfixes fix a critical ghost pane issue in the split editor, as well as minor UI issues.
 ---
+
+## Rewrite Announcement
+> 2026-12-22
+~News~
+We will be rewriting Kodo in C++, this does not mean Kodo will stop receiving updates, we will be working on both at a time. When it matches the latest release (and brings meaningful improvements) we will update Kodo and merge into main.
+---
