@@ -1151,6 +1151,9 @@ public partial class MainWindow
         var languageExtensionIds = item.TryGetProperty("languageExtensionIds", out var leEl) && leEl.ValueKind == JsonValueKind.Array
             ? leEl.EnumerateArray().Select(e => e.GetString() ?? string.Empty).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray()
             : [];
+        var linkedPlugins = ReadLinkedIds(item, "linkedPlugins", "linkedPluginIds");
+        var linkedLanguageExtensions = ReadLinkedIds(item, "linkedLanguageExtensions", "linkedLanguageExtensionIds");
+        var linkedExtensions = ReadLinkedIds(item, "linkedExtensions", "linkedExtensionIds");
 
         var os = item.TryGetProperty("os", out var osEl) && osEl.ValueKind == JsonValueKind.Array
             ? osEl.EnumerateArray().Select(e => e.GetString() ?? string.Empty).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray()
@@ -1187,6 +1190,9 @@ public partial class MainWindow
             FileExtensions = fileExtensions,
             LanguageExtensionIds = languageExtensionIds,
             Dependencies = dependencies,
+            LinkedPlugins = linkedPlugins,
+            LinkedLanguageExtensions = linkedLanguageExtensions,
+            LinkedExtensions = linkedExtensions,
             Os = os,
             Arch = arch,
             Sha256 = sha256
@@ -1282,9 +1288,112 @@ public partial class MainWindow
                 localExt.IsUpdateAvailable = isUpdateAvailable;
         }
 
+        RefreshExtensionLinks();
         RaiseMany(nameof(AvailableExtensionUpdatesCount), nameof(IsExtensionUpdateBannerVisible), nameof(ExtensionUpdatesBannerText), nameof(AutoUpdateExtensionsStatusText));
         NotifyExtensionActionStateChanged();
         NotifyExtensionFiltersChanged();
+    }
+
+    private void RefreshExtensionLinks()
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var connections = new Dictionary<string, List<(string Id, string Kind)>>(StringComparer.OrdinalIgnoreCase);
+
+        void Register(string? id, string? name, string? kind)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return;
+            var key = id.Trim();
+            if (!string.IsNullOrWhiteSpace(name)) names[key] = name.Trim();
+            var normalized = NormalizeLinkedExtensionKind(kind);
+            if (normalized.Length > 0) kinds[key] = normalized;
+        }
+
+        string LoadedKind(LoadedExtension ext)
+        {
+            var kind = NormalizeLinkedExtensionKind(ext.Type);
+            if (kind.Length > 0) return kind;
+            if (ext.HasPlugin) return "plugin";
+            if (ext.HasLanguagePlugin || ext.Extensions.Length > 0) return "language";
+            return string.Empty;
+        }
+
+        void AddEdge(string sourceId, string targetId, string? targetKindHint)
+        {
+            if (string.IsNullOrWhiteSpace(sourceId) || string.IsNullOrWhiteSpace(targetId)) return;
+            var source = sourceId.Trim();
+            var target = targetId.Trim();
+            if (source.Equals(target, StringComparison.OrdinalIgnoreCase)) return;
+            var targetKind = kinds.TryGetValue(target, out var knownTarget) && knownTarget.Length > 0
+                ? knownTarget
+                : NormalizeLinkedExtensionKind(targetKindHint);
+            if (targetKind.Length > 0 && !kinds.ContainsKey(target)) kinds[target] = targetKind;
+            var sourceKind = kinds.TryGetValue(source, out var knownSource) ? knownSource : string.Empty;
+            AddExtensionConnection(connections, source, target, targetKind);
+            AddExtensionConnection(connections, target, source, sourceKind);
+        }
+
+        foreach (var ext in MarketplaceExtensions)
+            Register(ext.Id, ext.Name, ext.Type);
+        foreach (var ext in LoadedExtensions)
+            Register(ext.Id, ext.Name, LoadedKind(ext));
+
+        foreach (var ext in MarketplaceExtensions)
+        {
+            foreach (var id in ext.LinkedPlugins) AddEdge(ext.Id, id, "plugin");
+            foreach (var id in ext.LinkedLanguageExtensions) AddEdge(ext.Id, id, "language");
+            foreach (var id in ext.LinkedExtensions) AddEdge(ext.Id, id, null);
+        }
+        foreach (var ext in LoadedExtensions)
+        {
+            foreach (var id in ext.LinkedPlugins) AddEdge(ext.Id, id, "plugin");
+            foreach (var id in ext.LinkedLanguageExtensions) AddEdge(ext.Id, id, "language");
+            foreach (var id in ext.LinkedExtensions) AddEdge(ext.Id, id, null);
+        }
+
+        string DisplayName(string id) => names.TryGetValue(id, out var name) && !string.IsNullOrWhiteSpace(name) ? name : id;
+        foreach (var ext in MarketplaceExtensions)
+        {
+            var pluginIds = new List<string>();
+            var languageIds = new List<string>();
+            var seenPluginIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenLanguageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (connections.TryGetValue(ext.Id, out var linked))
+            {
+                foreach (var (id, kind) in linked.OrderBy(entry => DisplayName(entry.Id), StringComparer.OrdinalIgnoreCase))
+                {
+                    if (kind == "plugin" && seenPluginIds.Add(id)) pluginIds.Add(id);
+                    else if (kind == "language" && seenLanguageIds.Add(id)) languageIds.Add(id);
+                }
+            }
+            ext.SetLinkedExtensions(
+                pluginIds.ToArray(),
+                languageIds.ToArray(),
+                string.Join(", ", pluginIds.Select(DisplayName)),
+                string.Join(", ", languageIds.Select(DisplayName)));
+        }
+    }
+
+    private static string NormalizeLinkedExtensionKind(string? kind)
+    {
+        var value = (kind ?? string.Empty).Trim().ToLowerInvariant();
+        return value switch
+        {
+            "plugin" or "plugins" => "plugin",
+            "language" or "languages" or "language-extension" or "languageextension" => "language",
+            _ => string.Empty
+        };
+    }
+
+    private static void AddExtensionConnection(Dictionary<string, List<(string Id, string Kind)>> connections, string sourceId, string targetId, string kind)
+    {
+        if (!connections.TryGetValue(sourceId, out var list))
+        {
+            list = new List<(string Id, string Kind)>();
+            connections[sourceId] = list;
+        }
+        if (!list.Any(entry => string.Equals(entry.Id, targetId, StringComparison.OrdinalIgnoreCase) && string.Equals(entry.Kind, kind, StringComparison.OrdinalIgnoreCase)))
+            list.Add((targetId, kind));
     }
 
     private bool _offlineNoticeShown;
@@ -1359,7 +1468,7 @@ public partial class MainWindow
             if (existing.SvgData is not null && incoming.SvgData is null) incoming.SvgData = existing.SvgData;
         });
 
-    private async Task InstallMarketplaceExtensionAsync(MarketplaceExtension marketplaceExtension, HashSet<string>? installChain = null, bool showLoadingIndicator = true)
+    private async Task InstallMarketplaceExtensionAsync(MarketplaceExtension marketplaceExtension, HashSet<string>? installChain = null, bool showLoadingIndicator = true, bool promptForLinked = true)
     {
         if (marketplaceExtension.IsInstalling || (marketplaceExtension.IsInstalled && !marketplaceExtension.IsUpdateAvailable))
             return;
@@ -1448,9 +1557,12 @@ public partial class MainWindow
                     if (dep is null) continue;
                     if (dep.IsInstalled) continue;
                     ExtensionsStatusText = $"Installing dependency {dep.Name} for {marketplaceExtension.Name}...";
-                    await InstallMarketplaceExtensionAsync(dep, installChain, showLoadingIndicator);
+                    await InstallMarketplaceExtensionAsync(dep, installChain, showLoadingIndicator, promptForLinked: false);
                 }
             }
+
+            if (promptForLinked)
+                await PromptAndInstallLinkedExtensionsAsync(marketplaceExtension, installChain, showLoadingIndicator);
 
             var installedExt = GetPreferredLoadedExtension(marketplaceExtension.Id);
             if (installedExt != null && installedExt.HasLsp)
@@ -1474,6 +1586,50 @@ public partial class MainWindow
             marketplaceExtension.IsInstalling = false;
             NotifyExtensionActionStateChanged();
             SyncMarketplaceInstallStates();
+        }
+    }
+
+    private async Task PromptAndInstallLinkedExtensionsAsync(MarketplaceExtension marketplaceExtension, HashSet<string>? installChain, bool showLoadingIndicator)
+    {
+        var current = MarketplaceExtensions.FirstOrDefault(e => string.Equals(e.Id, marketplaceExtension.Id, StringComparison.OrdinalIgnoreCase)) ?? marketplaceExtension;
+        var linkedIds = current.LinkedPluginIds.Concat(current.LinkedLanguageExtensionIds)
+            .Where(id => !string.Equals(id, current.Id, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (linkedIds.Count == 0) return;
+
+        var linkedExtensions = new List<MarketplaceExtension>();
+        var names = new List<string>();
+        foreach (var id in linkedIds)
+        {
+            var linked = MarketplaceExtensions.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (linked is null || (linked.IsInstalled && !linked.IsUpdateAvailable)) continue;
+            if (linkedExtensions.Any(e => string.Equals(e.Id, linked.Id, StringComparison.OrdinalIgnoreCase))) continue;
+            linkedExtensions.Add(linked);
+            names.Add(linked.Name);
+        }
+        if (linkedExtensions.Count == 0) return;
+
+        var shouldInstall = await ShowConfirmationDialogAsync(
+            "Install linked extensions?",
+            $"{current.Name} is linked with the following extension(s):\n\n" +
+            $"  {string.Join(", ", names)}\n\n" +
+            $"Install the linked extension(s) as well? {current.Name} will still install if you skip.",
+            confirmLabel: "Install linked",
+            cancelLabel: "Skip");
+        if (!shouldInstall) return;
+
+        foreach (var linked in linkedExtensions)
+        {
+            if (linked.IsInstalled && !linked.IsUpdateAvailable) continue;
+            try
+            {
+                await InstallMarketplaceExtensionAsync(linked, installChain, showLoadingIndicator, promptForLinked: false);
+            }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogDebug($"Failed to install linked extension '{linked.Id}' for '{current.Name}'.", ex);
+            }
         }
     }
 

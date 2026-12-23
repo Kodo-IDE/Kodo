@@ -923,6 +923,9 @@ public partial class MainWindow
 
     private static LoadedExtension ParseManifest(JsonElement manifest)
     {
+        var linkedPlugins = ReadLinkedIds(manifest, "linkedPlugins", "linkedPluginIds");
+        var linkedLanguageExtensions = ReadLinkedIds(manifest, "linkedLanguageExtensions", "linkedLanguageExtensionIds", "languageExtensions");
+        var linkedExtensions = ReadLinkedIds(manifest, "linkedExtensions", "linkedExtensionIds");
         var extension = new LoadedExtension
         {
             Id = manifest.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "",
@@ -945,6 +948,9 @@ public partial class MainWindow
                     .Where(s => !string.IsNullOrWhiteSpace(s))
                     .ToArray()
                 : [],
+            LinkedPlugins = linkedPlugins,
+            LinkedLanguageExtensions = linkedLanguageExtensions,
+            LinkedExtensions = linkedExtensions,
             LangRulesOptions = ReadStringDictionary(manifest, "langRulesOptions"),
             PluginAssemblyFileName = manifest.TryGetProperty("plugin", out var plugin) ? plugin.GetString() : null,
             LanguagePluginAssemblyFileName = manifest.TryGetProperty("languagePlugin", out var langPlugin) ? langPlugin.GetString() : null
@@ -1263,6 +1269,21 @@ public partial class MainWindow
         };
 
         return profile;
+    }
+
+    private static string[] ReadLinkedIds(JsonElement root, params string[] propertyNames)
+    {
+        var ids = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var propertyName in propertyNames)
+        {
+            foreach (var id in ReadStringArray(root, propertyName))
+            {
+                var trimmed = id.Trim();
+                if (trimmed.Length > 0 && seen.Add(trimmed)) ids.Add(trimmed);
+            }
+        }
+        return ids.ToArray();
     }
 
     private static Dictionary<string, string> ReadStringDictionary(JsonElement root, string propertyName)
@@ -1763,6 +1784,9 @@ public partial class MainWindow
             Author = src.Author,
             Description = src.Description,
             Extensions = src.Extensions,
+            LinkedPlugins = src.LinkedPlugins.ToArray(),
+            LinkedLanguageExtensions = src.LinkedLanguageExtensions.ToArray(),
+            LinkedExtensions = src.LinkedExtensions.ToArray(),
             LangRulesOptions = new Dictionary<string, string>(src.LangRulesOptions, StringComparer.OrdinalIgnoreCase),
             Keywords = src.Keywords,
             Types = src.Types,
