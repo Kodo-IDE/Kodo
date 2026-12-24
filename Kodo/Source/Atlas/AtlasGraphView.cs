@@ -1406,9 +1406,9 @@ internal sealed class AtlasGraphView : Control
             dimmed ? _muted : _text)
         {
             MaxTextWidth = Math.Max(24, width - LabelOffset(node.Kind) - (node.Kind == AtlasNodeKind.File ? 26 : SymbolLabelRightPadding)),
-            Trimming = TextTrimming.CharacterEllipsis,
-            MaxLineCount = node.Kind == AtlasNodeKind.Symbol ? 1 : 0
+            Trimming = TextTrimming.CharacterEllipsis
         };
+        if (node.Kind == AtlasNodeKind.Symbol) formatted.MaxLineCount = 1;
 
         if (!dimmed) _labels[id] = formatted;
         return formatted;
