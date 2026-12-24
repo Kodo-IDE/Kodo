@@ -25,6 +25,7 @@ internal sealed class AtlasGraphView : Control
     private const double FileHeight = 28;
     private const double SymbolWidth = 180;
     private const double SymbolHeight = 24;
+    private const double SymbolLabelRightPadding = 30;
     private const double SymbolBadgeSize = 14;
     private const double SymbolIconSize = 10;
     private const double IconSlotLeft = 6;
@@ -74,6 +75,7 @@ internal sealed class AtlasGraphView : Control
     private StreamGeometry?[] _codebaseMapGeometries = [];
     private bool _codebaseMapGeometryDirty = true;
     private readonly Dictionary<string, FormattedText> _labels = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, double> _symbolWidths = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _icons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IImage> _symbolImages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _childCounts = new(StringComparer.Ordinal);
@@ -270,6 +272,7 @@ internal sealed class AtlasGraphView : Control
         _codebaseMapHitPaths.Clear();
         ToolTip.SetTip(this, null);
         _labels.Clear();
+        _symbolWidths.Clear();
         _icons.Clear();
         _childCounts.Clear();
         _filterMatches.Clear();
@@ -380,7 +383,7 @@ internal sealed class AtlasGraphView : Control
         }
 
         var filter = _filterMatches.Count > 0 ? _filterVisible : null;
-        _layout = AtlasLayoutEngine.Compute(_graph, _rootId!, _expanded, filter);
+        _layout = AtlasLayoutEngine.Compute(_graph, _rootId!, _expanded, filter, NodeWidthFor);
         _entries = _layout.Entries.ToArray();
         if (_codebaseMap.Count > 0) SpreadEntriesForCodebaseMap();
         ApplyManualPositions();
@@ -486,12 +489,13 @@ internal sealed class AtlasGraphView : Control
             return;
         }
 
-        var contentWidth = Math.Max(1, _layout.MaxX - _layout.MinX + FolderWidth + 96);
-        var contentHeight = Math.Max(1, _layout.MaxY - _layout.MinY + FolderHeight + 96);
+        var extents = LayoutExtents();
+        var contentWidth = Math.Max(1, extents.Right - extents.Left + 96);
+        var contentHeight = Math.Max(1, extents.Bottom - extents.Top + 96);
         _scale = Math.Clamp(Math.Min(size.Width / contentWidth, size.Height / contentHeight), MinScale, 1.1);
 
-        var centerX = (_layout.MinX + _layout.MaxX) / 2;
-        var centerY = (_layout.MinY + _layout.MaxY) / 2;
+        var centerX = (extents.Left + extents.Right) / 2;
+        var centerY = (extents.Top + extents.Bottom) / 2;
         _offsetX = size.Width / 2 - centerX * _scale;
         _offsetY = size.Height / 2 - centerY * _scale;
         _needsFit = false;
@@ -716,10 +720,11 @@ internal sealed class AtlasGraphView : Control
         var size = Bounds.Size;
         if (size.Width < 1 || size.Height < 1 || _scale <= 0) return;
 
-        var left = _layout.MinX - FolderWidth / 2;
-        var right = _layout.MaxX + FolderWidth / 2;
-        var top = _layout.MinY - FolderHeight / 2;
-        var bottom = _layout.MaxY + FolderHeight / 2;
+        var extents = LayoutExtents();
+        var left = extents.Left;
+        var right = extents.Right;
+        var top = extents.Top;
+        var bottom = extents.Bottom;
         var marginX = Math.Min(PanVisibleMargin, size.Width / 2);
         var marginY = Math.Min(PanVisibleMargin, size.Height / 2);
         var minOffsetX = marginX - right * _scale;
@@ -816,8 +821,8 @@ internal sealed class AtlasGraphView : Control
                 if (!_graph.TryGetNode(link.SourceId, out var sourceNode)) continue;
                 if (!_graph.TryGetNode(link.TargetId, out var targetNode)) continue;
 
-                var sourceRect = NodeRect(sourceEntry, sourceNode.Kind);
-                var targetRect = NodeRect(targetEntry, targetNode.Kind);
+                var sourceRect = NodeRect(sourceEntry, sourceNode);
+                var targetRect = NodeRect(targetEntry, targetNode);
                 var sourceCenter = new Point(sourceEntry.X, sourceEntry.Y);
                 var targetCenter = new Point(targetEntry.X, targetEntry.Y);
                 if (AtlasEdgeGeometry.Trim(sourceCenter, targetCenter, sourceRect, 3) is not { } start) continue;
@@ -869,8 +874,8 @@ internal sealed class AtlasGraphView : Control
             if (!_graph.TryGetNode(entry.Id, out var node)) continue;
             if (!_graph.TryGetNode(entry.ParentId, out var parentNode)) continue;
 
-            var childRect = NodeRect(entry, node.Kind);
-            var parentRect = NodeRect(parentEntry, parentNode.Kind);
+            var childRect = NodeRect(entry, node);
+            var parentRect = NodeRect(parentEntry, parentNode);
             var bounds = new Rect(
                 Math.Min(parentRect.X, childRect.X),
                 Math.Min(parentRect.Y, childRect.Y),
@@ -902,8 +907,8 @@ internal sealed class AtlasGraphView : Control
             if (!_graph.TryGetNode(relationship.SourceId, out var sourceNode)) continue;
             if (!_graph.TryGetNode(relationship.TargetId, out var targetNode)) continue;
 
-            var sourceRect = NodeRect(sourceEntry, sourceNode.Kind);
-            var targetRect = NodeRect(targetEntry, targetNode.Kind);
+            var sourceRect = NodeRect(sourceEntry, sourceNode);
+            var targetRect = NodeRect(targetEntry, targetNode);
             var bounds = sourceRect.Union(targetRect);
             if (!viewport.Intersects(bounds.Inflate(24))) continue;
 
@@ -957,8 +962,8 @@ internal sealed class AtlasGraphView : Control
                 if (!_graph.TryGetNode(relationship.SourceId, out var sourceNode)) continue;
                 if (!_graph.TryGetNode(relationship.TargetId, out var targetNode)) continue;
 
-                var sourceRect = NodeRect(sourceEntry, sourceNode.Kind);
-                var targetRect = NodeRect(targetEntry, targetNode.Kind);
+                var sourceRect = NodeRect(sourceEntry, sourceNode);
+                var targetRect = NodeRect(targetEntry, targetNode);
                 var sourceCenter = new Point(sourceEntry.X, sourceEntry.Y);
                 var targetCenter = new Point(targetEntry.X, targetEntry.Y);
                 if (AtlasEdgeGeometry.Trim(sourceCenter, targetCenter, sourceRect, 3) is not { } start) continue;
@@ -973,7 +978,7 @@ internal sealed class AtlasGraphView : Control
                     if (!_graph.TryGetNode(entry.Id, out var node)) continue;
                     if (_manualPositions.ContainsKey(entry.Id)) continue;
 
-                    if (!TryMoveNodeOffPath(entry, node.Kind, path, entries, out var movedEntry)) continue;
+                    if (!TryMoveNodeOffPath(entry, node, path, entries, out var movedEntry)) continue;
                     entries[index] = movedEntry;
                     byId[entry.Id] = movedEntry;
                     passMoved = true;
@@ -1024,10 +1029,10 @@ internal sealed class AtlasGraphView : Control
     }
 
     private bool TryMoveNodeOffPath(
-        AtlasLayoutNode entry, AtlasNodeKind kind, List<Point> path, List<AtlasLayoutNode> entries, out AtlasLayoutNode moved)
+        AtlasLayoutNode entry, AtlasNode node, List<Point> path, List<AtlasLayoutNode> entries, out AtlasLayoutNode moved)
     {
         moved = entry;
-        var rect = NodeRect(entry, kind);
+        var rect = NodeRect(entry, node);
         var overlap = PathOverlap(path, rect.Inflate(EdgeClearance));
         if (overlap is null) return false;
         var bounds = overlap.Value;
@@ -1046,8 +1051,8 @@ internal sealed class AtlasGraphView : Control
 
         void TryCandidate(AtlasLayoutNode candidate, AtlasNodeMove direction)
         {
-            var resolved = PushAwayFromOverlaps(candidate, kind, entries, direction);
-            var resolvedRect = NodeRect(resolved, kind);
+            var resolved = PushAwayFromOverlaps(candidate, node, entries, direction);
+            var resolvedRect = NodeRect(resolved, node);
             if (PathOverlap(path, resolvedRect.Inflate(EdgeClearance)) is not null) return;
 
             var distance = Math.Abs(resolved.X - entry.X) + Math.Abs(resolved.Y - entry.Y);
@@ -1059,9 +1064,9 @@ internal sealed class AtlasGraphView : Control
     }
 
     private AtlasLayoutNode PushAwayFromOverlaps(
-        AtlasLayoutNode entry, AtlasNodeKind kind, List<AtlasLayoutNode> entries, AtlasNodeMove direction)
+        AtlasLayoutNode entry, AtlasNode node, List<AtlasLayoutNode> entries, AtlasNodeMove direction)
     {
-        var rect = NodeRect(entry, kind);
+        var rect = NodeRect(entry, node);
         var x = entry.X;
         var y = entry.Y;
         for (var guard = 0; guard < 64; guard++)
@@ -1071,7 +1076,7 @@ internal sealed class AtlasGraphView : Control
             {
                 if (string.Equals(other.Id, entry.Id, StringComparison.Ordinal)) continue;
                 if (_graph is null || !_graph.TryGetNode(other.Id, out var otherNode)) continue;
-                var otherRect = NodeRect(other, otherNode.Kind);
+                var otherRect = NodeRect(other, otherNode);
                 if (!rect.Intersects(otherRect)) continue;
 
                 switch (direction)
@@ -1090,7 +1095,7 @@ internal sealed class AtlasGraphView : Control
                         break;
                 }
 
-                rect = NodeRect(entry with { X = x, Y = y }, kind);
+                rect = NodeRect(entry with { X = x, Y = y }, node);
                 pushed = true;
             }
 
@@ -1249,7 +1254,7 @@ internal sealed class AtlasGraphView : Control
         {
             if (!_graph.TryGetNode(entry.Id, out var node)) continue;
 
-            var rect = NodeRect(entry, node.Kind);
+            var rect = NodeRect(entry, node);
             if (!viewport.Intersects(rect.Inflate(16))) continue;
 
             var isSelected = string.Equals(_selectedId, entry.Id, StringComparison.Ordinal);
@@ -1391,12 +1396,7 @@ internal sealed class AtlasGraphView : Control
     {
         if (_labels.TryGetValue(id, out var cached) && !dimmed) return cached;
 
-        var width = node.Kind switch
-        {
-            AtlasNodeKind.Folder => FolderWidth,
-            AtlasNodeKind.File => FileWidth,
-            _ => SymbolWidth
-        };
+        var width = NodeWidthFor(node);
         var formatted = new FormattedText(
             node.Label,
             CultureInfo.CurrentCulture,
@@ -1405,8 +1405,9 @@ internal sealed class AtlasGraphView : Control
             node.Kind == AtlasNodeKind.Symbol ? KodoDesignTokens.SmallFontSize : KodoDesignTokens.BodyFontSize,
             dimmed ? _muted : _text)
         {
-            MaxTextWidth = Math.Max(24, width - LabelOffset(node.Kind) - (node.Kind == AtlasNodeKind.File ? 26 : 30)),
-            Trimming = TextTrimming.CharacterEllipsis
+            MaxTextWidth = Math.Max(24, width - LabelOffset(node.Kind) - (node.Kind == AtlasNodeKind.File ? 26 : SymbolLabelRightPadding)),
+            Trimming = TextTrimming.CharacterEllipsis,
+            MaxLineCount = node.Kind == AtlasNodeKind.Symbol ? 1 : 0
         };
 
         if (!dimmed) _labels[id] = formatted;
@@ -1577,7 +1578,7 @@ internal sealed class AtlasGraphView : Control
             var entry = _entries[i];
             if (!_graph.TryGetNode(entry.Id, out var node)) continue;
 
-            var rect = NodeRect(entry, node.Kind);
+            var rect = NodeRect(entry, node);
             if (_expandable.Contains(entry.Id) && Distance(world, ChevronCenter(entry, rect)) <= ChevronRadius + 4)
                 return (node, true);
             if (rect.Contains(world))
@@ -1607,18 +1608,61 @@ internal sealed class AtlasGraphView : Control
 
     private static Point ChevronCenter(AtlasLayoutNode entry, Rect rect) => new(rect.X - ChevronOffset, entry.Y);
 
-    private static Rect NodeRect(AtlasLayoutNode entry, AtlasNodeKind kind)
+    private Rect NodeRect(AtlasLayoutNode entry, AtlasNode node)
     {
-        var (width, height) = SizeFor(kind);
+        var (width, height) = SizeFor(node);
         return new Rect(entry.X - width / 2, entry.Y - height / 2, width, height);
     }
 
-    private static (double Width, double Height) SizeFor(AtlasNodeKind kind) => kind switch
+    private (double Width, double Height) SizeFor(AtlasNode node) => (
+        NodeWidthFor(node),
+        node.Kind switch
+        {
+            AtlasNodeKind.Folder => FolderHeight,
+            AtlasNodeKind.File => FileHeight,
+            _ => SymbolHeight
+        });
+
+    private double NodeWidthFor(AtlasNode node) => node.Kind switch
     {
-        AtlasNodeKind.Folder => (FolderWidth, FolderHeight),
-        AtlasNodeKind.File => (FileWidth, FileHeight),
-        _ => (SymbolWidth, SymbolHeight)
+        AtlasNodeKind.Folder => FolderWidth,
+        AtlasNodeKind.File => FileWidth,
+        _ => SymbolWidthFor(node)
     };
+
+    private double SymbolWidthFor(AtlasNode node)
+    {
+        if (_symbolWidths.TryGetValue(node.Label, out var width)) return width;
+        var text = new FormattedText(
+            node.Label,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            UiTypeface,
+            KodoDesignTokens.SmallFontSize,
+            _text);
+        width = Math.Max(SymbolWidth, Math.Ceiling(SymbolLabelLeft + text.Width + SymbolLabelRightPadding));
+        _symbolWidths[node.Label] = width;
+        return width;
+    }
+
+    private (double Left, double Right, double Top, double Bottom) LayoutExtents()
+    {
+        var left = _layout.MinX - FolderWidth / 2;
+        var right = _layout.MaxX + FolderWidth / 2;
+        var top = _layout.MinY - FolderHeight / 2;
+        var bottom = _layout.MaxY + FolderHeight / 2;
+        if (_graph is null) return (left, right, top, bottom);
+        foreach (var entry in _entries)
+        {
+            if (!_graph.TryGetNode(entry.Id, out var node)) continue;
+            var rect = NodeRect(entry, node);
+            left = Math.Min(left, rect.Left);
+            right = Math.Max(right, rect.Right);
+            top = Math.Min(top, rect.Top);
+            bottom = Math.Max(bottom, rect.Bottom);
+        }
+        return (left, right, top, bottom);
+    }
 
     private static double Distance(Point a, Point b)
     {

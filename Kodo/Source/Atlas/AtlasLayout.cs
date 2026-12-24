@@ -64,11 +64,20 @@ internal static class AtlasLayoutEngine
 {
     public const double HorizontalSpacing = 288;
     public const double VerticalSpacing = 92;
+    private const double LeafGap = 40;
 
     public static AtlasLayoutResult Compute(AtlasGraph graph, string rootId, ISet<string> expanded) =>
-        Compute(graph, rootId, expanded, null);
+        Compute(graph, rootId, expanded, null, null);
 
-    public static AtlasLayoutResult Compute(AtlasGraph graph, string rootId, ISet<string> expanded, ISet<string>? visibleFilter)
+    public static AtlasLayoutResult Compute(AtlasGraph graph, string rootId, ISet<string> expanded, ISet<string>? visibleFilter) =>
+        Compute(graph, rootId, expanded, visibleFilter, null);
+
+    public static AtlasLayoutResult Compute(
+        AtlasGraph graph,
+        string rootId,
+        ISet<string> expanded,
+        ISet<string>? visibleFilter,
+        Func<AtlasNode, double>? nodeWidth)
     {
         if (!graph.TryGetNode(rootId, out _)) return AtlasLayoutResult.Empty;
 
@@ -79,7 +88,11 @@ internal static class AtlasLayoutEngine
         var entries = new List<AtlasLayoutNode>(measures.Count);
         var placed = new HashSet<string>(StringComparer.Ordinal);
         var cursor = 0.0;
-        Place(graph, rootId, rootId, null, 0, expanded, visibleFilter, measures, ref cursor, entries, placed);
+        var lastLeafX = 0.0;
+        var lastLeafHalfWidth = 0.0;
+        var hasLastLeaf = false;
+        Place(graph, rootId, rootId, null, 0, expanded, visibleFilter, measures, nodeWidth,
+            ref cursor, ref lastLeafX, ref lastLeafHalfWidth, ref hasLastLeaf, entries, placed);
         return AtlasLayoutResult.Create(entries);
     }
 
@@ -143,7 +156,11 @@ internal static class AtlasLayoutEngine
         ISet<string> expanded,
         ISet<string>? visibleFilter,
         Dictionary<string, double> measures,
+        Func<AtlasNode, double>? nodeWidth,
         ref double cursor,
+        ref double lastLeafX,
+        ref double lastLeafHalfWidth,
+        ref bool hasLastLeaf,
         List<AtlasLayoutNode> entries,
         HashSet<string> placed)
     {
@@ -153,8 +170,23 @@ internal static class AtlasLayoutEngine
         double x;
         if (children.Count == 0)
         {
-            x = cursor;
-            cursor += HorizontalSpacing;
+            if (nodeWidth is null)
+            {
+                x = cursor;
+                cursor += HorizontalSpacing;
+            }
+            else
+            {
+                var width = graph.TryGetNode(id, out var node) ? nodeWidth(node) : 0;
+                var halfWidth = width / 2;
+                x = hasLastLeaf
+                    ? Math.Max(cursor, lastLeafX + lastLeafHalfWidth + LeafGap + halfWidth)
+                    : cursor;
+                cursor = x + HorizontalSpacing;
+                lastLeafX = x;
+                lastLeafHalfWidth = halfWidth;
+                hasLastLeaf = true;
+            }
         }
         else
         {
@@ -162,7 +194,8 @@ internal static class AtlasLayoutEngine
             var last = 0.0;
             for (var i = 0; i < children.Count; i++)
             {
-                var childX = Place(graph, rootId, children[i].Id, id, depth + 1, expanded, visibleFilter, measures, ref cursor, entries, placed);
+                var childX = Place(graph, rootId, children[i].Id, id, depth + 1, expanded, visibleFilter, measures, nodeWidth,
+                    ref cursor, ref lastLeafX, ref lastLeafHalfWidth, ref hasLastLeaf, entries, placed);
                 if (i == 0) first = childX;
                 last = childX;
             }
