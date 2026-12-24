@@ -31,7 +31,7 @@ To run Kodo locally, you'll need:
 
 1. [.NET](https://dotnet.microsoft.com/en-us/download) minimum version 10
 2. Change your directory to Kodo's source folder: `cd Kodo\Source` (from the repository root - e.g. `cd path\to\Kodo\Kodo\Source` if you cloned to `path\to\Kodo`)
-3. For best results, run `dotnet build Kodo.csproj` to catch any errors. This is optional.
+3. Run `dotnet build Kodo.csproj` to catch errors. A Release build must pass before you open a pull request.
 4. Run `dotnet run` - it'll take a few seconds then open up
 
 That's it. No complicated build pipeline, no extra tools.
@@ -40,7 +40,7 @@ The test suite is xunit and runs headless in under a minute. From the repository
 
 If Kodo is not starting, run `dotnet run -- --safe-mode` from `Kodo\Source` to disable optional subsystems for that session and see what was skipped. [SAFE_MODE.md](SAFE_MODE.md) documents the policy, the startup recovery state file and how to test both startup paths.
 
-> **Plugin authors:** build `Kodo.csproj` once first so that your plugin can find `Kodo\Source\bin\Debug\net10.0\Kodo.dll` (`Source\bin\Debug\net10.0\Kodo.dll` from the repo root; `..\..\Kodo\Kodo\Source\bin\Debug\net10.0\Kodo.dll` from `TemplatePlugin` - `HintPath` with `Private=false`).
+> **Plugin authors:** build `Kodo.csproj` once first so that your plugin can find `Kodo.dll`. From the repository root the file is at `Kodo\Source\bin\Debug\net10.0\Kodo.dll`; from `Kodo\Source` it is `bin\Debug\net10.0\Kodo.dll`. From `TemplatePlugin` the relative path is `..\..\Kodo\Kodo\Source\bin\Debug\net10.0\Kodo.dll` - use it in `HintPath` with `Private=false`.
 
 See [Getting Started](https://github.com/Kodo-IDE/Kodo/wiki/Getting-Started) in the wiki for the full guide.
 
@@ -74,7 +74,7 @@ If you have Aptabase data tracking enabled, slimmer crash logs are sent automati
 
 1. Fork the repo
 2. Make your changes on a new branch
-3. Open a Pull Request against the current development line (`v2.5`) with a clear description of what you changed and why - `main` only receives finished release lines
+3. Open a Pull Request against the current development line (`dev/v2.5`) with a clear description of what you changed and why - `main` only receives finished release lines
 
 Please keep PRs focused, one thing per PR makes it much easier to review. If you're planning something large, open an Issue first so we can discuss it before you put in the work.
 
@@ -85,6 +85,9 @@ Look at the existing code and match it. A few things to keep consistent:
 - Instead of a per-file changelog comment, make a good PR - a clear title and description of what you changed and why goes a long way for review.
 - `Kodo/Source/` is kept free of comments: the only comment in each file is the license header on line 1. Explain *why* in the PR description instead of in the code
 - Don't leave dead code or commented-out blocks behind
+- Match the naming rules in `.editorconfig`: private instance fields use `_camelCase`, private statics and constants use `PascalCase`, and every source file starts with the license header on line 1
+- From the repository root, run `dotnet format Kodo/Source/Kodo.csproj --verify-no-changes`. It must exit 0 before a change is finished
+- A Release build (`dotnet build Kodo/Source/Kodo.csproj -c Release`) must pass before you open a pull request
 
 ---
 
