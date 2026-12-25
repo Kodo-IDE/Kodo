@@ -24,7 +24,7 @@
 
 Kodo is built by [KerbalMissile](https://github.com/KerbalMissile) and [SS-YYC](https://github.com/SS-YYC) around a few simple ideas: your editor should stay out of your way. Quick setup, syntax highlighting via extensions, and zero friction from launch to coding. We want to make coding human again; no bloat, but still a good user experience.
 
-**Kodo v2.4.0** adds Sticky Scroll, bookmarks with their own panel, Quick Actions in the Activity Bar, Signature Help, and a personalization layer built on local, on-device learning. The Command Palette and Quick Open now reuse their overlay and keep result rows between modes, making them **3.5× faster** than v2.3.0, and workspace search reads each file once for a **38% faster** scan.
+**Kodo v2.5.0** adds Atlas, a project map of folders, files and symbols with reference and dependency views, plus Safe Mode with startup recovery. It also brings a reworked Smart Syntax engine, an Insight Dashboard with learning history and coding streaks, tab pinning and reordering, terminal output search and zoom, and linked plugins and language extensions.
 
 A fresh Kodo install is **14.9%** of VS Code's installed size (i.e. **85.1%** less disk). In ratio terms, a fresh install of VS Code is **6.7×** bigger.
 
@@ -43,15 +43,16 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 
 ---
 
-## What's New in v2.4.0
+## What's New in v2.5.0
 
-* **Sticky Scroll** - the class or structure you're working inside stays pinned to the top of the editor while you scroll, and clicking it takes you back to it.
-* **Bookmarks** - mark the lines you want to return to, label them, and jump between them across files.
-* **Quick Actions** - a short list of actions that fit what you're doing right now, run with `Ctrl + .`.
-* **Insight** - Kodo understands the code you're working in well enough to navigate it, flag problems and offer fixes.
-* **Learning that stays on your device** - Kodo learns from the actions you actually complete and adapts Quick Actions and search ordering to match. That learning lives in a local file, and you can review, disable or reset it in Settings at any time.
-* **A faster, smoother editor** - the Command Palette, project search and startup are noticeably quicker, and the interface has been polished throughout.
-* **Fluent 2 preview** - try Avalonia's next-generation theme engine from Appearance Settings.
+* **Atlas** - explore folders, files and symbols in a project map, with counts, details, a filter and reveal controls. Open a file or jump to a symbol from the map, copy paths, and explore references, callers, called methods, dependencies and referencing files. Map Codebase finds Depends on and Used by links across the project, and Atlas integrates with Quick Actions, menus, commands and settings.
+* **Safe Mode** - if Kodo fails to start twice, the next launch offers Safe Mode. It disables optional subsystems for one session without touching your files or settings, and its banner can copy diagnostics, open the settings folder or restart normally. You can also launch with `--safe-mode` or restart from Developer Options.
+* **Smart Syntax** - one shared editing engine for all code files and both split panes. It adds bracket and quote pairing, selection wrapping, string and comment checks, improved Enter, Backspace, Tab, Paste and line comments, single-step undo, and a Settings toggle.
+* **Insight Dashboard** - review what Insight has learned, view learning history and category totals, track coding streaks on a 53-week grid, and manage personalization, analysis periods and backups in one place. The analysis period is now 3 days.
+* **Quick Actions and Command Palette** - Quick Actions now adapt to the active page or panel, file type, selection, problems, unsaved files and split editors, with new file and tab actions. The Command Palette and Quick Actions gain Atlas and terminal commands.
+* **Tabs and terminal** - pin, unpin and drag to reorder editor tabs and terminal sessions, with saved order restored. Terminal output gains Find, `Ctrl + Scroll` zoom and a session count badge, and open files now follow external changes.
+* **Marketplace and extensions** - enable or disable installed languages, plugins and themes while keeping update and uninstall actions. Plugins and language extensions can now be linked to each other.
+* **Interface** - Fluent2 is now the default UI theme. Session restore also reopens the Atlas page, expanded nodes, selected node and saved codebase map. Recent file and folder entries gain context menus, and progress bars show a numbered percentage.
 
 ---
 
@@ -59,26 +60,29 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 
 | Feature                             | Description                                                                                             |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 🧩 **Extension Marketplace**        | Install languages, themes, and **plugins** via `.kox` files and **compilers** via standalone installers |
-| 🔍 **Insight**                      | Code completion, error detection and dead-code highlighting, plus on-device learning for Quick Actions and Command Palette ordering |
+| 🧩 **Extension Marketplace**        | Install languages, themes, and **plugins** via `.kox` files and **compilers** via standalone installers; enable or disable installed extensions |
+| 🔍 **Insight**                      | Code completion, error detection and dead-code highlighting, an Insight Dashboard with learning history and streaks, plus on-device learning for Quick Actions and Command Palette ordering |
+| 🧭 **Atlas**                        | Map folders, files and symbols; explore references, callers, dependencies and Map Codebase links; open files or jump to symbols |
+| 🛟 **Safe Mode**                    | Recover from failed launches with optional subsystems disabled for one session; copy diagnostics or restart normally |
 | 🔨 **Build / Run**                  | Compile and run projects from within Kodo with custom commands                                          |
-| 🧑‍💻 **Integrated Terminal**       | Run code from within Kodo, no extra terminal needed                                                     |
+| 🧑‍💻 **Integrated Terminal**       | Run code from within Kodo, search and zoom terminal output, and pin or reorder sessions                   |
+| 📑 **Tabs & Sessions**              | Pin, unpin and drag to reorder editor tabs and terminal sessions; saved order is restored                  |
 | 🎨 **Themes**                       | Built-in Dark, Light, and System Default modes + custom extension themes                                |
 | 🗂️ **Smart File Icons**          | Project markers, repo files, READMEs and folder roles get their own Explorer labels; extensions can declare theirs too |
 | 📁 **Folder Support**               | Browse, auto-refresh, and resize the file explorer       |
 | 🔎 **Search**                       | Find in file, file-name search, and project-wide search (`Ctrl+Shift+F`)                                |
 | 📌 **Bookmarks**                    | Bookmark lines, label them, jump across files, and track them on the minimap                            |
 | 🧷 **Sticky Scroll**                | Nested classes and structures stay pinned at the top while you scroll                                    |
-| ⚡ **Quick Actions**                 | Context-aware actions in the Activity Bar - run the top one with `Ctrl + .`                              |
-| ⌘ **Command Palette**                | Open files, run commands, navigate to lines and symbols, and run plugin commands                        |
+| ⚡ **Quick Actions**                 | Context-aware actions in the Activity Bar that adapt to the current page, selection and project state; run the top one with `Ctrl + .` |
+| ⌘ **Command Palette**                | Open files, run commands, navigate to lines and symbols, and run plugin, Atlas and terminal commands    |
 | ↔ **Split Editor**                   | Edit two files side by side with independent editor groups                                                |
 | 🌿 **Git Source Control**            | Review repository changes and use Git tools from the native Integrations UI                              |
 | 🗺️ **Editor Minimap**               | See and scroll through a compact map of the current file                                                   |
 | 💾 **Autosave**                     | Configurable autosave so you never lose work                                                            |
 | 🔤 **Syntax Highlighting**          | Language support delivered through the extension system                                                 |
-| 🎨 **Color Picker & Smart Editing** | Built-in color picker, change-all-occurrences, auto-closing brackets, auto-indent                       |
+| 🎨 **Color Picker & Smart Syntax**  | Built-in color picker, change-all-occurrences, bracket and quote pairing, selection wrapping, auto-indent |
 | 🖼️ **Image Preview**               | View image files directly in the editor, with zoom                                                      |
-| 🕓 **Recent Files**                 | Jump back into recent files from the home screen                                                        |
+| 🕓 **Recent Files**                 | Jump back into recent files and folders from the home screen, with context menus                        |
 | 🎮 **Discord Rich Presence**        | Show what you're working on in Discord                                |
 | ⚡ **Performance Mode**              | Disable live GitHub panels and debounce search for large projects                                       |
 | 🔄 **Background Auto-Updates**      | Kodo checks GitHub releases and keeps the app and extensions up to date             |
