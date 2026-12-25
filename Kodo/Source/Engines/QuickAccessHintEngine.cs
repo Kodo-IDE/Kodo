@@ -580,7 +580,7 @@ public static class QuickAccessHintCatalog
             return new QuickAccessHintCandidate(
                 $"{idPrefix}:{command.Id}", $"shortcut:{command.ShortcutId}", QuickAccessHintKind.NextTime,
                 82, relevance, 88,
-                $"Next time: {command.ShortcutText} runs {Shorten(command.Title)} without searching for “{Shorten(association.Query.Trim())}”",
+                $"Next time: {command.ShortcutText} runs {command.Title} without searching for “{Shorten(association.Query.Trim())}”",
                 WorkflowEvidence: true, ShortcutId: command.ShortcutId, CommandId: command.Id);
         }
         return null;
@@ -604,7 +604,7 @@ public static class QuickAccessHintCatalog
             return new QuickAccessHintCandidate(
                 $"insight-favourite:{command.Id}", $"shortcut:{command.ShortcutId}", QuickAccessHintKind.Insight,
                 66, relevance, 70,
-                $"Insight noticed you often open {Shorten(command.Title)} from Quick Access. {command.ShortcutText} runs it directly.",
+                $"Insight noticed you often open {command.Title} from Quick Access. {command.ShortcutText} runs it directly.",
                 WorkflowEvidence: true, ShortcutId: command.ShortcutId, CommandId: command.Id);
         }
         return null;
