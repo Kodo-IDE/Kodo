@@ -34,6 +34,19 @@ public partial class MainWindow
     private bool _projectFolderChangeDispatchPending;
     private bool _projectFolderChangesNeedFullRecheck;
     private int _fileTreeLoadGeneration;
+    private Dictionary<string, string>? _fileTreeExtensionIcons;
+
+    private void InvalidateFileTreeExtensionIcons() => _fileTreeExtensionIcons = null;
+
+    private IReadOnlyDictionary<string, string> GetFileTreeExtensionIcons()
+    {
+        if (_fileTreeExtensionIcons is { } cached)
+            return cached;
+        LoadedExtension[] snapshot;
+        lock (LoadedExtensionsLock) snapshot = LoadedExtensions.ToArray();
+        _fileTreeExtensionIcons = SmartFileIcons.BuildExtensionIcons(snapshot);
+        return _fileTreeExtensionIcons;
+    }
 
     private static double NormalizeExplorerPanelWidth(double value) =>
         double.IsFinite(value)
@@ -1358,7 +1371,7 @@ public partial class MainWindow
     private Task<List<FileTreeItem>> CreateFileTreeItemsAsync(string dirPath, int depth)
     {
         var workspaceRoot = _currentFolderPath ?? dirPath;
-        var extensionIcons = SmartFileIcons.BuildExtensionIcons(LoadedExtensions.ToArray());
+        var extensionIcons = GetFileTreeExtensionIcons();
         return Task.Run(() =>
         {
             var items = new List<FileTreeItem>();
