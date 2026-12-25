@@ -477,7 +477,7 @@ public sealed class GitBranchAndMergeTests
         Assert.True(cherry.Success, cherry.Error);
         Assert.True(repo.Exists("first.txt"));
         Assert.True(repo.Exists("second.txt"));
-        Assert.NotEqual(first, (await repo.GitOk("rev-parse", "HEAD~1")).Output.Trim());
+        Assert.Equal("first change", (await repo.GitOk("log", "-1", "--format=%s", "HEAD~1")).Output.Trim());
         Assert.Equal("second change", await repo.HeadSubjectAsync());
         await repo.Repo.BranchCreateAsync("source2", null, true);
         var third = await repo.CommitFileAsync("third.txt", "third\n", "third change");
