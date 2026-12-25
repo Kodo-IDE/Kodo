@@ -9005,9 +9005,6 @@ ToolTip.Tip="{Binding Path}">
                                                                             <svg:Svg Width="24" Height="24" CurrentColor="{Binding #RootWindow.MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
                                                                                   Opacity="{x:Static kodo:KodoDesignTokens.SelectedOpacity}"
                                                                                   Source="{x:Static kodo:KodoIcons.NewsFile}" />
-                                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding #RootWindow.MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
-                                                                                  Opacity="{x:Static kodo:KodoDesignTokens.SelectedOpacity}"
-                                                                                  Source="{x:Static kodo:KodoIcons.Sparkle}" />
                                                                         </Canvas>
                                                                     </Viewbox>
                                                                 </Grid>
