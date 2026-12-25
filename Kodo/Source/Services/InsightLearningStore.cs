@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 
 namespace Kodo.Insight;
 
@@ -38,6 +39,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     private const string UnknownFileFeature = "file:unknown";
     private const string KeySeparator = "\u001f";
     private const string BackupSuffix = ".bak";
+    private const string RecoverySuffix = ".recovery";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, MaxDepth = 8 };
     private readonly Dictionary<string, Preference> _quickActionPreferences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Preference> _palettePreferences = new(StringComparer.Ordinal);
@@ -103,51 +105,137 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     public static InsightLearningStore Load(string filePath)
     {
         var store = new InsightLearningStore(filePath);
-        if (!File.Exists(filePath)) return store;
+        var main = TryReadDocument(filePath, out var mainState);
+        if (mainState == DocumentState.NewerVersion) return store;
 
-        try
+        LearningDocument? document = null;
+        var usedRecovery = false;
+        var recovery = TryReadDocument(RecoveryFilePath(filePath), out var recoveryState);
+        if (mainState == DocumentState.Valid)
         {
-            var document = JsonSerializer.Deserialize<LearningDocument>(File.ReadAllText(filePath), JsonOptions);
-            if (document is null || document.Version is < 1 or > DocumentVersion) return store;
-
-            LoadPreferences(document.Preferences, store._quickActionPreferences, MaximumQuickActionEntries);
-            if (document.Version >= 2 && document.Model is not null)
+            document = main;
+            if (recoveryState == DocumentState.Valid && recovery is not null && recovery.Version > main!.Version)
             {
-                foreach (var pair in document.Model
-                             .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value is { } value &&
-                                            double.IsFinite(value.Weight) && Math.Abs(value.Weight) <= MaximumModelWeight &&
-                                            value.LastUsedUtcTicks > 0 && value.LastUsedUtcTicks <= DateTime.MaxValue.Ticks)
-                             .Take(MaximumModelParameters))
-                    store._model[pair.Key] = new ModelParameter
-                    {
-                        Weight = pair.Value.Weight,
-                        LastUsedUtcTicks = pair.Value.LastUsedUtcTicks,
-                        Observations = Math.Clamp(pair.Value.Observations, 0, MaximumQuickActionEntries),
-                    };
+                document = recovery;
+                usedRecovery = true;
             }
-            if (document.Version >= 3)
-                LoadPreferences(document.PalettePreferences, store._palettePreferences, MaximumPaletteEntries);
-            if (document.Version >= 4)
-                LoadQueryAssociations(document.QueryAssociations, store._queryAssociations);
-            if (document.Version >= 5)
-                LoadAnalysisDays(document.AnalysisActiveDays, store._analysisActiveDays);
-            else
-                SeedAnalysisDaysFromHistory(store);
-            if (document.Version >= 6)
-                LoadHintStates(document.Hints, store._hintStates);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        else if (recoveryState == DocumentState.Valid)
+        {
+            document = recovery;
+            usedRecovery = true;
+        }
+        else if (mainState == DocumentState.Invalid)
         {
             store.LoadFailed = true;
-            store._quickActionPreferences.Clear();
-            store._palettePreferences.Clear();
-            store._queryAssociations.Clear();
-            store._model.Clear();
-            store._hintStates.Clear();
-            store._analysisActiveDays.Clear();
+            return store;
+        }
+        else
+        {
+            return store;
+        }
+
+        if (document is null) return store;
+
+        try { ApplyDocument(store, document); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            store.LoadFailed = true;
+            store.ClearAll();
+            return store;
+        }
+
+        if (usedRecovery)
+        {
+            try { WriteAtomically(filePath, JsonSerializer.Serialize(document, JsonOptions)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
         return store;
+    }
+
+    internal static string RecoveryFilePath(string filePath) => filePath + RecoverySuffix;
+
+    internal static bool IsNewerDocumentOnDisk(string path, int supportedVersion)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            return document.RootElement.TryGetProperty("Version", out var versionElement) &&
+                   versionElement.TryGetInt32(out var version) && version > supportedVersion;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static LearningDocument? TryReadDocument(string path, out DocumentState state)
+    {
+        state = DocumentState.Missing;
+        if (!File.Exists(path)) return null;
+
+        try
+        {
+            var document = JsonSerializer.Deserialize<LearningDocument>(File.ReadAllText(path), JsonOptions);
+            if (document is null || document.Version < 1)
+            {
+                state = DocumentState.Invalid;
+                return null;
+            }
+            if (document.Version > DocumentVersion)
+            {
+                state = DocumentState.NewerVersion;
+                return null;
+            }
+            state = DocumentState.Valid;
+            return document;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        {
+            state = DocumentState.Invalid;
+            return null;
+        }
+    }
+
+    private static void ApplyDocument(InsightLearningStore store, LearningDocument document)
+    {
+        LoadPreferences(document.Preferences, store._quickActionPreferences, MaximumQuickActionEntries);
+        if (document.Version >= 2 && document.Model is not null)
+        {
+            foreach (var pair in document.Model
+                         .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value is { } value &&
+                                        double.IsFinite(value.Weight) && Math.Abs(value.Weight) <= MaximumModelWeight &&
+                                        value.LastUsedUtcTicks > 0 && value.LastUsedUtcTicks <= DateTime.MaxValue.Ticks)
+                         .Take(MaximumModelParameters))
+                store._model[pair.Key] = new ModelParameter
+                {
+                    Weight = pair.Value.Weight,
+                    LastUsedUtcTicks = pair.Value.LastUsedUtcTicks,
+                    Observations = Math.Clamp(pair.Value.Observations, 0, MaximumQuickActionEntries),
+                };
+        }
+        if (document.Version >= 3)
+            LoadPreferences(document.PalettePreferences, store._palettePreferences, MaximumPaletteEntries);
+        if (document.Version >= 4)
+            LoadQueryAssociations(document.QueryAssociations, store._queryAssociations);
+        if (document.Version >= 5)
+            LoadAnalysisDays(document.AnalysisActiveDays, store._analysisActiveDays);
+        else
+            SeedAnalysisDaysFromHistory(store);
+        if (document.Version >= 6)
+            LoadHintStates(document.Hints, store._hintStates);
+    }
+
+    private void ClearAll()
+    {
+        _quickActionPreferences.Clear();
+        _palettePreferences.Clear();
+        _queryAssociations.Clear();
+        _model.Clear();
+        _hintStates.Clear();
+        _analysisActiveDays.Clear();
     }
 
     public double GetQuickActionAdjustment(string actionId, string contextKey, DateTime utcNow)
@@ -574,6 +662,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         }
 
         WriteAtomically(FilePath, payload);
+        WriteAtomically(RecoveryFilePath(FilePath), payload);
     }
 
     public void DeleteBackup()
@@ -587,6 +676,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     {
         lock (_gate)
         {
+            if (IsNewerDocumentOnDisk(FilePath, DocumentVersion)) return;
             var document = new LearningDocument
             {
                 Version = DocumentVersion,
@@ -597,7 +687,9 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
                 AnalysisActiveDays = _analysisActiveDays.ToList(),
                 Hints = _hintStates,
             };
-            WriteAtomically(FilePath, JsonSerializer.Serialize(document, JsonOptions));
+            var payload = JsonSerializer.Serialize(document, JsonOptions);
+            WriteAtomically(FilePath, payload);
+            WriteAtomically(RecoveryFilePath(FilePath), payload);
         }
     }
 
@@ -627,7 +719,18 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(tempPath, path, overwrite: true);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(tempPath, path, overwrite: true);
+                    break;
+                }
+                catch (IOException) when (attempt < 4)
+                {
+                    Thread.Sleep(40);
+                }
+            }
         }
         finally
         {
@@ -868,6 +971,14 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         }
         key = trimmed;
         return true;
+    }
+
+    private enum DocumentState
+    {
+        Missing,
+        Valid,
+        NewerVersion,
+        Invalid,
     }
 
     private sealed class LearningDocument
