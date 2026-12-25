@@ -45,8 +45,8 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 
 ## What's New in v2.5.0
 
-* **Atlas** - explore folders, files and symbols in a project map, with counts, details, a filter and reveal controls. Open a file or jump to a symbol from the map, copy paths, and explore references, callers, called methods, dependencies and referencing files. Map Codebase finds Depends on and Used by links across the project, and Atlas integrates with Quick Actions, menus, commands and settings.
-* **Safe Mode** - if Kodo fails to start twice, the next launch offers Safe Mode. It disables optional subsystems for one session without touching your files or settings, and its banner can copy diagnostics, open the settings folder or restart normally. You can also launch with `--safe-mode` or restart from Developer Options.
+* **Atlas** - explore folders, files and symbols in a project map, with counts, details, a filter and reveal controls. 
+* **Safe Mode** - if Kodo fails to start twice, the next launch offers Safe Mode. It disables optional subsystems for one session without touching your files or settings.
 * **Smart Syntax** - one shared editing engine for all code files and both split panes. It adds bracket and quote pairing, selection wrapping, string and comment checks, improved Enter, Backspace, Tab, Paste and line comments, single-step undo, and a Settings toggle.
 * **Insight Dashboard** - review what Insight has learned, view learning history and category totals, track coding streaks on a 53-week grid, and manage personalization, analysis periods and backups in one place. The analysis period is now 3 days.
 * **Quick Actions and Command Palette** - Quick Actions now adapt to the active page or panel, file type, selection, problems, unsaved files and split editors, with new file and tab actions. The Command Palette and Quick Actions gain Atlas and terminal commands.
