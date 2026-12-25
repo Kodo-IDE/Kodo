@@ -1668,10 +1668,16 @@ public sealed class InsightEngine
     {
         var results = new List<InsightSuggestion>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var enclosingCalls = GetEnclosingCallNames(documentText, caretOffset);
         var blacklist = languageExtension?.Blacklist is { Length: > 0 }
             ? new HashSet<string>(languageExtension.Blacklist, StringComparer.OrdinalIgnoreCase)
             : null;
+        HashSet<string>? blockedCalls = null;
+        if (blacklist is not null)
+        {
+            blockedCalls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var call in GetEnclosingCallNames(documentText, caretOffset))
+                if (blacklist.Contains(call)) blockedCalls.Add(call);
+        }
 
         void AddCandidates(IEnumerable<string> names, InsightKind kind)
         {
@@ -1681,7 +1687,7 @@ public sealed class InsightEngine
                 if (!string.IsNullOrEmpty(prefix) &&
                     !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                     continue;
-                if (blacklist is not null && enclosingCalls.Any(call => blacklist.Contains(call) && string.Equals(call, name, StringComparison.OrdinalIgnoreCase)))
+                if (blockedCalls is not null && blockedCalls.Contains(name))
                     continue;
                 if (!seen.Add(name)) continue;
                 results.Add(new InsightSuggestion(name, kind));
