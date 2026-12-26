@@ -55,7 +55,7 @@ public partial class MainWindow
         {
             if (value && !SafeModeSession.Policy.AllowPersonalization)
             {
-                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
                 return;
             }
             if (UserInsight.IsQuickActionsLearningEnabled == value) return;
@@ -65,7 +65,7 @@ public partial class MainWindow
             RefreshQuickActions();
             RefreshInsightDashboard();
             RefreshQuickAccessHintsAfterSettingsChange();
-            ShowStatusBarMessage(value ? "Quick Actions personalization enabled." : "Quick Actions personalization disabled.");
+            ShowStatusBarMessage(RegionalSpelling.Apply(value ? "Quick Actions personalization enabled." : "Quick Actions personalization disabled."));
         }
     }
 
@@ -76,7 +76,7 @@ public partial class MainWindow
         {
             if (value && !SafeModeSession.Policy.AllowPersonalization)
             {
-                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
                 return;
             }
             if (UserInsight.IsPaletteLearningEnabled == value) return;
@@ -86,7 +86,7 @@ public partial class MainWindow
             RefreshOpenCommandPaletteRanking();
             RefreshInsightDashboard();
             RefreshQuickAccessHintsAfterSettingsChange();
-            ShowStatusBarMessage(value ? "Command Palette personalization enabled." : "Command Palette personalization disabled.");
+            ShowStatusBarMessage(RegionalSpelling.Apply(value ? "Command Palette personalization enabled." : "Command Palette personalization disabled."));
         }
     }
 
@@ -97,7 +97,7 @@ public partial class MainWindow
         {
             if (value && !SafeModeSession.Policy.AllowPersonalization)
             {
-                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
                 return;
             }
             if (_isInsightSkipAnalysisPeriod == value) return;
@@ -159,7 +159,7 @@ public partial class MainWindow
         UserInsight.SkipAnalysisPeriod = personalizationEnabled && settings.InsightSkipAnalysisPeriod;
         if (!personalizationEnabled)
         {
-            SafeModeSession.LogSkipped("personalization", "Insight learning and personalization are paused in Safe Mode.");
+            SafeModeSession.LogSkipped("personalization", RegionalSpelling.Apply("Insight learning and personalization are paused in Safe Mode."));
             _insightSaveTimer.Tick += InsightSaveTimer_OnTick;
             RefreshInsightBackupState();
             return;

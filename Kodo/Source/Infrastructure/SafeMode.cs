@@ -83,7 +83,7 @@ internal sealed class SafeModePolicy
             if (!AllowAutomaticAppUpdates)
                 restrictions.Add(new("Application updates", "Kodo does not check for or install updates automatically."));
             if (!AllowPersonalization)
-                restrictions.Add(new("Personalization", "Quick Actions, Command Palette and search learning are paused."));
+                restrictions.Add(new(RegionalSpelling.Apply("Personalization"), "Quick Actions, Command Palette and search learning are paused."));
             if (!AllowInsight)
                 restrictions.Add(new("Insight analysis", "code suggestions, error detection and dead-code analysis are off."));
             if (!AllowDiscordPresence)

@@ -2217,7 +2217,7 @@
                                                Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                LineHeight="18"
-                                               Text="Map links use the colour of the symbol a file uses, and thicker lines mean more uses. Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Drag a node to move it, drag the background to pan, and scroll to zoom." />
+                                               Text="{Binding AtlasMapLinksDescription}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>
@@ -4594,7 +4594,7 @@
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
-                                               Text="Choose the colour theme Kodo uses across the whole app." />
+                                               Text="{Binding ThemeDescription}" />
                                     <TextBlock Classes="settingsgroupheader"
                                                Text="BUILT-IN" />
                                     <Grid ColumnDefinitions="Auto,Auto,Auto"
@@ -4915,7 +4915,7 @@
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
-                                               Text="Sets the colour used for buttons, highlights, and selection." />
+                                               Text="{Binding AccentColourDescription}" />
 
                                     <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10">
                                         <Button Classes="chrome"
@@ -5343,7 +5343,7 @@
                                                    Text="Turn Insight's analysis, suggestions, and learning on or off." />
                                     </StackPanel>
                                     <TextBlock Classes="settingsgroupheader"
-                                               Text="PERSONALIZATION" />
+                                               Text="{Binding LabelPersonalizationHeader}" />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsInsightLearningEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
@@ -5512,7 +5512,7 @@
                                                    FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Centre the map on the file you were editing instead of leaving it where it was." />
+                                                   Text="{Binding AtlasRevealActiveFileDescription}" />
                                     </StackPanel>
                                     <StackPanel Spacing="4">
                                         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -5614,7 +5614,7 @@
                                                    FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Keep the folder, file and symbol colour key under the sidebar tips." />
+                                                   Text="{Binding AtlasLegendDescription}" />
                                     </StackPanel>
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding ConfirmAtlasRebuild, Mode=TwoWay}"
@@ -5709,7 +5709,7 @@
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        TextWrapping="Wrap"
-                                                       Text="Colour symbols by meaning using language server data." />
+                                                       Text="{Binding SemanticHighlightingDescription}" />
                                         </StackPanel>
 
                                         <TextBlock Classes="settingsgroupheader"
@@ -6697,7 +6697,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Start Kodo with optional features disabled to diagnose a startup problem. Your settings, extensions and personalization data are preserved, and the next normal restart restores the full editor." />
+                                                   Text="{Binding SafeModeSettingsDescription}" />
                                         <Button Classes="chrome"
                                                 Click="StartSafeModeButton_OnClick"
                                                 HorizontalAlignment="Left"
@@ -7185,8 +7185,8 @@
                                     <Button Classes="settingsnav"
                                             Tag="personalization"
                                             Click="InsightSectionButton_OnClick"
-                                            AutomationProperties.Name="Go to Personalization and Learning section"
-                                            Content="Personalization" />
+                                            AutomationProperties.Name="{Binding GoToPersonalizationSectionName}"
+                                            Content="{Binding LabelPersonalization}" />
                                     <Button Classes="settingsnav"
                                             Tag="analysis"
                                             Click="InsightSectionButton_OnClick"
@@ -7224,11 +7224,11 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                    FontWeight="SemiBold"
                                                    Foreground="{Binding PrimaryTextBrush}"
-                                                   Text="Personalization is paused in Safe Mode" />
+                                                   Text="{Binding InsightSafeModeTitle}" />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Insight learning, personalization controls and learning-data changes are unavailable this session. Your stored learning data is not changed. Restart Kodo normally to use them again." />
+                                                   Text="{Binding InsightSafeModeDescription}" />
                                     </StackPanel>
                                     <Button Grid.Column="1"
                                             Classes="chrome"
@@ -7524,7 +7524,7 @@
                                             <StackPanel Spacing="3">
                                                 <TextBlock Classes="settingsgroupheader"
                                                            TextWrapping="Wrap"
-                                                           Text="PERSONALIZED SEARCH" />
+                                                           Text="{Binding PersonalizedSearchHeader}" />
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
@@ -7879,12 +7879,12 @@
                                                        FontWeight="SemiBold"
                                                        Foreground="{Binding PrimaryTextBrush}"
                                                        VerticalAlignment="Center"
-                                                       Text="Personalization and Learning" />
+                                                       Text="{Binding PersonalizationLearningHeader}" />
                                         </StackPanel>
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Inspect what Insight has learned and control which personalization features it uses. Everything it learns stays in a local file on this device." />
+                                                   Text="{Binding PersonalizationLearningDescription}" />
                                     </StackPanel>
 
                                     <Border Background="{Binding ButtonBrush}"
@@ -7907,7 +7907,7 @@
                                         <CheckBox IsChecked="{Binding IsQuickActionsLearningEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
-                                                  Content="Personalize Quick Actions" />
+                                                  Content="{Binding PersonalizeQuickActionsText}" />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
@@ -7973,7 +7973,7 @@
                                         <CheckBox IsChecked="{Binding IsPaletteLearningEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
-                                                  Content="Personalize Command Palette" />
+                                                  Content="{Binding PersonalizeCommandPaletteText}" />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
@@ -8031,7 +8031,7 @@
                                     <Border Height="1" Background="{Binding SurfaceBorderBrush}" Opacity="0.7" />
 
                                     <StackPanel Spacing="8">
-                                        <TextBlock Classes="settingsgroupheader" Text="PERSONALIZED SEARCH" />
+                                        <TextBlock Classes="settingsgroupheader" Text="{Binding PersonalizedSearchHeader}" />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
@@ -8082,7 +8082,7 @@
                                         <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsSafeModeInactive}">
                                             <Button Classes="chrome"
                                                     HorizontalAlignment="Left"
-                                                    Content="Reset Personalized Search Learning"
+                                                    Content="{Binding ResetPersonalizedSearchText}"
                                                     IsEnabled="{Binding HasInsightQueryAssociations}"
                                                     ToolTip.Tip="Remove all learned search associations"
                                                     AutomationProperties.Name="Remove all learned search associations"
@@ -8134,7 +8134,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Insight waits for qualifying coding days of actual Kodo use before it shows learned details and applies most personalization." />
+                                                   Text="{Binding AnalysisPeriodDescription}" />
                                     </StackPanel>
 
                                     <Border Background="{Binding ButtonBrush}"

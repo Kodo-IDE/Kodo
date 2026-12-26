@@ -360,7 +360,7 @@ internal static class SingleInstanceIpcClient
         }
 
         if (cancellationToken.IsCancellationRequested)
-            return LaunchResponse.Fail(request.RequestId, "handoff-failed", "The launch handoff was canceled.");
+            return LaunchResponse.Fail(request.RequestId, "handoff-failed", RegionalSpelling.Apply("The launch handoff was canceled."));
 
         var message = lastError is null
             ? "The primary Kodo instance did not accept the launch request before the timeout."

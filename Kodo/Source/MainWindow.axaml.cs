@@ -3430,7 +3430,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public string TutorialSpotlightTitle => CurrentTutorialStep.SpotlightTitle;
 
-    public string TutorialHighlightOne => CurrentTutorialStep.HighlightOne;
+    public string TutorialHighlightOne => RegionalSpelling.ApplyTutorial(CurrentTutorialStep.HighlightOne);
 
     public string TutorialHighlightTwo => RegionalSpelling.ApplyTutorial(CurrentTutorialStep.HighlightTwo);
 
@@ -5531,7 +5531,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             RaiseWelcomeMessageChanged();
             UpdateLocalizedSpelling();
-            RaiseMany(nameof(IsAmericanEnglish), nameof(LabelAccentColour), nameof(LabelAccentSystem), nameof(TooltipSystemTheme), nameof(RevealInFileManagerText), nameof(TerminalShellDescriptionText), nameof(RecheckLanguageServersLabel), nameof(TooltipAccentTheme), nameof(TooltipAccentWindows), nameof(TooltipAccentCustom), nameof(LabelPersonalization), nameof(LabelPersonalizationHeader), nameof(LabelPersonalizationDescription), nameof(PersonalizationExportTooltip), nameof(TutorialSpotlightTitle), nameof(TutorialBody), nameof(TutorialHighlightOne), nameof(TutorialHighlightThree), nameof(DeadCodeTooltip), nameof(CancelledSpelling), nameof(CustomizeWorkspaceText));
+            RaiseMany(nameof(IsAmericanEnglish), nameof(LabelAccentColour), nameof(LabelAccentSystem), nameof(TooltipSystemTheme), nameof(RevealInFileManagerText), nameof(TerminalShellDescriptionText), nameof(RecheckLanguageServersLabel), nameof(TooltipAccentTheme), nameof(TooltipAccentWindows), nameof(TooltipAccentCustom), nameof(LabelPersonalization), nameof(LabelPersonalizationHeader), nameof(LabelPersonalizationDescription), nameof(PersonalizationExportTooltip), nameof(TutorialSpotlightTitle), nameof(TutorialBody), nameof(TutorialHighlightOne), nameof(TutorialHighlightTwo), nameof(TutorialHighlightThree), nameof(DeadCodeTooltip), nameof(CancelledSpelling), nameof(CustomizeWorkspaceText), nameof(AtlasMapLinksDescription), nameof(ThemeDescription), nameof(AccentColourDescription), nameof(AtlasRevealActiveFileDescription), nameof(AtlasLegendDescription), nameof(SemanticHighlightingDescription), nameof(SafeModeSettingsDescription), nameof(GoToPersonalizationSectionName), nameof(InsightSafeModeTitle), nameof(InsightSafeModeDescription), nameof(PersonalizedSearchHeader), nameof(PersonalizationLearningHeader), nameof(PersonalizationLearningDescription), nameof(PersonalizeQuickActionsText), nameof(PersonalizeCommandPaletteText), nameof(ResetPersonalizedSearchText), nameof(AnalysisPeriodDescription));
             SaveSettings();
         }
     }
@@ -5608,6 +5608,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string LabelPersonalizationHeader => LabelPersonalization.ToUpperInvariant();
     public string PersonalizationExportTooltip => $"Save a formatted .txt file with all of Kodo's settings, {RegionalSpelling.Personalization}, open/recent files, and installed extensions";
     public string LabelPersonalizationDescription => $"These settings {RegionalSpelling.Personalize} the welcome message on the Home screen. Your name is used in greetings when set. Country is auto-detected from your system if left blank. Hemisphere and time zone are also auto-detected when possible.";
+    public string AtlasMapLinksDescription => RegionalSpelling.Apply("Map links use the colour of the symbol a file uses, and thicker lines mean more uses. Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Drag a node to move it, drag the background to pan, and scroll to zoom.");
+    public string ThemeDescription => RegionalSpelling.Apply("Choose the colour theme Kodo uses across the whole app.");
+    public string AccentColourDescription => RegionalSpelling.Apply("Sets the colour used for buttons, highlights, and selection.");
+    public string AtlasRevealActiveFileDescription => RegionalSpelling.Apply("Centre the map on the file you were editing instead of leaving it where it was.");
+    public string AtlasLegendDescription => RegionalSpelling.Apply("Keep the folder, file and symbol colour key under the sidebar tips.");
+    public string SemanticHighlightingDescription => RegionalSpelling.Apply("Colour symbols by meaning using language server data.");
+    public string SafeModeSettingsDescription => RegionalSpelling.Apply("Start Kodo with optional features disabled to diagnose a startup problem. Your settings, extensions and personalization data are preserved, and the next normal restart restores the full editor.");
+    public string GoToPersonalizationSectionName => RegionalSpelling.Apply("Go to Personalization and Learning section");
+    public string InsightSafeModeTitle => RegionalSpelling.Apply("Personalization is paused in Safe Mode");
+    public string InsightSafeModeDescription => RegionalSpelling.Apply("Insight learning, personalization controls and learning-data changes are unavailable this session. Your stored learning data is not changed. Restart Kodo normally to use them again.");
+    public string PersonalizedSearchHeader => RegionalSpelling.Apply("PERSONALIZED SEARCH");
+    public string PersonalizationLearningHeader => RegionalSpelling.Apply("Personalization and Learning");
+    public string PersonalizationLearningDescription => RegionalSpelling.Apply("Inspect what Insight has learned and control which personalization features it uses. Everything it learns stays in a local file on this device.");
+    public string PersonalizeQuickActionsText => RegionalSpelling.Apply("Personalize Quick Actions");
+    public string PersonalizeCommandPaletteText => RegionalSpelling.Apply("Personalize Command Palette");
+    public string ResetPersonalizedSearchText => RegionalSpelling.Apply("Reset Personalized Search Learning");
+    public string AnalysisPeriodDescription => RegionalSpelling.Apply("Insight waits for qualifying coding days of actual Kodo use before it shows learned details and applies most personalization.");
 
     public int UserHemisphereIndex
     {
