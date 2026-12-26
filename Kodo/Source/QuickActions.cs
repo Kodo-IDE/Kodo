@@ -742,7 +742,7 @@ public partial class MainWindow
         {
             if (command.Id.Length == 0) continue;
             yield return new QuickActionCommandRegistration(
-                command.Id, command.Title, command.Category, QuickActionIconFor(command.Id, command.Category), command.IsAvailable, command.Execute);
+                command.Id, command.Title, command.Category, QuickActionIconFor(command.Category), command.IsAvailable, command.Execute);
         }
 
         foreach (var entry in _pluginPaletteCommands.Values
@@ -766,34 +766,18 @@ public partial class MainWindow
         }
     }
 
-    private static string QuickActionIconFor(string commandId, string category) => commandId switch
+    private static string QuickActionIconFor(string category) => category switch
     {
-        "cmd.git-refresh" => KodoIcons.GitRefresh,
-        "cmd.git-fetch" => KodoIcons.GitFetch,
-        "cmd.git-pull" => KodoIcons.GitPull,
-        "cmd.git-push" => KodoIcons.GitPush,
-        "cmd.git-stash" => KodoIcons.GitStash,
-        "cmd.git-pop-stash" => KodoIcons.GitPopStash,
-        "cmd.git-undo-last-commit" => KodoIcons.GitUndoCommit,
-        "cmd.git-stage-all" => KodoIcons.GitStageAll,
-        "cmd.git-unstage-all" => KodoIcons.GitUnstageAll,
-        "cmd.git-discard-all" => KodoIcons.GitDiscardAll,
-        "cmd.git-commit" => KodoIcons.GitCommit,
-        "cmd.git-amend" => KodoIcons.GitAmend,
-        "cmd.git-switch-branch" => KodoIcons.GitSwitchBranch,
-        _ => category switch
-        {
-            "Terminal" => KodoIcons.CommandLine,
-            "Search" => KodoIcons.Magnifier,
-            "Run" or "Build" => KodoIcons.ArrowPath,
-            "Editor" => KodoIcons.Pencil,
-            "Navigation" => KodoIcons.ChevronRight,
-            "View" => KodoIcons.Square,
-            "File" => KodoIcons.DocumentText,
-            "Appearance" => KodoIcons.Droplet,
-            "Git" => KodoIcons.Branch,
-            _ => KodoIcons.EllipsisHorizontal,
-        },
+        "Terminal" => KodoIcons.CommandLine,
+        "Search" => KodoIcons.Magnifier,
+        "Run" or "Build" => KodoIcons.ArrowPath,
+        "Editor" => KodoIcons.Pencil,
+        "Navigation" => KodoIcons.ChevronRight,
+        "View" => KodoIcons.Square,
+        "File" => KodoIcons.DocumentText,
+        "Appearance" => KodoIcons.Droplet,
+        "Git" => KodoIcons.Branch,
+        _ => KodoIcons.EllipsisHorizontal,
     };
 
     private bool HasQuickActionLspCapability(string method)

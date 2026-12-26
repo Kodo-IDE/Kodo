@@ -74,6 +74,7 @@ public static class QuickActionDiscovery
 
         var id = command.Id.Trim();
         if (id.Length > MaximumIdentifierLength || id.Any(char.IsControl)) return false;
+        if (id.StartsWith("cmd.git-", StringComparison.OrdinalIgnoreCase)) return false;
         if (QuickActionIdentity.IsSettingsChangeCommand(id)) return false;
         if (QuickActionIdentity.IsProminentButtonCommand(id)) return false;
         if (coveredIds is not null && coveredIds.Contains(id)) return false;
