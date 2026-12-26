@@ -890,7 +890,6 @@ public partial class MainWindow
             TerminalVisible = suggestion.TerminalVisible,
             ExplorerVisible = suggestion.ExplorerVisible,
             CaretLineHasText = caret?.LineHasText == true,
-            ReturnKeyLabel = EnterKeyLabel,
             DirtyTabCount = suggestion.DirtyTabCount,
             CaretLineCount = caret?.LineCount ?? 0,
             CaretIndentLevel = caret?.IndentLevel ?? 0,
