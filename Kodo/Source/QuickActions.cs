@@ -398,7 +398,10 @@ public partial class MainWindow
             AddQuickAction(actions, "PreviousProblem", "Go to Previous Problem", KodoIcons.PreviousProblem, Context("diagnostic"), 108);
 
         if (selection)
+        {
             AddQuickAction(actions, "ChangeOccurrences", "Change All Occurrences", KodoIcons.ChangeOccurrences, Context("selection"), 105);
+            AddQuickAction(actions, "SearchSelection", "Search Selected Text", KodoIcons.SearchSelection, Context("selection"), 104);
+        }
 
         if (!string.IsNullOrWhiteSpace(word))
         {
@@ -839,6 +842,7 @@ public partial class MainWindow
             case "DeleteLine": RunEditorLineAction(0, duplicate: false, delete: true, insertBelow: null); break;
             case "ToggleBookmark": if (ActiveRelativePath() is not null) ToggleBookmarkAtCaret(); break;
             case "ChangeOccurrences": if (EditorTextBox?.TextArea?.Selection is { IsEmpty: false }) EditorChangeAllOccurrencesMenuItem_OnClick(null, new RoutedEventArgs()); break;
+            case "SearchSelection": SearchSelectedText(); break;
             case "ProjectTerminal":
                 var terminalResult = await QuickActionRunner.RunAsync(
                     () => Task.FromResult(TryOpenWorkspaceInIntegratedTerminal()));

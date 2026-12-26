@@ -2344,6 +2344,8 @@ public partial class MainWindow
 
             new("Find in File", "Search", "FindInFile", () => { OpenSearchPanel(SearchMode.FindInFile); return Task.CompletedTask; }, () => ActiveEditorTab is not null, Id: "cmd.find-in-file"),
             new("Find in Project", "Search", "FindInProject", () => { OpenSearchPanel(SearchMode.ProjectSearch); return Task.CompletedTask; }, () => IsFolderOpen, "search text files", Id: "cmd.find-in-project"),
+            new("Search Selected Text", "Search", "", () => { SearchSelectedText(); return Task.CompletedTask; }, () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "selection find fill", Id: "cmd.search-selection"),
+            new("Search Selection in Project", "Search", "", () => { SearchSelectionInProject(); return Task.CompletedTask; }, () => IsFolderOpen && HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "selection project find", Id: "cmd.search-selection-in-project"),
             new("Find Next", "Search", "", () => RunMenuHandler((_, _) => FindInEditor(forward: true)), () => IsSearchPanelActive && IsTextEditorVisible && !string.IsNullOrEmpty(FindText), "next match", Id: "cmd.find-next"),
             new("Find Previous", "Search", "", () => RunMenuHandler((_, _) => FindInEditor(forward: false)), () => IsSearchPanelActive && IsTextEditorVisible && !string.IsNullOrEmpty(FindText), "previous match", Id: "cmd.find-previous"),
             new("Toggle Match Case", "Search", "", () => { IsSearchMatchCaseEnabled = !IsSearchMatchCaseEnabled; return Task.CompletedTask; }, () => IsSearchPanelActive, "search case sensitive", Id: "cmd.toggle-match-case"),

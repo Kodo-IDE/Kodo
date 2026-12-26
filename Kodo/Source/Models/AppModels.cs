@@ -112,6 +112,7 @@ internal sealed class AppSettings
     public bool NewsDisabled { get; set; }
     public bool WhatsNewDisabled { get; set; }
     public bool DebouncedSearchEnabled { get; set; }
+    public List<SavedSearch> SavedSearches { get; set; } = [];
     public bool HasRespondedToDataTrackingPrompt { get; set; }
     public bool HasAcceptedPrivacyPolicy { get; set; }
 
