@@ -1,4 +1,5 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -42,7 +43,7 @@ internal static class GitErrorClassifier
     public static GitErrorInfo Classify(GitResult result)
     {
         if (result.Success) return new GitErrorInfo(GitErrorKind.None, string.Empty, string.Empty, result);
-        if (result.Cancelled) return new GitErrorInfo(GitErrorKind.Cancelled, "The Git operation was cancelled.", string.Empty, result);
+        if (result.Cancelled) return new GitErrorInfo(GitErrorKind.Cancelled, RegionalSpelling.Apply("The Git operation was cancelled."), string.Empty, result);
         if (result.TimedOut) return new GitErrorInfo(GitErrorKind.Timeout, "The Git operation timed out.", "Try again, or run the command in the integrated terminal if it needs interaction.", result);
 
         var text = string.Concat(result.Error, "\n", result.Output).Trim();

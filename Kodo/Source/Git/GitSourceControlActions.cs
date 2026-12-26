@@ -706,7 +706,7 @@ internal sealed partial class GitSourceControlIntegration
             $"Merge {branchName}",
             "Choose the merge strategy. Merge creates a merge commit when needed and keeps existing history.",
             [
-                new GitActionOption("Merge (default)", "Use Git's configured merge behaviour.", () => MergeBranchFromDialogAsync(branchName, "default")),
+                new GitActionOption("Merge (default)", RegionalSpelling.Apply("Use Git's configured merge behaviour."), () => MergeBranchFromDialogAsync(branchName, "default")),
                 new GitActionOption("Fast-forward only", "Merge only if the current branch can fast-forward.", () => MergeBranchFromDialogAsync(branchName, "ff-only")),
                 new GitActionOption("No fast-forward", "Always create a merge commit.", () => MergeBranchFromDialogAsync(branchName, "no-ff")),
                 new GitActionOption("Squash merge", "Combine all changes into the working tree and index without creating a merge commit.", () => MergeBranchFromDialogAsync(branchName, "squash"))
@@ -2620,7 +2620,7 @@ internal sealed partial class GitSourceControlIntegration
         catch (OperationCanceledException)
         {
             _commandStatus = RegionalSpelling.Cancelled + ".";
-            if (string.IsNullOrWhiteSpace(_commandOutput)) _commandOutput = "Command cancelled.";
+            if (string.IsNullOrWhiteSpace(_commandOutput)) _commandOutput = RegionalSpelling.Apply("Command cancelled.");
         }
         catch (Exception ex)
         {
@@ -2644,7 +2644,7 @@ internal sealed partial class GitSourceControlIntegration
     private Task CancelCommandFromViewAsync()
     {
         try { _commandCts?.Cancel(); } catch { }
-        _commandStatus = "Cancelling...";
+        _commandStatus = RegionalSpelling.Apply("Cancelling...");
         if (_commandStatusLabel is not null) _commandStatusLabel.Text = _commandStatus;
         return Task.CompletedTask;
     }
