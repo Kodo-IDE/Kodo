@@ -16,6 +16,8 @@ namespace Kodo;
 
 internal sealed class LspClient : IDisposable
 {
+    private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(15);
+
     private readonly LspConfiguration _config;
     private readonly string _workspaceRoot;
     private Process? _process;
@@ -569,8 +571,10 @@ internal sealed class LspClient : IDisposable
                 writer = _writer!;
                 item.Writing = true;
             }
-            await writer.WriteAsync(frame.AsMemory(), item.CancellationToken).ConfigureAwait(false);
-            await writer.FlushAsync(item.CancellationToken).ConfigureAwait(false);
+            using var writeTimeout = CancellationTokenSource.CreateLinkedTokenSource(item.CancellationToken);
+            writeTimeout.CancelAfter(WriteTimeout);
+            await writer.WriteAsync(frame.AsMemory(), writeTimeout.Token).ConfigureAwait(false);
+            await writer.FlushAsync(writeTimeout.Token).ConfigureAwait(false);
             lock (_writeGate)
             {
                 item.Writing = false;
@@ -590,12 +594,15 @@ internal sealed class LspClient : IDisposable
         }
         catch (Exception ex)
         {
+            var error = ex is OperationCanceledException && !item.CancellationToken.IsCancellationRequested
+                ? new TimeoutException("LSP frame write timed out; transport closed")
+                : ex;
             lock (_writeGate)
             {
-                item.Completion.TrySetException(ex);
+                item.Completion.TrySetException(error);
                 var writing = item.Writing;
                 item.Writing = false;
-                if (writing) TerminateTransport(ex);
+                if (writing) TerminateTransport(error);
             }
         }
         finally

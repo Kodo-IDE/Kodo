@@ -561,6 +561,7 @@ public partial class MainWindow
         var applyWatch = System.Diagnostics.Stopwatch.StartNew();
         var stageWatch = System.Diagnostics.Stopwatch.StartNew();
         _highlightingCache.Clear();
+        InvalidateFileTreeExtensionIcons();
         _compiledSyntaxProfileCache.Clear();
         _contentSniffCache.Clear();
         _appliedSyntaxExtension = null;
