@@ -10,55 +10,43 @@ on:
 permissions:
   contents: read
 
+env:
+  SLINT_VERSION: 1.19.1
+
 jobs:
-  test:
-    name: Run tests
-    runs-on: windows-latest
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v5
-
-      - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Run test project
-        run: dotnet test Kodo/Tests/Kodo.Tests/Kodo.Tests.csproj -c Release --logger "console;verbosity=normal"
-
   windows:
     name: Build on Windows
-    needs: test
     runs-on: windows-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
 
-      - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
+      - name: Install Slint C++ SDK
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'slint-setup.exe'
+          $url = "https://github.com/slint-ui/slint/releases/download/v$env:SLINT_VERSION/Slint-cpp-$env:SLINT_VERSION-win64-MSVC-AMD64.exe"
+          curl.exe -L --fail --retry 3 $url -o $installer
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Slint $env:SLINT_VERSION." }
+          $process = Start-Process -FilePath $installer -ArgumentList '/S','/D=C:\slint' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Slint installer failed ($($process.ExitCode))." }
 
-      - name: Audit dependencies
-        run: dotnet restore Kodo/Source/Kodo.csproj -warnaserror:NU1901,NU1902,NU1903,NU1904
+      - name: Configure
+        run: cmake -S Kodo/Source -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/slint
 
-      - name: Publish Kodo
-        run: dotnet publish Kodo/Source/Kodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/Kodo-windows-x64
-
-      - name: Publish KodoUpdater
-        run: dotnet publish Kodo/Source/KodoUpdater/KodoUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/KodoUpdater-windows-x64
+      - name: Build
+        run: cmake --build build --config Release
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v7
         with:
           name: Kodo-windows-x64
-          path: artifacts/
+          path: build/Release/
           if-no-files-found: error
           retention-days: 30
 
   linux:
     name: Build on ${{ matrix.distro }}
-    needs: test
     runs-on: ubuntu-latest
     container:
       image: ${{ matrix.image }}
@@ -76,39 +64,47 @@ jobs:
             id: fedora-44
             image: fedora:44
     steps:
-      - name: Install native build dependencies
+      - name: Install build dependencies
         shell: bash
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl libicu-dev libssl-dev fontconfig
+            DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl tar gzip build-essential cmake ninja-build pkg-config libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev
           else
-            dnf install -y ca-certificates curl libicu openssl-libs fontconfig
+            dnf install -y ca-certificates curl tar gzip gcc-c++ cmake ninja-build pkgconf-pkg-config fontconfig-devel libxkbcommon-devel libxcb-devel
           fi
 
       - name: Checkout source
         uses: actions/checkout@v5
 
-      - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Audit dependencies
+      - name: Install Slint C++ SDK
         shell: bash
-        run: dotnet restore Kodo/Source/Kodo.csproj -warnaserror:NU1901,NU1902,NU1903,NU1904
+        run: |
+          mkdir -p "$RUNNER_TEMP/slint"
+          curl -L --fail --retry 3 \
+            "https://github.com/slint-ui/slint/releases/download/v${SLINT_VERSION}/Slint-cpp-${SLINT_VERSION}-Linux-x86_64.tar.gz" \
+            -o "$RUNNER_TEMP/slint.tar.gz"
+          tar -xzf "$RUNNER_TEMP/slint.tar.gz" -C "$RUNNER_TEMP/slint"
+          config="$(find "$RUNNER_TEMP/slint" -name SlintConfig.cmake -print -quit)"
+          slint_dir="$(dirname "$(dirname "$(dirname "$config")")")"
+          echo "CMAKE_PREFIX_PATH=$slint_dir" >> "$GITHUB_ENV"
+          echo "SLINT_DIR=$slint_dir" >> "$GITHUB_ENV"
 
-      - name: Publish Kodo
+      - name: Configure
         shell: bash
-        run: dotnet publish Kodo/Source/Kodo.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "artifacts/Kodo-${{ matrix.id }}"
+        run: cmake -S Kodo/Source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
-      - name: Publish KodoUpdater
+      - name: Build
         shell: bash
-        run: dotnet publish Kodo/Source/KodoUpdater/KodoUpdater.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "artifacts/KodoUpdater-${{ matrix.id }}"
+        run: cmake --build build
+
+      - name: Include Slint runtime library
+        shell: bash
+        run: cp -a "$SLINT_DIR"/lib/libslint_cpp*.so* build/
 
       - name: Archive Linux build preserving executable permissions
         shell: bash
-        run: tar -czf "Kodo-${{ matrix.id }}.tar.gz" -C artifacts .
+        run: tar -czf "Kodo-${{ matrix.id }}.tar.gz" -C build .
 
       - name: Upload Linux build
         uses: actions/upload-artifact@v7

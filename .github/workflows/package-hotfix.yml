@@ -35,21 +35,27 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Kodo-IDE/Kodo-Development
+          ref: dev/cpp
           path: dev
           token: ${{ secrets.KODO_DEVELOPMENT_READ_TOKEN }}
 
       - name: Inject private Aptabase keys
         shell: pwsh
         run: |
-          $privateKeys = Join-Path $env:GITHUB_WORKSPACE 'dev/BuildSecrets/KEYS.cs'
-          $targetKeys = Join-Path $env:GITHUB_WORKSPACE 'Kodo/Kodo/Source/KEYS.cs'
-          if (-not (Test-Path -LiteralPath $privateKeys)) { throw 'Private Aptabase KEYS.cs was not checked out.' }
+          $privateKeys = Join-Path $env:GITHUB_WORKSPACE 'dev/BuildSecrets/KEYS.private.hpp'
+          $targetKeys = Join-Path $env:GITHUB_WORKSPACE 'Kodo/Kodo/Source/KEYS.private.hpp'
+          if (-not (Test-Path -LiteralPath $privateKeys)) { throw 'Private Aptabase KEYS.private.hpp was not checked out.' }
           Copy-Item -LiteralPath $privateKeys -Destination $targetKeys -Force
 
-      - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
+      - name: Install Slint C++ SDK
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'slint-setup.exe'
+          $url = 'https://github.com/slint-ui/slint/releases/download/v1.19.1/Slint-cpp-1.19.1-win64-MSVC-AMD64.exe'
+          curl.exe -L --fail --retry 3 $url -o $installer
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to download Slint 1.19.1.' }
+          $process = Start-Process -FilePath $installer -ArgumentList '/S','/D=C:\slint' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Slint installer failed ($($process.ExitCode))." }
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
@@ -100,25 +106,33 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Kodo-IDE/Kodo-Development
+          ref: dev/cpp
           path: dev
           token: ${{ secrets.KODO_DEVELOPMENT_READ_TOKEN }}
 
       - name: Inject private Aptabase keys
         run: |
-          private_keys="$GITHUB_WORKSPACE/dev/BuildSecrets/KEYS.cs"
-          target_keys="$GITHUB_WORKSPACE/Kodo/Kodo/Source/KEYS.cs"
+          private_keys="$GITHUB_WORKSPACE/dev/BuildSecrets/KEYS.private.hpp"
+          target_keys="$GITHUB_WORKSPACE/Kodo/Kodo/Source/KEYS.private.hpp"
           test -f "$private_keys"
           install -m 0644 "$private_keys" "$target_keys"
-
-      - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
 
       - name: Install Linux package dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl libicu-dev libssl-dev fontconfig dpkg
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config curl fontconfig dpkg libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+      - name: Install Slint C++ SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/slint"
+          curl -L --fail --retry 3 \
+            https://github.com/slint-ui/slint/releases/download/v1.19.1/Slint-cpp-1.19.1-Linux-x86_64.tar.gz \
+            -o "$RUNNER_TEMP/slint.tar.gz"
+          tar -xzf "$RUNNER_TEMP/slint.tar.gz" -C "$RUNNER_TEMP/slint"
+          config="$(find "$RUNNER_TEMP/slint" -name SlintConfig.cmake -print -quit)"
+          slint_dir="$(dirname "$(dirname "$(dirname "$config")")")"
+          echo "CMAKE_PREFIX_PATH=$slint_dir" >> "$GITHUB_ENV"
+          echo "SLINT_DIR=$slint_dir" >> "$GITHUB_ENV"
 
       - name: Install appimagetool
         run: |
