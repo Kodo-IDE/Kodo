@@ -140,10 +140,10 @@ We will be rewriting Kodo in C++, this does not mean Kodo will stop receiving up
 This patch fixes a glitch in the split editor causing documents to display incorrectly, as well as improving compiler auto-detection and making it easy for contributors to make their compilers auto-detectable.
 ---
 
-## v2.4.5 is out now!
-> 2026-12-25
+## v2.5.0 releases New Year's Day!
+> 2026-12-26
 ~Banner~
-This patch fixes several Insight learning issues and brings performance improvements to the editor. On behalf of the Kodo team, Merry Christmas to all those who celebrate!
+Kodo's next big update, v2.5.0, releases January 1, 2027. It brings Atlas, our codebase mapping system, as well as expanded Insight features in a dashboard, reworked Search tools, and a host of editor features.
 ---
 
 ## v2.4.5 is here!
