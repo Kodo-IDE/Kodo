@@ -220,6 +220,18 @@ public partial class MainWindow
         ScheduleInsightSave();
     }
 
+    private void RecordPaletteQueryChoice(string? query, string commandId, IEnumerable<string>? alternativeCommandIds)
+    {
+        if (QuickActionIdentity.IsSettingsChangeCommand(commandId)) return;
+        var now = DateTime.UtcNow;
+        if (UserInsight.RecordPaletteQueryChoice(query, commandId, alternativeCommandIds, now))
+        {
+            OnPropertyChanged(nameof(HasPaletteLearningData));
+            if (IsInsightPageVisible) RefreshInsightDashboard();
+        }
+        ScheduleInsightSave();
+    }
+
     private async void ResetQuickActionLearningButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (!await ShowConfirmationDialogAsync("Reset Quick Actions learning", "Quick Actions will return to their default order. Command Palette learning is kept.", "Reset", "Cancel", isDestructive: true)) return;
@@ -254,10 +266,14 @@ public partial class MainWindow
     {
         selected ??= QuickActions.FirstOrDefault(action => action.Id == actionId);
         if (selected is null || !IsQuickActionsLearningEnabled) return;
+        var alternatives = QuickActions
+            .Where(action => !string.Equals(action.Id, selected.Id, StringComparison.Ordinal) ||
+                             !string.Equals(action.ContextKey, selected.ContextKey, StringComparison.Ordinal))
+            .ToList();
         Dispatcher.UIThread.Post(() =>
         {
             if (!IsQuickActionsLearningEnabled) return;
-            UserInsight.RecordQuickActionSelection(selected, DateTime.UtcNow);
+            UserInsight.RecordQuickActionSelection(selected, alternatives, DateTime.UtcNow);
             OnPropertyChanged(nameof(HasQuickActionLearningData));
             if (IsInsightPageVisible) RefreshInsightDashboard();
             ScheduleInsightSave();
@@ -660,11 +676,12 @@ public partial class MainWindow
         var recordedPalette = false;
         if (IsQuickActionsEnabled && IsQuickActionsLearningEnabled)
         {
+            var shownActions = QuickActions.ToList();
             foreach (var actionId in actionIds)
             {
                 var action = ResolvePassiveQuickAction(actionId);
                 if (action is null) continue;
-                if (UserInsight.RecordQuickActionPassive(action, now)) recordedQuickAction = true;
+                if (UserInsight.RecordQuickActionPassive(action, shownActions, now)) recordedQuickAction = true;
             }
         }
 

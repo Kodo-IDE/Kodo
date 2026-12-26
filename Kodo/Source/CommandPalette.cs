@@ -46,7 +46,11 @@ public partial class MainWindow
         string Id = "",
         IReadOnlyList<int>? TitleMatches = null,
         IReadOnlyList<int>? DetailMatches = null,
-        Func<string>? Confirm = null);
+        Func<string>? Confirm = null,
+        string FilePath = "",
+        string RelativePath = "",
+        string SymbolKind = "",
+        int SymbolLine = 0);
 
     private sealed record QuickAccessFile(string Path, string FileName, string Relative, string Directory);
 
@@ -2554,6 +2558,7 @@ public partial class MainWindow
             var recentIds = new HashSet<string>(_recentPaletteCommands, StringComparer.Ordinal);
             var recent = new List<PaletteCommand>();
             var rest = new List<(PaletteCommand Command, double Score, int Index)>();
+            var now = DateTime.UtcNow;
             for (var i = 0; i < available.Count; i++)
             {
                 var command = available[i];
@@ -2564,7 +2569,17 @@ public partial class MainWindow
                     continue;
                 }
                 var boost = InsightSuggestionEngine.CommandContextBoost(command.Id, command.Category, suggestionContext, learnedBoosts);
-                rest.Add((command, GetPaletteCommandAdjustment(command.Id) + boost, i));
+                var pathScoped = QuickActionIdentity.IsPathScopedCommand(command.Id);
+                var preference = pathScoped ? 0 : GetPaletteCommandAdjustment(command.Id);
+                var kale = 0d;
+                if (!pathScoped)
+                {
+                    var features = InsightKaleFeatures.PaletteCommand(
+                        key, command.Title, command.Category, command.Keywords, command.Detail,
+                        string.Empty, suggestionContext, preference, PaletteRecencyBoost(command.Id), boost);
+                    kale = UserInsight.GetPaletteKaleAdjustment(InsightKaleTasks.PaletteCommands, features, now, 10);
+                }
+                rest.Add((command, preference + boost + kale, i));
             }
             var recentRank = new Dictionary<string, int>(StringComparer.Ordinal);
             for (var i = 0; i < _recentPaletteCommands.Count; i++) recentRank.TryAdd(_recentPaletteCommands[i], i);
@@ -2599,16 +2614,29 @@ public partial class MainWindow
 
         var normalizedQuery = InsightUserIntelligence.NormalizeQuery(query);
         var scored = new List<(PaletteCommand Command, double Score, int Index, List<int> Matches)>();
+        var scoredAt = DateTime.UtcNow;
         for (var i = 0; i < available.Count; i++)
         {
             var command = available[i];
             var matches = new List<int>();
             var score = ScorePaletteCommand(command, terms, matches);
             if (score == int.MinValue) continue;
-            var contextBoost = InsightSuggestionEngine.CommandContextBoost(command.Id, command.Category, suggestionContext, learnedBoosts) +
-                               PaletteRecencyBoost(command.Id);
+            var key = command.Id.Length > 0 ? command.Id : command.Title;
+            var pathScoped = QuickActionIdentity.IsPathScopedCommand(command.Id);
+            var preference = pathScoped ? 0 : GetPaletteCommandAdjustment(command.Id);
+            var recency = PaletteRecencyBoost(command.Id);
+            var contextOnly = InsightSuggestionEngine.CommandContextBoost(command.Id, command.Category, suggestionContext, learnedBoosts);
+            var contextBoost = contextOnly + recency;
+            var kale = 0d;
+            if (!pathScoped)
+            {
+                var features = InsightKaleFeatures.PaletteCommand(
+                    key, command.Title, command.Category, command.Keywords, command.Detail,
+                    query, suggestionContext, preference, recency, contextOnly);
+                kale = UserInsight.GetPaletteKaleAdjustment(InsightKaleTasks.PaletteCommands, features, scoredAt, 10);
+            }
             scored.Add((command, UserInsight.ScorePaletteCommand(
-                score, command.Id, normalizedQuery, DateTime.UtcNow, contextBoost), i, matches));
+                score, command.Id, normalizedQuery, scoredAt, contextBoost) + kale, i, matches));
         }
         totalMatches = scored.Count;
         var limited = scored
@@ -2637,7 +2665,7 @@ public partial class MainWindow
     private PaletteCommand CreateQuickAccessFileEntry(QuickAccessFile file, string section, IReadOnlyList<int>? nameMatches, IReadOnlyList<int>? directoryMatches, int line = 0, int column = 1) =>
         new(file.FileName, "File", "", () => OpenPaletteFileAsync(file.Path, line, column),
             Detail: file.Directory, Section: section, TitleMatches: nameMatches, DetailMatches: directoryMatches,
-            Id: QuickActionIdentity.FileCommandId(file.Path));
+            Id: QuickActionIdentity.FileCommandId(file.Path), FilePath: file.Path, RelativePath: file.Relative);
 
     private List<PaletteCommand> BuildQuickAccessHintEntries()
     {
@@ -2716,7 +2744,9 @@ public partial class MainWindow
         var queue = new PriorityQueue<(QuickAccessFile File, int Score), long>();
         var matched = 0;
         var considered = new HashSet<string>(FileSystemPaths.Comparer);
-        var fileQuery = InsightUserIntelligence.NormalizeQuery(query);
+        var fileNow = DateTime.UtcNow;
+        var openPaths = _quickAccessOpenEntries.Select(entry => entry.Path).ToHashSet(FileSystemPaths.Comparer);
+        var recentPaths = _quickAccessRecentEntries.Select(entry => entry.Path).ToHashSet(FileSystemPaths.Comparer);
         void Consider(QuickAccessFile file)
         {
             if (!considered.Add(file.Path))
@@ -2725,12 +2755,13 @@ public partial class MainWindow
             if (score == int.MinValue)
                 return;
             matched++;
-            if (_quickAccessBoosts.TryGetValue(file.Path, out var boost))
-                score += boost;
-            var fileId = QuickActionIdentity.FileCommandId(file.Path);
-            var adjustment = Math.Max(0, GetPaletteCommandAdjustment(fileId)) +
-                             Math.Max(0, UserInsight.GetPaletteQueryAdjustment(fileQuery, fileId, DateTime.UtcNow));
-            score += (int)Math.Round(adjustment);
+            var boost = _quickAccessBoosts.TryGetValue(file.Path, out var fileBoost) ? fileBoost : 0;
+            score += boost;
+            var features = InsightKaleFeatures.PaletteFile(
+                file.FileName, file.Relative, file.Directory, query,
+                openPaths.Contains(file.Path), recentPaths.Contains(file.Path), boost);
+            var kale = UserInsight.GetPaletteKaleAdjustment(InsightKaleTasks.PaletteFiles, features, fileNow, 10);
+            score += (int)Math.Round(kale);
             queue.Enqueue((file, score), (long)score * 4096 - Math.Min(file.Relative.Length, 4095));
             if (queue.Count > PaletteMaxResults)
                 queue.Dequeue();
@@ -3049,8 +3080,9 @@ public partial class MainWindow
         }
 
         var terms = SplitPaletteTerms(query);
-        var symbolQuery = InsightUserIntelligence.NormalizeQuery(query);
         var scored = new List<(PaletteCommand Command, double Score)>();
+        var symbolNow = DateTime.UtcNow;
+        var currentSymbolLine = EditorTextBox?.TextArea?.Caret.Line ?? 0;
         foreach (var (name, kind, offset) in _paletteSymbols)
         {
             var lineNumber = doc.GetLineByOffset(Math.Clamp(offset, 0, doc.TextLength)).LineNumber;
@@ -3072,9 +3104,11 @@ public partial class MainWindow
             var symbolOffset = offset;
             var detail = kind.Length > 0 ? $"{kind}  ·  line {lineNumber:N0}" : $"line {lineNumber:N0}";
             var symbolId = QuickActionIdentity.SymbolCommandId(ActiveEditorTab?.Path ?? string.Empty, name, lineNumber);
-            var adjustedScore = UserInsight.ScorePaletteCommand(score, symbolId, symbolQuery, DateTime.UtcNow);
+            var features = InsightKaleFeatures.PaletteSymbol(name, kind, lineNumber, currentSymbolLine, query);
+            var kale = UserInsight.GetPaletteKaleAdjustment(InsightKaleTasks.PaletteSymbols, features, symbolNow, 10);
+            var adjustedScore = score + kale;
             scored.Add((new PaletteCommand(name, "Symbol", "", () => { GoToOffsetInActiveEditor(symbolOffset); return Task.CompletedTask; },
-                Detail: detail, TitleMatches: matches, Id: symbolId), adjustedScore));
+                Detail: detail, TitleMatches: matches, Id: symbolId, SymbolKind: kind, SymbolLine: lineNumber), adjustedScore));
         }
 
         totalMatches = scored.Count;
@@ -3643,9 +3677,82 @@ public partial class MainWindow
     private void RecordPaletteCommandActivated(PaletteCommand command, PaletteMode mode, string? paletteQuery, string? learnableId)
     {
         if (learnableId is null || QuickActionIdentity.IsSettingsChangeCommand(learnableId)) return;
+        var shown = _filteredPaletteCommands;
+        var now = DateTime.UtcNow;
+        if (mode == PaletteMode.Files && command.FilePath.Length > 0)
+        {
+            var chosenFeatures = PaletteFileFeaturesForLearning(command, paletteQuery ?? string.Empty);
+            var alternativeFeatures = shown
+                .Where(entry => entry.FilePath.Length > 0 && !FileSystemPaths.Equals(entry.FilePath, command.FilePath))
+                .Take(6)
+                .Select(entry => PaletteFileFeaturesForLearning(entry, paletteQuery ?? string.Empty))
+                .ToList();
+            UserInsight.TrainPaletteKaleChoice(InsightKaleTasks.PaletteFiles, chosenFeatures, alternativeFeatures, now);
+            return;
+        }
+        if (mode == PaletteMode.Symbols)
+        {
+            var currentLine = EditorTextBox?.TextArea?.Caret.Line ?? 0;
+            var query = paletteQuery ?? string.Empty;
+            var chosenFeatures = InsightKaleFeatures.PaletteSymbol(command.Title, command.SymbolKind, command.SymbolLine, currentLine, query);
+            var alternativeFeatures = shown
+                .Where(entry => entry.Category == "Symbol" && !string.Equals(entry.Id, command.Id, StringComparison.Ordinal))
+                .Take(6)
+                .Select(entry => InsightKaleFeatures.PaletteSymbol(entry.Title, entry.SymbolKind, entry.SymbolLine, currentLine, query))
+                .ToList();
+            UserInsight.TrainPaletteKaleChoice(InsightKaleTasks.PaletteSymbols, chosenFeatures, alternativeFeatures, now);
+            return;
+        }
+        if (QuickActionIdentity.IsPathScopedCommand(learnableId)) return;
         RecordPaletteCommandSelection(learnableId);
-        RecordPaletteQuerySelection(paletteQuery, learnableId);
+        if (mode == PaletteMode.Commands)
+        {
+            var context = BuildInsightSuggestionContext();
+            var learnedBoosts = InsightSuggestionEngine.BuildPaletteContextBoosts(QuickAccessInsightSnapshot, context);
+            var query = paletteQuery ?? string.Empty;
+            var chosenFeatures = PaletteCommandFeaturesForLearning(command, query, context, learnedBoosts);
+            var alternativeFeatures = shown
+                .Where(entry => !string.Equals(entry.Id, learnableId, StringComparison.Ordinal) &&
+                                !QuickActionIdentity.IsSettingsChangeCommand(entry.Id) &&
+                                !QuickActionIdentity.IsPathScopedCommand(entry.Id))
+                .Take(6)
+                .Select(entry => PaletteCommandFeaturesForLearning(entry, query, context, learnedBoosts))
+                .ToList();
+            UserInsight.TrainPaletteKaleChoice(InsightKaleTasks.PaletteCommands, chosenFeatures, alternativeFeatures, now);
+            var alternativeIds = shown
+                .Where(entry => entry.Id.Length > 0 && !string.Equals(entry.Id, learnableId, StringComparison.Ordinal) &&
+                                !QuickActionIdentity.IsSettingsChangeCommand(entry.Id) &&
+                                !QuickActionIdentity.IsPathScopedCommand(entry.Id))
+                .Select(entry => entry.Id)
+                .Take(6)
+                .ToList();
+            RecordPaletteQueryChoice(paletteQuery, learnableId, alternativeIds);
+        }
+        else
+        {
+            RecordPaletteQuerySelection(paletteQuery, learnableId);
+        }
         NoteQuickAccessCommandUsed(command.Id.Length > 0 ? command.Id : learnableId);
+    }
+
+    private string[] PaletteCommandFeaturesForLearning(PaletteCommand command, string query, InsightSuggestionContext context, IReadOnlyDictionary<string, double> learnedBoosts)
+    {
+        var key = command.Id.Length > 0 ? command.Id : command.Title;
+        var preference = GetPaletteCommandAdjustment(command.Id);
+        var recency = PaletteRecencyBoost(command.Id);
+        var contextBoost = InsightSuggestionEngine.CommandContextBoost(command.Id, command.Category, context, learnedBoosts);
+        return InsightKaleFeatures.PaletteCommand(
+            key, command.Title, command.Category, command.Keywords, command.Detail,
+            query, context, preference, recency, contextBoost);
+    }
+
+    private string[] PaletteFileFeaturesForLearning(PaletteCommand command, string query)
+    {
+        var path = command.FilePath;
+        var open = _quickAccessOpenEntries.Any(entry => FileSystemPaths.Equals(entry.Path, path));
+        var recent = _quickAccessRecentEntries.Any(entry => FileSystemPaths.Equals(entry.Path, path));
+        var boost = _quickAccessBoosts.TryGetValue(path, out var value) ? value : 0;
+        return InsightKaleFeatures.PaletteFile(command.Title, command.RelativePath, command.Detail, query, open, recent, boost);
     }
 
     private void CloseActiveOverlay()
