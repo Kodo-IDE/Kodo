@@ -759,7 +759,7 @@ public partial class MainWindow
         {
             if (command.Id.Length == 0) continue;
             yield return new QuickActionCommandRegistration(
-                command.Id, command.Title, command.Category, QuickActionIconFor(command.Category), command.IsAvailable, command.Execute);
+                command.Id, command.Title, command.Category, QuickActionIconFor(command.Id, command.Category), command.IsAvailable, command.Execute);
         }
 
         foreach (var entry in _pluginPaletteCommands.Values
@@ -783,18 +783,22 @@ public partial class MainWindow
         }
     }
 
-    private static string QuickActionIconFor(string category) => category switch
+    private static string QuickActionIconFor(string commandId, string category) => commandId switch
     {
-        "Terminal" => KodoIcons.CommandLine,
-        "Search" => KodoIcons.Magnifier,
-        "Run" or "Build" => KodoIcons.ArrowPath,
-        "Editor" => KodoIcons.Pencil,
-        "Navigation" => KodoIcons.ChevronRight,
-        "View" => KodoIcons.Square,
-        "File" => KodoIcons.DocumentText,
-        "Appearance" => KodoIcons.Droplet,
-        "Git" => KodoIcons.Branch,
-        _ => KodoIcons.EllipsisHorizontal,
+        "cmd.toggle-explorer-expand" => KodoIcons.ExpandAllFolders,
+        _ => category switch
+        {
+            "Terminal" => KodoIcons.CommandLine,
+            "Search" => KodoIcons.Magnifier,
+            "Run" or "Build" => KodoIcons.ArrowPath,
+            "Editor" => KodoIcons.Pencil,
+            "Navigation" => KodoIcons.ChevronRight,
+            "View" => KodoIcons.Square,
+            "File" => KodoIcons.DocumentText,
+            "Appearance" => KodoIcons.Droplet,
+            "Git" => KodoIcons.Branch,
+            _ => KodoIcons.EllipsisHorizontal,
+        },
     };
 
     private bool HasQuickActionLspCapability(string method)

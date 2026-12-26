@@ -25,6 +25,7 @@ internal static class KodoIcons
     public static string FolderPlus { get; } = Load("folder-plus");
     public static string FolderChevronLeft { get; } = Load("folder-chevron-left");
     public static string FolderChevronRight { get; } = Load("folder-chevron-right");
+    public static string ExpandAllFolders { get; } = Load("expand-all-folders");
     public static string PuzzlePiece { get; } = Load("puzzle-piece");
     public static string ChevronUpDown { get; } = Load("chevron-up-down");
     public static string FolderX { get; } = Load("folder-x");
