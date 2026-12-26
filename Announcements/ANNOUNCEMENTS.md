@@ -140,8 +140,13 @@ We will be rewriting Kodo in C++, this does not mean Kodo will stop receiving up
 This patch fixes a glitch in the split editor causing documents to display incorrectly, as well as improving compiler auto-detection and making it easy for contributors to make their compilers auto-detectable.
 ---
 
-## v2.4.4 is out now!
-> 2026-12-22
+## v2.4.5 is out now!
+> 2026-12-25
 ~Banner~
-This patch fixes a split editor glitch and improves compiler auto-detection.
+This patch fixes several Insight learning issues and brings performance improvements to the editor. On behalf of the Kodo team, Merry Christmas to all those who celebrate!
+---
+
+## v2.4.5 is here!
+> 2026-12-25
+This patch fixes bugs with rendering of Insight Quick Access hints, Insight data saving, and visual tweaks to icons. Additionally, it brings some performance improvements with the caching of Smart File Icons, and reduces work done in the editor.
 ---
