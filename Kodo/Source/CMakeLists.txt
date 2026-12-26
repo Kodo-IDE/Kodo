@@ -41,7 +41,7 @@ add_custom_command(TARGET kodo POST_BUILD
 )
 
 if (WIN32)
-    target_link_libraries(kodo PRIVATE winhttp)
+    target_link_libraries(kodo PRIVATE winhttp shell32)
 
     add_custom_command(TARGET kodo POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:kodo> $<TARGET_FILE_DIR:kodo>

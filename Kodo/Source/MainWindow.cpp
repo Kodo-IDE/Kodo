@@ -14,6 +14,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
 #endif
 
 void sidebar_wire(MainWindow& win);
@@ -80,6 +81,43 @@ static void open_placeholder(MainWindow& win, const slint::SharedString& name, i
 
     std::string msg = "opened " + std::string(name);
     win.set_status_message(msg.c_str());
+}
+
+static bool open_url(const std::string& url)
+{
+    if (url.empty()) {
+        return false;
+    }
+
+#ifdef _WIN32
+    int size = MultiByteToWideChar(CP_UTF8, 0, url.c_str(), -1, nullptr, 0);
+    if (size <= 0) {
+        return false;
+    }
+
+    std::wstring wide(size, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, url.c_str(), -1, wide.data(), size);
+    wide.resize(size - 1);
+
+    HINSTANCE result = ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    return (INT_PTR)result > 32;
+#else
+    return false;
+#endif
+}
+
+static void open_external_link(MainWindow& win, const char* label, const char* url)
+{
+    if (open_url(url)) {
+        std::string msg = std::string("Opening ") + label + "...";
+        win.set_status_message(msg.c_str());
+        klog("home", "opening %s: %s", label, url);
+        return;
+    }
+
+    std::string msg = std::string("Could not open ") + label;
+    win.set_status_message(msg.c_str());
+    klog("home", "could not open %s: %s", label, url);
 }
 
 int main()
@@ -206,7 +244,7 @@ int main()
     win->on_link_clicked([weak](const slint::SharedString& url) {
         klog("home", "release link clicked: %s", std::string(url).c_str());
         if (auto ui = weak.lock()) {
-            (*ui)->set_status_message("opening links is not wired up yet");
+            open_external_link(**ui, "link", std::string(url).c_str());
         }
     });
 
@@ -344,6 +382,26 @@ int main()
             (*ui)->set_status_message("Recent list cleared");
             klog("main", "recent list cleared");
             return;
+        }
+
+        struct ExternalLink {
+            const char* action;
+            const char* label;
+            const char* url;
+        };
+        static const ExternalLink kExternalLinks[] = {
+            { "discord", "Discord", "https://discord.gg/cUQ6C88Z9C" },
+            { "instagram", "Instagram", "https://www.instagram.com/kodo.ide/" },
+            { "github", "GitHub", "https://github.com/Kodo-IDE" },
+            { "website", "Website", "https://kodo-ide.github.io/" },
+            { "releases", "Releases", "https://github.com/Kodo-IDE/Kodo/releases" },
+        };
+
+        for (const ExternalLink& link : kExternalLinks) {
+            if (action == link.action) {
+                open_external_link(**ui, link.label, link.url);
+                return;
+            }
         }
 
         std::string msg = action + " is not wired up yet";
