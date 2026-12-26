@@ -64,6 +64,7 @@ public partial class MainWindow
     private int _insightTodayNewCount;
     private int _insightTodayUpdatedCount;
     private bool _hasInsightLearningHistory;
+    private InsightKaleModelStats? _insightKaleStats;
     private string _insightStreakMilestoneProgressText = "Next milestone: 3 days";
 
     public ObservableCollection<InsightLearningRow> InsightQuickActionRows { get; } = new();
@@ -183,6 +184,39 @@ public partial class MainWindow
 
     public bool HasInsightQueryAssociations => UserInsight.HasQueryAssociationData;
 
+    public string InsightKaleStatusText
+    {
+        get
+        {
+            if (UserInsight.LoadFailed) return "Unavailable";
+            var stats = _insightKaleStats;
+            if (stats is null || stats.Updates == 0) return "Not trained yet";
+            var domains = stats.Domains == 1 ? "1 active task" : $"{stats.Domains} active tasks";
+            var updates = stats.Updates == 1 ? "1 update" : $"{stats.Updates} updates";
+            return $"{domains} · {updates}";
+        }
+    }
+
+    public string InsightKaleStatusDetail
+    {
+        get
+        {
+            if (UserInsight.LoadFailed)
+                return "Saved KALE data could not be read. Kodo is using defaults.";
+            if (!IsInsightLearningEnabled)
+                return "Learning is off. Existing KALE weights are kept and still rank your choices.";
+            if (SafeModeSession.IsActive)
+                return "KALE is paused in Safe Mode.";
+            var stats = _insightKaleStats;
+            if (stats is null || stats.Updates == 0)
+                return "KALE (Kodo Adaptive Learning Engine) is a multi-layer on-device neural network that trains from your choices in Quick Actions, the Command Palette, completions and hints. It uses no network and no external service.";
+            var accuracy = stats.Decisions > 0
+                ? $" {Math.Round(stats.TopOneAccuracy * 100, MidpointRounding.AwayFromZero):0}% top-choice accuracy across {stats.Decisions} ranked decisions."
+                : string.Empty;
+            return $"{stats.Parameters} local network weights learned from {stats.Updates} choices and {stats.Dismissals} dismissals.{accuracy} Everything stays on this device.";
+        }
+    }
+
     public string InsightQuickActionSummary => Summary(InsightQuickActionRows.Count, "Quick Actions preference", "Quick Actions preferences");
 
     public string InsightCommandPaletteSummary => Summary(InsightCommandPaletteRows.Count, "command preference", "command preferences");
@@ -218,17 +252,23 @@ public partial class MainWindow
                 return "Saved learning data could not be read. Kodo is using defaults.";
 
             var total = _insightQuickActionCount + _insightPaletteCount + _insightQueryCount;
-            if (total == 0)
+            var kaleUpdates = _insightKaleStats?.Updates ?? 0;
+            if (total == 0 && kaleUpdates == 0)
                 return "Nothing learned yet.";
+            var kaleText = kaleUpdates > 0
+                ? $" KALE has {kaleUpdates} training {(kaleUpdates == 1 ? "update" : "updates")}."
+                : string.Empty;
             if (!UserInsight.IsAnalysisComplete)
-                return $"{total} learning {(total == 1 ? "record" : "records")} stored locally. Details appear when the Analysis Period ends.";
-            return $"{total} learned {(total == 1 ? "item" : "items")} stored locally on this device.";
+                return $"{total} learning {(total == 1 ? "record" : "records")} stored locally.{kaleText} Details appear when the Analysis Period ends.";
+            if (total == 0)
+                return $"KALE has {kaleUpdates} training {(kaleUpdates == 1 ? "update" : "updates")} stored locally on this device.";
+            return $"{total} learned {(total == 1 ? "item" : "items")} stored locally on this device.{kaleText}";
         }
     }
 
     public string InsightStorageSummary => UserInsight.LoadFailed
         ? "Saved learning data could not be read. Kodo is using defaults until you save new data."
-        : $"Stored locally in {Path.GetFileName(UserInsight.FilePath)}. Insight uses no model and never connects to the network.";
+        : $"Stored locally in {Path.GetFileName(UserInsight.FilePath)}. Insight uses KALE, a multi-layer on-device neural network, and never connects to the network.";
 
     public double InsightAnalysisProgress => CalculateInsightAnalysisProgress(
         UserInsight.AnalysisCompletedDays,
@@ -265,7 +305,7 @@ public partial class MainWindow
     }
 
     public string InsightAnalysisDetailText =>
-        "Only qualifying coding days of actual Kodo use count, so time away does not move the count. Insight details appear after the period ends. Established Quick Actions preferences can still guide suggestions before then. Clearing learning data starts the Analysis Period again.";
+        "Only qualifying coding days of actual Kodo use count, so time away does not move the count. Insight details appear after the period ends. Completion ranking and Quick Access Hints use KALE immediately, and established Quick Actions preferences can still guide suggestions before then. Clearing learning data starts the Analysis Period again.";
 
     public string InsightHintsStatusText => SafeModeSession.IsActive
         ? "Paused in Safe Mode"
@@ -274,7 +314,7 @@ public partial class MainWindow
     public string InsightHintsStatusDetail => SafeModeSession.IsActive
         ? "Hints are off for this session. Restart Kodo normally to use them."
         : IsQuickAccessHintsEnabled
-            ? "Context hints appear immediately. They clear after 8 seconds, or later when the text needs more pages."
+            ? "Context hints are ranked by KALE and appear immediately. They clear after 8 seconds, or later when the text needs more pages."
             : "Turn on Quick Access Hints in Settings to see context hints.";
 
     public string InsightAnalysisEnabledStatusText => SafeModeSession.IsActive
@@ -294,7 +334,7 @@ public partial class MainWindow
     public string InsightLearningStatusDetail => SafeModeSession.IsActive
         ? "Learning and personalization are paused. Restart Kodo normally to use them."
         : IsInsightLearningEnabled
-            ? "Learns from local choices only and never connects to the network."
+            ? "KALE, the Kodo Adaptive Learning Engine, uses a multi-layer on-device neural network that learns from your choices and never connects to the network."
             : "New interactions are not recorded. Existing learning data is kept.";
 
     public string InsightPreferencesStatusText
@@ -466,6 +506,7 @@ public partial class MainWindow
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(now.ToLocalTime());
         var snapshot = UserInsight.GetSnapshot(now);
+        _insightKaleStats = UserInsight.GetKaleStats(now);
         var recentLearning = UserInsight.GetRecentLearningActivity(now, 7);
         _insightQuickActionCount = snapshot.QuickActions.Count;
         _insightPaletteCount = snapshot.CommandPalette.Count;
@@ -566,6 +607,8 @@ public partial class MainWindow
             nameof(InsightCommandPaletteStatusText),
             nameof(InsightQueryStatusText),
             nameof(InsightLearningSummary),
+            nameof(InsightKaleStatusText),
+            nameof(InsightKaleStatusDetail),
             nameof(InsightStorageSummary),
             nameof(InsightTotalLearnedPreferencesCount),
             nameof(InsightTotalLearnedPreferencesText),
@@ -986,7 +1029,7 @@ public partial class MainWindow
     {
         if (!await ShowConfirmationDialogAsync(
                 "Reset all Insight learning",
-                "Quick Actions preferences, Command Palette preferences and Personalized Search associations will all be removed. Streaks activity history is kept separately. This cannot be undone.",
+                "Quick Actions, Command Palette, completion and hint KALE training, preferences and Personalized Search associations will all be removed. Streaks activity history is kept separately. This cannot be undone.",
                 "Reset", "Cancel", isDestructive: true))
             return;
 

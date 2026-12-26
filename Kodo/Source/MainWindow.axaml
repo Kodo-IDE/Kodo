@@ -7396,6 +7396,27 @@
                                                    TextWrapping="Wrap"
                                                    Text="{Binding InsightStorageSummary}" />
                                     </StackPanel>
+
+                                    <Border Background="{Binding ButtonBrush}"
+                                            BorderBrush="{Binding SurfaceBorderBrush}"
+                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                            CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                                            Padding="14,12">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Classes="settingsgroupheader"
+                                                       TextWrapping="Wrap"
+                                                       Text="KALE" />
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SubheaderFontSize}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="{Binding InsightKaleStatusText}" />
+                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="{Binding InsightKaleStatusDetail}" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
@@ -7915,7 +7936,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Quick Actions are ordered using the ones you tend to run in the current context, with recent choices counting most." />
+                                                   Text="KALE ranks Quick Actions from the ones you tend to run in the current context, with recent choices counting most." />
                                         <CheckBox IsChecked="{Binding IsQuickActionsLearningEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
@@ -7981,7 +8002,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Commands you pick gain a small boost, although a clearly better text match still ranks above them." />
+                                                   Text="KALE ranks commands, files and symbols from context and the choices you make, while a clearly better text match still ranks above them." />
                                         <CheckBox IsChecked="{Binding IsPaletteLearningEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
@@ -8109,7 +8130,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Shows a Quick Access Hint in the search box as you work." />
+                                                   Text="KALE ranks Quick Access Hints in the search box as you work." />
                                         <CheckBox IsChecked="{Binding IsQuickAccessHintsEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
