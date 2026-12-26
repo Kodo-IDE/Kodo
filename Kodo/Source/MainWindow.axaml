@@ -12729,8 +12729,8 @@ ToolTip.Tip="{Binding Path}">
                     </Border>
 
                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
-                        <Border Grid.Column="0" Classes="searchpill">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="10,0">
+                        <Border Grid.Column="0" Classes="searchpill" Padding="10,0">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
                                 <Viewbox Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                         <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
@@ -12741,10 +12741,14 @@ ToolTip.Tip="{Binding Path}">
                                          Text="{Binding FindText, Mode=TwoWay}"
                                          PlaceholderText="{Binding SearchPlaceholderText}"
                                          KeyDown="SearchTextBox_OnKeyDown"
-                                         FontSize="13"
-                                         Padding="4,0"
+                                         FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                         Padding="2,0"
+                                         Classes="quickaccesssearch"
                                          Background="Transparent"
+                                         Foreground="{Binding PrimaryTextBrush}"
+                                         BorderBrush="Transparent"
                                          BorderThickness="0"
+                                         FocusAdorner="{x:Null}"
                                          VerticalContentAlignment="Center"
                                          MinWidth="320"
                                          HorizontalAlignment="Stretch" />
