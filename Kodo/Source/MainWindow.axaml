@@ -12200,9 +12200,9 @@ ToolTip.Tip="{Binding Path}">
                                         </Grid>
 
                                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
-                                            <Border Grid.Column="0" Classes="searchpill" Height="34">
-                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="10,0">
-                                                    <Viewbox Grid.Column="0" Width="13" Height="13" VerticalAlignment="Center">
+                                            <Border Grid.Column="0" Classes="searchpill" Padding="10,0">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                                                    <Viewbox Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center">
                                                         <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                                             <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
                                                         </Canvas>
@@ -12211,14 +12211,19 @@ ToolTip.Tip="{Binding Path}">
                                                              Grid.Column="1"
                                                              Text="{Binding TerminalFindText, Mode=TwoWay}"
                                                              PlaceholderText="Type to find"
+                                                             KeyDown="TerminalFindTextBox_OnKeyDown"
                                                              FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                              FontFamily="{x:Static kodo:Typefaces.Family}"
-                                                             Padding="4,0"
+                                                             Padding="2,0"
+                                                             Classes="quickaccesssearch"
                                                              Background="Transparent"
+                                                             Foreground="{Binding PrimaryTextBrush}"
+                                                             BorderBrush="Transparent"
                                                              BorderThickness="0"
+                                                             FocusAdorner="{x:Null}"
                                                              VerticalContentAlignment="Center"
-                                                             KeyDown="TerminalFindTextBox_OnKeyDown"
-                                                             MinWidth="180" />
+                                                             MinWidth="180"
+                                                             HorizontalAlignment="Stretch" />
                                                 </Grid>
                                             </Border>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
