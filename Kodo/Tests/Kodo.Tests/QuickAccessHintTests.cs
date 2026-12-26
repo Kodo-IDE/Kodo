@@ -608,7 +608,7 @@ public sealed class QuickAccessHintEngineTests
 
         Assert.NotNull(intro);
         Assert.Equal("hint-intro", intro!.Id);
-        Assert.Contains("runs the one shown", intro.Text, StringComparison.Ordinal);
+        Assert.Equal("Quick Access Hints appear here as you work.", intro.Text);
         Assert.Null(withoutIntro);
     }
 

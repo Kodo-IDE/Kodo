@@ -89,7 +89,6 @@ public sealed record QuickAccessHintContext
     public bool TerminalVisible { get; init; }
     public bool ExplorerVisible { get; init; } = true;
     public bool CaretLineHasText { get; init; }
-    public string ReturnKeyLabel { get; init; } = "Enter";
     public int DirtyTabCount { get; init; }
     public int CaretLineCount { get; init; }
     public int CaretIndentLevel { get; init; }
@@ -475,7 +474,7 @@ public static class QuickAccessHintCatalog
         if (!context.HasHintHistory)
             Add(new QuickAccessHintCandidate(
                 "hint-intro", "hint-intro", QuickAccessHintKind.Insight,
-                55, 95, 90, $"Quick Access Hints appear here as you work. {context.ReturnKeyLabel} runs the one shown."));
+                55, 95, 90, "Quick Access Hints appear here as you work."));
 
         void Add(QuickAccessHintCandidate? candidate)
         {
@@ -718,7 +717,7 @@ public static class QuickAccessHintCatalog
                 var queryShortcut = command.ShortcutText;
                 var queryText = queryShortcut.Length > 0
                     ? $"Next time: press {queryShortcut} to {commandAction} without searching for “{Shorten(query.Association.Query.Trim())}”"
-                    : $"Next time: press {context.ReturnKeyLabel} to {commandAction} without searching for “{Shorten(query.Association.Query.Trim())}”";
+                    : $"Next time: {commandAction} without searching for “{Shorten(query.Association.Query.Trim())}”";
                 add(new QuickAccessHintCandidate(
                     $"next-time:query:{command.Id}",
                     command.ShortcutId.Length > 0 ? $"shortcut:{command.ShortcutId}" : $"command:{command.Id}",
@@ -739,7 +738,7 @@ public static class QuickAccessHintCatalog
                     ? actionExtension.Length > 0
                         ? $"Next time: press {shortcut} to {commandAction} in {actionExtension} files"
                         : $"Next time: press {shortcut} to {commandAction} here"
-                    : $"Next time: press {context.ReturnKeyLabel} to {commandAction} here";
+                    : $"Next time: {commandAction} from Quick Access";
                 add(new QuickAccessHintCandidate(
                     $"next-time:action:{command.Id}", command.ShortcutId.Length > 0 ? $"shortcut:{command.ShortcutId}" : $"command:{command.Id}",
                     QuickAccessHintKind.NextTime,
@@ -755,7 +754,7 @@ public static class QuickAccessHintCatalog
 
             if (!paletteByCommand.TryGetValue(commandId, out var palette)) continue;
             var paletteShortcut = command.ShortcutText;
-            var paletteText = PaletteHintText(palette, command, paletteShortcut, context.ReturnKeyLabel);
+            var paletteText = PaletteHintText(palette, command, paletteShortcut);
             add(new QuickAccessHintCandidate(
                 $"insight-favourite:{command.Id}", command.ShortcutId.Length > 0 ? $"shortcut:{command.ShortcutId}" : $"command:{command.Id}",
                 QuickAccessHintKind.Insight,
@@ -769,20 +768,20 @@ public static class QuickAccessHintCatalog
         }
     }
 
-    private static string PaletteHintText(InsightPaletteCommandPreference palette, QuickAccessHintCommand command, string shortcut, string returnKey)
+    private static string PaletteHintText(InsightPaletteCommandPreference palette, QuickAccessHintCommand command, string shortcut)
     {
         var action = CommandAction(command);
         if (palette.Source == InsightPaletteCommandSources.ActivityBar)
             return shortcut.Length > 0
                 ? $"Next time: press {shortcut} to {action} instead of the Activity Bar."
-                : $"Insight noticed you often use the Activity Bar to {action}. {returnKey} runs it here.";
+                : $"Insight noticed you often use the Activity Bar to {action}. Try it from Quick Access.";
         if (palette.Source == InsightPaletteCommandSources.CommandPalette)
             return shortcut.Length > 0
                 ? $"Insight noticed you often use the Command Palette to {action}. {shortcut} runs it directly."
-                : $"Insight noticed you often use the Command Palette to {action}. {returnKey} runs it here.";
+                : $"Insight noticed you often use the Command Palette to {action}. Try it from Quick Access.";
         return shortcut.Length > 0
             ? $"Insight noticed you often {action}. {shortcut} runs it directly."
-            : $"Insight noticed you often {action}. {returnKey} runs it here.";
+            : $"Insight noticed you often {action}. Try it from Quick Access.";
     }
 
     private static string CommandAction(QuickAccessHintCommand command)
