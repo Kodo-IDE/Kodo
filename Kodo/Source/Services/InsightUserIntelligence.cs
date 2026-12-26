@@ -44,7 +44,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool HasCompletionLearningData => _store.HasKaleData(InsightKaleTasks.Completion);
 
-    public bool HasHintKaleData => _store.HasKaleData(InsightKaleTasks.Hints);
+    public bool HasHintKaleData => _store.HasKaleData(InsightKaleTasks.Hints) || _store.HasKaleData(InsightKaleTasks.HintText);
 
     public bool HasAnyLearningData => HasQuickActionLearningData || HasPaletteLearningData || HasCompletionLearningData || HasHintKaleData;
 
@@ -201,6 +201,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public void ResetHintKale() => _store.ResetHintKale();
 
+
     public InsightKaleModelStats GetKaleStats(DateTime utcNow) => _store.GetKaleStats(utcNow);
 
     public QuickAccessHintState? GetQuickAccessHintState(string id) => _store.GetHintState(id);
@@ -211,6 +212,14 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public double GetHintKaleAdjustment(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) =>
         _store.GetKaleAdjustment(InsightKaleTasks.Hints, InsightKaleFeatures.Hint(candidate, state, context), context.UtcNow, 12, HintsInfluenceActive);
+
+    public string GenerateHintText(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context)
+    {
+        if (candidate.Inputs is null) return candidate.Text;
+        return HintsInfluenceActive
+            ? _store.GenerateHintText(candidate.Inputs, context.UtcNow)
+            : InsightKaleHintText.GenerateFallback(candidate.Inputs);
+    }
 
     public void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
     {

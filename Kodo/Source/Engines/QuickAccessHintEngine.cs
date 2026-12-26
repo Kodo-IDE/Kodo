@@ -20,6 +20,15 @@ public sealed record QuickAccessHintState
     public DateTime? LearnedAtUtc { get; init; }
 }
 
+public sealed record QuickAccessHintInputs(
+    string Intent,
+    string Shortcut = "",
+    string Action = "",
+    string Query = "",
+    string Detail = "",
+    string Extension = "",
+    int Count = 0);
+
 public sealed record QuickAccessHintCandidate(
     string Id,
     string Group,
@@ -32,7 +41,8 @@ public sealed record QuickAccessHintCandidate(
     bool Urgent = false,
     string ShortcutId = "",
     string CommandId = "",
-    bool Immediate = false);
+    bool Immediate = false,
+    QuickAccessHintInputs? Inputs = null);
 
 public sealed record QuickAccessHintSelection(string Id, string Text, double Score, string ShortcutId = "", string CommandId = "");
 
@@ -70,6 +80,8 @@ public interface IQuickAccessHintStateStore
     double GetHintKaleAdjustment(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) => 0;
     void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context) { }
     void RecordHintKaleRejection(QuickAccessHintCandidate rejected, QuickAccessHintContext context) { }
+    string GenerateHintText(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) =>
+        candidate.Inputs is null ? candidate.Text : InsightKaleHintText.GenerateFallback(candidate.Inputs);
 }
 
 public sealed record QuickAccessHintContext
@@ -128,7 +140,7 @@ public static class QuickAccessHintScoring
 
     public static string? SuppressionReason(QuickAccessHintCandidate candidate, QuickAccessHintState? state, DateTime utcNow)
     {
-        if (candidate.Text.Length == 0) return "empty";
+        if (candidate.Text.Length == 0 && candidate.Inputs is null) return "empty";
         if (state?.LearnedAtUtc is not null) return "learned";
         return null;
     }
@@ -195,7 +207,7 @@ public sealed class QuickAccessHintEngine
         PruneUnavailableLearning(context);
         var candidates = QuickAccessHintCatalog.Build(context)
             .Concat(extraCandidates ?? Array.Empty<QuickAccessHintCandidate>())
-            .Where(candidate => candidate.Id.Length > 0 && candidate.Text.Length > 0)
+            .Where(candidate => candidate.Id.Length > 0 && (candidate.Text.Length > 0 || candidate.Inputs is not null))
             .GroupBy(candidate => candidate.Id, StringComparer.Ordinal)
             .Select(group => group.First())
             .ToList();
@@ -218,8 +230,9 @@ public sealed class QuickAccessHintEngine
                     return Activate(immediate.Candidate, immediate.Score, context.UtcNow, candidates, context);
                 if (SelectInterrupting(candidates, context) is { } interruption)
                     return Activate(interruption.Candidate, interruption.Score, context.UtcNow, candidates, context);
-                _activeText = active.Text;
-                return new QuickAccessHintSelection(active.Id, active.Text, 0, active.ShortcutId, active.CommandId);
+                var activeText = ResolveHintText(active, context, reuseActive: true);
+                _activeText = activeText;
+                return new QuickAccessHintSelection(active.Id, activeText, 0, active.ShortcutId, active.CommandId);
             }
             if (SelectImmediate(candidates, context) is { } replacement)
                 return Activate(replacement.Candidate, replacement.Score, context.UtcNow, candidates, context);
@@ -415,15 +428,26 @@ public sealed class QuickAccessHintEngine
             _inefficientCommands.Remove(candidate.CommandId);
             _lastInefficientUseUtc.Remove(candidate.CommandId);
         }
+        var text = ResolveHintText(candidate, context, reuseActive: false);
         _activeId = candidate.Id;
-        _activeText = candidate.Text;
+        _activeText = text;
         _activeKind = candidate.Kind;
         _activeCandidate = candidate;
         _activeContext = context;
         if (candidates is not null && context is not null && _store.SupportsKale)
             _store.RecordHintKaleChoice(candidate, candidates, context);
         LogDecision($"hint=selected id={candidate.Id} kind={candidate.Kind} score={score:0.###}");
-        return new QuickAccessHintSelection(candidate.Id, candidate.Text, score, candidate.ShortcutId, candidate.CommandId);
+        return new QuickAccessHintSelection(candidate.Id, text, score, candidate.ShortcutId, candidate.CommandId);
+    }
+
+    private string ResolveHintText(QuickAccessHintCandidate candidate, QuickAccessHintContext? context, bool reuseActive)
+    {
+        if (candidate.Inputs is null || context is null) return candidate.Text;
+        if (reuseActive && _activeText.Length > 0 && _activeCandidate?.Inputs == candidate.Inputs &&
+            string.Equals(_activeId, candidate.Id, StringComparison.Ordinal))
+            return _activeText;
+        var generated = _store.GenerateHintText(candidate, StateOf(candidate.Id), context);
+        return generated.Length > 0 ? generated : candidate.Text;
     }
 
     private void RecordHintUse(IEnumerable<string> ids, DateTime utcNow)
@@ -519,38 +543,38 @@ public static class QuickAccessHintCatalog
         if (!context.HasHintHistory)
             Add(new QuickAccessHintCandidate(
                 "hint-intro", "hint-intro", QuickAccessHintKind.Insight,
-                55, 95, 90, "Quick Access Hints appear here as you work."));
+                55, 95, 90, string.Empty, Inputs: new QuickAccessHintInputs("intro")));
 
         void Add(QuickAccessHintCandidate? candidate)
         {
-            if (candidate is { Text.Length: > 0 }) candidates.Add(candidate);
+            if (candidate is { Inputs: not null } or { Text.Length: > 0 }) candidates.Add(candidate);
         }
 
-        Add(HomeHint(context, "home-new-file", "new-file", "NewFile", "{0} starts a new file", 55, 90, 60));
-        Add(HomeHint(context, "home-open-file", "open-file", "OpenFile", "{0} opens a file", 52, 85, 55));
+        Add(HomeHint(context, "home-new-file", "new-file", "NewFile", "starts a new file", 55, 90, 60));
+        Add(HomeHint(context, "home-open-file", "open-file", "OpenFile", "opens a file", 52, 85, 55));
         if (!context.FolderOpen)
-            Add(HomeHint(context, "home-open-folder", "open-folder", "OpenFolder", "{0} opens a folder to get started", 60, 92, 70));
+            Add(HomeHint(context, "home-open-folder", "open-folder", "OpenFolder", "opens a folder to get started", 60, 92, 70));
 
         if (context.AtlasVisible)
         {
-            Add(AtlasHint(context, "atlas-filter", "AtlasFilter", "{0} narrows the map", 62, 95, 70) ??
+            Add(AtlasHint(context, "atlas-filter", "AtlasFilter", "narrows the map", 62, 95, 70) ??
                 new QuickAccessHintCandidate("atlas-filter", "atlas-filter", QuickAccessHintKind.Discovery,
-                    55, 90, 60, "Type in the filter box to narrow the map"));
+                    55, 90, 60, string.Empty, Inputs: new QuickAccessHintInputs("atlas-filter-fallback")));
             Add(new QuickAccessHintCandidate(
                 "atlas-activate", "atlas-activate", QuickAccessHintKind.Discovery,
-                52, 85, 55, "Double-click a file to open it, or a folder to expand it"));
-            Add(AtlasHint(context, "atlas-fit", "AtlasFit", "{0} fits the map in the view", 58, 90, 60));
+                52, 85, 55, string.Empty, Inputs: new QuickAccessHintInputs("atlas-activate")));
+            Add(AtlasHint(context, "atlas-fit", "AtlasFit", "fits the map in the view", 58, 90, 60));
             Add(new QuickAccessHintCandidate(
                 "atlas-zoom", "atlas-zoom", QuickAccessHintKind.Discovery,
-                50, 85, 55, "Scroll to zoom the map, drag to pan"));
-            Add(AtlasHint(context, "atlas-reveal", "AtlasRevealActiveFile", "{0} reveals the active file", 58, 90, 70));
-            Add(AtlasHint(context, "atlas-rebuild", "AtlasRebuild", "{0} rebuilds the map", 50, 80, 50));
-            Add(AtlasHint(context, "atlas-collapse", "AtlasCollapse", "{0} collapses to the project root", 50, 80, 50));
-            Add(AtlasHint(context, "atlas-expand", "AtlasExpand", "{0} expands every folder", 50, 80, 50));
+                50, 85, 55, string.Empty, Inputs: new QuickAccessHintInputs("atlas-zoom")));
+            Add(AtlasHint(context, "atlas-reveal", "AtlasRevealActiveFile", "reveals the active file", 58, 90, 70));
+            Add(AtlasHint(context, "atlas-rebuild", "AtlasRebuild", "rebuilds the map", 50, 80, 50));
+            Add(AtlasHint(context, "atlas-collapse", "AtlasCollapse", "collapses to the project root", 50, 80, 50));
+            Add(AtlasHint(context, "atlas-expand", "AtlasExpand", "expands every folder", 50, 80, 50));
         }
         else if (context.FolderOpen && !context.HomeVisible && context.EditorFocused)
         {
-            Add(AtlasHint(context, "atlas-open", "OpenAtlas", "{0} opens the project map", 60, 75, 70));
+            Add(AtlasHint(context, "atlas-open", "OpenAtlas", "opens the project map", 60, 75, 70));
         }
 
         AddLearnedHints(context, Add);
@@ -561,8 +585,9 @@ public static class QuickAccessHintCatalog
             if (shortcut is not null && context.DiagnosticsText.Length > 0)
                 Add(new QuickAccessHintCandidate(
                     $"problems:{context.DiagnosticsText}", "problems", QuickAccessHintKind.Diagnostic,
-                    85, 100, 55, $"{context.DiagnosticsText}: {shortcut} goes to the next problem",
-                    Urgent: true, ShortcutId: "NextProblem"));
+                    85, 100, 55, string.Empty,
+                    Urgent: true, ShortcutId: "NextProblem",
+                    Inputs: new QuickAccessHintInputs("problems", Shortcut: shortcut, Detail: context.DiagnosticsText)));
         }
 
         if (!context.AutoSaveEnabled && context.DirtyTabCount >= 2 && context.EditorFocused)
@@ -571,8 +596,9 @@ public static class QuickAccessHintCatalog
             if (shortcut is not null && context.Commands.TryGetValue("cmd.save-all", out var saveAll))
                 Add(new QuickAccessHintCandidate(
                     "save-all", "save-all", QuickAccessHintKind.Diagnostic,
-                    82, 95, 50, $"{context.DirtyTabCount} files are unsaved: {shortcut} then {saveAll.Title}",
-                    WorkflowEvidence: true, Urgent: true, CommandId: saveAll.Id));
+                    82, 95, 50, string.Empty,
+                    WorkflowEvidence: true, Urgent: true, CommandId: saveAll.Id,
+                    Inputs: new QuickAccessHintInputs("save-all", Shortcut: shortcut, Action: saveAll.Title, Count: context.DirtyTabCount)));
         }
 
         if (!context.AutoSaveEnabled && context.DirtyTabCount == 1 && context.EditorFocused)
@@ -581,7 +607,8 @@ public static class QuickAccessHintCatalog
             if (shortcut is not null)
                 Add(new QuickAccessHintCandidate(
                     "save-one", "save", QuickAccessHintKind.Workflow,
-                    62, 85, 45, $"{shortcut} saves this file", WorkflowEvidence: true, ShortcutId: "Save"));
+                    62, 85, 45, string.Empty, WorkflowEvidence: true, ShortcutId: "Save",
+                    Inputs: new QuickAccessHintInputs("shortcut", Shortcut: shortcut, Action: "saves this file")));
         }
 
         if (context.EditorFocused && context.HasSelection)
@@ -590,36 +617,38 @@ public static class QuickAccessHintCatalog
             if (shortcut is not null)
                 Add(new QuickAccessHintCandidate(
                     "change-all", "selection", QuickAccessHintKind.Workflow,
-                    72, 85, 50, $"{shortcut} renames every match", WorkflowEvidence: true, ShortcutId: "ChangeAllOccurrences",
-                    Immediate: true));
+                    72, 85, 50, string.Empty, WorkflowEvidence: true, ShortcutId: "ChangeAllOccurrences",
+                    Immediate: true,
+                    Inputs: new QuickAccessHintInputs("shortcut", Shortcut: shortcut, Action: "renames every match")));
         }
 
         if (context.EditorFocused && context.CaretLineHasText)
         {
-            Add(EditorHint(context, "comment-line", "ToggleLineComment", "{0} comments this line", 58, 80, 45));
-            Add(EditorHint(context, "duplicate-line", "DuplicateLineDown", "{0} duplicates this line", 56, 78, 45));
+            Add(EditorHint(context, "comment-line", "ToggleLineComment", "comments this line", 58, 80, 45));
+            Add(EditorHint(context, "duplicate-line", "DuplicateLineDown", "duplicates this line", 56, 78, 45));
         }
 
         if (context.EditorFocused && context.FolderOpen)
-            Add(EditorHint(context, "find-in-project", "FindInProject", "{0} searches the whole folder", 62, 88, 55));
+            Add(EditorHint(context, "find-in-project", "FindInProject", "searches the whole folder", 62, 88, 55));
 
         if (context.EditorFocused)
         {
-            Add(EditorHint(context, "definition", "GoToDefinition", "{0} jumps to a definition", 60, 85, 50));
+            Add(EditorHint(context, "definition", "GoToDefinition", "jumps to a definition", 60, 85, 50));
             if (!context.HasBookmarks)
-                Add(EditorHint(context, "bookmark-toggle", "ToggleBookmark", "{0} bookmarks this line", 50, 72, 45));
-            Add(EditorHint(context, "find-in-file", "FindInFile", "{0} finds text in this file",
+                Add(EditorHint(context, "bookmark-toggle", "ToggleBookmark", "bookmarks this line", 50, 72, 45));
+            Add(EditorHint(context, "find-in-file", "FindInFile", "finds text in this file",
                 context.CaretLineCount >= 200 ? 50 : 35, context.CaretLineCount >= 200 ? 80 : 45, 35));
             if (context.CaretLineCount > 300)
-                Add(EditorHint(context, "go-to-line", "GoToLine", "{0} jumps to a line in this file", 55, 75, 40));
+                Add(EditorHint(context, "go-to-line", "GoToLine", "jumps to a line in this file", 55, 75, 40));
             if (context.CaretLineCount >= 500)
                 Add(new QuickAccessHintCandidate(
                     "symbols-large-file", "symbols", QuickAccessHintKind.Discovery,
-                    68, 85, 75, $"Type @ in the palette to jump to a symbol in this {context.CaretLineCount}-line file"));
+                    68, 85, 75, string.Empty,
+                    Inputs: new QuickAccessHintInputs("symbols-large-file", Count: context.CaretLineCount)));
             if (context.CaretLineCount >= 150 && context.CaretIndentLevel >= 3 && !context.StickyScrollEnabled)
                 Add(new QuickAccessHintCandidate(
                     "sticky-scroll", "sticky-scroll", QuickAccessHintKind.Discovery,
-                    58, 85, 70, "Sticky scroll pins the enclosing scope while you scroll"));
+                    58, 85, 70, string.Empty, Inputs: new QuickAccessHintInputs("sticky-scroll")));
         }
 
         if (context.EditorFocused && !context.SplitVisible && context.HasMultipleOpenEditors)
@@ -628,73 +657,85 @@ public static class QuickAccessHintCatalog
             if (shortcut is not null)
                 Add(new QuickAccessHintCandidate(
                     "split-open", "split", QuickAccessHintKind.Discovery,
-                    60, 75, 50, $"{shortcut} opens a second editor pane", ShortcutId: "ToggleSplitEditor"));
+                    60, 75, 50, string.Empty, ShortcutId: "ToggleSplitEditor",
+                    Inputs: new QuickAccessHintInputs("shortcut", Shortcut: shortcut, Action: "opens a second editor pane")));
         }
 
         if (context.EditorFocused && context.SplitVisible && context.HasMultipleOpenEditors)
-            Add(EditorHint(context, "split-focus", "FocusSecondEditorGroup", "{0} focuses the second editor pane", 52, 72, 40));
+            Add(EditorHint(context, "split-focus", "FocusSecondEditorGroup", "focuses the second editor pane", 52, 72, 40));
 
         if (context.EditorFocused && context.FolderOpen && !context.TerminalVisible)
-            Add(EditorHint(context, "terminal-open", "ToggleTerminal", "{0} opens the terminal", 58, 80, 55));
+            Add(EditorHint(context, "terminal-open", "ToggleTerminal", "opens the terminal", 58, 80, 55));
 
         if (context.EditorFocused && context.FolderOpen && !context.ExplorerVisible)
-            Add(EditorHint(context, "explorer-open", "ToggleFileExplorer", "{0} shows the file explorer", 55, 78, 50));
+            Add(EditorHint(context, "explorer-open", "ToggleFileExplorer", "shows the file explorer", 55, 78, 50));
 
-        Add(HomeHint(context, "home-extensions", "open-extensions", "OpenExtensions", "{0} opens the Marketplace", 52, 78, 50));
+        Add(HomeHint(context, "home-extensions", "open-extensions", "OpenExtensions", "opens the Marketplace", 52, 78, 50));
 
         if (context.TerminalFocused)
         {
-            Add(TerminalHint(context, "terminal-copy", "TerminalCopy", "{0} copies terminal output", 55, 90, 40, immediate: true));
-            Add(TerminalHint(context, "terminal-search", "TerminalSearch", "{0} searches terminal output", 60, 90, 50, immediate: true));
-            Add(TerminalHint(context, "terminal-new", "NewTerminalSession", "{0} starts a new terminal session", 60, 85, 50, immediate: true));
-            Add(TerminalHint(context, "terminal-paste", "TerminalPaste", "{0} pastes into the terminal", 50, 85, 40, immediate: true));
+            Add(TerminalHint(context, "terminal-copy", "TerminalCopy", "copies terminal output", 55, 90, 40, immediate: true));
+            Add(TerminalHint(context, "terminal-search", "TerminalSearch", "searches terminal output", 60, 90, 50, immediate: true));
+            Add(TerminalHint(context, "terminal-new", "NewTerminalSession", "starts a new terminal session", 60, 85, 50, immediate: true));
+            Add(TerminalHint(context, "terminal-paste", "TerminalPaste", "pastes into the terminal", 50, 85, 40, immediate: true));
         }
         else if (context.TerminalVisible && context.TerminalSessionCount == 0)
-            Add(TerminalHint(context, "terminal-empty", "NewTerminalSession", "{0} starts a new terminal session", 55, 82, 50));
+            Add(TerminalHint(context, "terminal-empty", "NewTerminalSession", "starts a new terminal session", 55, 82, 50));
 
-        if (context.HasBookmarks && context.FolderOpen)
-            Add(EditorHint(context, "bookmarks-open", "ShowBookmarksPanel", "You have bookmarks: {0} opens them", 55, 70, 50));
+        if (context.HasBookmarks && context.FolderOpen && context.EditorFocused)
+        {
+            var shortcut = Shortcut(context, "ShowBookmarksPanel");
+            if (shortcut is not null)
+                Add(new QuickAccessHintCandidate(
+                    "bookmarks-open", "bookmarks-open", QuickAccessHintKind.Workflow,
+                    55, 70, 50, string.Empty, ShortcutId: "ShowBookmarksPanel",
+                    Inputs: new QuickAccessHintInputs("bookmark-open", Shortcut: shortcut, Action: "opens them")));
+        }
 
         return candidates;
     }
 
     private static QuickAccessHintCandidate? AtlasHint(
-        QuickAccessHintContext context, string id, string shortcutId, string template, int benefit, int relevance, int discovery)
+        QuickAccessHintContext context, string id, string shortcutId, string action, int benefit, int relevance, int discovery)
     {
         var shortcut = Shortcut(context, shortcutId);
         return shortcut is null ? null : new QuickAccessHintCandidate(
             id, id, QuickAccessHintKind.Discovery, benefit, relevance, discovery,
-            string.Format(template, shortcut), ShortcutId: shortcutId);
+            string.Empty, ShortcutId: shortcutId,
+            Inputs: new QuickAccessHintInputs("shortcut", Shortcut: shortcut, Action: action));
     }
 
     private static QuickAccessHintCandidate? HomeHint(
-        QuickAccessHintContext context, string id, string group, string shortcutId, string template, int benefit, int relevance, int discovery)
+        QuickAccessHintContext context, string id, string group, string shortcutId, string action, int benefit, int relevance, int discovery)
     {
         if (!context.HomeVisible || context.TerminalFocused) return null;
         var shortcut = Shortcut(context, shortcutId);
         return shortcut is null ? null : new QuickAccessHintCandidate(
             id, group, QuickAccessHintKind.Discovery, benefit, relevance, discovery,
-            string.Format(template, shortcut), ShortcutId: shortcutId);
+            string.Empty, ShortcutId: shortcutId,
+            Inputs: new QuickAccessHintInputs("shortcut", Shortcut: shortcut, Action: action));
     }
 
     private static QuickAccessHintCandidate? EditorHint(
-        QuickAccessHintContext context, string id, string shortcutId, string template, int benefit, int relevance, int discovery)
+        QuickAccessHintContext context, string id, string shortcutId, string action, int benefit, int relevance, int discovery)
     {
         if (!context.EditorFocused) return null;
         var shortcut = Shortcut(context, shortcutId);
         return shortcut is null ? null : new QuickAccessHintCandidate(
             id, id, QuickAccessHintKind.Workflow, benefit, relevance, discovery,
-            string.Format(template, shortcut), ShortcutId: shortcutId);
+            string.Empty, ShortcutId: shortcutId,
+            Inputs: new QuickAccessHintInputs("shortcut", Shortcut: shortcut, Action: action));
     }
 
     private static QuickAccessHintCandidate? TerminalHint(
-        QuickAccessHintContext context, string id, string shortcutId, string template, int benefit, int relevance, int discovery,
+        QuickAccessHintContext context, string id, string shortcutId, string action, int benefit, int relevance, int discovery,
         bool immediate = false)
     {
         var shortcut = Shortcut(context, shortcutId);
         return shortcut is null ? null : new QuickAccessHintCandidate(
             id, id, QuickAccessHintKind.Workflow, benefit, relevance, discovery,
-            string.Format(template, shortcut), ShortcutId: shortcutId, Immediate: immediate);
+            string.Empty, ShortcutId: shortcutId, Immediate: immediate,
+            Inputs: new QuickAccessHintInputs("shortcut", Shortcut: shortcut, Action: action));
     }
 
     private static void AddLearnedHints(QuickAccessHintContext context, Action<QuickAccessHintCandidate?> add)
@@ -760,18 +801,19 @@ public static class QuickAccessHintCatalog
             if (queryByCommand.TryGetValue(commandId, out var query))
             {
                 var queryShortcut = command.ShortcutText;
-                var queryText = queryShortcut.Length > 0
-                    ? $"Next time: press {queryShortcut} to {commandAction} without searching for “{Shorten(query.Association.Query.Trim())}”"
-                    : $"Next time: {commandAction} without searching for “{Shorten(query.Association.Query.Trim())}”";
+                var inputs = queryShortcut.Length > 0
+                    ? new QuickAccessHintInputs("next-time-query-shortcut", Shortcut: queryShortcut, Action: commandAction, Query: Shorten(query.Association.Query.Trim()))
+                    : new QuickAccessHintInputs("next-time-query-no-shortcut", Action: commandAction, Query: Shorten(query.Association.Query.Trim()));
                 add(new QuickAccessHintCandidate(
                     $"next-time:query:{command.Id}",
                     command.ShortcutId.Length > 0 ? $"shortcut:{command.ShortcutId}" : $"command:{command.Id}",
                     QuickAccessHintKind.NextTime,
                     82, Math.Clamp(relevance + 8, 70, 98), 88,
-                    queryText,
+                    string.Empty,
                     WorkflowEvidence: true,
                     ShortcutId: queryShortcut.Length > 0 ? command.ShortcutId : string.Empty,
-                    CommandId: command.Id));
+                    CommandId: command.Id,
+                    Inputs: inputs));
                 continue;
             }
 
@@ -779,54 +821,52 @@ public static class QuickAccessHintCatalog
             {
                 var shortcut = command.ShortcutText;
                 var actionExtension = PreferenceExtension(action.Preference.ContextKey);
-                var text = shortcut.Length > 0
+                var inputs = shortcut.Length > 0
                     ? actionExtension.Length > 0
-                        ? $"Next time: press {shortcut} to {commandAction} in {actionExtension} files"
-                        : $"Next time: press {shortcut} to {commandAction} here"
-                    : $"Next time: {commandAction} from the Command Palette";
+                        ? new QuickAccessHintInputs("next-time-action-extension", Shortcut: shortcut, Action: commandAction, Extension: actionExtension)
+                        : new QuickAccessHintInputs("next-time-action-here", Shortcut: shortcut, Action: commandAction)
+                    : new QuickAccessHintInputs("next-time-action-palette", Action: commandAction);
                 add(new QuickAccessHintCandidate(
                     $"next-time:action:{command.Id}", command.ShortcutId.Length > 0 ? $"shortcut:{command.ShortcutId}" : $"command:{command.Id}",
                     QuickAccessHintKind.NextTime,
                     (int)Math.Clamp(58 + action.Preference.Strength * 30 + action.Tier * 4, 58, 96),
                     Math.Clamp(relevance + action.Tier * 4, 60, 98),
                     (int)Math.Clamp(70 + action.Preference.Strength * 18, 70, 90),
-                    text,
+                    string.Empty,
                     WorkflowEvidence: true,
                     ShortcutId: shortcut.Length > 0 ? command.ShortcutId : string.Empty,
-                    CommandId: command.Id));
+                    CommandId: command.Id,
+                    Inputs: inputs));
                 continue;
             }
 
             if (!paletteByCommand.TryGetValue(commandId, out var palette)) continue;
             var paletteShortcut = command.ShortcutText;
-            var paletteText = PaletteHintText(palette, command, paletteShortcut);
             add(new QuickAccessHintCandidate(
                 $"insight-favourite:{command.Id}", command.ShortcutId.Length > 0 ? $"shortcut:{command.ShortcutId}" : $"command:{command.Id}",
                 QuickAccessHintKind.Insight,
                 (int)Math.Clamp(56 + palette.Strength * 26, 56, 90),
                 Math.Clamp(relevance + 5, 60, 98),
                 (int)Math.Clamp(66 + palette.Strength * 12, 66, 84),
-                paletteText,
+                string.Empty,
                 WorkflowEvidence: true,
                 ShortcutId: paletteShortcut.Length > 0 ? command.ShortcutId : string.Empty,
-                CommandId: command.Id));
+                CommandId: command.Id,
+                Inputs: FavouriteHintInputs(palette, command, paletteShortcut)));
         }
     }
 
-    private static string PaletteHintText(InsightPaletteCommandPreference palette, QuickAccessHintCommand command, string shortcut)
+    private static QuickAccessHintInputs FavouriteHintInputs(InsightPaletteCommandPreference palette, QuickAccessHintCommand command, string shortcut)
     {
         var action = CommandAction(command);
-        if (palette.Source == InsightPaletteCommandSources.ActivityBar)
-            return shortcut.Length > 0
-                ? $"Next time: press {shortcut} to {action} instead of the Activity Bar."
-                : $"Insight noticed you often use the Activity Bar to {action}. Try it from the Command Palette.";
-        if (palette.Source == InsightPaletteCommandSources.CommandPalette)
-            return shortcut.Length > 0
-                ? $"Insight noticed you often use the Command Palette to {action}. {shortcut} runs it directly."
-                : $"Insight noticed you often use the Command Palette to {action}. Try it from the Command Palette.";
-        return shortcut.Length > 0
-            ? $"Insight noticed you often {action}. {shortcut} runs it directly."
-            : $"Insight noticed you often {action}. Try it from the Command Palette.";
+        var hasShortcut = shortcut.Length > 0;
+        var intent = palette.Source switch
+        {
+            InsightPaletteCommandSources.ActivityBar => hasShortcut ? "favourite-activity-bar-shortcut" : "favourite-activity-bar-no-shortcut",
+            InsightPaletteCommandSources.CommandPalette => hasShortcut ? "favourite-palette-shortcut" : "favourite-palette-no-shortcut",
+            _ => hasShortcut ? "favourite-shortcut" : "favourite-no-shortcut",
+        };
+        return new QuickAccessHintInputs(intent, Shortcut: hasShortcut ? shortcut : string.Empty, Action: action);
     }
 
     private static string CommandAction(QuickAccessHintCommand command)

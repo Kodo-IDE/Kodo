@@ -14,6 +14,7 @@ internal static class InsightKaleTasks
     public const string PaletteQuery = "palette-query";
     public const string Completion = "completion";
     public const string Hints = "hints";
+    public const string HintText = "hint-text";
 
     public static readonly string[] All =
     [
@@ -24,6 +25,7 @@ internal static class InsightKaleTasks
         PaletteQuery,
         Completion,
         Hints,
+        HintText,
     ];
 }
 
@@ -116,6 +118,7 @@ internal sealed class InsightKaleModel
     private const int MinimumRampUpdates = 3;
     private static readonly int[] HiddenLayerSizes = [FirstHiddenSize, 12, 8, OutputSize];
     private static readonly int DenseParameterCount = ComputeDenseParameterCount();
+    private static readonly Lazy<Dictionary<string, KaleDomainState>> HintTextSeed = new(CreateHintTextSeed);
     private readonly Dictionary<string, KaleDomainState> _domains = new(StringComparer.Ordinal);
 
     internal Dictionary<string, KaleDomainState> Export() => _domains;
@@ -190,6 +193,21 @@ internal sealed class InsightKaleModel
         foreach (var state in _domains.Values)
             if (state.LastUpdatedUtcTicks > 0)
                 yield return state.LastUpdatedUtcTicks;
+    }
+
+    internal string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow)
+    {
+        EnsureHintTextSeed();
+        return InsightKaleHintText.Generate(this, inputs, utcNow);
+    }
+
+    internal double TextLogit(string task, IEnumerable<string> features, DateTime utcNow)
+    {
+        if (!_domains.TryGetValue(task, out var state) || state.Weights.Count == 0) return double.NegativeInfinity;
+        var normalized = NormalizeFeatures(features);
+        if (normalized.Length == 0) return double.NegativeInfinity;
+        var score = Forward(state, normalized, utcNow, out _, out _);
+        return double.IsFinite(score) ? score : double.NegativeInfinity;
     }
 
     internal double Adjustment(string task, IEnumerable<string> features, DateTime utcNow, double maximumAdjustment)
@@ -318,6 +336,23 @@ internal sealed class InsightKaleModel
             dismissals,
             decisions > 0 ? Math.Clamp(correct / (double)decisions, 0, 1) : 0,
             taskUpdates);
+    }
+
+    private void EnsureHintTextSeed()
+    {
+        if (_domains.TryGetValue(InsightKaleTasks.HintText, out var existing) && existing.Weights.Count > 0) return;
+        if (!_domains.ContainsKey(InsightKaleTasks.HintText) && _domains.Count >= MaximumDomains) return;
+        var seeded = new InsightKaleModel();
+        seeded.Load(HintTextSeed.Value);
+        if (seeded._domains.TryGetValue(InsightKaleTasks.HintText, out var state))
+            _domains[InsightKaleTasks.HintText] = state;
+    }
+
+    private static Dictionary<string, KaleDomainState> CreateHintTextSeed()
+    {
+        var model = new InsightKaleModel();
+        InsightKaleHintText.TrainSeed(model, DateTime.UtcNow);
+        return model.Export();
     }
 
     private KaleDomainState? GetOrCreate(string task)

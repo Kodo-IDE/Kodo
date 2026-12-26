@@ -716,6 +716,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         {
             _hintStates.Clear();
             _kale.ClearDomain(InsightKaleTasks.Hints);
+            _kale.ClearDomain(InsightKaleTasks.HintText);
         }
     }
 
@@ -878,7 +879,16 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
     public void ResetHintKale()
     {
-        lock (_gate) _kale.ClearDomain(InsightKaleTasks.Hints);
+        lock (_gate)
+        {
+            _kale.ClearDomain(InsightKaleTasks.Hints);
+            _kale.ClearDomain(InsightKaleTasks.HintText);
+        }
+    }
+
+    public string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow)
+    {
+        lock (_gate) return _kale.GenerateHintText(inputs, utcNow);
     }
 
     public string BackupFilePath => FilePath + BackupSuffix;
