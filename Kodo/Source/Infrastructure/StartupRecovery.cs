@@ -186,13 +186,13 @@ internal static class StartupRecoveryPrompt
 
         try
         {
-            var text =
+            var text = RegionalSpelling.Apply(
                 "Kodo did not finish starting correctly on two consecutive attempts.\n\n" +
                 "Start Kodo in Safe Mode this time?\n\n" +
                 "Safe Mode disables language servers, extension plugins, session restore, " +
                 "personalization, Insight analysis and automatic updates for this session. " +
                 "Your files, settings and extension data are not changed.\n\n" +
-                "Choose No to start Kodo normally.";
+                "Choose No to start Kodo normally.");
             var result = MessageBoxW(0, text, "Kodo - Startup Recovery", MessageBoxYesNo | MessageBoxIconWarning | MessageBoxSetForeground | MessageBoxTopmost);
             return result == MessageBoxYes;
         }

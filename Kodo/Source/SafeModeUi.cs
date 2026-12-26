@@ -27,14 +27,14 @@ public partial class MainWindow
         !SafeModeSession.IsActive && StartupRecovery.SafeModeSuggestionPending && !_safeModeSuggestionDismissed;
 
     public string SafeModeBannerText =>
-        "Language servers, extension plugins, session restore, personalization, Insight and automatic updates are off for this session.";
+        RegionalSpelling.Apply("Language servers, extension plugins, session restore, personalization, Insight and automatic updates are off for this session.");
 
     public string SafeModeSuggestionText =>
         "Kodo did not finish starting correctly the last two times. Start in Safe Mode to recover without losing your settings.";
 
     public string SafeModeExplanation =>
-        "Safe Mode starts Kodo with optional features disabled so you can recover from a crash, a broken extension, a bad update or an unreadable setting. " +
-        "Your files, settings, extensions and personalization data are not changed. These restrictions are temporary: restarting Kodo normally restores the full editor.";
+        RegionalSpelling.Apply("Safe Mode starts Kodo with optional features disabled so you can recover from a crash, a broken extension, a bad update or an unreadable setting. " +
+        "Your files, settings, extensions and personalization data are not changed. These restrictions are temporary: restarting Kodo normally restores the full editor.");
 
     public string SafeModeLogPathText => $"Diagnostic log: {KodoDiagnostics.MainLogFilePath}";
 
@@ -254,8 +254,8 @@ public partial class MainWindow
 
             var safetyText = new TextBlock
             {
-                Text = "Your files, settings, extensions and personalization data are unchanged. Settings that Safe Mode cannot use are preserved and return at the next normal start. " +
-                       "Safe Mode does not save any of these restrictions as your preferences.",
+                Text = RegionalSpelling.Apply("Your files, settings, extensions and personalization data are unchanged. Settings that Safe Mode cannot use are preserved and return at the next normal start. " +
+                       "Safe Mode does not save any of these restrictions as your preferences."),
                 FontSize = 12,
                 Foreground = MutedTextBrush,
                 TextWrapping = TextWrapping.Wrap,

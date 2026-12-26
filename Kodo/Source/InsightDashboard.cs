@@ -332,7 +332,7 @@ public partial class MainWindow
         : IsInsightLearningEnabled ? "Enabled" : "Disabled";
 
     public string InsightLearningStatusDetail => SafeModeSession.IsActive
-        ? "Learning and personalization are paused. Restart Kodo normally to use them."
+        ? RegionalSpelling.Apply("Learning and personalization are paused. Restart Kodo normally to use them.")
         : IsInsightLearningEnabled
             ? "KALE, the Kodo Adaptive Learning Engine, uses a multi-layer on-device neural network that learns from your choices and never connects to the network."
             : "New interactions are not recorded. Existing learning data is kept.";
@@ -381,7 +381,7 @@ public partial class MainWindow
         {
             if (value && !SafeModeSession.Policy.AllowPersonalization)
             {
-                ShowStatusBarMessage("Personalization is paused in Safe Mode. Restart Kodo normally to use it.");
+                ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
                 return;
             }
             if (UserInsight.IsLearningEnabled == value) return;
@@ -550,7 +550,7 @@ public partial class MainWindow
                     "Chosen more often in the Command Palette.",
                     entry.LastUsedUtc, entry.FirstUsedUtc, today);
             foreach (var entry in snapshot.QueryAssociations)
-                AddInsightTodayLearningRow(todayRows, "Personalized Search", 2,
+                AddInsightTodayLearningRow(todayRows, RegionalSpelling.Apply("Personalized Search"), 2,
                     $"“{entry.Query}” leads to {CommandTitle(entry.CommandId)}",
                     "Search association learned for this query.",
                     entry.LastUsedUtc, entry.FirstUsedUtc, today);
@@ -661,7 +661,7 @@ public partial class MainWindow
         newCount = Math.Max(0, newCount);
         updatedCount = Math.Max(0, updatedCount);
         if (newCount == 0 && updatedCount == 0)
-            return "Insight hasn't learned anything new today. Your existing preferences are still helping personalize Kodo.";
+            return RegionalSpelling.Apply("Insight hasn't learned anything new today. Your existing preferences are still helping personalize Kodo.");
 
         var parts = new List<string>(2);
         if (newCount > 0) parts.Add(newCount == 1 ? "1 new preference established" : $"{newCount} new preferences established");
@@ -1015,21 +1015,21 @@ public partial class MainWindow
     private async void ResetPersonalizedSearchLearningButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (!await ShowConfirmationDialogAsync(
-                "Reset Personalized Search learning",
+                RegionalSpelling.Apply("Reset Personalized Search learning"),
                 "Learned search terms and the commands they lead to will be removed. Command Palette command preferences are kept.",
                 "Reset", "Cancel", isDestructive: true))
             return;
 
         UserInsight.ResetQueryAssociationLearning();
         RestartInsightAnalysisAfterClear();
-        AfterInsightLearningChanged("Personalized Search learning reset.");
+        AfterInsightLearningChanged(RegionalSpelling.Apply("Personalized Search learning reset."));
     }
 
     private async void ResetAllInsightLearningButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (!await ShowConfirmationDialogAsync(
                 "Reset all Insight learning",
-                "Quick Actions, Command Palette, completion and hint KALE training, preferences and Personalized Search associations will all be removed. Streaks activity history is kept separately. This cannot be undone.",
+                RegionalSpelling.Apply("Quick Actions, Command Palette, completion and hint KALE training, preferences and Personalized Search associations will all be removed. Streaks activity history is kept separately. This cannot be undone."),
                 "Reset", "Cancel", isDestructive: true))
             return;
 

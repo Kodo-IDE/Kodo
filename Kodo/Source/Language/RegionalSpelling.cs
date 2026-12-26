@@ -27,13 +27,40 @@ internal static class RegionalSpelling
 
     public static string Center => IsAmericanEnglish ? "center" : "centre";
 
-    public static string ApplyTutorial(string text) => text
-        .Replace("accent colour", $"accent {Color}", StringComparison.Ordinal)
-        .Replace("accent color", $"accent {Color}", StringComparison.Ordinal)
-        .Replace("personalize", Personalize, StringComparison.Ordinal)
-        .Replace("personalise", Personalize, StringComparison.Ordinal)
-        .Replace("behavior", Behavior, StringComparison.Ordinal)
-        .Replace("behaviour", Behavior, StringComparison.Ordinal);
+    public static string ApplyTutorial(string text) => Apply(text);
+
+    public static string Apply(string text)
+    {
+        text = ReplaceSpelling(text, "color", "colour", Color);
+        text = ReplaceSpelling(text, "cancelled", "canceled", Cancelled);
+        text = ReplaceSpelling(text, "behavior", "behaviour", Behavior);
+        text = ReplaceSpelling(text, "personalize", "personalise", Personalize);
+        text = ReplaceSpelling(text, "personalization", "personalisation", Personalization);
+        text = ReplaceSpelling(text, "customize", "customise", Customize);
+        text = ReplaceSpelling(text, "customization", "customisation", Customize[..^1] + "ation");
+        text = ReplaceSpelling(text, "gray", "grey", Gray);
+        text = ReplaceSpelling(text, "organize", "organise", Organize);
+        text = ReplaceSpelling(text, "organization", "organisation", Organize[..^1] + "ation");
+        text = ReplaceSpelling(text, "centered", "centred", Center.EndsWith("re", StringComparison.Ordinal) ? Center[..^1] + "ed" : Center + "ed");
+        text = ReplaceSpelling(text, "center", "centre", Center);
+        return text;
+    }
+
+    private static string ReplaceSpelling(string text, string american, string british, string target)
+    {
+        var targetLower = target.ToLowerInvariant();
+        var targetTitle = char.ToUpperInvariant(targetLower[0]) + targetLower[1..];
+        var targetUpper = targetLower.ToUpperInvariant();
+        foreach (var source in new[] { american, british })
+        {
+            var lower = source.ToLowerInvariant();
+            var title = char.ToUpperInvariant(lower[0]) + lower[1..];
+            text = text.Replace(lower, targetLower, StringComparison.Ordinal);
+            text = text.Replace(title, targetTitle, StringComparison.Ordinal);
+            text = text.Replace(lower.ToUpperInvariant(), targetUpper, StringComparison.Ordinal);
+        }
+        return text;
+    }
 
     public static void SetFromUserCountry(string? userCountry)
     {
