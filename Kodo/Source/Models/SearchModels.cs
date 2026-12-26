@@ -365,7 +365,9 @@ public sealed class SearchFileGroup : INotifyPropertyChanged
     public string FilePath { get; init; } = string.Empty;
     public string FileName { get; init; } = string.Empty;
     public string RelativePath { get; init; } = string.Empty;
+    public string Icon { get; init; } = string.Empty;
     public int MatchCount { get; init; }
+    public string MatchCountText => MatchCount == 1 ? "1 match" : $"{MatchCount} matches";
 
     public bool IsExpanded
     {
@@ -396,6 +398,8 @@ public class SearchResultItem
     public string PreviewText { get; init; } = string.Empty;
     public string Icon { get; init; } = string.Empty;
     public bool HasPreview => !string.IsNullOrEmpty(PreviewText);
+    public bool HasLineNumber => LineNumber > 0;
+    public string LineLabel => LineNumber > 0 ? $"L{LineNumber}" : string.Empty;
 
     public IReadOnlyList<int> MatchedIndices { get; init; } = System.Array.Empty<int>();
 

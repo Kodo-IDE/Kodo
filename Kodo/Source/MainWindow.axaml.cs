@@ -5040,6 +5040,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public ObservableCollection<SearchResultItem> SearchResults => _searchResults;
     public ObservableCollection<SearchDisplayItem> SearchDisplayItems => _searchDisplayItems;
+    public bool HasSearchResults => _searchDisplayItems.Count > 0;
 
     public string SearchStatusText
     {
