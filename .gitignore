@@ -9,3 +9,6 @@ Kodo/Source/Assets/
 
 # cmake build folder for the C++ rewrite
 Kodo/Source/build/
+
+# Keys
+Kodo/Source/KEYS.private.hpp
