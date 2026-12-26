@@ -738,7 +738,7 @@ public static class QuickAccessHintCatalog
                     ? actionExtension.Length > 0
                         ? $"Next time: press {shortcut} to {commandAction} in {actionExtension} files"
                         : $"Next time: press {shortcut} to {commandAction} here"
-                    : $"Next time: {commandAction} from Quick Access";
+                    : $"Next time: {commandAction} from the Command Palette";
                 add(new QuickAccessHintCandidate(
                     $"next-time:action:{command.Id}", command.ShortcutId.Length > 0 ? $"shortcut:{command.ShortcutId}" : $"command:{command.Id}",
                     QuickAccessHintKind.NextTime,
@@ -774,14 +774,14 @@ public static class QuickAccessHintCatalog
         if (palette.Source == InsightPaletteCommandSources.ActivityBar)
             return shortcut.Length > 0
                 ? $"Next time: press {shortcut} to {action} instead of the Activity Bar."
-                : $"Insight noticed you often use the Activity Bar to {action}. Try it from Quick Access.";
+                : $"Insight noticed you often use the Activity Bar to {action}. Try it from the Command Palette.";
         if (palette.Source == InsightPaletteCommandSources.CommandPalette)
             return shortcut.Length > 0
                 ? $"Insight noticed you often use the Command Palette to {action}. {shortcut} runs it directly."
-                : $"Insight noticed you often use the Command Palette to {action}. Try it from Quick Access.";
+                : $"Insight noticed you often use the Command Palette to {action}. Try it from the Command Palette.";
         return shortcut.Length > 0
             ? $"Insight noticed you often {action}. {shortcut} runs it directly."
-            : $"Insight noticed you often {action}. Try it from Quick Access.";
+            : $"Insight noticed you often {action}. Try it from the Command Palette.";
     }
 
     private static string CommandAction(QuickAccessHintCommand command)
