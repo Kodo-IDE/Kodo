@@ -10,7 +10,7 @@ permissions:
 jobs:
   windows:
     name: Windows installer and portable archive
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout selected Kodo ref
         uses: actions/checkout@v5
@@ -95,7 +95,7 @@ jobs:
             -o "$RUNNER_TEMP/slint.tar.gz"
           tar -xzf "$RUNNER_TEMP/slint.tar.gz" -C "$RUNNER_TEMP/slint"
           config="$(find "$RUNNER_TEMP/slint" -name SlintConfig.cmake -print -quit)"
-          slint_dir="$(dirname "$(dirname "$(dirname "$config")")")"
+          slint_dir="$(dirname "$(dirname "$(dirname "$(dirname "$config")")")")"
           echo "CMAKE_PREFIX_PATH=$slint_dir" >> "$GITHUB_ENV"
           echo "SLINT_DIR=$slint_dir" >> "$GITHUB_ENV"
 

@@ -16,7 +16,7 @@ env:
 jobs:
   windows:
     name: Build on Windows
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
@@ -69,9 +69,9 @@ jobs:
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl tar gzip build-essential cmake ninja-build pkg-config libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev
+            DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates curl tar gzip build-essential cmake ninja-build pkg-config libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev
           else
-            dnf install -y ca-certificates curl tar gzip gcc-c++ cmake ninja-build pkgconf-pkg-config fontconfig-devel libxkbcommon-devel libxcb-devel
+            dnf install -y git ca-certificates curl tar gzip gcc-c++ cmake ninja-build pkgconf-pkg-config fontconfig-devel libxkbcommon-devel libxcb-devel
           fi
 
       - name: Checkout source
@@ -86,7 +86,7 @@ jobs:
             -o "$RUNNER_TEMP/slint.tar.gz"
           tar -xzf "$RUNNER_TEMP/slint.tar.gz" -C "$RUNNER_TEMP/slint"
           config="$(find "$RUNNER_TEMP/slint" -name SlintConfig.cmake -print -quit)"
-          slint_dir="$(dirname "$(dirname "$(dirname "$config")")")"
+          slint_dir="$(dirname "$(dirname "$(dirname "$(dirname "$config")")")")"
           echo "CMAKE_PREFIX_PATH=$slint_dir" >> "$GITHUB_ENV"
           echo "SLINT_DIR=$slint_dir" >> "$GITHUB_ENV"
 
