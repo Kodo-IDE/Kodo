@@ -24,7 +24,7 @@
 
 Kodo is built by [KerbalMissile](https://github.com/KerbalMissile) and [SS-YYC](https://github.com/SS-YYC) around a few simple ideas: your editor should stay out of your way. Quick setup, syntax highlighting via extensions, and zero friction from launch to coding. We want to make coding human again; no bloat, but still a good user experience.
 
-**Kodo v2.5.0** adds Atlas, a project map of folders, files and symbols with reference and dependency views, plus Safe Mode with startup recovery. It also brings a reworked Smart Syntax engine, an Insight Dashboard with learning history and coding streaks, tab pinning and reordering, terminal output search and zoom, and linked plugins and language extensions.
+**Kodo v2.5.0** adds Atlas, a project map of folders, files and symbols with reference and dependency views, plus Safe Mode with startup recovery. It also brings a reworked Smart Syntax engine, an Insight Dashboard with learning history and coding streaks, tab pinning and reordering, terminal output search and zoom, a reworked Search pane, and linked plugins and language extensions.
 
 A fresh Kodo install is **14.9%** of VS Code's installed size (i.e. **85.1%** less disk). In ratio terms, a fresh install of VS Code is **6.7×** bigger.
 
@@ -51,6 +51,7 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 * **Insight Dashboard** - review what Insight has learned, view learning history and category totals, track coding streaks on a 53-week grid, and manage personalization, analysis periods and backups in one place. The analysis period is now 3 days.
 * **Quick Actions and Command Palette** - Quick Actions now adapt to the active page or panel, file type, selection, problems, unsaved files and split editors, with new file and tab actions. The Command Palette and Quick Actions gain Atlas and terminal commands.
 * **Tabs and terminal** - pin, unpin and drag to reorder editor tabs and terminal sessions, with saved order restored. Terminal output gains Find, `Ctrl + Scroll` zoom and a session count badge, and open files now follow external changes.
+* **Search** - a reworked Search pane with history, saved searches, scopes, filters and project-wide Replace, plus a Search Selected Text Quick Action.
 * **Marketplace and extensions** - enable or disable installed languages, plugins and themes while keeping update and uninstall actions. Plugins and language extensions can now be linked to each other.
 * **Interface** - Fluent2 is now the default UI theme. Session restore also reopens the Atlas page, expanded nodes, selected node and saved codebase map. Recent file and folder entries gain context menus, and progress bars show a numbered percentage.
 
@@ -70,7 +71,7 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 | 🎨 **Themes**                       | Built-in Dark, Light, and System Default modes + custom extension themes                                |
 | 🗂️ **Smart File Icons**          | Project markers, repo files, READMEs and folder roles get their own Explorer labels; extensions can declare theirs too |
 | 📁 **Folder Support**               | Browse, auto-refresh, and resize the file explorer       |
-| 🔎 **Search**                       | Find in file, file-name search, and project-wide search (`Ctrl+Shift+F`)                                |
+| 🔎 **Search**                       | Find in file, file-name search, and project-wide search (`Ctrl+Shift+F`) with saved searches, scopes and Replace |
 | 📌 **Bookmarks**                    | Bookmark lines, label them, jump across files, and track them on the minimap                            |
 | 🧷 **Sticky Scroll**                | Nested classes and structures stay pinned at the top while you scroll                                    |
 | ⚡ **Quick Actions**                 | Context-aware actions in the Activity Bar that adapt to the current page, selection and project state; run the top one with `Ctrl + .` |
