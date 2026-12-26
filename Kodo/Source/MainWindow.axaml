@@ -12571,7 +12571,6 @@ ToolTip.Tip="{Binding Path}">
                                            Foreground="{Binding AccentBrush}"
                                            VerticalAlignment="Center" />
                                 <Border Classes="statusDivider"
-                                        IsVisible="{Binding HasSelection}"
                                         Margin="4,0" />
                                 <TextBlock Classes="statusDim"
                                            Opacity="{x:Static kodo:KodoDesignTokens.DividerOpacity}"
