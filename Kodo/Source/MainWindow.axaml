@@ -12851,10 +12851,10 @@ ToolTip.Tip="{Binding Path}">
                                      MinWidth="240"
                                      HorizontalAlignment="Stretch" />
                         </Border>
-                        <Button Grid.Column="1" Classes="chrome" Height="34" Padding="14,0" Click="ReplaceButton_OnClick" ToolTip.Tip="Replace current match" AutomationProperties.Name="Replace current match">
+                        <Button Grid.Column="1" Classes="chrome" Height="34" Padding="14,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="ReplaceButton_OnClick" ToolTip.Tip="Replace current match" AutomationProperties.Name="Replace current match">
                             <TextBlock Text="Replace" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
                         </Button>
-                        <Button Grid.Column="2" Classes="chrome" Height="34" Padding="14,0" Click="ReplaceAllButton_OnClick" ToolTip.Tip="Replace all matches" AutomationProperties.Name="Replace all matches">
+                        <Button Grid.Column="2" Classes="chrome" Height="34" Padding="14,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="ReplaceAllButton_OnClick" ToolTip.Tip="Replace all matches" AutomationProperties.Name="Replace all matches">
                             <TextBlock Text="Replace All" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
                         </Button>
                     </Grid>
