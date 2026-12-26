@@ -13,6 +13,8 @@ internal static class RegionalSpelling
 
     public static string Cancelled => IsAmericanEnglish ? "canceled" : "cancelled";
 
+    public static string Cancelling => IsAmericanEnglish ? "canceling" : "cancelling";
+
     public static string Behavior => IsAmericanEnglish ? "behavior" : "behaviour";
 
     public static string Personalize => LocaleCode is "US" or "PH" or "CA" ? "personalize" : "personalise";
@@ -33,6 +35,7 @@ internal static class RegionalSpelling
     {
         text = ReplaceSpelling(text, "color", "colour", Color);
         text = ReplaceSpelling(text, "cancelled", "canceled", Cancelled);
+        text = ReplaceSpelling(text, "cancelling", "canceling", Cancelling);
         text = ReplaceSpelling(text, "behavior", "behaviour", Behavior);
         text = ReplaceSpelling(text, "personalize", "personalise", Personalize);
         text = ReplaceSpelling(text, "personalization", "personalisation", Personalization);
