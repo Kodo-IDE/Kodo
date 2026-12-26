@@ -312,6 +312,16 @@ public static class QuickActionIdentity
     public static string SymbolCommandId(string path, string name, int lineNumber) =>
         "cmd.symbol-" + StableHash($"{path}|{name}|{lineNumber.ToString(CultureInfo.InvariantCulture)}");
 
+    public static bool IsPathScopedCommand(string? commandId)
+    {
+        if (string.IsNullOrWhiteSpace(commandId)) return false;
+        var trimmed = commandId.Trim();
+        return trimmed.StartsWith("cmd.file-", StringComparison.Ordinal) ||
+               trimmed.StartsWith("cmd.symbol-", StringComparison.Ordinal) ||
+               trimmed.StartsWith("cmd.recent-file-", StringComparison.Ordinal) ||
+               trimmed.StartsWith("cmd.recent-folder-", StringComparison.Ordinal);
+    }
+
     public static string RecentCommandId(bool isFolder, string path) =>
         (isFolder ? "cmd.recent-folder-" : "cmd.recent-file-") + StableHash(path);
 
