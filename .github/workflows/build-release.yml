@@ -85,7 +85,7 @@ jobs:
       - name: Install Linux package dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build pkg-config curl fontconfig dpkg libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libinput-dev libudev-dev
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config curl fontconfig dpkg libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libinput-dev libudev-dev libgbm-dev
 
       - name: Install Slint C++ SDK
         run: |
