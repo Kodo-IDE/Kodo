@@ -2366,7 +2366,7 @@ public partial class MainWindow
             });
             if (!seenSuggestionTexts.Add(identity)) continue;
             suggestions.Add(new InsightSuggestion(insertText, kind, replaceStartOffset, replaceEndOffset,
-                sourceText: null, additionalEdits: additionalEdits, priority: 100 - suggestions.Count, sourceVersion: sourceVersion));
+                sourceText: null, additionalEdits: additionalEdits, priority: 100 - suggestions.Count, sourceVersion: sourceVersion, source: "lsp"));
             if (suggestions.Count >= 25) break;
         }
         KodoDiagnostics.LogDebug($"LSP completion parsed items={items.Count} suggestions={suggestions.Count} for {filePath} samples={string.Join(", ", suggestions.Take(3).Select(s => s.Text))}");

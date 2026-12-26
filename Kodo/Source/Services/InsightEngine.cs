@@ -1401,6 +1401,18 @@ public sealed class InsightEngine
             return _variablesByFile.TryGetValue(fileKey, out var vars) ? vars : Array.Empty<string>();
     }
 
+    public int GetWordFrequency(string fileKey, string name)
+    {
+        if (string.IsNullOrEmpty(fileKey) || string.IsNullOrEmpty(name)) return 0;
+        if (!_lineStates.TryGetValue("s" + fileKey, out var state) || state is null) return 0;
+        lock (state.SyncRoot)
+        {
+            state.WordFreq.TryGetValue(name, out var local);
+            state.WordFolderFreq.TryGetValue(name, out var folder);
+            return local + folder;
+        }
+    }
+
     public void AdoptFileVariables(string fileKey, IEnumerable<string>? variables)
     {
         lock (_fileCacheLock)
@@ -1706,7 +1718,7 @@ public sealed class InsightEngine
                 if (blacklist.Contains(call)) blockedCalls.Add(call);
         }
 
-        void AddCandidates(IEnumerable<string> names, InsightKind kind)
+        void AddCandidates(IEnumerable<string> names, InsightKind kind, string source = "insight")
         {
             foreach (var name in names)
             {
@@ -1717,7 +1729,7 @@ public sealed class InsightEngine
                 if (blockedCalls is not null && blockedCalls.Contains(name))
                     continue;
                 if (!seen.Add(name)) continue;
-                results.Add(new InsightSuggestion(name, kind));
+                results.Add(new InsightSuggestion(name, kind, source: source, frequency: GetWordFrequency(fileKey, name)));
             }
         }
 
@@ -1727,8 +1739,8 @@ public sealed class InsightEngine
         {
             if (languageExtension.LangRules is { } generated)
             {
-                AddCandidates(generated.GetCompletions(prefix, documentText), InsightKind.Keyword);
-                AddCandidates(GetDeclarationNames(fileKey, documentText, generated), InsightKind.Variable);
+                AddCandidates(generated.GetCompletions(prefix, documentText), InsightKind.Keyword, "langrules");
+                AddCandidates(GetDeclarationNames(fileKey, documentText, generated), InsightKind.Variable, "langrules");
             }
             AddCandidates(languageExtension.Functions, InsightKind.Function);
             AddCandidates(languageExtension.Properties, InsightKind.Property);

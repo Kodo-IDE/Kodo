@@ -108,6 +108,9 @@ public partial class MainWindow
             {
                 _completionDismissedDocument = EditorTextBox?.Document;
                 _completionDismissedWordStart = _completionWindow.StartOffset;
+                var rejected = _completionSuggestions ??
+                    _completionWindow.CompletionList.CompletionData.OfType<InsightSuggestion>().ToList();
+                UserInsight.RecordCompletionRejection(rejected, DateTime.UtcNow);
             }
             return;
         }

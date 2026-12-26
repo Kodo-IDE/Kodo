@@ -33,6 +33,7 @@ public partial class MainWindow
     private bool _completionTypingPending;
     private TextDocument? _completionDismissedDocument;
     private int _completionDismissedWordStart = -1;
+    private List<InsightSuggestion>? _completionSuggestions;
     private bool _completionRefreshRequestedByTyping;
     private CancellationTokenSource? _lspPresentationCancellation;
     private bool _editorInsightsRefreshRunning;
@@ -2140,7 +2141,6 @@ public partial class MainWindow
                 foreach (var suggestion in suggestions)
                     if (seen.Add(suggestion.Text)) merged.Add(suggestion);
                 suggestions = merged;
-                suggestions = suggestions.OrderByDescending(s => s.Priority).ThenBy(s => s.Text, StringComparer.OrdinalIgnoreCase).Take(25).ToList();
             }
             else if (isLspPrimaryForCompletion)
             {
@@ -2159,6 +2159,11 @@ public partial class MainWindow
         if (EditorTextBox?.TextArea is null) return;
         if (fileKey != "untitled" && !FileSystemPaths.Equals(_currentFilePath, fileKey)) return;
 
+        var completionExtension = System.IO.Path.GetExtension(_currentFilePath ?? string.Empty).ToLowerInvariant();
+        var afterDot = wordStart > 0 && wordStart <= doc.TextLength && doc.GetCharAt(wordStart - 1) == '.';
+        UserInsight.RankCompletions(suggestions, prefix, completionExtension, afterDot, DateTime.UtcNow);
+        suggestions = suggestions.OrderByDescending(s => s.Priority).ThenBy(s => s.Text, StringComparer.OrdinalIgnoreCase).Take(25).ToList();
+
         InsightSuggestion.PanelForeground = PrimaryTextBrush;
         InsightSuggestion.MutedForeground = MutedTextBrush;
 
@@ -2168,6 +2173,7 @@ public partial class MainWindow
             return;
         }
 
+        _completionSuggestions = suggestions;
         var suggestionsText = string.Join(",", suggestions.Select(s => s.Text));
         if (_completionWindow is not null)
             ApplyCompletionWindowWidth(_completionWindow);
@@ -2203,6 +2209,7 @@ public partial class MainWindow
         _completionWindow?.Close();
         _completionWindow = null;
         _completionEditor = null;
+        _completionSuggestions = null;
     }
 
     private readonly object _deadCodeAnalysisCacheLock = new();
