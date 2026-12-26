@@ -2716,7 +2716,6 @@ public partial class MainWindow
         var queue = new PriorityQueue<(QuickAccessFile File, int Score), long>();
         var matched = 0;
         var considered = new HashSet<string>(FileSystemPaths.Comparer);
-        var fileQuery = InsightUserIntelligence.NormalizeQuery(query);
         void Consider(QuickAccessFile file)
         {
             if (!considered.Add(file.Path))
@@ -2727,10 +2726,6 @@ public partial class MainWindow
             matched++;
             if (_quickAccessBoosts.TryGetValue(file.Path, out var boost))
                 score += boost;
-            var fileId = QuickActionIdentity.FileCommandId(file.Path);
-            var adjustment = Math.Max(0, GetPaletteCommandAdjustment(fileId)) +
-                             Math.Max(0, UserInsight.GetPaletteQueryAdjustment(fileQuery, fileId, DateTime.UtcNow));
-            score += (int)Math.Round(adjustment);
             queue.Enqueue((file, score), (long)score * 4096 - Math.Min(file.Relative.Length, 4095));
             if (queue.Count > PaletteMaxResults)
                 queue.Dequeue();
@@ -3049,7 +3044,6 @@ public partial class MainWindow
         }
 
         var terms = SplitPaletteTerms(query);
-        var symbolQuery = InsightUserIntelligence.NormalizeQuery(query);
         var scored = new List<(PaletteCommand Command, double Score)>();
         foreach (var (name, kind, offset) in _paletteSymbols)
         {
@@ -3072,9 +3066,8 @@ public partial class MainWindow
             var symbolOffset = offset;
             var detail = kind.Length > 0 ? $"{kind}  ·  line {lineNumber:N0}" : $"line {lineNumber:N0}";
             var symbolId = QuickActionIdentity.SymbolCommandId(ActiveEditorTab?.Path ?? string.Empty, name, lineNumber);
-            var adjustedScore = UserInsight.ScorePaletteCommand(score, symbolId, symbolQuery, DateTime.UtcNow);
             scored.Add((new PaletteCommand(name, "Symbol", "", () => { GoToOffsetInActiveEditor(symbolOffset); return Task.CompletedTask; },
-                Detail: detail, TitleMatches: matches, Id: symbolId), adjustedScore));
+                Detail: detail, TitleMatches: matches, Id: symbolId), score));
         }
 
         totalMatches = scored.Count;
@@ -3642,7 +3635,10 @@ public partial class MainWindow
 
     private void RecordPaletteCommandActivated(PaletteCommand command, PaletteMode mode, string? paletteQuery, string? learnableId)
     {
-        if (learnableId is null || QuickActionIdentity.IsSettingsChangeCommand(learnableId)) return;
+        if (mode is PaletteMode.Files or PaletteMode.Symbols ||
+            learnableId is null ||
+            QuickActionIdentity.IsSettingsChangeCommand(learnableId) ||
+            QuickActionIdentity.IsPathScopedCommand(learnableId)) return;
         RecordPaletteCommandSelection(learnableId);
         RecordPaletteQuerySelection(paletteQuery, learnableId);
         NoteQuickAccessCommandUsed(command.Id.Length > 0 ? command.Id : learnableId);

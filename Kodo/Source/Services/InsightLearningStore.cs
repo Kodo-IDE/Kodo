@@ -77,8 +77,8 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         get
         {
             lock (_gate)
-                return _palettePreferences.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key)) ||
-                       _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key)));
+                return _palettePreferences.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key) && !QuickActionIdentity.IsPathScopedCommand(key)) ||
+                       _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key) && !QuickActionIdentity.IsPathScopedCommand(key)));
         }
     }
 
@@ -315,20 +315,20 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
     public double GetPaletteAdjustment(string commandId, DateTime utcNow)
     {
-        if (QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
+        if (QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
         lock (_gate) return GetPreferenceAdjustment(_palettePreferences, key, utcNow, MaximumPaletteAdjustment);
     }
 
     public void RecordPaletteSelection(string commandId, DateTime utcNow, bool learningEnabled)
     {
-        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return;
+        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return;
         MarkAnalysisActivity(utcNow);
         lock (_gate) RecordPreference(_palettePreferences, MaximumPaletteEntries, key, utcNow, LearningCategory.CommandPalette, source: InsightPaletteCommandSources.CommandPalette);
     }
 
     public bool RecordPalettePassive(string commandId, DateTime utcNow, bool learningEnabled, string source = "")
     {
-        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return false;
+        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return false;
         MarkAnalysisActivity(utcNow);
         lock (_gate) RecordPreference(_palettePreferences, MaximumPaletteEntries, key, utcNow, LearningCategory.CommandPalette, amount: PassiveSignalWeight, source: NormalizePaletteSource(source));
         return true;
@@ -364,7 +364,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
     public bool RecordQueryAssociation(string? query, string commandId, DateTime utcNow, bool learningEnabled)
     {
-        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId)) return false;
+        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId)) return false;
         var normalized = NormalizeQuery(query);
         if (normalized is null || !TryNormalizeIdentifier(commandId, out var key)) return false;
         MarkAnalysisActivity(utcNow);
@@ -386,7 +386,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
     public double GetQueryAssociationAdjustment(string? normalizedQuery, string commandId, DateTime utcNow)
     {
-        if (string.IsNullOrWhiteSpace(normalizedQuery) || QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
+        if (string.IsNullOrWhiteSpace(normalizedQuery) || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
 
         lock (_gate)
         {
@@ -440,7 +440,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         get
         {
             lock (_gate)
-                return _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key)));
+                return _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key) && !QuickActionIdentity.IsPathScopedCommand(key)));
         }
     }
 
@@ -476,7 +476,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         lock (_gate)
         {
             return _palettePreferences
-                .Where(pair => !QuickActionIdentity.IsSettingsChangeCommand(pair.Key))
+                .Where(pair => !QuickActionIdentity.IsSettingsChangeCommand(pair.Key) && !QuickActionIdentity.IsPathScopedCommand(pair.Key))
                 .Select(pair => new InsightPaletteCommandPreference(
                     pair.Key, Strength(pair.Value, utcNow), new DateTime(pair.Value.LastUsedUtcTicks, DateTimeKind.Utc),
                     FirstUsedDate(pair.Value.FirstUsedUtcTicks), pair.Value.Source ?? string.Empty))
@@ -495,7 +495,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
             foreach (var pair in _queryAssociations)
                 foreach (var command in pair.Value)
                 {
-                    if (QuickActionIdentity.IsSettingsChangeCommand(command.Key)) continue;
+                    if (QuickActionIdentity.IsSettingsChangeCommand(command.Key) || QuickActionIdentity.IsPathScopedCommand(command.Key)) continue;
                     var strength = Strength(command.Value, utcNow);
                     if (strength <= 0) continue;
                     entries.Add(new InsightQueryAssociation(
@@ -915,6 +915,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         if (source is null) return;
         foreach (var pair in source
                      .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Key.Length <= 160 &&
+                                    !QuickActionIdentity.IsPathScopedCommand(pair.Key) &&
                                     pair.Value is { Weight: > 0 } && double.IsFinite(pair.Value.Weight) &&
                                     pair.Value.LastUsedUtcTicks > 0 &&
                                     pair.Value.LastUsedUtcTicks <= DateTime.MaxValue.Ticks)

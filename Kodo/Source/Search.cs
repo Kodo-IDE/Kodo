@@ -333,7 +333,7 @@ public partial class MainWindow
         {
             document.Replace(0, snapshot.Source.TextLength, updated);
             SearchStatusText = $"Replaced {matches.Count} match{(matches.Count == 1 ? string.Empty : "es")}.";
-            RecordSearchQueryAssociation();
+            RecordSearchCommandUsage();
         }
         catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
         {
@@ -449,23 +449,22 @@ public partial class MainWindow
         OpenSearchResult(result);
     }
 
-    private void RecordSearchQueryAssociation()
+    private void RecordSearchCommandUsage()
     {
-        var query = FindText;
-        if (string.IsNullOrWhiteSpace(query) || _suppressPassiveLearning > 0) return;
+        if (string.IsNullOrWhiteSpace(FindText) || _suppressPassiveLearning > 0) return;
         var commandId = _searchMode switch
         {
             SearchMode.FindInFile => "cmd.find-in-file",
             SearchMode.FileByName => "cmd.search-file-by-name",
             _ => "cmd.find-in-project",
         };
-        RecordPaletteQuerySelection(query, commandId);
+        RecordPaletteCommandSelection(commandId);
     }
 
     private async void OpenSearchResult(SearchResultItem result)
     {
         StartupTrace.Interaction("search", 0, $"result opening path={Path.GetFileName(result.Path)}");
-        RecordSearchQueryAssociation();
+        RecordSearchCommandUsage();
         var targetPane = _activeEditorPane;
         var query = FindText;
         await OpenFileFromPathAsync(result.Path, targetPane);
@@ -1202,7 +1201,7 @@ public partial class MainWindow
         });
         if (applied)
         {
-            RecordSearchQueryAssociation();
+            RecordSearchCommandUsage();
             FindInEditor(forward: true);
         }
     }
