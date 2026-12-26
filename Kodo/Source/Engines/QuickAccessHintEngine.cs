@@ -66,6 +66,10 @@ public interface IQuickAccessHintStateStore
     void RecordQuickAccessHintIgnored(string id, DateTime utcNow);
     void RecordQuickAccessHintDiscovered(string id, DateTime utcNow);
     void RecordQuickAccessHintLearned(string id, DateTime utcNow);
+    bool SupportsKale => false;
+    double GetHintKaleAdjustment(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) => 0;
+    void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context) { }
+    void RecordHintKaleRejection(QuickAccessHintCandidate rejected, QuickAccessHintContext context) { }
 }
 
 public sealed record QuickAccessHintContext
@@ -164,6 +168,11 @@ public sealed class QuickAccessHintEngine
     private string? _activeId;
     private string _activeText = string.Empty;
     private QuickAccessHintKind? _activeKind;
+    private QuickAccessHintCandidate? _activeCandidate;
+    private QuickAccessHintContext? _activeContext;
+    private readonly Dictionary<string, QuickAccessHintCandidate> _candidatesById = new(StringComparer.Ordinal);
+    private IReadOnlyList<QuickAccessHintCandidate> _lastCandidates = Array.Empty<QuickAccessHintCandidate>();
+    private QuickAccessHintContext? _lastContext;
     private string? _lastLoggedDecision;
 
     public QuickAccessHintEngine(IQuickAccessHintStateStore store) => _store = store;
@@ -191,6 +200,7 @@ public sealed class QuickAccessHintEngine
             .Select(group => group.First())
             .ToList();
         UpdateLearningIndex(candidates);
+        _lastContext = context;
 
         if (context.PaletteOpen)
         {
@@ -205,20 +215,20 @@ public sealed class QuickAccessHintEngine
             if (active is not null && !IsBlockedByLifecycle(active, candidates, context.UtcNow))
             {
                 if (!active.Immediate && SelectImmediate(candidates, context) is { } immediate)
-                    return Activate(immediate.Candidate, immediate.Score, context.UtcNow);
+                    return Activate(immediate.Candidate, immediate.Score, context.UtcNow, candidates, context);
                 if (SelectInterrupting(candidates, context) is { } interruption)
-                    return Activate(interruption.Candidate, interruption.Score, context.UtcNow);
+                    return Activate(interruption.Candidate, interruption.Score, context.UtcNow, candidates, context);
                 _activeText = active.Text;
                 return new QuickAccessHintSelection(active.Id, active.Text, 0, active.ShortcutId, active.CommandId);
             }
             if (SelectImmediate(candidates, context) is { } replacement)
-                return Activate(replacement.Candidate, replacement.Score, context.UtcNow);
+                return Activate(replacement.Candidate, replacement.Score, context.UtcNow, candidates, context);
             ClearActive();
         }
 
         var rejections = KodoDiagnostics.VerboseLoggingEnabled ? new Dictionary<string, int>(StringComparer.Ordinal) : null;
         var best = SelectBest(candidates, candidates, context, rejections);
-        if (best is { } choice) return Activate(choice.Candidate, choice.Score, context.UtcNow);
+        if (best is { } choice) return Activate(choice.Candidate, choice.Score, context.UtcNow, candidates, context);
         if (rejections is { Count: > 0 }) LogDecision(DescribeRejections(rejections));
         return null;
     }
@@ -226,10 +236,16 @@ public sealed class QuickAccessHintEngine
     public bool NoteIgnored(DateTime utcNow)
     {
         if (_activeId is not { } id) return false;
+        var candidate = _activeCandidate;
+        var context = _activeContext;
         _store.RecordQuickAccessHintIgnored(id, utcNow);
+        if (candidate is not null && context is not null && _store.SupportsKale)
+            _store.RecordHintKaleRejection(candidate, context with { UtcNow = utcNow });
         _activeId = null;
         _activeText = string.Empty;
         _activeKind = null;
+        _activeCandidate = null;
+        _activeContext = null;
         return true;
     }
 
@@ -238,6 +254,8 @@ public sealed class QuickAccessHintEngine
         _activeId = null;
         _activeText = string.Empty;
         _activeKind = null;
+        _activeCandidate = null;
+        _activeContext = null;
     }
 
     public void NoteShortcutUsed(string shortcutId, DateTime utcNow)
@@ -262,6 +280,7 @@ public sealed class QuickAccessHintEngine
         if (!_shortcutHints.TryGetValue(shortcutId, out var ids)) return;
         foreach (var id in ids)
             _store.RecordQuickAccessHintLearned(id, utcNow);
+        RecordHintUse(ids, utcNow);
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
 
@@ -285,6 +304,7 @@ public sealed class QuickAccessHintEngine
             if (inefficient && _shortcutIdOfHint.TryGetValue(id, out var shortcutId) && shortcutId.Length > 0)
                 _recentShortcutMisses[shortcutId] = Math.Min(5, MissedCount(shortcutId) + 1);
         }
+        RecordHintUse(ids, utcNow);
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
 
@@ -365,6 +385,8 @@ public sealed class QuickAccessHintEngine
             }
             var score = QuickAccessHintScoring.Score(candidate, state, context.UtcNow);
             score += ShortcutPressure(candidate);
+            if (_store.SupportsKale)
+                score += Math.Clamp(_store.GetHintKaleAdjustment(candidate, state, context), -8, 12);
             if (!candidate.Immediate && score < QuickAccessHintScoring.MinimumUsefulness)
             {
                 NoteRejection(rejections, "threshold");
@@ -380,7 +402,12 @@ public sealed class QuickAccessHintEngine
         return best is null ? null : (best, bestScore);
     }
 
-    private QuickAccessHintSelection Activate(QuickAccessHintCandidate candidate, double score, DateTime utcNow)
+    private QuickAccessHintSelection Activate(
+        QuickAccessHintCandidate candidate,
+        double score,
+        DateTime utcNow,
+        IReadOnlyList<QuickAccessHintCandidate>? candidates = null,
+        QuickAccessHintContext? context = null)
     {
         _store.RecordQuickAccessHintShown(candidate.Id, utcNow);
         if (candidate.Kind == QuickAccessHintKind.NextTime && candidate.CommandId.Length > 0)
@@ -391,8 +418,23 @@ public sealed class QuickAccessHintEngine
         _activeId = candidate.Id;
         _activeText = candidate.Text;
         _activeKind = candidate.Kind;
+        _activeCandidate = candidate;
+        _activeContext = context;
+        if (candidates is not null && context is not null && _store.SupportsKale)
+            _store.RecordHintKaleChoice(candidate, candidates, context);
         LogDecision($"hint=selected id={candidate.Id} kind={candidate.Kind} score={score:0.###}");
         return new QuickAccessHintSelection(candidate.Id, candidate.Text, score, candidate.ShortcutId, candidate.CommandId);
+    }
+
+    private void RecordHintUse(IEnumerable<string> ids, DateTime utcNow)
+    {
+        if (!_store.SupportsKale || _lastContext is null) return;
+        var context = _lastContext with { UtcNow = utcNow };
+        foreach (var id in ids)
+        {
+            if (!_candidatesById.TryGetValue(id, out var candidate)) continue;
+            _store.RecordHintKaleChoice(candidate, _lastCandidates, context);
+        }
     }
 
     private QuickAccessHintState? StateOf(string id) => _store.GetQuickAccessHintState(id);
@@ -403,8 +445,11 @@ public sealed class QuickAccessHintEngine
         _commandHints.Clear();
         _shortcutIdOfHint.Clear();
         _commandsByShortcut.Clear();
+        _candidatesById.Clear();
+        _lastCandidates = candidates;
         foreach (var candidate in candidates)
         {
+            _candidatesById[candidate.Id] = candidate;
             if (candidate.ShortcutId.Length > 0)
             {
                 _shortcutIdOfHint[candidate.Id] = candidate.ShortcutId;
