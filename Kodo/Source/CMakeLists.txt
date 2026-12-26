@@ -33,6 +33,7 @@ slint_target_sources(kodo UI/mainwindow.slint)
 
 target_link_libraries(kodo PRIVATE Slint::Slint)
 target_include_directories(kodo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(kodo PRIVATE KODO_CORE)
 
 add_custom_command(TARGET kodo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/../Assets/Fonts $<TARGET_FILE_DIR:kodo>/Assets/Fonts
