@@ -2,6 +2,7 @@
 using Kodo.Models;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Kodo.Insight;
 
@@ -41,7 +42,11 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool HasQueryAssociationData => _store.HasQueryAssociationData;
 
-    public bool HasAnyLearningData => HasQuickActionLearningData || HasPaletteLearningData;
+    public bool HasCompletionLearningData => _store.HasKaleData(InsightKaleTasks.Completion);
+
+    public bool HasHintKaleData => _store.HasKaleData(InsightKaleTasks.Hints);
+
+    public bool HasAnyLearningData => HasQuickActionLearningData || HasPaletteLearningData || HasCompletionLearningData || HasHintKaleData;
 
     public bool IsAnalysisComplete => SkipAnalysisPeriod || _store.IsAnalysisComplete;
 
@@ -60,6 +65,10 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool PaletteInfluenceActive => PaletteLearningActive && IsAnalysisComplete;
 
+    public bool CompletionInfluenceActive => IsLearningEnabled;
+
+    public bool HintsInfluenceActive => IsLearningEnabled;
+
     public static string? NormalizeQuery(string? query) => InsightLearningStore.NormalizeQuery(query);
 
     public IReadOnlyList<QuickActionItem> RankQuickActions(IEnumerable<QuickActionItem> availableActions, DateTime utcNow, int maximum = 3) =>
@@ -68,8 +77,14 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     public void RecordQuickActionSelection(QuickActionItem selected, DateTime utcNow) =>
         _store.RecordQuickActionSelection(selected.Id, selected.ContextKey, utcNow, QuickActionsLearningActive, selected.LearningFeatures);
 
+    public void RecordQuickActionSelection(QuickActionItem selected, IEnumerable<QuickActionItem>? alternatives, DateTime utcNow) =>
+        _store.RecordQuickActionSelection(selected, alternatives, utcNow, QuickActionsLearningActive);
+
     public bool RecordQuickActionPassive(QuickActionItem selected, DateTime utcNow) =>
         _store.RecordQuickActionPassive(selected.Id, selected.ContextKey, utcNow, QuickActionsLearningActive, selected.LearningFeatures);
+
+    public bool RecordQuickActionPassive(QuickActionItem selected, IEnumerable<QuickActionItem>? alternatives, DateTime utcNow) =>
+        _store.RecordQuickActionPassive(selected, alternatives, utcNow, QuickActionsLearningActive);
 
     public double GetPaletteCommandAdjustment(string commandId, DateTime utcNow) =>
         PaletteInfluenceActive ? _store.GetPaletteAdjustment(commandId, utcNow) : 0;
@@ -85,6 +100,62 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool RecordPaletteQuerySelection(string? query, string commandId, DateTime utcNow) =>
         _store.RecordQueryAssociation(query, commandId, utcNow, PaletteLearningActive);
+
+    public bool RecordPaletteQueryChoice(string? query, string commandId, IEnumerable<string>? alternativeCommandIds, DateTime utcNow) =>
+        _store.RecordQueryChoice(query, commandId, alternativeCommandIds, utcNow, PaletteLearningActive);
+
+    public double GetPaletteKaleAdjustment(string task, IEnumerable<string> features, DateTime utcNow, double maximumAdjustment) =>
+        _store.GetKaleAdjustment(task, features, utcNow, maximumAdjustment, PaletteInfluenceActive);
+
+    public void TrainPaletteKaleChoice(string task, IEnumerable<string> chosenFeatures, IEnumerable<IEnumerable<string>>? alternativeFeatures, DateTime utcNow) =>
+        _store.TrainKaleChoice(task, chosenFeatures, alternativeFeatures, utcNow, PaletteLearningActive);
+
+    public void RankCompletions(IReadOnlyList<InsightSuggestion> suggestions, string prefix, string extension, bool afterDot, DateTime utcNow)
+    {
+        if (suggestions.Count == 0) return;
+        var features = new string[suggestions.Count][];
+        for (var index = 0; index < suggestions.Count; index++)
+        {
+            var suggestion = suggestions[index];
+            var view = new InsightKaleFeatures.KaleSuggestionView(
+                suggestion.Text,
+                suggestion.Kind.ToString(),
+                suggestion.Source,
+                suggestion.Frequency);
+            features[index] = InsightKaleFeatures.Completion(view, prefix, extension, afterDot);
+        }
+
+        for (var index = 0; index < suggestions.Count; index++)
+        {
+            var suggestion = suggestions[index];
+            if (!CompletionInfluenceActive)
+            {
+                suggestion.ApplyRanking(suggestion.Priority, features[index]);
+                continue;
+            }
+            var adjustment = _store.GetKaleAdjustment(InsightKaleTasks.Completion, features[index], utcNow, 12, enabled: true);
+            var chosenIndex = index;
+            suggestion.ApplyRanking(suggestion.Priority + adjustment, features[index], accepted =>
+            {
+                if (!CompletionInfluenceActive) return;
+                if (string.IsNullOrWhiteSpace(accepted.Text)) return;
+                var alternatives = features.Where((_, other) => other != chosenIndex).Take(6).ToList();
+                _store.TrainKaleChoice(InsightKaleTasks.Completion, features[chosenIndex], alternatives, DateTime.UtcNow, enabled: true);
+            });
+        }
+    }
+
+    public void RecordCompletionRejection(IEnumerable<InsightSuggestion> suggestions, DateTime utcNow)
+    {
+        if (!CompletionInfluenceActive) return;
+        var rejected = suggestions
+            .Where(suggestion => suggestion.LearningFeatures.Length > 0)
+            .Take(3)
+            .Select(suggestion => (IEnumerable<string>)suggestion.LearningFeatures)
+            .ToList();
+        if (rejected.Count == 0) return;
+        _store.TrainKaleRejection(InsightKaleTasks.Completion, rejected, utcNow, enabled: true);
+    }
 
     public double ScorePaletteCommand(int textualScore, string commandId, string? normalizedQuery, DateTime utcNow, double contextBoost = 0) =>
         textualScore
@@ -122,12 +193,43 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     {
         _store.ResetQuickActions();
         _store.ResetPalette();
+        _store.ResetCompletionLearning();
         _store.ResetHintStates();
     }
+
+    public void ResetCompletionLearning() => _store.ResetCompletionLearning();
+
+    public void ResetHintKale() => _store.ResetHintKale();
+
+    public InsightKaleModelStats GetKaleStats(DateTime utcNow) => _store.GetKaleStats(utcNow);
 
     public QuickAccessHintState? GetQuickAccessHintState(string id) => _store.GetHintState(id);
 
     public bool HasHintData => _store.GetHintStates().Count > 0;
+
+    public bool SupportsKale => IsLearningEnabled;
+
+    public double GetHintKaleAdjustment(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) =>
+        _store.GetKaleAdjustment(InsightKaleTasks.Hints, InsightKaleFeatures.Hint(candidate, state, context), context.UtcNow, 12, HintsInfluenceActive);
+
+    public void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
+    {
+        if (!HintsInfluenceActive) return;
+        var chosenFeatures = InsightKaleFeatures.Hint(chosen, GetQuickAccessHintState(chosen.Id), context);
+        var alternatives = candidates
+            .Where(candidate => !string.Equals(candidate.Id, chosen.Id, StringComparison.Ordinal))
+            .Take(6)
+            .Select(candidate => (IEnumerable<string>)InsightKaleFeatures.Hint(candidate, GetQuickAccessHintState(candidate.Id), context))
+            .ToList();
+        _store.TrainKaleChoice(InsightKaleTasks.Hints, chosenFeatures, alternatives, context.UtcNow, enabled: true, markActivity: false);
+    }
+
+    public void RecordHintKaleRejection(QuickAccessHintCandidate rejected, QuickAccessHintContext context)
+    {
+        if (!HintsInfluenceActive) return;
+        var features = InsightKaleFeatures.Hint(rejected, GetQuickAccessHintState(rejected.Id), context);
+        _store.TrainKaleRejection(InsightKaleTasks.Hints, new[] { (IEnumerable<string>)features }, context.UtcNow, enabled: true, scale: 0.7);
+    }
 
     public void ResetHintStates() => _store.ResetHintStates();
 

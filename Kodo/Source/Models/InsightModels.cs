@@ -27,7 +27,12 @@ public sealed class InsightSuggestion : ICompletionData
     public string? SourceText { get; }
     public ITextSourceVersion? SourceVersion { get; }
     public IReadOnlyList<(int Start, int End, string NewText)> AdditionalEdits { get; }
-    private readonly double? _priority;
+    public string Source { get; }
+    public int Frequency { get; }
+    public string[] LearningFeatures { get; private set; } = Array.Empty<string>();
+    public Action<InsightSuggestion>? Accepted { get; set; }
+    private double? _priority;
+    private bool _acceptedNotified;
     public IImage? Image => null;
     private Control? _content;
     public object Content => _content ??= BuildContentVisual();
@@ -51,7 +56,9 @@ public sealed class InsightSuggestion : ICompletionData
         string? sourceText = null,
         IReadOnlyList<(int Start, int End, string NewText)>? additionalEdits = null,
         double? priority = null,
-        ITextSourceVersion? sourceVersion = null)
+        ITextSourceVersion? sourceVersion = null,
+        string source = "insight",
+        int frequency = 0)
     {
         Text = text;
         Kind = kind;
@@ -59,8 +66,17 @@ public sealed class InsightSuggestion : ICompletionData
         ReplaceEndOffset = replaceEndOffset;
         SourceText = sourceText;
         SourceVersion = sourceVersion;
+        Source = string.IsNullOrWhiteSpace(source) ? "insight" : source;
+        Frequency = Math.Max(0, frequency);
         AdditionalEdits = additionalEdits ?? Array.Empty<(int Start, int End, string NewText)>();
         _priority = priority;
+    }
+
+    internal void ApplyRanking(double priority, string[] features, Action<InsightSuggestion>? accepted = null)
+    {
+        _priority = priority;
+        LearningFeatures = features ?? Array.Empty<string>();
+        Accepted = accepted;
     }
 
     public void Complete(TextArea textArea, ISegment completionSegment, EventArgs insertionRequestEventArgs)
@@ -68,15 +84,28 @@ public sealed class InsightSuggestion : ICompletionData
         try
         {
             ApplyCompletion(textArea, completionSegment);
+            NotifyAccepted();
         }
         catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
         {
             KodoDiagnostics.LogDebug("InsightSuggestion.Complete: Visual line race suppressed", ex);
             Dispatcher.UIThread.Post(() =>
             {
-                try { ApplyCompletion(textArea, completionSegment); } catch { }
+                try
+                {
+                    ApplyCompletion(textArea, completionSegment);
+                    NotifyAccepted();
+                }
+                catch { }
             }, Avalonia.Threading.DispatcherPriority.Background);
         }
+    }
+
+    private void NotifyAccepted()
+    {
+        if (_acceptedNotified) return;
+        _acceptedNotified = true;
+        Accepted?.Invoke(this);
     }
 
     private void ApplyCompletion(TextArea textArea, ISegment completionSegment)

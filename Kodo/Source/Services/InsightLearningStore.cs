@@ -16,14 +16,12 @@ namespace Kodo.Insight;
 
 public sealed class InsightLearningStore : IQuickAccessHintStateStore
 {
-    internal const int DocumentVersion = 8;
+    internal const int DocumentVersion = 9;
     public const int AnalysisPeriodDays = 3;
     internal const int EstablishedQuickActionDays = 2;
     internal const int EstablishedQuickActionObservations = 3;
     internal const int MaximumQuickActionEntries = 128;
     internal const int MaximumPaletteEntries = 256;
-    internal const int MaximumModelParameters = 4096;
-    internal const int MinimumModelObservations = 3;
     internal const int MaximumQueryEntries = 128;
     internal const int MaximumHintEntries = 128;
     internal const int MaximumLearningHistoryDays = 400;
@@ -39,12 +37,6 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     public const double MaximumQueryAssociationAdjustment = 30;
     private const double MaximumWeight = 64;
     private const double PreferenceHalfLifeDays = 45;
-    private const double ModelHalfLifeDays = 90;
-    private const double ModelLearningRate = 0.35;
-    private const double ModelRegularization = 0.01;
-    private const double MaximumModelWeight = 3;
-    private const string FileFeaturePrefix = "file:";
-    private const string UnknownFileFeature = "file:unknown";
     private const string KeySeparator = "\u001f";
     private const string BackupSuffix = ".bak";
     private const string RecoverySuffix = ".recovery";
@@ -52,7 +44,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     private readonly Dictionary<string, Preference> _quickActionPreferences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Preference> _palettePreferences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, Preference>> _queryAssociations = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ModelParameter> _model = new(StringComparer.Ordinal);
+    private readonly InsightKaleModel _kale = new();
     private readonly Dictionary<string, HintEntry> _hintStates = new(StringComparer.Ordinal);
     private readonly Dictionary<int, LearningDayActivity> _learningDays = new();
     private readonly SortedSet<int> _analysisActiveDays = new();
@@ -68,7 +60,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         get
         {
             lock (_gate)
-                return _quickActionPreferences.Count > 0 || _model.Count > 0;
+                return _quickActionPreferences.Count > 0 || _kale.HasSignal(InsightKaleTasks.QuickActions) || _kale.Updates(InsightKaleTasks.QuickActions) > 0;
         }
     }
 
@@ -77,9 +69,18 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         get
         {
             lock (_gate)
-                return _palettePreferences.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key)) ||
-                       _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key)));
+                return _palettePreferences.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key) && !QuickActionIdentity.IsPathScopedCommand(key)) ||
+                       _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key) && !QuickActionIdentity.IsPathScopedCommand(key))) ||
+                       _kale.HasSignal(InsightKaleTasks.PaletteCommands) ||
+                       _kale.HasSignal(InsightKaleTasks.PaletteFiles) ||
+                       _kale.HasSignal(InsightKaleTasks.PaletteSymbols) ||
+                       _kale.HasSignal(InsightKaleTasks.PaletteQuery);
         }
+    }
+
+    public bool HasKaleData(string task)
+    {
+        lock (_gate) return _kale.HasSignal(task) || _kale.Updates(task) > 0;
     }
 
     public bool IsAnalysisComplete
@@ -105,9 +106,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
             lock (_gate)
             {
                 if (_analysisActiveDays.Count < EstablishedQuickActionDays) return false;
-                var observations = 0;
-                foreach (var parameter in _model.Values) observations += parameter.Observations;
-                return observations >= EstablishedQuickActionObservations;
+                return _kale.Updates(InsightKaleTasks.QuickActions) >= EstablishedQuickActionObservations;
             }
         }
     }
@@ -226,20 +225,6 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
     private static void ApplyDocument(InsightLearningStore store, LearningDocument document)
     {
         LoadPreferences(document.Preferences, store._quickActionPreferences, MaximumQuickActionEntries);
-        if (document.Version >= 2 && document.Model is not null)
-        {
-            foreach (var pair in document.Model
-                         .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value is { } value &&
-                                        double.IsFinite(value.Weight) && Math.Abs(value.Weight) <= MaximumModelWeight &&
-                                        value.LastUsedUtcTicks > 0 && value.LastUsedUtcTicks <= DateTime.MaxValue.Ticks)
-                         .Take(MaximumModelParameters))
-                store._model[pair.Key] = new ModelParameter
-                {
-                    Weight = pair.Value.Weight,
-                    LastUsedUtcTicks = pair.Value.LastUsedUtcTicks,
-                    Observations = Math.Clamp(pair.Value.Observations, 0, MaximumQuickActionEntries),
-                };
-        }
         if (document.Version >= 3)
             LoadPreferences(document.PalettePreferences, store._palettePreferences, MaximumPaletteEntries);
         if (document.Version >= 4)
@@ -252,6 +237,8 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
             LoadHintStates(document.Hints, store._hintStates);
         if (document.Version >= 7)
             LoadLearningDays(document.LearningDays, store._learningDays);
+        if (document.Version >= 9)
+            store._kale.Load(document.Kale);
     }
 
     private void ClearAll()
@@ -259,7 +246,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         _quickActionPreferences.Clear();
         _palettePreferences.Clear();
         _queryAssociations.Clear();
-        _model.Clear();
+        _kale.Clear();
         _hintStates.Clear();
         _learningDays.Clear();
         _analysisActiveDays.Clear();
@@ -277,8 +264,40 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         if (!learningEnabled || !TryGetPreferenceKey(trimmedId, contextKey, out var key)) return;
         MarkAnalysisActivity(utcNow);
 
-        lock (_gate) RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow, LearningCategory.QuickActions);
-        TrainPositiveChoice(trimmedId, learningFeatures, utcNow);
+        lock (_gate)
+        {
+            RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow, LearningCategory.QuickActions);
+            var preferenceStrength = GetPreferenceAdjustment(_quickActionPreferences, key, utcNow, MaximumQuickActionAdjustment);
+            var features = InsightKaleFeatures.QuickAction(trimmedId, preferenceStrength, learningFeatures);
+            _kale.TrainChoice(InsightKaleTasks.QuickActions, features, null, utcNow);
+        }
+    }
+
+    public void RecordQuickActionSelection(QuickActionItem selected, IEnumerable<QuickActionItem>? alternatives, DateTime utcNow, bool learningEnabled)
+    {
+        if (!learningEnabled) return;
+        var trimmedId = selected.Id.Trim();
+        if (!TryGetPreferenceKey(trimmedId, selected.ContextKey, out var key)) return;
+        MarkAnalysisActivity(utcNow);
+
+        lock (_gate)
+        {
+            RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow, LearningCategory.QuickActions);
+            var chosenFeatures = QuickActionFeaturesLocked(selected, utcNow);
+            var alternativeFeatures = new List<string[]>();
+            if (alternatives is not null)
+            {
+                foreach (var alternative in alternatives)
+                {
+                    if (alternative is null || alternativeFeatures.Count >= 6) continue;
+                    if (string.Equals(alternative.Id, selected.Id, StringComparison.Ordinal) &&
+                        string.Equals(alternative.ContextKey, selected.ContextKey, StringComparison.Ordinal))
+                        continue;
+                    alternativeFeatures.Add(QuickActionFeaturesLocked(alternative, utcNow));
+                }
+            }
+            _kale.TrainChoice(InsightKaleTasks.QuickActions, chosenFeatures, alternativeFeatures, utcNow);
+        }
     }
 
     public bool RecordQuickActionPassive(string actionId, string contextKey, DateTime utcNow, bool learningEnabled, IEnumerable<string>? learningFeatures = null)
@@ -287,9 +306,50 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         if (!learningEnabled || !TryGetPreferenceKey(trimmedId, contextKey, out var key)) return false;
         MarkAnalysisActivity(utcNow);
 
-        lock (_gate) RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow, LearningCategory.QuickActions, amount: PassiveSignalWeight);
-        TrainPositiveChoice(trimmedId, learningFeatures, utcNow, PassiveSignalWeight);
+        lock (_gate)
+        {
+            RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow, LearningCategory.QuickActions, amount: PassiveSignalWeight);
+            var preferenceStrength = GetPreferenceAdjustment(_quickActionPreferences, key, utcNow, MaximumQuickActionAdjustment);
+            var features = InsightKaleFeatures.QuickAction(trimmedId, preferenceStrength, learningFeatures);
+            _kale.TrainChoice(InsightKaleTasks.QuickActions, features, null, utcNow, scale: PassiveSignalWeight);
+        }
         return true;
+    }
+
+    public bool RecordQuickActionPassive(QuickActionItem action, IEnumerable<QuickActionItem>? alternatives, DateTime utcNow, bool learningEnabled)
+    {
+        if (!learningEnabled) return false;
+        if (!TryGetPreferenceKey(action.Id, action.ContextKey, out var key)) return false;
+        MarkAnalysisActivity(utcNow);
+
+        lock (_gate)
+        {
+            RecordPreference(_quickActionPreferences, MaximumQuickActionEntries, key, utcNow, LearningCategory.QuickActions, amount: PassiveSignalWeight);
+            var chosenFeatures = QuickActionFeaturesLocked(action, utcNow);
+            var alternativeFeatures = new List<string[]>();
+            if (alternatives is not null)
+            {
+                foreach (var alternative in alternatives)
+                {
+                    if (alternative is null || alternativeFeatures.Count >= 6) continue;
+                    if (string.Equals(alternative.Id, action.Id, StringComparison.Ordinal) &&
+                        string.Equals(alternative.ContextKey, action.ContextKey, StringComparison.Ordinal))
+                        continue;
+                    alternativeFeatures.Add(QuickActionFeaturesLocked(alternative, utcNow));
+                }
+            }
+            _kale.TrainChoice(InsightKaleTasks.QuickActions, chosenFeatures, alternativeFeatures, utcNow, scale: PassiveSignalWeight);
+        }
+        return true;
+    }
+
+    private string[] QuickActionFeaturesLocked(QuickActionItem action, DateTime utcNow)
+    {
+        var trimmedId = action.Id.Trim();
+        var preferenceStrength = TryGetPreferenceKey(trimmedId, action.ContextKey, out var key)
+            ? GetPreferenceAdjustment(_quickActionPreferences, key, utcNow, MaximumQuickActionAdjustment)
+            : 0;
+        return InsightKaleFeatures.QuickAction(trimmedId, preferenceStrength, action.LearningFeatures);
     }
 
     public IReadOnlyList<QuickActionItem> RankQuickActions(IEnumerable<QuickActionItem> availableActions, bool learningEnabled, DateTime utcNow, int maximum = 3)
@@ -315,20 +375,20 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
     public double GetPaletteAdjustment(string commandId, DateTime utcNow)
     {
-        if (QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
+        if (QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
         lock (_gate) return GetPreferenceAdjustment(_palettePreferences, key, utcNow, MaximumPaletteAdjustment);
     }
 
     public void RecordPaletteSelection(string commandId, DateTime utcNow, bool learningEnabled)
     {
-        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return;
+        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return;
         MarkAnalysisActivity(utcNow);
         lock (_gate) RecordPreference(_palettePreferences, MaximumPaletteEntries, key, utcNow, LearningCategory.CommandPalette, source: InsightPaletteCommandSources.CommandPalette);
     }
 
     public bool RecordPalettePassive(string commandId, DateTime utcNow, bool learningEnabled, string source = "")
     {
-        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return false;
+        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return false;
         MarkAnalysisActivity(utcNow);
         lock (_gate) RecordPreference(_palettePreferences, MaximumPaletteEntries, key, utcNow, LearningCategory.CommandPalette, amount: PassiveSignalWeight, source: NormalizePaletteSource(source));
         return true;
@@ -364,41 +424,110 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
     public bool RecordQueryAssociation(string? query, string commandId, DateTime utcNow, bool learningEnabled)
     {
-        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId)) return false;
+        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId)) return false;
         var normalized = NormalizeQuery(query);
         if (normalized is null || !TryNormalizeIdentifier(commandId, out var key)) return false;
         MarkAnalysisActivity(utcNow);
 
         lock (_gate)
         {
-            if (!_queryAssociations.TryGetValue(normalized, out var commands))
-            {
-                if (_queryAssociations.Count >= MaximumQueryEntries) EvictWeakestQuery(utcNow);
-                commands = new Dictionary<string, Preference>(StringComparer.Ordinal);
-                _queryAssociations[normalized] = commands;
-            }
-
-            RecordPreference(commands, MaximumCommandsPerQuery, key, utcNow, LearningCategory.PersonalizedSearch, MaximumQueryWeight);
+            RecordQueryAssociationLocked(normalized, key, utcNow);
+            var features = QueryChoiceFeaturesLocked(normalized, commandId, utcNow);
+            _kale.TrainChoice(InsightKaleTasks.PaletteQuery, features, null, utcNow);
         }
 
         return true;
     }
 
+    public bool RecordQueryChoice(string? query, string commandId, IEnumerable<string>? alternativeCommandIds, DateTime utcNow, bool learningEnabled)
+    {
+        if (!learningEnabled || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId)) return false;
+        var normalized = NormalizeQuery(query);
+        if (normalized is null || !TryNormalizeIdentifier(commandId, out var key)) return false;
+        MarkAnalysisActivity(utcNow);
+
+        lock (_gate)
+        {
+            RecordQueryAssociationLocked(normalized, key, utcNow);
+            var chosenFeatures = QueryChoiceFeaturesLocked(normalized, commandId, utcNow);
+            var alternatives = new List<string[]>();
+            if (alternativeCommandIds is not null)
+            {
+                foreach (var alternative in alternativeCommandIds)
+                {
+                    if (alternatives.Count >= 6) break;
+                    if (string.IsNullOrWhiteSpace(alternative) ||
+                        string.Equals(alternative, commandId, StringComparison.Ordinal) ||
+                        QuickActionIdentity.IsSettingsChangeCommand(alternative) ||
+                        QuickActionIdentity.IsPathScopedCommand(alternative) ||
+                        !TryNormalizeIdentifier(alternative, out _))
+                        continue;
+                    alternatives.Add(QueryChoiceFeaturesLocked(normalized, alternative, utcNow));
+                }
+            }
+            _kale.TrainChoice(InsightKaleTasks.PaletteQuery, chosenFeatures, alternatives, utcNow);
+        }
+
+        return true;
+    }
+
+    private void RecordQueryAssociationLocked(string normalized, string key, DateTime utcNow)
+    {
+        if (!_queryAssociations.TryGetValue(normalized, out var commands))
+        {
+            if (_queryAssociations.Count >= MaximumQueryEntries) EvictWeakestQuery(utcNow);
+            commands = new Dictionary<string, Preference>(StringComparer.Ordinal);
+            _queryAssociations[normalized] = commands;
+        }
+
+        RecordPreference(commands, MaximumCommandsPerQuery, key, utcNow, LearningCategory.PersonalizedSearch, MaximumQueryWeight);
+    }
+
+    private string[] QueryChoiceFeaturesLocked(string normalizedQuery, string commandId, DateTime utcNow)
+    {
+        var bestSimilarity = 0d;
+        var bestStrength = 0d;
+        if (TryNormalizeIdentifier(commandId, out var key))
+        {
+            foreach (var pair in _queryAssociations)
+            {
+                if (!pair.Value.TryGetValue(key, out var preference)) continue;
+                var similarity = QuerySimilarity(normalizedQuery, pair.Key);
+                if (similarity <= 0) continue;
+                var weight = Decay(preference.Weight, preference.LastUsedUtcTicks, utcNow);
+                var strength = 1 - Math.Exp(-weight / 3);
+                if (similarity > bestSimilarity || (similarity == bestSimilarity && strength > bestStrength))
+                {
+                    bestSimilarity = similarity;
+                    bestStrength = strength;
+                }
+            }
+        }
+        return InsightKaleFeatures.PaletteQuery(normalizedQuery, commandId, bestSimilarity, bestStrength);
+    }
+
     public double GetQueryAssociationAdjustment(string? normalizedQuery, string commandId, DateTime utcNow)
     {
-        if (string.IsNullOrWhiteSpace(normalizedQuery) || QuickActionIdentity.IsSettingsChangeCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
+        if (string.IsNullOrWhiteSpace(normalizedQuery) || QuickActionIdentity.IsSettingsChangeCommand(commandId) || QuickActionIdentity.IsPathScopedCommand(commandId) || !TryNormalizeIdentifier(commandId, out var key)) return 0;
 
         lock (_gate)
         {
             var best = 0d;
+            var hasAssociation = false;
             foreach (var pair in _queryAssociations)
             {
                 var similarity = QuerySimilarity(normalizedQuery, pair.Key);
                 if (similarity <= 0 || !pair.Value.TryGetValue(key, out var preference)) continue;
+                hasAssociation = true;
                 var weight = Decay(preference.Weight, preference.LastUsedUtcTicks, utcNow);
                 var adjustment = MaximumQueryAssociationAdjustment * (1 - Math.Exp(-weight / 3)) * similarity;
                 if (adjustment > best) best = adjustment;
             }
+            if (!hasAssociation) return 0;
+            var features = QueryChoiceFeaturesLocked(normalizedQuery, commandId, utcNow);
+            var modelled = _kale.Adjustment(InsightKaleTasks.PaletteQuery, features, utcNow, 2.5);
+            if (modelled > 0)
+                best = best > 0 ? Math.Clamp(Math.Max(best, modelled) + Math.Min(best, modelled) * 0.35, 0, 3) : modelled;
             return best;
         }
     }
@@ -440,7 +569,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         get
         {
             lock (_gate)
-                return _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key)));
+                return _queryAssociations.Values.Any(commands => commands.Keys.Any(key => !QuickActionIdentity.IsSettingsChangeCommand(key) && !QuickActionIdentity.IsPathScopedCommand(key)));
         }
     }
 
@@ -476,7 +605,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         lock (_gate)
         {
             return _palettePreferences
-                .Where(pair => !QuickActionIdentity.IsSettingsChangeCommand(pair.Key))
+                .Where(pair => !QuickActionIdentity.IsSettingsChangeCommand(pair.Key) && !QuickActionIdentity.IsPathScopedCommand(pair.Key))
                 .Select(pair => new InsightPaletteCommandPreference(
                     pair.Key, Strength(pair.Value, utcNow), new DateTime(pair.Value.LastUsedUtcTicks, DateTimeKind.Utc),
                     FirstUsedDate(pair.Value.FirstUsedUtcTicks), pair.Value.Source ?? string.Empty))
@@ -495,7 +624,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
             foreach (var pair in _queryAssociations)
                 foreach (var command in pair.Value)
                 {
-                    if (QuickActionIdentity.IsSettingsChangeCommand(command.Key)) continue;
+                    if (QuickActionIdentity.IsSettingsChangeCommand(command.Key) || QuickActionIdentity.IsPathScopedCommand(command.Key)) continue;
                     var strength = Strength(command.Value, utcNow);
                     if (strength <= 0) continue;
                     entries.Add(new InsightQueryAssociation(
@@ -583,7 +712,11 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
 
     public void ResetHintStates()
     {
-        lock (_gate) _hintStates.Clear();
+        lock (_gate)
+        {
+            _hintStates.Clear();
+            _kale.ClearDomain(InsightKaleTasks.Hints);
+        }
     }
 
     private HintEntry GetOrCreateHintEntry(string key)
@@ -708,6 +841,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         lock (_gate)
         {
             _queryAssociations.Clear();
+            _kale.ClearDomain(InsightKaleTasks.PaletteQuery);
             ClearLearningActivity(LearningCategory.PersonalizedSearch);
         }
     }
@@ -717,7 +851,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         lock (_gate)
         {
             _quickActionPreferences.Clear();
-            _model.Clear();
+            _kale.ClearDomain(InsightKaleTasks.QuickActions);
             ClearLearningActivity(LearningCategory.QuickActions);
         }
     }
@@ -728,9 +862,23 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         {
             _palettePreferences.Clear();
             _queryAssociations.Clear();
+            _kale.ClearDomain(InsightKaleTasks.PaletteCommands);
+            _kale.ClearDomain(InsightKaleTasks.PaletteFiles);
+            _kale.ClearDomain(InsightKaleTasks.PaletteSymbols);
+            _kale.ClearDomain(InsightKaleTasks.PaletteQuery);
             ClearLearningActivity(LearningCategory.CommandPalette);
             ClearLearningActivity(LearningCategory.PersonalizedSearch);
         }
+    }
+
+    public void ResetCompletionLearning()
+    {
+        lock (_gate) _kale.ClearDomain(InsightKaleTasks.Completion);
+    }
+
+    public void ResetHintKale()
+    {
+        lock (_gate) _kale.ClearDomain(InsightKaleTasks.Hints);
     }
 
     public string BackupFilePath => FilePath + BackupSuffix;
@@ -787,7 +935,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
             {
                 Version = DocumentVersion,
                 Preferences = _quickActionPreferences,
-                Model = _model,
+                Kale = _kale.Export(),
                 PalettePreferences = _palettePreferences,
                 QueryAssociations = _queryAssociations,
                 AnalysisActiveDays = _analysisActiveDays.ToList(),
@@ -883,8 +1031,8 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         var days = new SortedSet<int>();
         foreach (var preference in store._quickActionPreferences.Values)
             AddAnalysisDay(days, preference.LastUsedUtcTicks);
-        foreach (var parameter in store._model.Values)
-            AddAnalysisDay(days, parameter.LastUsedUtcTicks);
+        foreach (var ticks in store._kale.LastUpdatedTicks())
+            AddAnalysisDay(days, ticks);
         foreach (var preference in store._palettePreferences.Values)
             AddAnalysisDay(days, preference.LastUsedUtcTicks);
         foreach (var commands in store._queryAssociations.Values)
@@ -915,6 +1063,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         if (source is null) return;
         foreach (var pair in source
                      .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Key.Length <= 160 &&
+                                    !QuickActionIdentity.IsPathScopedCommand(pair.Key) &&
                                     pair.Value is { Weight: > 0 } && double.IsFinite(pair.Value.Weight) &&
                                     pair.Value.LastUsedUtcTicks > 0 &&
                                     pair.Value.LastUsedUtcTicks <= DateTime.MaxValue.Ticks)
@@ -1060,98 +1209,44 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         return cap * (1 - Math.Exp(-weight / 3));
     }
 
-    private void TrainPositiveChoice(string actionId, IEnumerable<string>? learningFeatures, DateTime utcNow, double scale = 1)
+    public double GetKaleAdjustment(string task, IEnumerable<string> features, DateTime utcNow, double maximumAdjustment, bool enabled)
     {
-        var features = NormalizeFeatures(learningFeatures);
-        var ticks = utcNow.ToUniversalTime().Ticks;
-        lock (_gate)
-        {
-            var bias = ReadModelWeight(actionId, "bias", utcNow);
-            var featureWeights = features.Select(feature => ReadModelWeight(actionId, feature, utcNow)).ToArray();
-            var probability = Logistic(bias + featureWeights.Sum());
-            var gradient = (1 - probability) * ModelLearningRate * Math.Clamp(scale, 0, 1);
-            UpdateModelWeight(actionId, "bias", bias + gradient - bias * ModelRegularization, ticks, countObservation: true);
-            foreach (var (feature, weight) in features.Zip(featureWeights))
-                UpdateModelWeight(actionId, feature, weight + gradient - weight * ModelRegularization, ticks);
-        }
+        if (!enabled) return 0;
+        lock (_gate) return _kale.Adjustment(task, features, utcNow, maximumAdjustment);
     }
 
-    private double GetModelAdjustment(string actionId, string[] features, DateTime utcNow)
+    public void TrainKaleChoice(string task, IEnumerable<string> chosenFeatures, IEnumerable<IEnumerable<string>>? alternativeFeatures, DateTime utcNow, bool enabled, double scale = 1, bool markActivity = true)
     {
-        if (string.IsNullOrWhiteSpace(actionId)) return 0;
-        var logit = ReadModelWeight(actionId, "bias", utcNow) +
-                    features.Sum(feature => ReadModelWeight(actionId, feature, utcNow));
-        return Math.Clamp((Logistic(logit) - 0.5) * 2, 0, 1) * MaximumQuickActionAdjustment;
+        if (!enabled) return;
+        if (markActivity) MarkAnalysisActivity(utcNow);
+        lock (_gate) _kale.TrainChoice(task, chosenFeatures, alternativeFeatures, utcNow, scale);
+    }
+
+    public void TrainKaleRejection(string task, IEnumerable<IEnumerable<string>>? rejectedFeatures, DateTime utcNow, bool enabled, double scale = 1)
+    {
+        if (!enabled) return;
+        lock (_gate) _kale.TrainRejection(task, rejectedFeatures, utcNow, scale);
+    }
+
+    public InsightKaleModelStats GetKaleStats(DateTime utcNow)
+    {
+        lock (_gate) return _kale.GetStats(utcNow);
+    }
+
+    public int GetKaleUpdates(string task)
+    {
+        lock (_gate) return _kale.Updates(task);
     }
 
     private double GetPersonalizedAdjustment(QuickActionItem action, DateTime utcNow)
     {
         var contextual = GetPreferenceAdjustment(_quickActionPreferences, action.ContextKey.Trim() + KeySeparator + action.Id.Trim(), utcNow, MaximumQuickActionAdjustment);
-        var biasKey = action.Id + KeySeparator + "bias";
-        if (!_model.TryGetValue(biasKey, out var bias) || bias.Observations < MinimumModelObservations)
-            return contextual;
-
-        var features = NormalizeFeatures(action.LearningFeatures);
-        if (!features.Any(feature => ReadModelWeight(action.Id, feature, utcNow) > 0))
-            return contextual;
-        if (!MatchesLearnedFileType(action.Id, features, utcNow))
-            return contextual;
-
-        var ramp = Math.Min(1, bias.Observations / (double)(MinimumModelObservations * 2));
-        var modelled = GetModelAdjustment(action.Id, features, utcNow) * ramp;
-        if (contextual <= 0) return Math.Clamp(modelled, 0, MaximumQuickActionAdjustment);
+        if (!_kale.HasSignal(InsightKaleTasks.QuickActions)) return contextual;
+        var features = QuickActionFeaturesLocked(action, utcNow);
+        var modelled = _kale.Adjustment(InsightKaleTasks.QuickActions, features, utcNow, MaximumQuickActionAdjustment);
         if (modelled <= 0) return contextual;
+        if (contextual <= 0) return Math.Clamp(modelled, 0, MaximumQuickActionAdjustment);
         return Math.Clamp(Math.Max(contextual, modelled) + Math.Min(contextual, modelled) * 0.35, 0, MaximumQuickActionAdjustment);
-    }
-
-    private bool MatchesLearnedFileType(string actionId, string[] features, DateTime utcNow)
-    {
-        var currentFile = features.FirstOrDefault(feature =>
-            feature.StartsWith(FileFeaturePrefix, StringComparison.Ordinal));
-        if (currentFile is null || string.Equals(currentFile, UnknownFileFeature, StringComparison.Ordinal))
-            return true;
-
-        return ReadModelWeight(actionId, currentFile, utcNow) > 0;
-    }
-
-    private double ReadModelWeight(string actionId, string feature, DateTime utcNow)
-    {
-        var key = actionId + KeySeparator + feature;
-        if (!_model.TryGetValue(key, out var parameter)) return 0;
-
-        var elapsedDays = Math.Max(0, (utcNow.ToUniversalTime().Ticks - parameter.LastUsedUtcTicks) / (double)TimeSpan.TicksPerDay);
-        var decayed = parameter.Weight * Math.Pow(0.5, elapsedDays / ModelHalfLifeDays);
-        return double.IsFinite(decayed) ? Math.Clamp(decayed, -MaximumModelWeight, MaximumModelWeight) : 0;
-    }
-
-    private void UpdateModelWeight(string actionId, string feature, double weight, long ticks, bool countObservation = false)
-    {
-        var key = actionId + KeySeparator + feature;
-        if (!_model.ContainsKey(key) && _model.Count >= MaximumModelParameters)
-        {
-            var weakest = _model.MinBy(pair => Math.Abs(pair.Value.Weight));
-            if (!string.IsNullOrEmpty(weakest.Key)) _model.Remove(weakest.Key);
-        }
-        var observations = _model.TryGetValue(key, out var existing) ? existing.Observations : 0;
-        _model[key] = new ModelParameter
-        {
-            Weight = Math.Clamp(weight, -MaximumModelWeight, MaximumModelWeight),
-            LastUsedUtcTicks = ticks,
-            Observations = Math.Min(MaximumQuickActionEntries, observations + (countObservation ? 1 : 0)),
-        };
-    }
-
-    private static string[] NormalizeFeatures(IEnumerable<string>? features) => (features ?? [])
-        .Where(feature => !string.IsNullOrWhiteSpace(feature) && feature.Length <= 80 && !feature.Contains(Path.DirectorySeparatorChar) && !feature.Contains(Path.AltDirectorySeparatorChar))
-        .Select(feature => feature.Trim())
-        .Distinct(StringComparer.Ordinal)
-        .Take(16)
-        .ToArray();
-
-    private static double Logistic(double value)
-    {
-        var clamped = Math.Clamp(value, -12, 12);
-        return 1 / (1 + Math.Exp(-clamped));
     }
 
     private static double Strength(Preference preference, DateTime utcNow) =>
@@ -1236,7 +1331,7 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         public LearningDocument() { }
         public int Version { get; set; }
         public Dictionary<string, Preference>? Preferences { get; set; } = new(StringComparer.Ordinal);
-        public Dictionary<string, ModelParameter>? Model { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, KaleDomainState>? Kale { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, Preference>? PalettePreferences { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, Dictionary<string, Preference>>? QueryAssociations { get; set; } = new(StringComparer.Ordinal);
         public List<int>? AnalysisActiveDays { get; set; } = new();
@@ -1277,13 +1372,6 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         public string? Source { get; set; }
     }
 
-    private sealed class ModelParameter
-    {
-        public ModelParameter() { }
-        public double Weight { get; set; }
-        public long LastUsedUtcTicks { get; set; }
-        public int Observations { get; set; }
-    }
 }
 
 public sealed record InsightQuickActionPreference(string ActionId, string ContextKey, double Strength, DateTime LastUsedUtc, DateTime? FirstUsedUtc = null);
