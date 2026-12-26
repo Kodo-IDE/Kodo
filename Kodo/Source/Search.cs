@@ -562,6 +562,7 @@ public partial class MainWindow
         }, DispatcherPriority.Loaded);
         _searchResults.Clear();
         _searchDisplayItems.Clear();
+        OnPropertyChanged(nameof(HasSearchResults));
         SearchResultsListBox!.SelectedIndex = -1;
         SearchStatusText = string.Empty;
         if (mode == SearchMode.FindInFile)
@@ -753,6 +754,7 @@ public partial class MainWindow
                 FilePath = group.Key,
                 FileName = Path.GetFileName(group.Key),
                 RelativePath = items[0].RelativePath,
+                Icon = items[0].Icon,
                 MatchCount = items.Count,
                 IsExpanded = previousExpansion.TryGetValue(group.Key, out var wasExpanded) && wasExpanded,
             };
@@ -772,6 +774,7 @@ public partial class MainWindow
     {
         _searchDisplayItems = next;
         OnPropertyChanged(nameof(SearchDisplayItems));
+        OnPropertyChanged(nameof(HasSearchResults));
     }
 
     private void UpdateSearchPanelMinWidth()
@@ -785,9 +788,9 @@ public partial class MainWindow
         double maxWidth = 0;
         const double charWidth12 = 7.2;
         const double charWidth11 = 6.4;
-        const double iconWidth = 22;
+        const double iconWidth = 32;
         const double chevronWidth = 12;
-        const double paddingAndMargins = 56;
+        const double paddingAndMargins = 88;
 
         foreach (var item in _searchResults)
         {
@@ -806,7 +809,7 @@ public partial class MainWindow
             if (groupWidth > maxWidth) maxWidth = groupWidth;
         }
 
-        SearchPanelBorder.MinWidth = Math.Min(maxWidth + paddingAndMargins, 560);
+        SearchPanelBorder.MinWidth = Math.Min(maxWidth + paddingAndMargins, 640);
     }
 
     private void ToggleGroup(SearchFileGroup group)
@@ -824,6 +827,7 @@ public partial class MainWindow
         {
             _searchResults.Clear();
             _searchDisplayItems.Clear();
+            OnPropertyChanged(nameof(HasSearchResults));
             UpdateFindHighlights();
             return;
         }
@@ -833,6 +837,7 @@ public partial class MainWindow
             _searchCancellation?.Cancel();
             _searchResults.Clear();
             _searchDisplayItems.Clear();
+            OnPropertyChanged(nameof(HasSearchResults));
             SearchStatusText = _searchMode == SearchMode.FileByName
                 ? "Type a file name to find files."
                 : "Type text to search the project.";
@@ -844,6 +849,7 @@ public partial class MainWindow
             _searchCancellation?.Cancel();
             _searchResults.Clear();
             _searchDisplayItems.Clear();
+            OnPropertyChanged(nameof(HasSearchResults));
             SearchStatusText = GetModeUnavailableMessage(_searchMode);
             return;
         }

@@ -854,9 +854,9 @@
             <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CardRadius}" />
-            <Setter Property="Padding" Value="16,14,16,14" />
-            <Setter Property="MaxWidth" Value="560" />
-            <Setter Property="BoxShadow" Value="0 8 32 0 #40000000" />
+            <Setter Property="Padding" Value="18,16" />
+            <Setter Property="MaxWidth" Value="640" />
+            <Setter Property="BoxShadow" Value="0 10 36 0 #48000000" />
         </Style>
 
         <Style Selector="Button.searchmode">
@@ -864,17 +864,16 @@
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.16" />
                     <BrushTransition Property="Foreground" Duration="0:0:0.16" />
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" />
                 </Transitions>
             </Setter>
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{Binding MutedTextBrush}" />
-            <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
-            <Setter Property="MinHeight" Value="33" />
-            <Setter Property="Padding" Value="14,8" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontSize" Value="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -882,7 +881,6 @@
         <Style Selector="Button.searchmode:pointerover">
             <Setter Property="Background" Value="{Binding ButtonHoverBrush}" />
             <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
-            <Setter Property="RenderTransform" Value="translate(0px,-1px)" />
         </Style>
         <Style Selector="Button.searchmode.selected">
             <Setter Property="Background" Value="{Binding AccentBrush}" />
@@ -972,6 +970,44 @@
             <Setter Property="BorderBrush" Value="{Binding AccentBrush}" />
         </Style>
 
+        <Style Selector="Button.searchtoggle">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="Foreground" Duration="0:0:0.14" />
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+            <Setter Property="Background" Value="{Binding ButtonBrush}" />
+            <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
+            <Setter Property="BorderThickness" Value="{x:Static kodo:KodoDesignTokens.BorderThin}" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.searchtoggle:pointerover">
+            <Setter Property="Background" Value="{Binding ButtonHoverBrush}" />
+            <Setter Property="RenderTransform" Value="translate(0px,-1px)" />
+        </Style>
+        <Style Selector="Button.searchtoggle.selected">
+            <Setter Property="Background" Value="{Binding AccentBrush}" />
+            <Setter Property="Foreground" Value="{Binding AccentForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="{Binding AccentBrush}" />
+        </Style>
+        <Style Selector="Button.searchtoggle.selected:pointerover, Button.searchtoggle.selected:pressed">
+            <Setter Property="Background" Value="{Binding AccentBrush}" />
+            <Setter Property="Foreground" Value="{Binding AccentForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="{Binding AccentBrush}" />
+        </Style>
+        <Style Selector="Button.searchtoggle.selected /template/ ContentPresenter, Button.searchtoggle.selected:pointerover /template/ ContentPresenter, Button.searchtoggle.selected:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{Binding AccentBrush}" />
+        </Style>
+
         <Style Selector="Border.searchpill">
             <Setter Property="Background" Value="{Binding ButtonBrush}" />
             <Setter Property="BorderBrush" Value="{Binding SurfaceBorderBrush}" />
@@ -980,7 +1016,7 @@
             <Setter Property="Height" Value="{x:Static kodo:KodoDesignTokens.LargeControlHeight}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="Border.searchpill > TextBox">
+        <Style Selector="Border.searchpill TextBox">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -991,24 +1027,24 @@
         <Style Selector="ListBox.searchresults">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="0,4,0,0" />
+            <Setter Property="Padding" Value="0" />
             <Setter Property="MaxHeight" Value="320" />
         </Style>
         <Style Selector="ListBox.searchresults ListBoxItem">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
+            <Setter Property="Margin" Value="0,1" />
             <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
         </Style>
         <Style Selector="ListBox.searchresults ListBoxItem:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{Binding ButtonHoverBrush}" />
-            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
         </Style>
-                <Style Selector="ListBox.searchresults ListBoxItem:selected /template/ ContentPresenter">
+        <Style Selector="ListBox.searchresults ListBoxItem:selected /template/ ContentPresenter">
             <Setter Property="Background" Value="{Binding AccentBrush}" />
             <Setter Property="Foreground" Value="{Binding AccentForegroundBrush}" />
-            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.ControlRadius}" />
         </Style>
 
         <Style Selector="ListBox.codeactions">
@@ -12121,86 +12157,118 @@ ToolTip.Tip="{Binding Path}">
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Top"
                                         Margin="0,12,18,0"
-                                        Padding="10"
+                                        Padding="14"
+                                        Width="460"
                                         Background="{Binding CardBrush}"
                                         BorderBrush="{Binding SurfaceBorderBrush}"
                                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                         CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
-                                        BoxShadow="0 8 32 0 #40000000">
-                                    <Grid ColumnDefinitions="Auto,220,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-                                        <Border Grid.Column="0"
-                                                Padding="8,4"
-                                                VerticalAlignment="Center"
-                                                Background="{Binding ButtonBrush}"
-                                                BorderBrush="{Binding SurfaceBorderBrush}"
-                                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                                CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
-                                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                        BoxShadow="0 10 36 0 #48000000">
+                                    <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*">
+                                        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,10">
+                                            <Border Grid.Column="0"
+                                                    Width="30"
+                                                    Height="30"
+                                                    Background="{Binding ButtonBrush}"
+                                                    BorderBrush="{Binding SurfaceBorderBrush}"
+                                                    BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                    CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
+                                                <Viewbox Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                        <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                            </Border>
+                                            <TextBlock Grid.Column="1"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                        FontFamily="{x:Static kodo:Typefaces.Family}"
                                                        FontWeight="SemiBold"
                                                        Foreground="{Binding PrimaryTextBrush}"
-                                                       Text="Find" />
-                                        </Border>
-                                        <Border Grid.Column="1" Classes="searchpill">
-                                            <TextBox x:Name="TerminalFindTextBox"
-                                                     Text="{Binding TerminalFindText, Mode=TwoWay}"
-                                                     PlaceholderText="Type to find"
-                                                     FontFamily="{x:Static kodo:Typefaces.Family}"
-                                                     KeyDown="TerminalFindTextBox_OnKeyDown"
-                                                     MinWidth="180" />
-                                        </Border>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                            <Button Classes="chromesmall" Classes.selected="{Binding IsTerminalFindMatchCaseEnabled}" Click="TerminalFindMatchCaseButton_OnClick" ToolTip.Tip="Match case" AutomationProperties.Name="Match case">
-                                                <TextBlock Text="Aa" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontFamily="{x:Static kodo:Typefaces.Family}" />
+                                                       Text="Find in Terminal" />
+                                            <TextBlock Grid.Column="2"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       FontFamily="{x:Static kodo:Typefaces.Family}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       Text="{Binding TerminalFindCounterText}" />
+                                            <Button Grid.Column="3"
+                                                    Classes="chrome"
+                                                    Width="30"
+                                                    Height="30"
+                                                    Padding="6"
+                                                    Click="TerminalFindCloseButton_OnClick"
+                                                    ToolTip.Tip="Close (Escape)"
+                                                    AutomationProperties.Name="Close terminal find">
+                                                <Viewbox Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                        <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.XMark}" />
+                                                    </Canvas>
+                                                </Viewbox>
                                             </Button>
-                                            <Button Classes="chromesmall" Classes.selected="{Binding IsTerminalFindWholeWordEnabled}" Click="TerminalFindWholeWordButton_OnClick" ToolTip.Tip="Whole word" AutomationProperties.Name="Whole word">
-                                                <TextBlock Text="W" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" FontFamily="{x:Static kodo:Typefaces.Family}" />
-                                            </Button>
-                                            <Button Classes="chromesmall" Classes.selected="{Binding IsTerminalFindRegexEnabled}" Click="TerminalFindRegexButton_OnClick" ToolTip.Tip="Regular expression" AutomationProperties.Name="Regular expression">
-                                                <TextBlock Text=".*" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="Bold" FontFamily="{x:Static kodo:Typefaces.Family}" />
-                                            </Button>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="3"
-                                                   MinWidth="70"
-                                                   VerticalAlignment="Center"
-                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   FontFamily="{x:Static kodo:Typefaces.Family}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   Text="{Binding TerminalFindCounterText}" />
-                                        <Button Grid.Column="4"
-                                                Classes="chromesmall"
-                                                Click="TerminalFindPreviousButton_OnClick"
-                                                ToolTip.Tip="Previous match"
-                                                AutomationProperties.Name="Previous match">
-                                            <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronUp}" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Button>
-                                        <Button Grid.Column="5"
-                                                Classes="chromesmall"
-                                                Click="TerminalFindNextButton_OnClick"
-                                                ToolTip.Tip="Next match"
-                                                AutomationProperties.Name="Next match">
-                                            <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronDown}" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Button>
-                                        <Button Grid.Column="6"
-                                                Classes="chrome"
-                                                Padding="6"
-                                                Click="TerminalFindCloseButton_OnClick"
-                                                ToolTip.Tip="Close (Escape)"
-                                                AutomationProperties.Name="Close terminal find">
-                                            <Viewbox Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.XMark}" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Button>
+                                        </Grid>
+
+                                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                                            <Border Grid.Column="0" Classes="searchpill" Height="34">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="10,0">
+                                                    <Viewbox Grid.Column="0" Width="13" Height="13" VerticalAlignment="Center">
+                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <TextBox x:Name="TerminalFindTextBox"
+                                                             Grid.Column="1"
+                                                             Text="{Binding TerminalFindText, Mode=TwoWay}"
+                                                             PlaceholderText="Type to find"
+                                                             FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                             FontFamily="{x:Static kodo:Typefaces.Family}"
+                                                             Padding="4,0"
+                                                             Background="Transparent"
+                                                             BorderThickness="0"
+                                                             VerticalContentAlignment="Center"
+                                                             KeyDown="TerminalFindTextBox_OnKeyDown"
+                                                             MinWidth="180" />
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <Button Classes="searchtoggle" Click="TerminalFindPreviousButton_OnClick" ToolTip.Tip="Previous match" AutomationProperties.Name="Previous match">
+                                                    <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronUp}" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                </Button>
+                                                <Button Classes="searchtoggle" Click="TerminalFindNextButton_OnClick" ToolTip.Tip="Next match" AutomationProperties.Name="Next match">
+                                                    <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronDown}" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <Button Classes="searchtoggle" Classes.selected="{Binding IsTerminalFindMatchCaseEnabled}" Click="TerminalFindMatchCaseButton_OnClick" ToolTip.Tip="Match case" AutomationProperties.Name="Match case">
+                                                    <TextBlock Text="Aa" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontFamily="{x:Static kodo:Typefaces.Family}" />
+                                                </Button>
+                                                <Button Classes="searchtoggle" Classes.selected="{Binding IsTerminalFindWholeWordEnabled}" Click="TerminalFindWholeWordButton_OnClick" ToolTip.Tip="Whole word" AutomationProperties.Name="Whole word">
+                                                    <TextBlock Text="W" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" FontFamily="{x:Static kodo:Typefaces.Family}" />
+                                                </Button>
+                                                <Button Classes="searchtoggle" Classes.selected="{Binding IsTerminalFindRegexEnabled}" Click="TerminalFindRegexButton_OnClick" ToolTip.Tip="Regular expression" AutomationProperties.Name="Regular expression">
+                                                    <TextBlock Text=".*" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="Bold" FontFamily="{x:Static kodo:Typefaces.Family}" />
+                                                </Button>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                       FontFamily="{x:Static kodo:Typefaces.Family}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       Opacity="0.8"
+                                                       Text="Enter next · Shift+Enter previous" />
+                                        </Grid>
                                     </Grid>
                                 </Border>
                             </Grid>
@@ -12576,22 +12644,41 @@ ToolTip.Tip="{Binding Path}">
                     VerticalAlignment="Top"
                     Margin="0,107,28,0"
                     ZIndex="100">
-                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*">
 
-                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Button Classes="searchmode" Classes.selected="{Binding IsFindInFileSearchMode}" Click="SearchModeFindInFileButton_OnClick" ToolTip.Tip="{Binding FindInFileTooltip}" AutomationProperties.Name="{Binding FindInFileTooltip}">
-                                <TextBlock Text="Find" />
-                            </Button>
-                            <Button Classes="searchmode" Classes.selected="{Binding IsFileByNameSearchMode}" IsVisible="{Binding IsFolderOpen}" Click="SearchModeFileByNameButton_OnClick" ToolTip.Tip="Find files by name" AutomationProperties.Name="Find files by name">
-                                <TextBlock Text="Files" />
-                            </Button>
-                            <Button Classes="searchmode" Classes.selected="{Binding IsProjectSearchMode}" IsVisible="{Binding IsFolderOpen}" Click="SearchModeProjectButton_OnClick" ToolTip.Tip="{Binding FindInProjectTooltip}" AutomationProperties.Name="{Binding FindInProjectTooltip}">
-                                <TextBlock Text="Project" />
-                            </Button>
+                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,0,0,12">
+                        <Border Grid.Column="0"
+                                Width="34"
+                                Height="34"
+                                Background="{Binding ButtonBrush}"
+                                BorderBrush="{Binding SurfaceBorderBrush}"
+                                BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
+                            <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                    <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.TitleFontSize}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding PrimaryTextBrush}"
+                                       Text="Search" />
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                       Foreground="{Binding MutedTextBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       TextWrapping="NoWrap"
+                                       Text="Find in this file, find files by name, or search the project." />
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{Binding MutedTextBrush}" Text="{Binding SearchPlaceholderText}" />
-                        <Button Grid.Column="2" Classes="chrome" Padding="6" Click="CloseSearchPanel_OnClick" ToolTip.Tip="Close (Escape)" AutomationProperties.Name="Close (Escape)">
+                        <Button Grid.Column="2"
+                                Classes="chrome"
+                                Width="30"
+                                Height="30"
+                                Padding="6"
+                                Click="CloseSearchPanel_OnClick"
+                                ToolTip.Tip="Close (Escape)"
+                                AutomationProperties.Name="Close (Escape)">
                             <Viewbox Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                     <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.XMark}" />
@@ -12600,31 +12687,78 @@ ToolTip.Tip="{Binding Path}">
                         </Button>
                     </Grid>
 
-                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,8">
-                        <Border Grid.Column="0" Classes="searchpill" Margin="0,0,10,0">
-                            <TextBox x:Name="SearchTextBox" Text="{Binding FindText, Mode=TwoWay}" PlaceholderText="{Binding SearchPlaceholderText}" KeyDown="SearchTextBox_OnKeyDown" MinWidth="260" HorizontalAlignment="Stretch" />
+                    <Border Grid.Row="1"
+                            Background="{Binding ButtonBrush}"
+                            BorderBrush="{Binding SurfaceBorderBrush}"
+                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                            CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                            Padding="3"
+                            Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                            <Button Classes="searchmode" Classes.selected="{Binding IsFindInFileSearchMode}" Click="SearchModeFindInFileButton_OnClick" ToolTip.Tip="{Binding FindInFileTooltip}" AutomationProperties.Name="{Binding FindInFileTooltip}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Viewbox Width="13" Height="13" VerticalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.FindInFile}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="Find in File" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="searchmode" Classes.selected="{Binding IsFileByNameSearchMode}" IsVisible="{Binding IsFolderOpen}" Click="SearchModeFileByNameButton_OnClick" ToolTip.Tip="Find files by name" AutomationProperties.Name="Find files by name">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Viewbox Width="13" Height="13" VerticalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.DocumentText}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="File by Name" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="searchmode" Classes.selected="{Binding IsProjectSearchMode}" IsVisible="{Binding IsFolderOpen}" Click="SearchModeProjectButton_OnClick" ToolTip.Tip="{Binding FindInProjectTooltip}" AutomationProperties.Name="{Binding FindInProjectTooltip}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Viewbox Width="13" Height="13" VerticalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ProjectSearch}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="Project Search" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                        <Border Grid.Column="0" Classes="searchpill">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="10,0">
+                                <Viewbox Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center">
+                                    <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                        <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBox x:Name="SearchTextBox"
+                                         Grid.Column="1"
+                                         Text="{Binding FindText, Mode=TwoWay}"
+                                         PlaceholderText="{Binding SearchPlaceholderText}"
+                                         KeyDown="SearchTextBox_OnKeyDown"
+                                         FontSize="13"
+                                         Padding="4,0"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         VerticalContentAlignment="Center"
+                                         MinWidth="320"
+                                         HorizontalAlignment="Stretch" />
+                            </Grid>
                         </Border>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <Button Classes="chromesmall" Classes.selected="{Binding IsSearchMatchCaseEnabled}" IsVisible="{Binding IsSearchPanelActive}" Click="SearchMatchCaseButton_OnClick" ToolTip.Tip="Match case" AutomationProperties.Name="Match case">
-                                <TextBlock Text="Aa" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
-                            </Button>
-                            <Button Classes="chromesmall" Classes.selected="{Binding IsSearchWholeWordEnabled}" IsVisible="{Binding IsSearchPanelActive}" Click="SearchWholeWordButton_OnClick" ToolTip.Tip="Whole word" AutomationProperties.Name="Whole word">
-                                <TextBlock Text="W" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" />
-                            </Button>
-                            <Button Classes="chromesmall" Classes.selected="{Binding IsSearchRegexEnabled}" IsVisible="{Binding IsSearchPanelActive}" Click="SearchRegexButton_OnClick" ToolTip.Tip="Regular expression" AutomationProperties.Name="Regular expression">
-                                <TextBlock Text=".*" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="Bold" />
-                            </Button>
-                            <Button Classes="chromesmall" Classes.selected="{Binding IsFilterRowVisible}" IsVisible="{Binding IsFilterRowSupported}" Click="SearchFilterButton_OnClick" ToolTip.Tip="Include/Exclude filters" AutomationProperties.Name="Include/Exclude filters">
-                                <TextBlock Text="+" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="Bold" />
-                            </Button>
-                            <Button Classes="chromesmall" IsVisible="{Binding IsFindInFileSearchMode}" Click="FindPrevButton_OnClick" ToolTip.Tip="Previous match" AutomationProperties.Name="Previous match">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsFindInFileSearchMode}">
+                            <Button Classes="searchtoggle" Click="FindPrevButton_OnClick" ToolTip.Tip="Previous match" AutomationProperties.Name="Previous match">
                                 <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                         <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronUp}" />
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="chromesmall" IsVisible="{Binding IsFindInFileSearchMode}" Click="FindNextButton_OnClick" ToolTip.Tip="{Binding FindNextMatchTooltip}" AutomationProperties.Name="{Binding FindNextMatchTooltip}">
+                            <Button Classes="searchtoggle" Click="FindNextButton_OnClick" ToolTip.Tip="{Binding FindNextMatchTooltip}" AutomationProperties.Name="{Binding FindNextMatchTooltip}">
                                 <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
                                         <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronDown}" />
@@ -12632,62 +12766,200 @@ ToolTip.Tip="{Binding Path}">
                                 </Viewbox>
                             </Button>
                         </StackPanel>
-                        <Button Grid.Column="2" Classes="chrome" Margin="8,0,0,0" IsVisible="{Binding IsFindInFileSearchMode}" Click="ReplaceButton_OnClick" ToolTip.Tip="Replace current match" AutomationProperties.Name="Replace current match">
-                            <TextBlock Text="Replace" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
-                        </Button>
                     </Grid>
 
-                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
-                        <Border Grid.Column="0" Background="{Binding ButtonBrush}" BorderBrush="{Binding SurfaceBorderBrush}" BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}" Margin="0,0,10,0" VerticalAlignment="Center" IsVisible="{Binding IsFindInFileSearchMode}">
-                            <TextBox x:Name="ReplaceTextBox" Text="{Binding ReplaceText, Mode=TwoWay}" PlaceholderText="Replace with..." Background="Transparent" Foreground="{Binding PrimaryTextBrush}" BorderThickness="0" Padding="{x:Static kodo:KodoDesignTokens.AveragePadding}" MinWidth="260" HorizontalAlignment="Stretch" />
+                    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,0,0,10">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Classes="searchtoggle" Classes.selected="{Binding IsSearchMatchCaseEnabled}" IsVisible="{Binding IsSearchPanelActive}" Click="SearchMatchCaseButton_OnClick" ToolTip.Tip="Match case" AutomationProperties.Name="Match case">
+                                <TextBlock Text="Aa" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
+                            </Button>
+                            <Button Classes="searchtoggle" Classes.selected="{Binding IsSearchWholeWordEnabled}" IsVisible="{Binding IsSearchPanelActive}" Click="SearchWholeWordButton_OnClick" ToolTip.Tip="Whole word" AutomationProperties.Name="Whole word">
+                                <TextBlock Text="W" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" />
+                            </Button>
+                            <Button Classes="searchtoggle" Classes.selected="{Binding IsSearchRegexEnabled}" IsVisible="{Binding IsSearchPanelActive}" Click="SearchRegexButton_OnClick" ToolTip.Tip="Regular expression" AutomationProperties.Name="Regular expression">
+                                <TextBlock Text=".*" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="Bold" />
+                            </Button>
+                            <Button Classes="searchtoggle" Padding="9,0" Classes.selected="{Binding IsFilterRowVisible}" IsVisible="{Binding IsFilterRowSupported}" Click="SearchFilterButton_OnClick" ToolTip.Tip="Include/Exclude filters" AutomationProperties.Name="Include/Exclude filters">
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <TextBlock Text="Filters" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Viewbox Width="10" Height="10" VerticalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding $parent[Button].Foreground, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.ChevronDown}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2"
+                                   IsVisible="{Binding IsSearchStatusVisible}"
+                                   VerticalAlignment="Center"
+                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   MaxWidth="320"
+                                   TextAlignment="Right"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding SearchStatusText}" />
+                    </Grid>
+
+                    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,10" IsVisible="{Binding IsFindInFileSearchMode}">
+                        <Border Grid.Column="0" Classes="searchpill" Height="34">
+                            <TextBox x:Name="ReplaceTextBox"
+                                     Text="{Binding ReplaceText, Mode=TwoWay}"
+                                     PlaceholderText="Replace with..."
+                                     FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     VerticalContentAlignment="Center"
+                                     MinWidth="240"
+                                     HorizontalAlignment="Stretch" />
                         </Border>
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{Binding MutedTextBrush}" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" Text="{Binding SearchStatusText}" Margin="0,0,12,0" />
-                        <Button Grid.Column="2" Classes="chrome" IsVisible="{Binding IsFindInFileSearchMode}" Click="ReplaceAllButton_OnClick" ToolTip.Tip="Replace all matches" AutomationProperties.Name="Replace all matches">
+                        <Button Grid.Column="1" Classes="chrome" Height="34" Padding="14,0" Click="ReplaceButton_OnClick" ToolTip.Tip="Replace current match" AutomationProperties.Name="Replace current match">
+                            <TextBlock Text="Replace" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
+                        </Button>
+                        <Button Grid.Column="2" Classes="chrome" Height="34" Padding="14,0" Click="ReplaceAllButton_OnClick" ToolTip.Tip="Replace all matches" AutomationProperties.Name="Replace all matches">
                             <TextBlock Text="Replace All" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
                         </Button>
                     </Grid>
 
-                    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,*,Auto" Margin="0,0,0,8" IsVisible="{Binding IsFilterRowVisible}">
-                        <TextBlock Grid.Column="0" Text="Include:" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <Border Grid.Column="1" Background="{Binding ButtonBrush}" BorderBrush="{Binding SurfaceBorderBrush}" BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}" VerticalAlignment="Center">
-                            <TextBox Text="{Binding SearchIncludeFilter, Mode=TwoWay}" PlaceholderText="*.cs,*.axaml" Background="Transparent" Foreground="{Binding PrimaryTextBrush}" BorderThickness="0" Padding="{x:Static kodo:KodoDesignTokens.MediumPadding}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" />
-                        </Border>
-                        <TextBlock Grid.Column="2" Text="Exclude:" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" Margin="12,0,8,0" />
-                        <Border Grid.Column="3" Background="{Binding ButtonBrush}" BorderBrush="{Binding SurfaceBorderBrush}" BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}" CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}" VerticalAlignment="Center">
-                            <TextBox Text="{Binding SearchExcludeFilter, Mode=TwoWay}" PlaceholderText="test/*,*.generated.cs" Background="Transparent" Foreground="{Binding PrimaryTextBrush}" BorderThickness="0" Padding="{x:Static kodo:KodoDesignTokens.MediumPadding}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" />
-                        </Border>
-                    </Grid>
+                    <Border Grid.Row="5"
+                            IsVisible="{Binding IsFilterRowVisible}"
+                            Background="{Binding ButtonBrush}"
+                            BorderBrush="{Binding SurfaceBorderBrush}"
+                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                            CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                            Padding="10"
+                            Margin="0,0,0,10">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBlock Text="INCLUDE"
+                                           FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                           FontWeight="Bold"
+                                           LetterSpacing="1"
+                                           Foreground="{Binding MutedTextBrush}"
+                                           Margin="2,0,0,0" />
+                                <Border Classes="searchpill" Height="32" Background="{Binding CardBrush}">
+                                    <TextBox Text="{Binding SearchIncludeFilter, Mode=TwoWay}"
+                                             PlaceholderText="*.cs, *.axaml"
+                                             FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             VerticalContentAlignment="Center"
+                                             HorizontalAlignment="Stretch" />
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="EXCLUDE"
+                                           FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                           FontWeight="Bold"
+                                           LetterSpacing="1"
+                                           Foreground="{Binding MutedTextBrush}"
+                                           Margin="2,0,0,0" />
+                                <Border Classes="searchpill" Height="32" Background="{Binding CardBrush}">
+                                    <TextBox Text="{Binding SearchExcludeFilter, Mode=TwoWay}"
+                                             PlaceholderText="test/*, *.generated.cs"
+                                             FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             VerticalContentAlignment="Center"
+                                             HorizontalAlignment="Stretch" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
 
-                    <Grid Grid.Row="4" IsVisible="{Binding IsSearchResultsVisible}">
-                        <Border BorderBrush="{Binding SurfaceBorderBrush}" BorderThickness="{x:Static kodo:KodoDesignTokens.BorderTopHairline}" Margin="0,4,0,0">
-                            <ListBox x:Name="SearchResultsListBox"
-                                     Classes="searchresults"
-                                     ItemsSource="{Binding SearchDisplayItems}"
-                                     KeyDown="SearchResultsListBox_OnKeyDown"
-                                     DoubleTapped="SearchResultsListBox_OnDoubleTapped"
-                                     SelectionChanged="SearchResultsListBox_OnSelectionChanged">
-                                <ListBox.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Bookmark All Results"
-                                                  Click="BookmarkAllSearchResultsMenuItem_OnClick" />
-                                    </ContextMenu>
-                                </ListBox.ContextMenu>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="kodoModels:SearchDisplayItem" x:CompileBindings="True">
-                                        <Border Background="Transparent">
-                                            <Panel>
-
-                                            <Button IsVisible="{Binding IsGroupHeader}" Classes="chrome groupheader" Tag="{Binding Group}" HorizontalContentAlignment="Left" Padding="8,6" Margin="0" BorderThickness="0"
+                    <Border Grid.Row="6"
+                            IsVisible="{Binding HasSearchResults}"
+                            Background="{Binding ButtonBrush}"
+                            BorderBrush="{Binding SurfaceBorderBrush}"
+                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                            CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}"
+                            Padding="4"
+                            Margin="0,2,0,0">
+                        <ListBox x:Name="SearchResultsListBox"
+                                 Classes="searchresults"
+                                 ItemsSource="{Binding SearchDisplayItems}"
+                                 KeyDown="SearchResultsListBox_OnKeyDown"
+                                 DoubleTapped="SearchResultsListBox_OnDoubleTapped"
+                                 SelectionChanged="SearchResultsListBox_OnSelectionChanged">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Bookmark All Results"
+                                              Click="BookmarkAllSearchResultsMenuItem_OnClick" />
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="kodoModels:SearchDisplayItem" x:CompileBindings="True">
+                                    <Border Background="Transparent">
+                                        <Panel>
+                                            <Button IsVisible="{Binding IsGroupHeader}"
+                                                    Classes="chrome groupheader"
+                                                    Tag="{Binding Group}"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Padding="8,7"
+                                                    Margin="0"
+                                                    BorderThickness="0"
                                                     Click="SearchGroupHeader_OnClick">
-                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0">
-                                                    <TextBlock Grid.Column="0" Text="{Binding Group.ChevronGlyph}" FontSize="{x:Static kodo:KodoDesignTokens.MicroFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding Group.FileName}" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" Foreground="{Binding #RootWindow.PrimaryTextBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding Group.RelativePath}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                                    <TextBlock Grid.Column="3" Text="{Binding Group.MatchCount, StringFormat='{}{0} matches'}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding Group.ChevronGlyph}"
+                                                               Width="10"
+                                                               TextAlignment="Center"
+                                                               FontSize="{x:Static kodo:KodoDesignTokens.MicroFontSize}"
+                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                               Opacity="0.65"
+                                                               VerticalAlignment="Center" />
+                                                    <Border Grid.Column="1"
+                                                            Width="22"
+                                                            Height="22"
+                                                            Background="{Binding #RootWindow.CardBrush}"
+                                                            BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                            CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}">
+                                                        <TextBlock Text="{Binding Group.Icon}"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                                   FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Opacity="0.72"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{Binding Group.FileName}"
+                                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="3"
+                                                               Text="{Binding Group.RelativePath}"
+                                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                               Opacity="0.62"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               TextWrapping="NoWrap"
+                                                               VerticalAlignment="Center" />
+                                                    <Border Grid.Column="4"
+                                                            Background="{Binding #RootWindow.CardBrush}"
+                                                            BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                            CornerRadius="{x:Static kodo:KodoDesignTokens.PillRadius}"
+                                                            Padding="7,2"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Group.MatchCountText}"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Opacity="0.7"
+                                                                   VerticalAlignment="Center" />
+                                                    </Border>
                                                 </Grid>
                                             </Button>
 
-                                            <Grid IsVisible="{Binding IsGroupHeader, Converter={x:Static kodoModels:BoolInverter.Instance}}" ColumnDefinitions="Auto,*,*" RowDefinitions="Auto,Auto" Margin="8,5" ClipToBounds="True" ToolTip.Tip="{Binding Result.Path}">
+                                            <Grid IsVisible="{Binding IsGroupHeader, Converter={x:Static kodoModels:BoolInverter.Instance}}"
+                                                  ColumnDefinitions="Auto,*"
+                                                  RowDefinitions="Auto,Auto,Auto"
+                                                  Margin="8,6"
+                                                  ClipToBounds="True"
+                                                  ToolTip.Tip="{Binding Result.Path}">
                                                 <Grid.ContextMenu>
                                                     <ContextMenu>
                                                         <MenuItem Header="Open"
@@ -12705,20 +12977,78 @@ ToolTip.Tip="{Binding Path}">
                                                                   Click="RevealSearchResultInExplorerMenuItem_OnClick" />
                                                     </ContextMenu>
                                                 </Grid.ContextMenu>
-                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Result.Icon}" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace" Foreground="{Binding #RootWindow.MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Grid.Row="0" Grid.Column="1" FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}" FontWeight="SemiBold" Foreground="{Binding #RootWindow.PrimaryTextBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"
-                                                           Text="{Binding Result.DisplayName}" />
-                                                <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding Result.RelativePath}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" Foreground="{Binding #RootWindow.MutedTextBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding Result.HasPreview}" FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}" FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace" Foreground="{Binding #RootWindow.MutedTextBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0"
-                                                           Text="{Binding Result.PreviewText}" />
+                                                <Border Grid.Row="0" Grid.Column="0"
+                                                        Width="28"
+                                                        Height="28"
+                                                        VerticalAlignment="Top"
+                                                        Background="{Binding #RootWindow.CardBrush}"
+                                                        BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}">
+                                                    <TextBlock Text="{Binding Result.Icon}"
+                                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                               FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"
+                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                               Opacity="0.72"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                </Border>
+                                                <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="10,0,0,0">
+                                                    <TextBlock Text="{Binding Result.DisplayName}"
+                                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                               VerticalAlignment="Center"
+                                                               TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               MaxLines="1" />
+                                                    <Border Grid.Column="1"
+                                                            IsVisible="{Binding Result.HasLineNumber}"
+                                                            Background="{Binding #RootWindow.CardBrush}"
+                                                            BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                            BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                            CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
+                                                            Padding="7,2"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Result.LineLabel}"
+                                                                   FontSize="{x:Static kodo:KodoDesignTokens.CaptionFontSize}"
+                                                                   FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"
+                                                                   Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                                   Opacity="0.7"
+                                                                   VerticalAlignment="Center" />
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Grid.Row="1" Grid.Column="1"
+                                                           Text="{Binding Result.RelativePath}"
+                                                           FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                           Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                           Opacity="0.62"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           TextWrapping="NoWrap"
+                                                           Margin="10,2,0,0" />
+                                                <Border Grid.Row="2" Grid.Column="1"
+                                                        IsVisible="{Binding Result.HasPreview}"
+                                                        Background="{Binding #RootWindow.CardBrush}"
+                                                        BorderBrush="{Binding #RootWindow.SurfaceBorderBrush}"
+                                                        BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
+                                                        CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
+                                                        Padding="8,5"
+                                                        Margin="10,6,0,0">
+                                                    <TextBlock Text="{Binding Result.PreviewText}"
+                                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                               FontFamily="JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"
+                                                               Foreground="{Binding #RootWindow.PrimaryTextBrush}"
+                                                               Opacity="0.84"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               TextWrapping="NoWrap" />
+                                                </Border>
                                             </Grid>
-                                            </Panel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </Border>
-                    </Grid>
+                                        </Panel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
                 </Grid>
             </Border>
 
