@@ -379,12 +379,19 @@ component RecentRow inherits Rectangle {
                 background: pin-touch.has-hover ? #3a3a3a : transparent;
 
                 HorizontalLayout {
+                    width: 100%;
+                    height: 100%;
                     alignment: center;
-                    Image {
-                        source: @image-url("../../Assets/Icons/pin.svg");
-                        width: 13px;
-                        height: 13px;
-                        colorize: root.pinned ? #8c00ff : #8a8a8a;
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Image {
+                            source: @image-url("../../Assets/Icons/pin.svg");
+                            width: 13px;
+                            height: 13px;
+                            colorize: root.pinned ? #8c00ff : #8a8a8a;
+                        }
                     }
                 }
 
