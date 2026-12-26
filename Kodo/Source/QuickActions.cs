@@ -786,6 +786,19 @@ public partial class MainWindow
     private static string QuickActionIconFor(string commandId, string category) => commandId switch
     {
         "cmd.toggle-explorer-expand" => KodoIcons.ExpandAllFolders,
+        "cmd.git-refresh" => KodoIcons.GitRefresh,
+        "cmd.git-fetch" => KodoIcons.GitFetch,
+        "cmd.git-pull" => KodoIcons.GitPull,
+        "cmd.git-push" => KodoIcons.GitPush,
+        "cmd.git-stash" => KodoIcons.GitStash,
+        "cmd.git-pop-stash" => KodoIcons.GitPopStash,
+        "cmd.git-undo-last-commit" => KodoIcons.GitUndoCommit,
+        "cmd.git-stage-all" => KodoIcons.GitStageAll,
+        "cmd.git-unstage-all" => KodoIcons.GitUnstageAll,
+        "cmd.git-discard-all" => KodoIcons.GitDiscardAll,
+        "cmd.git-commit" => KodoIcons.GitCommit,
+        "cmd.git-amend" => KodoIcons.GitAmend,
+        "cmd.git-switch-branch" => KodoIcons.GitSwitchBranch,
         _ => category switch
         {
             "Terminal" => KodoIcons.CommandLine,
