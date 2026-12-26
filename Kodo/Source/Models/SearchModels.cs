@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace Kodo.Models;
@@ -12,6 +13,103 @@ internal enum SearchMode
     FindInFile,
     FileByName,
     ProjectSearch
+}
+
+internal enum SearchScope
+{
+    Project,
+    CurrentFolder,
+    Selection
+}
+
+internal enum SearchSortMode
+{
+    File,
+    Relevance
+}
+
+internal static class SearchFilterRules
+{
+    public static List<string> ParseTokens(string? filter, List<string>? invalid = null)
+    {
+        var valid = new List<string>();
+        if (string.IsNullOrWhiteSpace(filter)) return valid;
+        foreach (var raw in filter.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var token = raw.Trim().Replace('\\', '/');
+            if (IsValidToken(token)) valid.Add(token);
+            else invalid?.Add(raw.Trim());
+        }
+        return valid;
+    }
+
+    public static bool IsValidToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 128) return false;
+        if (token.Contains("..", StringComparison.Ordinal)) return false;
+        foreach (var character in token)
+        {
+            if (character < 32 || character is '<' or '>' or '"' or '|' or ':')
+                return false;
+        }
+        return true;
+    }
+
+    public static string Sanitize(string? filter) =>
+        string.Join(", ", ParseTokens(filter).Distinct(StringComparer.OrdinalIgnoreCase));
+
+    public static string RemoveToken(string filter, string pattern)
+    {
+        if (string.IsNullOrWhiteSpace(filter)) return string.Empty;
+        var remaining = filter
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(token => !string.Equals(token.Trim().Replace('\\', '/'), pattern, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return string.Join(", ", remaining);
+    }
+}
+
+public sealed class SearchFilterChip
+{
+    public string Pattern { get; init; } = string.Empty;
+    public bool IsExclude { get; init; }
+}
+
+public sealed class SavedSearch
+{
+    public string Query { get; set; } = string.Empty;
+    public string IncludeFilter { get; set; } = string.Empty;
+    public string ExcludeFilter { get; set; } = string.Empty;
+    public bool MatchCase { get; set; }
+    public bool WholeWord { get; set; }
+    public bool UseRegex { get; set; }
+    public string Mode { get; set; } = "ProjectSearch";
+
+    public string ChipText => string.IsNullOrWhiteSpace(Query)
+        ? "Untitled search"
+        : Query.Length > 32 ? Query[..32] + "..." : Query;
+
+    public string Summary
+    {
+        get
+        {
+            var parts = new List<string>
+            {
+                Mode switch
+                {
+                    "FindInFile" => "Find in File",
+                    "FileByName" => "File by Name",
+                    _ => "Project Search",
+                },
+            };
+            if (MatchCase) parts.Add("Match case");
+            if (WholeWord) parts.Add("Whole word");
+            if (UseRegex) parts.Add("Regular expression");
+            if (!string.IsNullOrWhiteSpace(IncludeFilter)) parts.Add($"Include: {IncludeFilter}");
+            if (!string.IsNullOrWhiteSpace(ExcludeFilter)) parts.Add($"Exclude: {ExcludeFilter}");
+            return string.Join(" | ", parts);
+        }
+    }
 }
 
 internal sealed class SearchIgnoreRules

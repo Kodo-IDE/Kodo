@@ -24,6 +24,7 @@ public static class QuickActionIdentity
         ["cmd.show-signature-help"] = "SignatureHelp",
         ["cmd.format-document"] = "Format",
         ["cmd.find-in-file"] = "FindInFile",
+        ["cmd.search-selection"] = "SearchSelection",
         ["cmd.toggle-line-comment"] = "ToggleComment",
         ["cmd.select-current-line"] = "SelectLine",
         ["cmd.move-line-up"] = "MoveLineUp",
@@ -55,6 +56,11 @@ public static class QuickActionIdentity
         "cmd.new-terminal",
         "cmd.open-active-file-folder-in-terminal",
         "cmd.search-in-current-folder",
+    };
+
+    private static readonly HashSet<string> SuppressedExtraCommandIds = new(StringComparer.Ordinal)
+    {
+        "cmd.search-selection-in-project",
     };
 
     private static readonly Dictionary<string, string> ActionAliases = new(StringComparer.Ordinal)
@@ -225,7 +231,7 @@ public static class QuickActionIdentity
     };
 
     public static IReadOnlySet<string> CoveredCommandIds { get; } =
-        new HashSet<string>(CommandAliases.Keys.Concat(SuppressedQuickActionCommandIds).Concat(ProminentButtonCommandIds), StringComparer.Ordinal);
+        new HashSet<string>(CommandAliases.Keys.Concat(SuppressedQuickActionCommandIds).Concat(SuppressedExtraCommandIds).Concat(ProminentButtonCommandIds), StringComparer.Ordinal);
 
     public static bool IsProminentButtonCommand(string? commandId)
     {

@@ -1150,6 +1150,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _smartSyntaxEnabled = settings.SmartSyntaxEnabled;
         _editorFontSize = settings.EditorFontSize is >= 8 and <= 32 ? settings.EditorFontSize : 14;
         _editorFontFamily = string.IsNullOrWhiteSpace(settings.EditorFontFamily) ? "Default" : settings.EditorFontFamily;
+        LoadSavedSearches(settings.SavedSearches);
         _terminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 200, 200000);
         TerminalHostControl.MaxScrollbackLines = _terminalScrollbackLines;
         _terminalPanelHeight = TerminalShellSupport.NormalizeTerminalPanelHeight(settings.TerminalPanelHeight);
@@ -5041,6 +5042,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isSearchBusy == value) return;
             _isSearchBusy = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
         }
     }
 
@@ -5052,6 +5054,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_searchIncludeFilter == value) return;
             _searchIncludeFilter = value;
             OnPropertyChanged();
+            RefreshSearchFilterChips();
             if (IsProjectSearchMode && IsSearchPanelActive)
                 RestartSearchDebounce();
         }
@@ -5065,6 +5068,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_searchExcludeFilter == value) return;
             _searchExcludeFilter = value;
             OnPropertyChanged();
+            RefreshSearchFilterChips();
             if (IsProjectSearchMode && IsSearchPanelActive)
                 RestartSearchDebounce();
         }
@@ -5374,6 +5378,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_findText == value) return;
             _findText = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSearchQuery));
+            OnPropertyChanged(nameof(CanSaveSearch));
+            OnPropertyChanged(nameof(IsSavedSearchStripVisible));
+            OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
             RestartSearchDebounce();
             if (IsFindInFileSearchMode)
                 UpdateFindHighlights();
@@ -7007,6 +7015,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             NewsDisabled = NewsDisabled,
             WhatsNewDisabled = WhatsNewDisabled,
             DebouncedSearchEnabled = IsDebouncedSearchEnabled,
+            SavedSearches = BuildSavedSearchesSnapshot(),
             PreferredTerminalShellId = SelectedTerminalShell?.Id,
             TerminalVisible = IsTerminalVisible,
             TerminalPanelHeight = TerminalPanelHeight,
@@ -7651,6 +7660,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _currentFolderPath = path;
         InvalidateAtlasProject();
         _searchFileCache = null;
+        SetSearchScope(SearchScope.Project, string.Empty, runSearch: false);
         InvalidateLspResolutionCaches();
         InvalidateDotnetProjectCache();
         AddRecentFolder(path);
@@ -7692,6 +7702,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         RefreshBookmarksList();
         InvalidateBookmarkMargins();
         _searchFileCache = null;
+        SetSearchScope(SearchScope.Project, string.Empty, runSearch: false);
         InvalidateLspResolutionCaches();
         InvalidateDotnetProjectCache();
         IsFileExplorerVisible = false;
@@ -11316,7 +11327,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (name.EndsWith("CutMenuItem", StringComparison.Ordinal) ||
                 name.EndsWith("CopyMenuItem", StringComparison.Ordinal) ||
                 name.EndsWith("FindAllOccurrencesMenuItem", StringComparison.Ordinal) ||
-                name.EndsWith("ChangeAllOccurrencesMenuItem", StringComparison.Ordinal))
+                name.EndsWith("ChangeAllOccurrencesMenuItem", StringComparison.Ordinal) ||
+                name.EndsWith("SearchSelectionMenuItem", StringComparison.Ordinal) ||
+                name.EndsWith("SearchSelectionInProjectMenuItem", StringComparison.Ordinal))
                 item.IsEnabled = hasSelection;
 
             if (name.EndsWith("CutMenuItem", StringComparison.Ordinal))

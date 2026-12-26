@@ -103,6 +103,7 @@ internal static class KodoIcons
     public static string Copy { get; } = Load("copy");
     public static string Paste { get; } = Load("paste");
     public static string FindInFile { get; } = Load("find-in-file");
+    public static string SearchSelection { get; } = Load("search-selection");
     public static string ToggleComment { get; } = Load("toggle-comment");
     public static string Undo { get; } = Load("undo");
     public static string Redo { get; } = Load("redo");
