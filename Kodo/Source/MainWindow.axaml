@@ -2247,9 +2247,6 @@
                                                VerticalAlignment="Center"
                                                Text="Tutorial" />
                                 </StackPanel>
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           Foreground="{Binding MutedTextBrush}"
-                                           Text="A built-in walkthrough for getting comfortable in Kodo." />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -2285,15 +2282,6 @@
                                             Background="{Binding AccentBrush}"
                                             HorizontalAlignment="Center"
                                             Margin="0,16,0,20" />
-
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               HorizontalAlignment="Center"
-                                               TextAlignment="Center"
-                                               TextWrapping="Wrap"
-                                               MaxWidth="420"
-                                               LineHeight="26"
-                                               Text="A fast, focused code editor built to stay out of your way. Take five short steps to get oriented, then jump straight into your work." />
 
                                     <Border Background="{Binding ButtonBrush}"
                                             BorderBrush="{Binding SurfaceBorderBrush}"
@@ -8597,16 +8585,10 @@
                                 CornerRadius="{x:Static kodo:KodoDesignTokens.CardRadius}"
                                 Padding="10,8"
                                 IsVisible="{Binding !HasOpenEditors}">
-                            <StackPanel Spacing="2">
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           FontWeight="SemiBold"
-                                           Foreground="{Binding PrimaryTextBrush}"
-                                           Text="No open editors" />
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                           Foreground="{Binding MutedTextBrush}"
-                                           TextWrapping="Wrap"
-                                           Text="Open a file and it will appear here." />
-                            </StackPanel>
+                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding PrimaryTextBrush}"
+                                       Text="No open editors" />
                         </Border>
                         <ItemsControl ItemsSource="{Binding OpenTabs}"
                                       HorizontalAlignment="Stretch"
@@ -11218,11 +11200,6 @@ ToolTip.Tip="{Binding Path}">
                                                            VerticalAlignment="Center"
                                                            Text="Get Started" />
                                             </StackPanel>
-                                            <TextBlock Foreground="{Binding MutedTextBrush}"
-                                                       TextWrapping="Wrap"
-                                                       FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                                       LineHeight="20"
-                                                       Text="{Binding GetStartedSubtitleText}" />
 
                                             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
 
@@ -12356,13 +12333,6 @@ ToolTip.Tip="{Binding Path}">
                                            HorizontalAlignment="Center"
                                            TextAlignment="Center"
                                            Text="No active terminal" />
-                                <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
-                                           Foreground="{Binding MutedTextBrush}"
-                                           LineHeight="20"
-                                           TextWrapping="Wrap"
-                                           TextAlignment="Center"
-                                           HorizontalAlignment="Center"
-                                           Text="Choose a shell and open a session. New terminals inherit the workspace folder, or jump in from the shell picker." />
                                 <Button Classes="chrome"
                                         Click="NewTerminalButton_OnClick"
                                         HorizontalAlignment="Center"
@@ -12734,11 +12704,6 @@ ToolTip.Tip="{Binding Path}">
                                        FontWeight="SemiBold"
                                        Foreground="{Binding PrimaryTextBrush}"
                                        Text="Search" />
-                            <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       TextWrapping="NoWrap"
-                                       Text="Find in this file, find files by name, or search the project." />
                         </StackPanel>
                         <Button Grid.Column="2"
                                 Classes="chrome"

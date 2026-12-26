@@ -1338,7 +1338,7 @@ public partial class MainWindow
 
         UpdateAtlasOverview();
         RefreshAtlasRelationshipRows();
-        SetAtlasStatus("Returned to the project map. Relationship links stay on the map.");
+        SetAtlasStatus("Returned to the project map.");
     }
 
     private void AtlasToggleReferencesButton_OnClick(object? sender, RoutedEventArgs e)
@@ -1832,7 +1832,7 @@ public partial class MainWindow
                     ApplyAtlasRelationshipPlan(plan, expand: false);
                 else
                     _atlasView?.RefreshLayout();
-                SetAtlasStatus("Codebase mapping stopped. The links found so far stay on the map.");
+                SetAtlasStatus("Codebase mapping stopped.");
             }
         }
         catch (Exception ex)
