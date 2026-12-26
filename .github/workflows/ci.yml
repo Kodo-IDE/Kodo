@@ -69,9 +69,9 @@ jobs:
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates curl tar gzip build-essential cmake ninja-build pkg-config libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev
+            DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates curl tar gzip build-essential cmake ninja-build pkg-config libfontconfig-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libinput-dev libudev-dev
           else
-            dnf install -y git ca-certificates curl tar gzip gcc-c++ cmake ninja-build pkgconf-pkg-config fontconfig-devel libxkbcommon-devel libxcb-devel
+            dnf install -y git ca-certificates curl tar gzip gcc-c++ cmake ninja-build pkgconf-pkg-config fontconfig-devel libxkbcommon-devel libxcb-devel libinput-devel systemd-devel
           fi
 
       - name: Checkout source
