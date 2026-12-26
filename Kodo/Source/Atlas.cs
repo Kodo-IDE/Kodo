@@ -183,7 +183,7 @@ public partial class MainWindow
         : _atlasProjectEmpty ? "This project has no files to map" : "No project map yet";
 
     public string AtlasEmptyStateDetail => _atlasIndexInProgress
-        ? "Reading the folders in this project. The map appears as soon as indexing finishes."
+        ? "Reading the folders in this project."
         : _atlasProjectEmpty
             ? "The open folder has no files that Atlas can map. Open another folder to try again."
             : "Open a folder and Atlas will map its files, folders and the symbols it can detect.";
