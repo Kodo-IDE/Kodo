@@ -5735,6 +5735,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsStatusBarBirthdayVisible => IsKodoBirthday;
 
+    public string GetStartedSubtitleText => "Open a file or folder to get started, or create something new.";
+
     public string WelcomeMessage
     {
         get

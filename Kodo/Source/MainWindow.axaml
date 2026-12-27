@@ -11145,6 +11145,11 @@ ToolTip.Tip="{Binding Path}">
                                                            VerticalAlignment="Center"
                                                            Text="Get Started" />
                                             </StackPanel>
+                                            <TextBlock Foreground="{Binding MutedTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                                       LineHeight="20"
+                                                       Text="{Binding GetStartedSubtitleText}" />
 
                                             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
 
