@@ -26,7 +26,7 @@ Kodo is built by [KerbalMissile](https://github.com/KerbalMissile) and [SS-YYC](
 
 **Kodo v2.5.0** adds Atlas, a project map of folders, files and symbols with reference and dependency views, plus Safe Mode with startup recovery. It also brings a reworked Smart Syntax engine, an Insight Dashboard with learning history and coding streaks, tab pinning and reordering, terminal output search and zoom, a reworked Search pane, and linked plugins and language extensions.
 
-A fresh Kodo install is **14.9%** of VS Code's installed size (i.e. **85.1%** less disk). In ratio terms, a fresh install of VS Code is **6.7×** bigger.
+A fresh Kodo install is **13.6%** of VS Code's installed size (i.e. **86.4%** less disk). In ratio terms, a fresh install of VS Code is **7.4×** bigger.
 
 Released under the [GPL-v3.0 license](https://github.com/Kodo-IDE/Kodo/blob/main/LICENSE).
 
@@ -95,13 +95,13 @@ If Kodo will not start, launch it with `--safe-mode` or accept the startup recov
 
 ## Benchmarks
 
-Measured on the same Windows machine with clean profiles and the same project, 26 November 2026. Kodo numbers come from the v2.4.0 release build.
+Measured on the same Windows machine with clean profiles and the same project, 27 December 2026. Kodo numbers come from the v2.5.0 development build.
 
-| Benchmark | Kodo v2.4.0 | VS Code | Result |
+| Benchmark | Kodo v2.5.0 | VS Code | Result |
 |---|---:|---:|---|
-| Fresh install on disk | **176 MB** | 1,186 MB | **6.7× smaller** |
-| Private memory, welcome screen | **223 MB** | 1,035 MB | **78% less** |
-| Working set, 12,000-file project | **314 MB** | 1,127 MB | **72% less** |
+| Fresh install on disk | **161 MB** | 1,186 MB | **7.4× smaller** |
+| Private memory, welcome screen | **210 MB** | 1,035 MB | **80% less** |
+| Working set, 12,000-file project | **284 MB** | 1,127 MB | **75% less** |
 
 Memory figures are medians of 3 trials, with the welcome screen open and with the 12,000-file project loaded. Install sizes exclude runtime caches created on first launch.
 
