@@ -16,21 +16,21 @@ call :slint || exit /b 1
 
 rem Always configure: it is quick once cached, and recovers from a failed first run.
 echo [run] configuring...
-cmake -S "%SRC%" -B "%BUILD%" -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="%SLINT%"
+cmake -S "%SRC%" -B "%BUILD%" -G "%MSVC_GENERATOR%" %MSVC_CONFIGURE_ARGS% -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH="%SLINT%"
 if errorlevel 1 (
     echo [run] configure failed
     exit /b 1
 )
 
 echo [run] building...
-cmake --build "%BUILD%" --config Debug --parallel
+cmake --build "%BUILD%" %MSVC_BUILD_ARGS%
 if errorlevel 1 (
     echo [run] build failed
     exit /b 1
 )
 
 echo [run] starting kodo
-"%BUILD%\Debug\kodo.exe" %*
+"%MSVC_EXE%" %*
 exit /b %errorlevel%
 
 
@@ -55,11 +55,29 @@ winget install --id %1 -e --source winget --accept-package-agreements --accept-s
 exit /b %errorlevel%
 
 
-rem ---- make sure Visual Studio 2022 C++ tools are installed
+rem ---- make sure Visual Studio 2022 C++ tools or a portable MSVC toolchain are available
 :msvc
+set "MSVC_GENERATOR=Visual Studio 17 2022"
+set "MSVC_CONFIGURE_ARGS=-A x64"
+set "MSVC_BUILD_ARGS=--config Debug --parallel"
+set "MSVC_EXE=%BUILD%\Debug\kodo.exe"
+set "PMVC_DIR="
 set "VSDIR=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 call :findvs -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
 if defined VSPATH exit /b 0
+
+for /d %%D in ("%LOCALAPPDATA%\portable\msvc\msvc-*") do (
+    if exist "%%~fD\activate.cmd" if exist "%%~fD\VC\Tools\MSVC" if exist "%%~fD\Windows Kits\10\Include" set "PMVC_DIR=%%~fD"
+)
+if defined PMVC_DIR (
+    echo [run] using portable MSVC from %PMVC_DIR%
+    call "%PMVC_DIR%\activate.cmd"
+    set "MSVC_GENERATOR=NMake Makefiles"
+    set "MSVC_CONFIGURE_ARGS="
+    set "MSVC_BUILD_ARGS="
+    set "MSVC_EXE=%BUILD%\kodo.exe"
+    exit /b 0
+)
 
 rem VS 2022 present but without C++: add the workload. Otherwise install Build Tools.
 call :findvs
