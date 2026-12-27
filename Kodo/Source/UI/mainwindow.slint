@@ -956,24 +956,28 @@ export component MainWindow inherits Window {
                                 vertical-alignment: center;
                             }
 
-                            if root.show-editor : HorizontalLayout {
-                                spacing: 6px;
-                                padding-left: 8px;
+                            if root.show-editor : VerticalLayout {
+                                alignment: center;
 
-                                ToolbarIconButton {
-                                    icon: @image-url("../../Assets/Icons/undo.svg");
-                                    tip: "Undo (Ctrl+Z)";
-                                    clicked => { root.nav-clicked("undo"); }
-                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    padding-left: 8px;
 
-                                ToolbarIconButton {
-                                    icon: @image-url("../../Assets/Icons/redo.svg");
-                                    tip: "Redo (Ctrl+Y)";
-                                    clicked => { root.nav-clicked("redo"); }
-                                }
+                                    ToolbarIconButton {
+                                        icon: @image-url("../../Assets/Icons/undo.svg");
+                                        tip: "Undo (Ctrl+Z)";
+                                        clicked => { root.nav-clicked("undo"); }
+                                    }
 
-                                ToolbarPasteButton {
-                                    clicked => { root.nav-clicked("paste"); }
+                                    ToolbarIconButton {
+                                        icon: @image-url("../../Assets/Icons/redo.svg");
+                                        tip: "Redo (Ctrl+Y)";
+                                        clicked => { root.nav-clicked("redo"); }
+                                    }
+
+                                    ToolbarPasteButton {
+                                        clicked => { root.nav-clicked("paste"); }
+                                    }
                                 }
                             }
                         }
@@ -1037,42 +1041,46 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        if root.show-editor : HorizontalLayout {
+                        if root.show-editor : VerticalLayout {
                             x: parent.width - self.width - 14px;
                             height: 100%;
-                            alignment: end;
-                            spacing: 8px;
+                            alignment: center;
 
-                            ToolbarMenuButton {
-                                label: "Save";
-                                clicked => { root.nav-clicked("save"); }
-                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
 
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 1px;
-                                    height: 20px;
-                                    background: #2b2b2b;
+                                ToolbarMenuButton {
+                                    label: "Save";
+                                    clicked => { root.nav-clicked("save"); }
                                 }
-                            }
 
-                            ToolbarMenuButton {
-                                label: "Run";
-                                primary: true;
-                                clicked => { root.nav-clicked("run"); }
-                            }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 1px;
+                                        height: 20px;
+                                        background: #2b2b2b;
+                                    }
+                                }
 
-                            ToolbarMenuButton {
-                                label: "Build";
-                                primary: true;
-                                clicked => { root.nav-clicked("build"); }
-                            }
+                                ToolbarMenuButton {
+                                    label: "Run";
+                                    primary: true;
+                                    clicked => { root.nav-clicked("run"); }
+                                }
 
-                            ToolbarBadgeButton {
-                                label: "NET";
-                                tip: "Compiler";
-                                clicked => { root.nav-clicked("compiler"); }
+                                ToolbarMenuButton {
+                                    label: "Build";
+                                    primary: true;
+                                    clicked => { root.nav-clicked("build"); }
+                                }
+
+                                ToolbarBadgeButton {
+                                    label: "NET";
+                                    tip: "Compiler";
+                                    clicked => { root.nav-clicked("compiler"); }
+                                }
                             }
                         }
                     }
