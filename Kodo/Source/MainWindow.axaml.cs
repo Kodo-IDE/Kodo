@@ -6376,24 +6376,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var matchingTabs = OpenTabs.Where(t => !t.IsUntitled && IsSameDocument(t.Path, filePath)).ToList();
         if (matchingTabs.Count == 0) return;
 
-        List<LspRawDiagnostic>? raw;
-        lock (_lspDiagnosticsLock)
+        List<LspRawDiagnostic>? raw = null;
+        if (AreStoredLspDiagnosticsCurrent(filePath))
         {
-            var normPath = NormalizeFilePath(filePath);
-            if (!_lspDiagnostics.TryGetValue(normPath, out raw) && !_lspDiagnostics.TryGetValue(filePath, out raw))
+            lock (_lspDiagnosticsLock)
             {
-                var uri = FilePathToUri(filePath);
-                var normUri = NormalizeFilePath(uri);
-                if (!_lspDiagnostics.TryGetValue(uri, out raw) && !_lspDiagnostics.TryGetValue(normUri, out raw))
+                var normPath = NormalizeFilePath(filePath);
+                if (!_lspDiagnostics.TryGetValue(normPath, out raw) && !_lspDiagnostics.TryGetValue(filePath, out raw))
                 {
-                    foreach (var kv in _lspDiagnostics)
+                    var uri = FilePathToUri(filePath);
+                    var normUri = NormalizeFilePath(uri);
+                    if (!_lspDiagnostics.TryGetValue(uri, out raw) && !_lspDiagnostics.TryGetValue(normUri, out raw))
                     {
-                        if (IsSameDocument(kv.Key, filePath)) { raw = kv.Value; break; }
+                        foreach (var kv in _lspDiagnostics)
+                        {
+                            if (IsSameDocument(kv.Key, filePath)) { raw = kv.Value; break; }
+                        }
                     }
                 }
+                raw = raw is null ? new List<LspRawDiagnostic>() : new List<LspRawDiagnostic>(raw);
             }
-            raw = raw is null ? new List<LspRawDiagnostic>() : new List<LspRawDiagnostic>(raw);
         }
+        raw ??= new List<LspRawDiagnostic>();
 
         var splitPaneErrors = UpdateInactiveSplitPaneLspHighlightsForFile(filePath);
         var errors = raw.Count(d => string.Equals(d.Severity, "error", StringComparison.OrdinalIgnoreCase));
@@ -11774,7 +11778,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         List<ErrorSpan>? rawSpans = null;
         lock (_insightAnalysisCacheLock)
         {
-            if (_cachedInsightAnalysisVersion == scanVersion &&
+            if (!isLspPrimary &&
+                _cachedInsightAnalysisVersion == scanVersion &&
                 FileSystemPaths.Equals(_cachedInsightAnalysisPath, scanPath) &&
                 string.Equals(_cachedInsightAnalysisExtension, scanExtension, StringComparison.Ordinal))
             {
@@ -11849,7 +11854,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             lock (_insightAnalysisCacheLock)
             {
-                if (scanVersion == _insightDocVersion && FileSystemPaths.Equals(scanPath, _currentFilePath))
+                if (!isLspPrimary && scanVersion == _insightDocVersion && FileSystemPaths.Equals(scanPath, _currentFilePath))
                 {
                     _cachedInsightAnalysisVersion = scanVersion;
                     _cachedInsightAnalysisPath = scanPath;
