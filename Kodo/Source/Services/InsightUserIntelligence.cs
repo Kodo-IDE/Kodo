@@ -216,22 +216,38 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     public string GenerateHintText(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context)
     {
         if (candidate.Inputs is null) return candidate.Text;
-        return HintsInfluenceActive
-            ? _store.GenerateHintText(candidate.Inputs, context.UtcNow)
-            : InsightKaleHintText.GenerateFallback(candidate.Inputs);
+        if (!HintsInfluenceActive) return InsightKaleHintText.GenerateFallback(candidate.Inputs);
+        var generated = _store.GenerateHintText(candidate.Inputs, context.UtcNow);
+        return generated.Length > 0 ? generated : InsightKaleHintText.GenerateFallback(candidate.Inputs);
     }
 
     public void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
+    {
+        TrainHintChoice(chosen, candidates, context, 1);
+    }
+
+    public void RecordHintKaleAcceptance(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
+    {
+        TrainHintChoice(chosen, candidates, context, 1.5);
+    }
+
+    private void TrainHintChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context, double scale)
     {
         if (!HintsInfluenceActive) return;
         var chosenFeatures = InsightKaleFeatures.Hint(chosen, GetQuickAccessHintState(chosen.Id), context);
         var alternatives = candidates
             .Where(candidate => !string.Equals(candidate.Id, chosen.Id, StringComparison.Ordinal))
+            .OrderByDescending(RankScore)
+            .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
             .Take(6)
             .Select(candidate => (IEnumerable<string>)InsightKaleFeatures.Hint(candidate, GetQuickAccessHintState(candidate.Id), context))
             .ToList();
-        _store.TrainKaleChoice(InsightKaleTasks.Hints, chosenFeatures, alternatives, context.UtcNow, enabled: true, markActivity: false);
+        _store.TrainKaleChoice(InsightKaleTasks.Hints, chosenFeatures, alternatives, context.UtcNow, enabled: true, scale: scale, markActivity: false);
     }
+
+    private static double RankScore(QuickAccessHintCandidate candidate) =>
+        (candidate.Immediate ? 1000 : 0) + candidate.Relevance * 0.45 + candidate.Benefit * 0.35 +
+        candidate.Discovery * 0.12 + (candidate.WorkflowEvidence ? 12 : 0) + (candidate.Urgent ? 20 : 0);
 
     public void RecordHintKaleRejection(QuickAccessHintCandidate rejected, QuickAccessHintContext context)
     {

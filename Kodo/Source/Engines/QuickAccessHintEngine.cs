@@ -27,7 +27,8 @@ public sealed record QuickAccessHintInputs(
     string Query = "",
     string Detail = "",
     string Extension = "",
-    int Count = 0);
+    int Count = 0,
+    string Name = "");
 
 public sealed record QuickAccessHintCandidate(
     string Id,
@@ -79,6 +80,8 @@ public interface IQuickAccessHintStateStore
     bool SupportsKale => false;
     double GetHintKaleAdjustment(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) => 0;
     void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context) { }
+    void RecordHintKaleAcceptance(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context) =>
+        RecordHintKaleChoice(chosen, candidates, context);
     void RecordHintKaleRejection(QuickAccessHintCandidate rejected, QuickAccessHintContext context) { }
     string GenerateHintText(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) =>
         candidate.Inputs is null ? candidate.Text : InsightKaleHintText.GenerateFallback(candidate.Inputs);
@@ -116,6 +119,21 @@ public sealed record QuickAccessHintContext
     public string Extension { get; init; } = string.Empty;
     public bool SearchVisible { get; init; }
     public bool SourceControlVisible { get; init; }
+    public bool MarketplaceVisible { get; init; }
+    public int ExtensionUpdatesAvailable { get; init; }
+    public string ExtensionUpdateName { get; init; } = string.Empty;
+    public int CompilerUpdatesAvailable { get; init; }
+    public string CompilerUpdateName { get; init; } = string.Empty;
+    public bool AppUpdateAvailable { get; init; }
+    public string AppUpdateVersion { get; init; } = string.Empty;
+    public bool BuildAvailable { get; init; }
+    public bool RunAvailable { get; init; }
+    public string CompilerName { get; init; } = string.Empty;
+    public int SourceControlChangeCount { get; init; }
+    public int SourceControlStagedCount { get; init; }
+    public int SourceControlUnstagedCount { get; init; }
+    public int SourceControlAhead { get; init; }
+    public int SourceControlBehind { get; init; }
     public bool TerminalSupported { get; init; } = true;
     public int TerminalSessionCount { get; init; }
     public IReadOnlyList<InsightQuickActionPreference> QuickActionPreferences { get; init; } = Array.Empty<InsightQuickActionPreference>();
@@ -227,21 +245,21 @@ public sealed class QuickAccessHintEngine
             if (active is not null && !IsBlockedByLifecycle(active, candidates, context.UtcNow))
             {
                 if (!active.Immediate && SelectImmediate(candidates, context) is { } immediate)
-                    return Activate(immediate.Candidate, immediate.Score, context.UtcNow, candidates, context);
+                    return Activate(immediate.Candidate, immediate.Score, context.UtcNow, context);
                 if (SelectInterrupting(candidates, context) is { } interruption)
-                    return Activate(interruption.Candidate, interruption.Score, context.UtcNow, candidates, context);
+                    return Activate(interruption.Candidate, interruption.Score, context.UtcNow, context);
                 var activeText = ResolveHintText(active, context, reuseActive: true);
                 _activeText = activeText;
                 return new QuickAccessHintSelection(active.Id, activeText, 0, active.ShortcutId, active.CommandId);
             }
             if (SelectImmediate(candidates, context) is { } replacement)
-                return Activate(replacement.Candidate, replacement.Score, context.UtcNow, candidates, context);
+                return Activate(replacement.Candidate, replacement.Score, context.UtcNow, context);
             ClearActive();
         }
 
         var rejections = KodoDiagnostics.VerboseLoggingEnabled ? new Dictionary<string, int>(StringComparer.Ordinal) : null;
         var best = SelectBest(candidates, candidates, context, rejections);
-        if (best is { } choice) return Activate(choice.Candidate, choice.Score, context.UtcNow, candidates, context);
+        if (best is { } choice) return Activate(choice.Candidate, choice.Score, context.UtcNow, context);
         if (rejections is { Count: > 0 }) LogDecision(DescribeRejections(rejections));
         return null;
     }
@@ -293,11 +311,12 @@ public sealed class QuickAccessHintEngine
         if (!_shortcutHints.TryGetValue(shortcutId, out var ids)) return;
         foreach (var id in ids)
             _store.RecordQuickAccessHintLearned(id, utcNow);
-        RecordHintUse(ids, utcNow);
+        var acceptedId = _activeId is { } activeId && ids.Contains(activeId) ? activeId : string.Empty;
+        RecordHintUse(ids, utcNow, acceptedId);
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
 
-    public void NoteCommandUsed(string commandId, DateTime utcNow, bool inefficient = true)
+    public void NoteCommandUsed(string commandId, DateTime utcNow, bool inefficient = true, string acceptedHintId = "")
     {
         if (commandId.Length == 0) return;
         if (inefficient)
@@ -317,7 +336,9 @@ public sealed class QuickAccessHintEngine
             if (inefficient && _shortcutIdOfHint.TryGetValue(id, out var shortcutId) && shortcutId.Length > 0)
                 _recentShortcutMisses[shortcutId] = Math.Min(5, MissedCount(shortcutId) + 1);
         }
-        RecordHintUse(ids, utcNow);
+        var acceptedCandidateId = acceptedHintId.Length > 0 ? acceptedHintId : _activeId ?? string.Empty;
+        var acceptedId = ids.Contains(acceptedCandidateId) ? acceptedCandidateId : string.Empty;
+        RecordHintUse(ids, utcNow, acceptedId);
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
 
@@ -419,7 +440,6 @@ public sealed class QuickAccessHintEngine
         QuickAccessHintCandidate candidate,
         double score,
         DateTime utcNow,
-        IReadOnlyList<QuickAccessHintCandidate>? candidates = null,
         QuickAccessHintContext? context = null)
     {
         _store.RecordQuickAccessHintShown(candidate.Id, utcNow);
@@ -434,8 +454,6 @@ public sealed class QuickAccessHintEngine
         _activeKind = candidate.Kind;
         _activeCandidate = candidate;
         _activeContext = context;
-        if (candidates is not null && context is not null && _store.SupportsKale)
-            _store.RecordHintKaleChoice(candidate, candidates, context);
         LogDecision($"hint=selected id={candidate.Id} kind={candidate.Kind} score={score:0.###}");
         return new QuickAccessHintSelection(candidate.Id, text, score, candidate.ShortcutId, candidate.CommandId);
     }
@@ -450,14 +468,17 @@ public sealed class QuickAccessHintEngine
         return generated.Length > 0 ? generated : candidate.Text;
     }
 
-    private void RecordHintUse(IEnumerable<string> ids, DateTime utcNow)
+    private void RecordHintUse(IEnumerable<string> ids, DateTime utcNow, string acceptedId = "")
     {
         if (!_store.SupportsKale || _lastContext is null) return;
         var context = _lastContext with { UtcNow = utcNow };
         foreach (var id in ids)
         {
             if (!_candidatesById.TryGetValue(id, out var candidate)) continue;
-            _store.RecordHintKaleChoice(candidate, _lastCandidates, context);
+            if (id.Length > 0 && string.Equals(id, acceptedId, StringComparison.Ordinal))
+                _store.RecordHintKaleAcceptance(candidate, _lastCandidates, context);
+            else
+                _store.RecordHintKaleChoice(candidate, _lastCandidates, context);
         }
     }
 
@@ -671,6 +692,7 @@ public static class QuickAccessHintCatalog
             Add(EditorHint(context, "explorer-open", "ToggleFileExplorer", "shows the file explorer", 55, 78, 50));
 
         Add(HomeHint(context, "home-extensions", "open-extensions", "OpenExtensions", "opens the Marketplace", 52, 78, 50));
+        AddContextualHints(context, Add);
 
         if (context.TerminalFocused)
         {
@@ -693,6 +715,135 @@ public static class QuickAccessHintCatalog
         }
 
         return candidates;
+    }
+
+    private static void AddContextualHints(QuickAccessHintContext context, Action<QuickAccessHintCandidate?> add)
+    {
+        if (context.ExtensionUpdatesAvailable > 0 && context.Commands.Count > 0)
+        {
+            var updateCommand = context.Commands.ContainsKey("cmd.marketplace-update-all")
+                ? "cmd.marketplace-update-all"
+                : context.Commands.ContainsKey("cmd.open-marketplace") ? "cmd.open-marketplace" : string.Empty;
+            if (updateCommand.Length > 0)
+            {
+                var canUpdateDirectly = string.Equals(updateCommand, "cmd.marketplace-update-all", StringComparison.Ordinal);
+                var single = context.ExtensionUpdatesAvailable == 1 && context.ExtensionUpdateName.Length > 0;
+                var intent = canUpdateDirectly
+                    ? (single ? "extension-update-one" : "extension-updates-all")
+                    : (single ? "extension-update-one-marketplace" : "extension-updates-marketplace");
+                var preference = PreferenceStrength(context, updateCommand);
+                var relevance = 88 + (context.MarketplaceVisible ? 3 : 0) + (preference > InsightLearningStore.PassiveSignalWeight ? 3 : 0);
+                add(new QuickAccessHintCandidate(
+                    "extension-updates", "extension-updates", QuickAccessHintKind.Insight,
+                    74, Math.Clamp(relevance, 0, 100), 68, string.Empty,
+                    WorkflowEvidence: true,
+                    CommandId: updateCommand,
+                    Inputs: new QuickAccessHintInputs(
+                        intent,
+                        Name: single ? Clip(context.ExtensionUpdateName, 40) : string.Empty,
+                        Count: context.ExtensionUpdatesAvailable)));
+            }
+        }
+
+        if (context.CompilerUpdatesAvailable > 0 && context.Commands.ContainsKey("cmd.marketplace-tab-compilers"))
+        {
+            var single = context.CompilerUpdatesAvailable == 1 && context.CompilerUpdateName.Length > 0;
+            var preference = PreferenceStrength(context, "cmd.marketplace-tab-compilers");
+            var relevance = 80 + (preference > InsightLearningStore.PassiveSignalWeight ? 4 : 0);
+            add(new QuickAccessHintCandidate(
+                "compiler-updates", "compiler-updates", QuickAccessHintKind.Insight,
+                66, Math.Clamp(relevance, 0, 100), 58, string.Empty,
+                WorkflowEvidence: true,
+                CommandId: "cmd.marketplace-tab-compilers",
+                Inputs: new QuickAccessHintInputs(
+                    single ? "compiler-update-one" : "compiler-updates-all",
+                    Name: single ? Clip(context.CompilerUpdateName, 40) : string.Empty,
+                    Count: context.CompilerUpdatesAvailable)));
+        }
+
+        if (context.AppUpdateAvailable)
+        {
+            var commandId = context.Commands.ContainsKey("cmd.install-update")
+                ? "cmd.install-update"
+                : context.Commands.ContainsKey("cmd.check-for-updates") ? "cmd.check-for-updates" : string.Empty;
+            if (commandId.Length > 0)
+            {
+                var preference = PreferenceStrength(context, commandId);
+                var relevance = 84 + (preference > InsightLearningStore.PassiveSignalWeight ? 4 : 0);
+                var version = Clip(context.AppUpdateVersion, 24);
+                var intent = string.Equals(commandId, "cmd.install-update", StringComparison.Ordinal)
+                    ? (version.Length > 0 ? "app-update-install-version" : "app-update-install")
+                    : "app-update-check";
+                add(new QuickAccessHintCandidate(
+                    "app-update", "app-update", QuickAccessHintKind.Insight,
+                    72, Math.Clamp(relevance, 0, 100), 62, string.Empty,
+                    WorkflowEvidence: true,
+                    CommandId: commandId,
+                    Inputs: new QuickAccessHintInputs(intent, Detail: version)));
+            }
+        }
+
+        if (context.SourceControlVisible)
+        {
+            if (context.SourceControlAhead > 0 && context.Commands.ContainsKey("cmd.git-push"))
+                add(ContextCommandHint(context, "git-push", "git-push", "cmd.git-push", "git-push", 62, 82, 48));
+            if (context.SourceControlBehind > 0 && context.Commands.ContainsKey("cmd.git-pull"))
+                add(ContextCommandHint(context, "git-pull", "git-pull", "cmd.git-pull", "git-pull", 62, 82, 48));
+            if (context.SourceControlUnstagedCount > 0 && context.Commands.ContainsKey("cmd.git-stage-all"))
+                add(ContextCommandHint(context, "git-stage-all", "git-stage-all", "cmd.git-stage-all", "git-stage-all", 60, 80, 44, count: context.SourceControlUnstagedCount));
+            if (context.SourceControlStagedCount > 0 && context.Commands.ContainsKey("cmd.git-commit"))
+                add(ContextCommandHint(context, "git-commit-staged", "git-commit", "cmd.git-commit", "git-commit-staged", 64, 84, 46, count: context.SourceControlStagedCount));
+        }
+
+        if (context.EditorFocused)
+        {
+            if (context.BuildAvailable && context.Commands.ContainsKey("cmd.build-current-file"))
+                add(ContextCommandHint(context, "build-current", "build-current", "cmd.build-current-file", "build-current", 56, 74, 44, detail: Clip(context.CompilerName, 40)));
+            if (context.RunAvailable && context.Commands.ContainsKey("cmd.run-current-file"))
+                add(ContextCommandHint(context, "run-current", "run-current", "cmd.run-current-file", "run-current", 58, 76, 46, detail: Clip(context.CompilerName, 40)));
+            if (context.HasSelection)
+            {
+                var projectSearch = context.FolderOpen && context.Commands.ContainsKey("cmd.search-selection-in-project");
+                var commandId = projectSearch
+                    ? "cmd.search-selection-in-project"
+                    : context.Commands.ContainsKey("cmd.search-selection") ? "cmd.search-selection" : string.Empty;
+                if (commandId.Length > 0)
+                    add(ContextCommandHint(context, "search-selection", "search-selection", commandId,
+                        projectSearch ? "search-selection-project" : "search-selection-file", 50, 68, 38));
+            }
+        }
+    }
+
+    private static QuickAccessHintCandidate ContextCommandHint(
+        QuickAccessHintContext context, string id, string group, string commandId, string intent,
+        int benefit, int relevance, int discovery, int count = 0, string detail = "")
+    {
+        var preference = PreferenceStrength(context, commandId);
+        var adjustedRelevance = preference > InsightLearningStore.PassiveSignalWeight ? Math.Min(100, relevance + 4) : relevance;
+        return new QuickAccessHintCandidate(
+            id, group, QuickAccessHintKind.Workflow, benefit, adjustedRelevance, discovery, string.Empty,
+            WorkflowEvidence: true,
+            CommandId: commandId,
+            Inputs: new QuickAccessHintInputs(intent, Detail: detail, Count: count));
+    }
+
+    private static double PreferenceStrength(QuickAccessHintContext context, string commandId)
+    {
+        if (!context.LearningEnabled || !context.PaletteLearningEnabled || commandId.Length == 0) return 0;
+        var best = 0d;
+        foreach (var preference in context.PalettePreferences)
+        {
+            if (!string.Equals(preference.CommandId, commandId, StringComparison.Ordinal)) continue;
+            if (!IsRecent(preference.LastUsedUtc, context.UtcNow)) continue;
+            if (preference.Strength > best) best = preference.Strength;
+        }
+        return best;
+    }
+
+    private static string Clip(string? value, int max)
+    {
+        var trimmed = (value ?? string.Empty).Trim();
+        return trimmed.Length <= max ? trimmed : trimmed[..max].TrimEnd();
     }
 
     private static QuickAccessHintCandidate? AtlasHint(

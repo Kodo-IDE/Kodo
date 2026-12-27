@@ -873,6 +873,7 @@ public partial class MainWindow
         var caret = editorFocused ? QuickAccessCaret() : null;
         var snapshot = QuickAccessInsightSnapshot;
         var suggestion = BuildInsightSuggestionContext();
+        var gitStatus = _gitSourceControlIntegration?.CurrentStatusSnapshot;
         return new QuickAccessHintContext
         {
             UtcNow = DateTime.UtcNow,
@@ -902,6 +903,21 @@ public partial class MainWindow
             Extension = suggestion.Extension,
             SearchVisible = suggestion.SearchVisible,
             SourceControlVisible = suggestion.SourceControlVisible,
+            MarketplaceVisible = IsMarketplacePageVisible,
+            ExtensionUpdatesAvailable = AvailableExtensionUpdatesCount,
+            ExtensionUpdateName = MarketplaceExtensions.FirstOrDefault(extension => extension.IsUpdateAvailable)?.Name ?? string.Empty,
+            CompilerUpdatesAvailable = AvailableCompilerUpdatesCount,
+            CompilerUpdateName = FirstCompilerUpdateName,
+            AppUpdateAvailable = IsNewerVersionAvailable,
+            AppUpdateVersion = LatestReleaseTag,
+            BuildAvailable = IsEditorPageVisible && IsBuildButtonEnabled,
+            RunAvailable = IsEditorPageVisible && IsRunButtonEnabled,
+            CompilerName = ActiveCompilerDisplayName,
+            SourceControlChangeCount = gitStatus?.Changes.Count ?? 0,
+            SourceControlStagedCount = gitStatus?.Changes.Count(change => change.IsStaged) ?? 0,
+            SourceControlUnstagedCount = gitStatus?.Changes.Count(change => change.IsUnstaged) ?? 0,
+            SourceControlAhead = gitStatus?.Ahead ?? 0,
+            SourceControlBehind = gitStatus?.Behind ?? 0,
             TerminalSupported = suggestion.TerminalSupported,
             TerminalSessionCount = suggestion.TerminalSessionCount,
             LearningEnabled = snapshot.LearningEnabled,
@@ -981,9 +997,10 @@ public partial class MainWindow
         var command = _commandPaletteCommands.FirstOrDefault(entry => string.Equals(entry.Id, commandId, StringComparison.Ordinal));
         if (command is null || command.IsAvailable?.Invoke() == false) return false;
         if (QuickActionIdentity.IsSettingsChangeCommand(command.Id)) return false;
+        var acceptedHintId = _quickAccessActiveHintId ?? string.Empty;
         ClearQuickAccessHint();
         _quickAccessActiveHintCommandId = string.Empty;
-        NoteQuickAccessCommandUsed(command.Id, inefficient: false);
+        NoteQuickAccessCommandUsed(command.Id, inefficient: false, acceptedHintId: acceptedHintId);
         if (command.Id.Length > 0) RecordPaletteCommandSelection(command.Id);
         _ = RunQuickAccessHintCommandAsync(command);
         return true;
@@ -1062,9 +1079,9 @@ public partial class MainWindow
             SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
     }
 
-    internal void NoteQuickAccessCommandUsed(string commandId, bool inefficient = true)
+    internal void NoteQuickAccessCommandUsed(string commandId, bool inefficient = true, string acceptedHintId = "")
     {
-        QuickAccessHintEngine.NoteCommandUsed(commandId, DateTime.UtcNow, inefficient);
+        QuickAccessHintEngine.NoteCommandUsed(commandId, DateTime.UtcNow, inefficient, acceptedHintId);
         ScheduleInsightSave();
         _quickAccessInsightSnapshot = null;
         if (_quickAccessActiveHintId is null || QuickAccessHintEngine.HasActiveHint) return;
@@ -2282,7 +2299,7 @@ public partial class MainWindow
             new("Marketplace: Compilers", "Extensions", "", () => { NavigateTo(AppPage.Extensions); OpenMarketplaceTab(ExtensionsTabModes.Compilers); return Task.CompletedTask; }, Keywords: "plugins extensions compilers run build", Id: "cmd.marketplace-tab-compilers"),
             new("Extensions: Refresh Marketplace", "Extensions", "", () => RefreshExtensionsDataAsync(force: true), Keywords: "plugins extensions reload update", Id: "cmd.marketplace-refresh"),
             new("Extensions: Open Extensions Folder", "Extensions", "", () => OpenExtensionsFolderAsync(), Keywords: "plugins extensions directory install folder", Id: "cmd.marketplace-open-folder"),
-            new("Extensions: Update All", "Extensions", "", () => UpdateAllMarketplaceExtensionsAsync(), () => IsFolderOpen, Keywords: "plugins extensions upgrade", Id: "cmd.marketplace-update-all"),
+            new("Extensions: Update All", "Extensions", "", () => UpdateAllMarketplaceExtensionsAsync(), () => CanUpdateAllExtensions, Keywords: "plugins extensions upgrade", Id: "cmd.marketplace-update-all"),
             new("Keyboard Shortcuts", "Preferences", "", ShowKeyboardShortcutsAsync, Keywords: "keybind hotkey dialog window", Id: "cmd.keyboard-shortcuts"),
             new("Open Tutorial", "Help", "", () => { NavigateTo(AppPage.Tutorial); return Task.CompletedTask; }, Keywords: "getting started help guide", Id: "cmd.open-tutorial"),
             new("Open What's New", "Help", "", () => { NavigateTo(AppPage.WhatsNew); return Task.CompletedTask; }, Keywords: "release notes updates changelog", Id: "cmd.open-what-s-new"),
@@ -2441,6 +2458,7 @@ public partial class MainWindow
             new(RegionalSpelling.Apply("Accent Color: Windows"), "Appearance", "", () => RunMenuHandler(AccentWindowsButton_OnClick), Keywords: "color colour appearance system", Id: "cmd.accent-windows"),
             new(RegionalSpelling.Apply("Choose Custom Accent Color"), "Appearance", "", () => RunMenuHandler(AccentColorPickerButton_OnClick), Keywords: "color colour appearance custom", Id: "cmd.accent-custom"),
 
+            new("Install Available Update", "Help", "", async () => await InstallAppUpdateAsync(), () => IsNewerVersionAvailable && !IsDevBuild, Keywords: "update version install download", Id: "cmd.install-update"),
             new("Check for Updates", "Help", "", async () => await CheckForUpdatesManuallyAsync(), Keywords: "update version", Id: "cmd.check-for-updates"),
         };
 
@@ -3795,6 +3813,18 @@ public partial class MainWindow
         _quickAccessInsightSnapshot = null;
         _quickAccessShortcutMapCache = null;
         ClearQuickAccessHint();
+        RefreshQuickAccessIdlePlaceholder();
+    }
+
+    internal void RefreshQuickAccessHintsAfterContextChange()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RefreshQuickAccessHintsAfterContextChange);
+            return;
+        }
+        _quickAccessInsightSnapshot = null;
+        if (_quickAccessSearchBox is { Text.Length: > 0 }) return;
         RefreshQuickAccessIdlePlaceholder();
     }
 

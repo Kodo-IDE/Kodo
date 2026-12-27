@@ -16,6 +16,7 @@ internal enum InsightKaleHintSlot
     Detail,
     Count,
     Extension,
+    Name,
 }
 
 internal static class InsightKaleHintText
@@ -126,8 +127,21 @@ internal static class InsightKaleHintText
             InsightKaleHintSlot.Detail => inputs.Detail ?? string.Empty,
             InsightKaleHintSlot.Count => inputs.Count > 0 ? inputs.Count.ToString(CultureInfo.InvariantCulture) : string.Empty,
             InsightKaleHintSlot.Extension => inputs.Extension ?? string.Empty,
+            InsightKaleHintSlot.Name => inputs.Name ?? string.Empty,
             _ => string.Empty,
         };
+    }
+
+    internal static IReadOnlyList<string> RequiredFeatureKeys()
+    {
+        var data = Data.Value;
+        var keys = new List<string>(data.SeedSequences.Count);
+        foreach (var pair in data.SeedSequences.OrderBy(item => item.Key, StringComparer.Ordinal))
+        {
+            if (pair.Value.Count == 0) continue;
+            keys.Add(Features(pair.Key, 0, StartKey, pair.Value[0]).First().ToLowerInvariant());
+        }
+        return keys;
     }
 
     private static string JoinTokens(IReadOnlyList<string> tokens)
@@ -214,6 +228,23 @@ internal static class InsightKaleHintText
         Seed("favourite-palette-no-shortcut", "Insight", "noticed", "you", "often", "use", "the", "Command", "Palette", "to", InsightKaleHintSlot.Action, ".", "Try", "it", "from", "the", "Command", "Palette."),
         Seed("favourite-shortcut", "Insight", "noticed", "you", "often", InsightKaleHintSlot.Action, ".", InsightKaleHintSlot.Shortcut, "runs", "it", "directly."),
         Seed("favourite-no-shortcut", "Insight", "noticed", "you", "often", InsightKaleHintSlot.Action, ".", "Try", "it", "from", "the", "Command", "Palette."),
+        Seed("extension-update-one", "Extension", "update", "available", "for", InsightKaleHintSlot.Name, ".", "Update", "it", "from", "the", "Marketplace."),
+        Seed("extension-updates-all", InsightKaleHintSlot.Count, "extension", "updates", "are", "available.", "Update", "them", "from", "the", "Marketplace."),
+        Seed("extension-update-one-marketplace", "Extension", "update", "available", "for", InsightKaleHintSlot.Name, ".", "Open", "the", "Marketplace", "to", "update", "it."),
+        Seed("extension-updates-marketplace", InsightKaleHintSlot.Count, "extension", "updates", "are", "available.", "Open", "the", "Marketplace", "to", "update", "them."),
+        Seed("compiler-update-one", "Compiler", "update", "available", "for", InsightKaleHintSlot.Name, ".", "Open", "the", "Compilers", "tab", "to", "update", "it."),
+        Seed("compiler-updates-all", InsightKaleHintSlot.Count, "compiler", "updates", "are", "available.", "Open", "the", "Compilers", "tab", "to", "update", "them."),
+        Seed("app-update-install-version", "Kodo", InsightKaleHintSlot.Detail, "is", "available.", "Install", "the", "update", "when", "ready."),
+        Seed("app-update-install", "A", "new", "Kodo", "update", "is", "available.", "Install", "it", "when", "ready."),
+        Seed("app-update-check", "A", "new", "Kodo", "update", "is", "available.", "Check", "for", "updates", "to", "install", "it."),
+        Seed("git-push", "Your", "branch", "has", "unpushed", "commits.", "Push", "them", "to", "the", "remote."),
+        Seed("git-pull", "Your", "branch", "is", "behind", "the", "remote.", "Pull", "the", "latest", "changes."),
+        Seed("git-stage-all", InsightKaleHintSlot.Count, "changes", "are", "unstaged.", "Stage", "them", "before", "you", "commit."),
+        Seed("git-commit-staged", InsightKaleHintSlot.Count, "changes", "are", "staged.", "Commit", "them", "with", "a", "message."),
+        Seed("build-current", "Build", "this", "file", "with", "the", "active", "compiler."),
+        Seed("run-current", "Run", "this", "file", "with", "the", "active", "compiler."),
+        Seed("search-selection-project", "Search", "the", "folder", "for", "the", "selected", "text."),
+        Seed("search-selection-file", "Search", "this", "file", "for", "the", "selected", "text."),
     ];
 
     private static HintSeed Seed(string intent, params KaleSeedPart[] parts) => new(intent, parts);

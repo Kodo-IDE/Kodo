@@ -3023,6 +3023,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _latestRelease = value;
             OnPropertyChanged();
             RaiseMany(nameof(HasLatestRelease), nameof(LatestReleaseDisplayName), nameof(LatestReleaseTag), nameof(LatestReleaseNotes), nameof(LatestReleaseFormatted), nameof(LatestReleasePreview), nameof(LatestReleaseUrl), nameof(LatestReleaseLinks), nameof(HasLatestReleaseLinks), nameof(IsNewerVersionAvailable), nameof(IsAppUpdateAvailable), nameof(IsLatestReleaseStatusVisible));
+            RefreshQuickAccessHintsAfterContextChange();
         }
     }
 
@@ -3612,6 +3613,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (IsGitSourceControlPanelOpen == isOpen) return;
         IsGitSourceControlPanelOpen = isOpen;
         OnPropertyChanged(nameof(IsGitSourceControlPanelOpen));
+        RefreshQuickAccessHintsAfterContextChange();
     }
 
     public bool IsSidebarPanelVisible =>
@@ -9762,14 +9764,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         try
         {
-            var update = await UpdateService.CheckAndHandleUpdateAsync(installInBackground: false, includeBeta: true);
-            if (update is null)
-            {
-                if (HasLatestRelease && IsNewerVersionAvailable && !string.IsNullOrWhiteSpace(LatestReleaseUrl))
-                    OpenUrl(LatestReleaseUrl);
-                else
-                    OpenUrl(ReleasesPageUrl);
-            }
+            await InstallAppUpdateAsync();
         }
         finally
         {
@@ -9778,6 +9773,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 button.Content = originalContent;
                 button.IsEnabled = true;
             }
+        }
+    }
+
+    private async Task InstallAppUpdateAsync()
+    {
+        if (IsDevBuild) return;
+        var update = await UpdateService.CheckAndHandleUpdateAsync(installInBackground: false, includeBeta: true);
+        if (update is null)
+        {
+            if (HasLatestRelease && IsNewerVersionAvailable && !string.IsNullOrWhiteSpace(LatestReleaseUrl))
+                OpenUrl(LatestReleaseUrl);
+            else
+                OpenUrl(ReleasesPageUrl);
         }
     }
 

@@ -246,7 +246,52 @@ internal static class InsightKaleFeatures
             var groupFocus = $"group-focus:{group}|{focus}";
             if (groupFocus.Length <= 80) features.Add(groupFocus);
         }
+        var intent = Clean(candidate.Inputs?.Intent ?? string.Empty);
+        if (intent.Length > 0)
+        {
+            var intentFeature = $"intent:{intent}";
+            if (intentFeature.Length <= 80) features.Add(intentFeature);
+            var intentFocus = $"intent-focus:{intent}|{focus}";
+            if (intentFocus.Length <= 80) features.Add(intentFocus);
+        }
+        var hour = context.UtcNow.Hour;
+        var timePart = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night";
+        var dayPart = context.UtcNow.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "weekend" : "weekday";
+        features.Add($"when:{dayPart}-{timePart}");
+        var contextFlags = new List<string>(10);
+        if (context.FolderOpen) contextFlags.Add("folder");
+        if (context.DirtyTabCount > 0) contextFlags.Add($"dirty{CountBucket(context.DirtyTabCount)}");
+        if (context.HasDiagnostics) contextFlags.Add("diag");
+        if (context.HasSelection) contextFlags.Add("sel");
+        if (context.SplitVisible || context.HasMultipleOpenEditors) contextFlags.Add("multi");
+        if (context.SearchVisible) contextFlags.Add("search");
+        if (context.SourceControlVisible) contextFlags.Add("git");
+        if (context.BuildAvailable || context.RunAvailable) contextFlags.Add("build");
+        if (context.ExtensionUpdatesAvailable > 0 || context.CompilerUpdatesAvailable > 0 || context.AppUpdateAvailable) contextFlags.Add("updates");
+        if (context.QuickActionPreferences.Count == 0 && context.PalettePreferences.Count == 0) contextFlags.Add("noexp");
+        var contextSignature = contextFlags.Count == 0 ? "plain" : string.Join("-", contextFlags);
+        if (contextSignature.Length <= 60) features.Add($"ctx:{contextSignature}");
+        if (context.ExtensionUpdatesAvailable > 0) features.Add($"updates:ext-{CountBucket(context.ExtensionUpdatesAvailable)}");
+        if (context.CompilerUpdatesAvailable > 0) features.Add($"updates:compiler-{CountBucket(context.CompilerUpdatesAvailable)}");
+        if (context.AppUpdateAvailable) features.Add("updates:app");
+        var preference = CommandPreferenceStrength(candidate.CommandId, context);
+        if (preference > 0) features.Add($"pref:{StrengthBucket(preference)}");
+        var dismissRate = (state?.ShownCount ?? 0) > 0 ? (double)(state?.DismissCount ?? 0) / state!.ShownCount : 0;
+        if ((state?.ShownCount ?? 0) > 0)
+            features.Add($"dismiss-rate:{(dismissRate < 0.25 ? "low" : dismissRate < 0.6 ? "mid" : "high")}");
         return features.ToArray();
+    }
+
+    private static double CommandPreferenceStrength(string commandId, QuickAccessHintContext context)
+    {
+        if (commandId.Length == 0 || !context.LearningEnabled || !context.PaletteLearningEnabled) return 0;
+        var best = 0d;
+        foreach (var preference in context.PalettePreferences)
+        {
+            if (!string.Equals(preference.CommandId, commandId, StringComparison.Ordinal)) continue;
+            if (preference.Strength > best) best = preference.Strength;
+        }
+        return best;
     }
 
     public static string[] PaletteQuery(

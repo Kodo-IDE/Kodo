@@ -309,6 +309,7 @@ public partial class MainWindow
             entry.SetCompilerInstalledState(null, null, isUpdateAvailable: false);
         }
         NotifyExtensionFiltersChanged();
+        RefreshQuickAccessHintsAfterContextChange();
     }
 
     private void LoadManualCompilerRegistry()
@@ -2445,6 +2446,9 @@ public partial class MainWindow
 
     public string ActiveCompilerDisplayName => ActiveCompilerExtension?.Name ?? "No compiler";
 
+    public int AvailableCompilerUpdatesCount => CompilerExtensions.Count(extension => extension.IsUpdateAvailable);
+    public string FirstCompilerUpdateName => CompilerExtensions.FirstOrDefault(extension => extension.IsUpdateAvailable)?.Name ?? string.Empty;
+
     public bool IsRunButtonEnabled => !IsDiffPreviewActive && _currentFilePath is not null && _activeRunCommandLine is not null;
     public bool IsBuildButtonEnabled => !IsDiffPreviewActive && _currentFilePath is not null && _activeBuildCommandLine is not null;
 
@@ -2502,7 +2506,8 @@ public partial class MainWindow
             _activeBuildCommandLine = ActiveCompilerExtension is null
                 ? null : BuildCommandLineText(ActiveCompilerExtension, isBuild: true);
 
-        RaiseMany(nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled), nameof(IsCompilerIconVisible), nameof(ActiveCompilerDisplayName), nameof(RunBuildButtonTooltip), nameof(ActiveRunCommandText), nameof(ActiveBuildCommandText), nameof(IsProjectFileContext));
+        RaiseMany(nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled), nameof(IsCompilerIconVisible), nameof(ActiveCompilerDisplayName), nameof(RunBuildButtonTooltip), nameof(ActiveRunCommandText), nameof(ActiveBuildCommandText), nameof(IsProjectFileContext), nameof(AvailableCompilerUpdatesCount), nameof(FirstCompilerUpdateName));
+        RefreshQuickAccessHintsAfterContextChange();
     }
 
     private MarketplaceExtension? ResolveActiveCompiler()

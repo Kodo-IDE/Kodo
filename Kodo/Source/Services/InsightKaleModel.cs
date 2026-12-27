@@ -340,12 +340,19 @@ internal sealed class InsightKaleModel
 
     private void EnsureHintTextSeed()
     {
-        if (_domains.TryGetValue(InsightKaleTasks.HintText, out var existing) && existing.Weights.Count > 0) return;
+        if (_domains.TryGetValue(InsightKaleTasks.HintText, out var existing) && existing.Weights.Count > 0 && CoversHintTextSeeds(existing)) return;
         if (!_domains.ContainsKey(InsightKaleTasks.HintText) && _domains.Count >= MaximumDomains) return;
         var seeded = new InsightKaleModel();
         seeded.Load(HintTextSeed.Value);
         if (seeded._domains.TryGetValue(InsightKaleTasks.HintText, out var state))
             _domains[InsightKaleTasks.HintText] = state;
+    }
+
+    private static bool CoversHintTextSeeds(KaleDomainState state)
+    {
+        foreach (var feature in InsightKaleHintText.RequiredFeatureKeys())
+            if (!state.Weights.ContainsKey(feature)) return false;
+        return true;
     }
 
     private static Dictionary<string, KaleDomainState> CreateHintTextSeed()

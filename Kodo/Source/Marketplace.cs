@@ -1292,6 +1292,7 @@ public partial class MainWindow
         RaiseMany(nameof(AvailableExtensionUpdatesCount), nameof(IsExtensionUpdateBannerVisible), nameof(ExtensionUpdatesBannerText), nameof(AutoUpdateExtensionsStatusText));
         NotifyExtensionActionStateChanged();
         NotifyExtensionFiltersChanged();
+        RefreshQuickAccessHintsAfterContextChange();
     }
 
     private void RefreshExtensionLinks()

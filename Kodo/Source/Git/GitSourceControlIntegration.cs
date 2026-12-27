@@ -63,6 +63,8 @@ internal sealed partial class GitSourceControlIntegration
     private int _stashCount;
     private string? _repositoryProblem;
     private string? _lastOid;
+
+    internal GitStatusSnapshot? CurrentStatusSnapshot => _snapshot;
     private string? _cachedCandidate;
     private bool _forceFullRefresh = true;
     private DateTime _lastFullRefreshUtc = DateTime.MinValue;
@@ -1358,7 +1360,13 @@ internal sealed partial class GitSourceControlIntegration
         _gitDirectory = null;
         _operationState = GitOperationState.Idle;
         ResetViewData();
+        _window?.RefreshQuickAccessHintsAfterContextChange();
     }
+
+    private static string ContextSignature(GitStatusSnapshot? snapshot) =>
+        snapshot is null
+            ? string.Empty
+            : $"{snapshot.Branch}|{snapshot.Ahead}|{snapshot.Behind}|{snapshot.Changes.Count}|{snapshot.Changes.Count(change => change.IsStaged)}|{snapshot.Changes.Count(change => change.IsUnstaged)}";
 
     private async Task RefreshRepositoryCoreAsync(bool fromPoll)
     {
@@ -1431,6 +1439,7 @@ internal sealed partial class GitSourceControlIntegration
                 _lastOid = null;
                 UpdatePanel();
                 SetStatus(status.Success ? "Too many changes to display." : FormatGitError(status), fromPoll);
+                _window?.RefreshQuickAccessHintsAfterContextChange();
                 return;
             }
 
@@ -1460,6 +1469,7 @@ internal sealed partial class GitSourceControlIntegration
             }
 
             var previousOperation = _operationState;
+            var previousContextSignature = ContextSignature(_snapshot);
             _operationState = GitOperationState.Detect(_gitDirectory ?? Path.Combine(repository, ".git"));
             _repositoryRoot = repository;
             _repositoryProblem = null;
@@ -1469,6 +1479,8 @@ internal sealed partial class GitSourceControlIntegration
             _upstreamStatus = snapshot.UpstreamSummary;
             _changes = snapshot.Changes.ToList();
             _hasHead = snapshot.HasCommits;
+            if (!string.Equals(previousContextSignature, ContextSignature(snapshot), StringComparison.Ordinal))
+                _window?.RefreshQuickAccessHintsAfterContextChange();
             if (_repository is not null && !string.Equals(_templateLoadedFor, repository, StringComparison.Ordinal))
             {
                 _templateLoadedFor = repository;
