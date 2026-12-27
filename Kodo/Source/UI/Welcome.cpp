@@ -64,6 +64,13 @@ std::string season_of(int month)
     return "autumn";
 }
 
+// Approximate day of the month (UTC) of the June/December solstice, 2000-2099.
+int solstice_day(int year, double base)
+{
+    const int y = year - 2000;
+    return static_cast<int>(base + 0.24219 * y - y / 4);
+}
+
 std::string holiday_greeting(const Clock& c)
 {
     int m = c.month;
@@ -92,6 +99,7 @@ std::string holiday_greeting(const Clock& c)
     if (m == 9 && d == 19) return "Ahoy! It's Talk Like a Pirate Day!";
     if (m == 10 && d == 5) return "Happy World Teachers' Day!";
     if (m == 11 && d == 30) return "Computer Security Day! Time to check those passwords.";
+    // Easter eggs
     if (m == 9 && d == 8) return "Psst... it's one of Kodo's devs' birthday today! 🎂";
     if (m == 7 && d == 29) return "Psst... it's one of Kodo's devs' birthday today! 🎂";
     return "";
@@ -165,6 +173,19 @@ WelcomeMessage make_welcome_message()
 
     if (c.day_of_year == 256) {
         add(messages, "Happy Programmer's Day! Day 256 of the year - fitting, isn't it?", 8);
+    }
+
+    // Northern Hemisphere seasons
+    if (c.month == 6 && c.day == solstice_day(c.year, 21.075)) {
+        add(messages, "Happy Summer Solstice! The longest day of the year.", 8);
+        messages.push_back("Maximum daylight today. Plenty of time to ship.");
+        messages.push_back("The sun's working overtime. You don't have to.");
+    }
+
+    if (c.month == 12 && c.day == solstice_day(c.year, 21.567)) {
+        add(messages, "Happy Winter Solstice! The longest night of the year.", 8);
+        messages.push_back("Longest night of the year - perfect for a long coding session.");
+        messages.push_back("From here on, the days get longer. Keep going!");
     }
 
     if (c.month == 12 && c.day == 31 && c.hour == 23) {
