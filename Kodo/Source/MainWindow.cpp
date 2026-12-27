@@ -12,6 +12,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -448,19 +449,36 @@ int main()
         }
 
         if (action == "open-file") {
+            static bool dialog_open = false;
+            if (dialog_open) {
+                return;
+            }
+            dialog_open = true;
+
             void* owner = nullptr;
 #ifdef _WIN32
             owner = (*ui)->window().win32_hwnd();
 #endif
             klog("main", "open file requested");
             (*ui)->set_status_message("Choose a file to open...");
-            std::filesystem::path path = pick_file_to_open(owner);
-            if (path.empty()) {
-                (*ui)->set_status_message("Open file cancelled");
-                klog("main", "open file cancelled");
-                return;
-            }
-            open_path(**ui, path, true);
+
+            slint::ComponentWeakHandle<MainWindow> weak_copy = weak;
+            std::thread([weak_copy, owner]() {
+                std::filesystem::path path = pick_file_to_open(owner);
+                slint::invoke_from_event_loop([weak_copy, path]() {
+                    dialog_open = false;
+                    auto ui = weak_copy.lock();
+                    if (!ui) {
+                        return;
+                    }
+                    if (path.empty()) {
+                        (*ui)->set_status_message("Open file cancelled");
+                        klog("main", "open file cancelled");
+                        return;
+                    }
+                    open_path(**ui, path, true);
+                });
+            }).detach();
             return;
         }
 

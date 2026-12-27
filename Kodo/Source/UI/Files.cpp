@@ -16,7 +16,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <commdlg.h>
+#include <objbase.h>
+#include <shobjidl.h>
 #endif
 
 namespace {
@@ -420,22 +421,54 @@ bool write_text_file(const std::filesystem::path& path, const std::string& text)
 std::filesystem::path pick_file_to_open(void* owner_window)
 {
 #ifdef _WIN32
-    wchar_t buffer[32768];
-    buffer[0] = 0;
-
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = (HWND)owner_window;
-    ofn.lpstrFile = buffer;
-    ofn.nMaxFile = (DWORD)(sizeof(buffer) / sizeof(buffer[0]));
-    ofn.lpstrFilter = L"All files (*.*)\0*.*\0Text files (*.txt;*.md)\0*.txt;*.md\0";
-    ofn.lpstrTitle = L"Open File";
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-
-    if (!GetOpenFileNameW(&ofn)) {
+    HWND owner = (HWND)owner_window;
+    HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (FAILED(init)) {
+        klog("files", "could not start COM for the open dialog");
         return {};
     }
-    return std::filesystem::path(buffer);
+
+    std::filesystem::path picked;
+    IFileOpenDialog* dialog = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+    if (SUCCEEDED(hr) && dialog) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
+        dialog->SetTitle(L"Open File");
+
+        COMDLG_FILTERSPEC filters[] = {
+            { L"All files (*.*)", L"*.*" },
+            { L"Text files (*.txt;*.md)", L"*.txt;*.md" },
+        };
+        dialog->SetFileTypes((UINT)(sizeof(filters) / sizeof(filters[0])), filters);
+
+        if (owner) {
+            EnableWindow(owner, FALSE);
+        }
+        hr = dialog->Show(owner);
+        if (owner) {
+            EnableWindow(owner, TRUE);
+        }
+
+        if (SUCCEEDED(hr)) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+                PWSTR text = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &text)) && text) {
+                    picked = std::filesystem::path(text);
+                    CoTaskMemFree(text);
+                }
+                item->Release();
+            }
+        }
+        dialog->Release();
+    } else {
+        klog("files", "could not create the open dialog");
+    }
+
+    CoUninitialize();
+    return picked;
 #else
     (void)owner_window;
     klog("files", "the open file dialog is not implemented on this platform yet");
