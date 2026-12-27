@@ -83,9 +83,17 @@ std::string holiday_greeting(const Clock& c)
     if (m == 9 && d == 21) return "Happy International Day of Peace!";
     if (m == 12 && d == 10) return "Happy Human Rights Day!";
     if (m == 10 && d == 29) return "Happy World Coding Day! Keep building something great.";
-    if (m == 9 && d == 13) return "Happy International Programmers' Day!";
     if (m == 2 && d == 29) return "Leap Day! Enjoy the extra day - it only comes around every 4 years.";
     if (m == 3 && d == 14) return "Happy Pi Day! 3.14159265...";
+    if (m == 3 && d == 17) return "Happy St. Patrick's Day!";
+    if (m == 3 && d == 31) return "World Backup Day! Have you pushed your work?";
+    if (m == 5 && d == 1) return "Happy May Day!";
+    if (m == 5 && d == 4) return "May the 4th be with you!";
+    if (m == 9 && d == 19) return "Ahoy! It's Talk Like a Pirate Day!";
+    if (m == 10 && d == 5) return "Happy World Teachers' Day!";
+    if (m == 11 && d == 30) return "Computer Security Day! Time to check those passwords.";
+    if (m == 9 && d == 8) return "Psst... it's one of Kodo's devs' birthday today! 🎂";
+    if (m == 7 && d == 29) return "Psst... it's one of Kodo's devs' birthday today! 🎂";
     return "";
 }
 
