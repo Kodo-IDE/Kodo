@@ -833,6 +833,26 @@ export component MainWindow inherits Window {
             return reject;
         }
 
+        KeyBinding {
+            keys: @keys(Control + S);
+            activated => { root.nav-clicked("save"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + O);
+            activated => { root.nav-clicked("open-file"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + W);
+            activated => { root.nav-clicked("close-file"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + H);
+            activated => { root.file-clicked(-1); }
+        }
+
         VerticalLayout {
             max-height: 100000px;
 
