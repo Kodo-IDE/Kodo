@@ -6,9 +6,12 @@
 #include <cstdio>
 #include <ctime>
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 2, 3)))
+#endif
 inline void klog(const char* tag, const char* fmt, ...)
 {
-    std::time_t now = std::time(nullptr);
+    const std::time_t now = std::time(nullptr);
     std::tm tm{};
 #ifdef _WIN32
     localtime_s(&tm, &now);
@@ -16,15 +19,22 @@ inline void klog(const char* tag, const char* fmt, ...)
     localtime_r(&now, &tm);
 #endif
 
-    char stamp[16];
-    std::strftime(stamp, sizeof(stamp), "%H:%M:%S", &tm);
+    char line[1280];
+    constexpr int cap = sizeof(line) - 1;
 
-    char msg[1024];
+    int len = std::snprintf(line, cap, "[%02d:%02d:%02d] [%s] ",
+                            tm.tm_hour, tm.tm_min, tm.tm_sec, tag);
+    if (len < 0) return;
+    if (len >= cap) len = cap - 1;
+
     va_list args;
     va_start(args, fmt);
-    std::vsnprintf(msg, sizeof(msg), fmt, args);
+    const int n = std::vsnprintf(line + len, cap - len, fmt, args);
     va_end(args);
 
-    std::printf("[%s] [%s] %s\n", stamp, tag, msg);
+    if (n > 0) len += (n < cap - len) ? n : cap - len - 1;
+    line[len++] = '\n';
+
+    std::fwrite(line, 1, static_cast<std::size_t>(len), stdout);
     std::fflush(stdout);
 }
