@@ -27,6 +27,7 @@ add_executable(kodo
     UI/StatusBar.cpp
     UI/HomeData.cpp
     UI/Welcome.cpp
+    UI/Files.cpp
 )
 
 slint_target_sources(kodo UI/mainwindow.slint)
@@ -41,7 +42,7 @@ add_custom_command(TARGET kodo POST_BUILD
 )
 
 if (WIN32)
-    target_link_libraries(kodo PRIVATE winhttp shell32)
+    target_link_libraries(kodo PRIVATE winhttp shell32 comdlg32 dwmapi)
 
     add_custom_command(TARGET kodo POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:kodo> $<TARGET_FILE_DIR:kodo>

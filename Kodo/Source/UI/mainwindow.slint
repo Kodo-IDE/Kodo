@@ -552,6 +552,211 @@ component Card inherits Rectangle {
     border-color: #2b2b2b;
 }
 
+component ToolbarIconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip: "";
+    callback clicked();
+
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : #252526;
+    border-width: 1px;
+    border-color: #2b2b2b;
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 14px;
+                height: 14px;
+                colorize: touch.has-hover ? #f4f4f4 : #a0a0a0;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    if root.tip != "" : Tooltip {
+        text: @markdown("\{root.tip}");
+    }
+}
+
+component ToolbarButton inherits Rectangle {
+    in property <string> label: "";
+    callback clicked();
+
+    height: 30px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : #252526;
+    border-width: 1px;
+    border-color: #2b2b2b;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: #f4f4f4;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component ToolbarMenuButton inherits Rectangle {
+    in property <string> label: "";
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 8px;
+    background: root.primary ? (touch.has-hover ? #9b2bff : #8c00ff) : (touch.has-hover ? #313437 : #252526);
+    border-width: root.primary ? 0px : 1px;
+    border-color: #2b2b2b;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: #f4f4f4;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../Assets/Icons/chevron-down.svg");
+                width: 9px;
+                height: 9px;
+                colorize: root.primary ? #ffffff : #a0a0a0;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component ToolbarBadgeButton inherits Rectangle {
+    in property <string> label: "NET";
+    in property <string> tip: "";
+    callback clicked();
+
+    width: 38px;
+    height: 30px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : #252526;
+    border-width: 1px;
+    border-color: #2b2b2b;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: #512bd4;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    if root.tip != "" : Tooltip {
+        text: @markdown("\{root.tip}");
+    }
+}
+
+component ToolbarPasteButton inherits Rectangle {
+    callback clicked();
+
+    height: 30px;
+    border-radius: 8px;
+    background: touch.has-hover ? #313437 : #252526;
+    border-width: 1px;
+    border-color: #2b2b2b;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../Assets/Icons/paste.svg");
+                width: 13px;
+                height: 13px;
+                colorize: #f4f4f4;
+            }
+        }
+
+        Text {
+            text: "Paste";
+            color: #f4f4f4;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../Assets/Icons/chevron-down.svg");
+                width: 9px;
+                height: 9px;
+                colorize: #a0a0a0;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Kodo";
     icon: @image-url("../../Assets/kodo-logo.png");
@@ -584,6 +789,20 @@ export component MainWindow inherits Window {
     in-out property <string> release-tag: "";
     in-out property <string> release-status: "Loading latest release...";
     in-out property <bool> marketplace-warning: false;
+    in-out property <string> current-path: "";
+    in-out property <string> breadcrumb: "";
+    in-out property <string> tab-icon: "TXT";
+    in-out property <string> file-kind: "";
+    in-out property <string> encoding-text: "UTF-8";
+    in-out property <string> line-ending-text: "LF";
+    in-out property <string> indentation-text: "Spaces: 4";
+    in-out property <string> word-count-text: "0 words";
+    in-out property <bool> show-word-count: false;
+    in-out property <bool> dirty: false;
+    in-out property <string> caret-text: "Ln 1, Col 1";
+    in-out property <string> line-stat-text: "1 lines •";
+    in-out property <string> char-stat-text: "0 chars";
+    in-out property <string> line-numbers: "1";
 
     callback file-clicked(int);
     callback recent-clicked(int);
@@ -703,122 +922,160 @@ export component MainWindow inherits Window {
                     }
 
                     Rectangle {
-                        height: 60px;
+                        height: 52px;
                         background: #181818;
 
+                        // Left: brand and edit actions
                         HorizontalLayout {
-                            padding-left: 18px;
-                            padding-right: 18px;
-                            padding-top: 12px;
-                            padding-bottom: 12px;
-                            spacing: 12px;
+                            x: 14px;
+                            height: 100%;
+                            alignment: start;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 28px;
+                                    height: 28px;
+                                    border-radius: 8px;
+                                    clip: true;
+
+                                    Image {
+                                        source: @image-url("../../Assets/kodo-logo.png");
+                                        width: 28px;
+                                        height: 28px;
+                                        image-fit: cover;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Kodo";
+                                color: #f4f4f4;
+                                font-size: 18px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            if root.show-editor : HorizontalLayout {
+                                spacing: 6px;
+                                padding-left: 8px;
+
+                                ToolbarIconButton {
+                                    icon: @image-url("../../Assets/Icons/undo.svg");
+                                    tip: "Undo (Ctrl+Z)";
+                                    clicked => { root.nav-clicked("undo"); }
+                                }
+
+                                ToolbarIconButton {
+                                    icon: @image-url("../../Assets/Icons/redo.svg");
+                                    tip: "Redo (Ctrl+Y)";
+                                    clicked => { root.nav-clicked("redo"); }
+                                }
+
+                                ToolbarPasteButton {
+                                    clicked => { root.nav-clicked("paste"); }
+                                }
+                            }
+                        }
+
+                        // Center: search box
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: 430px;
+                            height: 30px;
+                            border-radius: 8px;
+                            background: #252526;
+                            border-width: 1px;
+                            border-color: #2b2b2b;
 
                             HorizontalLayout {
-                                alignment: start;
-                                spacing: 12px;
+                                width: 100%;
+                                height: 100%;
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 8px;
 
                                 VerticalLayout {
                                     alignment: center;
-                                    Rectangle {
-                                        width: 28px;
-                                        height: 28px;
-                                        border-radius: 8px;
-                                        clip: true;
-
-                                        Image {
-                                            source: @image-url("../../Assets/kodo-logo.png");
-                                            width: 28px;
-                                            height: 28px;
-                                            image-fit: cover;
-                                        }
+                                    Image {
+                                        source: @image-url("../../Assets/Icons/magnifier.svg");
+                                        width: 14px;
+                                        height: 14px;
+                                        colorize: #a0a0a0;
                                     }
                                 }
 
                                 Text {
-                                    text: "Kodo";
-                                    color: #f4f4f4;
-                                    font-size: 18px;
-                                    font-weight: 600;
+                                    text: "Search files (> commands, : line, @ symbol)";
+                                    color: #a0a0a0;
+                                    font-size: 12px;
                                     vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    overflow: elide;
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 44px;
+                                        height: 20px;
+                                        border-radius: 6px;
+                                        background: #252526;
+                                        border-width: 1px;
+                                        border-color: #2b2b2b;
+
+                                        Text {
+                                            text: "Ctrl+P";
+                                            color: #a0a0a0;
+                                            font-size: 10px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
                                 }
                             }
+                        }
 
-                            Rectangle {
-                                horizontal-stretch: 1;
+                        // Right: editor actions
+                        if root.show-editor : HorizontalLayout {
+                            x: parent.width - self.width - 14px;
+                            height: 100%;
+                            alignment: end;
+                            spacing: 8px;
+
+                            ToolbarMenuButton {
+                                label: "Save";
+                                clicked => { root.nav-clicked("save"); }
                             }
 
-                            Rectangle {
-                                width: 530px;
-                                height: 36px;
-                                border-radius: 8px;
-                                background: #252526;
-                                border-width: 1px;
-                                border-color: #2b2b2b;
-
+                            VerticalLayout {
+                                alignment: center;
                                 Rectangle {
-                                    x: 1px;
-                                    y: parent.height - 3px;
-                                    width: parent.width - 2px;
-                                    height: 2px;
-                                    border-radius: 1px;
-                                    background: #8c00ff;
-                                }
-
-                                HorizontalLayout {
-                                    width: 100%;
-                                    height: 100%;
-                                    padding-left: 10px;
-                                    padding-right: 8px;
-                                    spacing: 8px;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Image {
-                                            source: @image-url("../../Assets/Icons/magnifier.svg");
-                                            width: 14px;
-                                            height: 14px;
-                                            colorize: #a0a0a0;
-                                        }
-                                    }
-
-                                    Text {
-                                        text: "Search files (> commands, : line, @ symbol)";
-                                        color: #a0a0a0;
-                                        font-size: 12px;
-                                        vertical-alignment: center;
-                                        horizontal-stretch: 1;
-                                        min-width: 0px;
-                                        overflow: elide;
-                                    }
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            width: 44px;
-                                            height: 20px;
-                                            border-radius: 6px;
-                                            background: #252526;
-                                            border-width: 1px;
-                                            border-color: #2b2b2b;
-
-                                            Text {
-                                                text: "Ctrl+P";
-                                                color: #a0a0a0;
-                                                font-size: 10px;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-                                    }
+                                    width: 1px;
+                                    height: 20px;
+                                    background: #2b2b2b;
                                 }
                             }
 
-                            Rectangle {
-                                horizontal-stretch: 1;
+                            ToolbarMenuButton {
+                                label: "Run";
+                                primary: true;
+                                clicked => { root.nav-clicked("run"); }
                             }
 
-                            Rectangle {
-                                width: 144px;
+                            ToolbarMenuButton {
+                                label: "Build";
+                                primary: true;
+                                clicked => { root.nav-clicked("build"); }
+                            }
+
+                            ToolbarBadgeButton {
+                                label: "NET";
+                                tip: "Compiler";
+                                clicked => { root.nav-clicked("compiler"); }
                             }
                         }
                     }
@@ -832,9 +1089,19 @@ export component MainWindow inherits Window {
                         vertical-stretch: 1;
                         horizontal-stretch: 1;
                         current-file: root.current-file;
+                        tab-icon: root.tab-icon;
+                        dirty: root.dirty;
+                        breadcrumb: root.breadcrumb;
+                        line-numbers: root.line-numbers;
                         text <=> root.editor-text;
                         edited(t) => {
                             root.text-edited(t);
+                        }
+                        close-clicked => {
+                            root.nav-clicked("close-file");
+                        }
+                        action(name) => {
+                            root.nav-clicked(name);
                         }
                     }
 
@@ -1484,8 +1751,21 @@ export component MainWindow inherits Window {
             }
 
             StatusBar {
+                has-file: root.show-editor;
                 message: root.status-message;
-                file: root.current-file;
+                file-path: root.current-file;
+                file-icon: root.tab-icon;
+                file-kind: root.file-kind;
+                encoding: root.encoding-text;
+                line-ending: root.line-ending-text;
+                indentation: root.indentation-text;
+                word-count: root.word-count-text;
+                show-word-count: root.show-word-count;
+                caret-text: root.caret-text;
+                line-stat: root.line-stat-text;
+                char-stat: root.char-stat-text;
+                terminal-clicked => { root.nav-clicked("terminal"); }
+                find-clicked => { root.nav-clicked("find-in-file"); }
             }
         }
     }

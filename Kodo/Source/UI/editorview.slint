@@ -1,54 +1,340 @@
 // Licensed under GPL-v3.0
 
-import { TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component TabActionButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip: "";
+    callback clicked();
+
+    width: 30px;
+    height: 28px;
+    border-radius: 6px;
+    background: touch.has-hover ? #313437 : transparent;
+
+    Image {
+        source: root.icon;
+        width: 16px;
+        height: 16px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: touch.has-hover ? #f4f4f4 : #a0a0a0;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    if root.tip != "" : Tooltip {
+        text: @markdown("\{root.tip}");
+    }
+}
 
 export component EditorView inherits Rectangle {
     in property <string> current-file: "";
+    in property <string> tab-icon: "TXT";
+    in property <bool> dirty: false;
+    in property <string> breadcrumb: "";
+    in property <string> line-numbers: "1";
     in-out property <string> text: "";
 
     callback edited(string);
+    callback close-clicked();
+    callback action(string);
 
     background: #1e1e1e;
 
     VerticalLayout {
         spacing: 0px;
 
+        // Tab strip
         Rectangle {
-            height: 34px;
+            height: 36px;
             background: #181818;
 
-            Rectangle {
-                width: 2px;
-                height: 14px;
-                x: 10px;
-                y: 10px;
-                background: #8c00ff;
-                border-radius: 1px;
+            HorizontalLayout {
+                alignment: start;
+                padding-left: 6px;
+                spacing: 0px;
+
+                // Active tab: flat on the strip colour, accent underline, unsaved dot before close
+                Rectangle {
+                    height: 35px;
+                    width: tab-layout.preferred-width;
+                    background: transparent;
+                    border-top-left-radius: 6px;
+                    border-top-right-radius: 6px;
+
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - 2.5px;
+                        width: 100%;
+                        height: 2.5px;
+                        border-top-left-radius: 1.5px;
+                        border-top-right-radius: 1.5px;
+                        background: #8c00ff;
+                    }
+
+                    tab-layout := HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 7px;
+                        spacing: 7px;
+                        alignment: center;
+
+                        Text {
+                            text: root.tab-icon;
+                            color: #a0a0a0;
+                            opacity: 0.85;
+                            font-family: "Cascadia Code";
+                            font-size: 11px;
+                            font-weight: 400;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: root.current-file;
+                            color: #f4f4f4;
+                            font-size: 12px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            max-width: 260px;
+                            overflow: elide;
+                        }
+
+                        if root.dirty : VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 3.5px;
+                                background: #8c00ff;
+                            }
+                        }
+
+                        close-touch := TouchArea {
+                            width: 22px;
+                            height: 22px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 22px;
+                                    height: 22px;
+                                    border-radius: 12px;
+                                    background: close-touch.has-hover ? #313437 : transparent;
+
+                                    Image {
+                                        source: @image-url("../../Assets/Icons/x-mark.svg");
+                                        width: 10px;
+                                        height: 10px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        colorize: #f4f4f4;
+                                    }
+                                }
+                            }
+
+                            clicked => {
+                                root.close-clicked();
+                            }
+                        }
+                    }
+                }
+
             }
+
+            // Tab actions: reload from disk, bookmarks, split editor
+            // v2.5: 8px side padding, 6px gap, 30x28 buttons centered in the strip
+            Rectangle {
+                x: parent.width - self.width;
+                y: 0px;
+                width: 118px;
+                height: parent.height;
+                background: #181818;
+
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: 1px;
+                    height: 100%;
+                    background: #2b2b2b;
+                }
+
+                TabActionButton {
+                    x: 8px;
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("../../Assets/Icons/refresh-open-editors.svg");
+                    tip: "Reload unmodified editor tabs from disk";
+                    clicked => { root.action("refresh-open-editors"); }
+                }
+
+                TabActionButton {
+                    x: 44px;
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("../../Assets/Icons/pin.svg");
+                    tip: "Bookmarks";
+                    clicked => { root.action("bookmarks"); }
+                }
+
+                TabActionButton {
+                    x: 80px;
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("../../Assets/Icons/split-editor.svg");
+                    tip: "Split Editor";
+                    clicked => { root.action("split-editor"); }
+                }
+            }
+
+            Rectangle {
+                x: 0px;
+                y: parent.height - 1px;
+                width: 100%;
+                height: 1px;
+                background: #2b2b2b;
+            }
+        }
+
+        // Breadcrumb
+        Rectangle {
+            height: 30px;
+            background: #1e1e1e;
 
             Text {
-                text: root.current-file == "" ? "no file open" : root.current-file;
-                color: #f4f4f4;
-                font-size: 12px;
+                x: 14px;
+                width: parent.width - 28px;
+                height: parent.height;
+                text: root.breadcrumb;
+                color: #8a8a8a;
+                font-size: 11px;
                 vertical-alignment: center;
-                x: 20px;
-                padding-left: 6px;
+                overflow: elide;
             }
         }
 
+        // Editor area
         Rectangle {
-            height: 1px;
-            background: #2b2b2b;
-        }
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            background: #1e1e1e;
+            clip: true;
 
-        TextEdit {
-            text <=> root.text;
-            edited(t) => {
-                root.edited(t);
+            // Line number gutter
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 24px;
+                height: 100%;
+                background: #1e1e1e;
+
+                Text {
+                    x: 0px;
+                    y: 10px - scroll-view.content-y;
+                    width: parent.width - 6px;
+                    text: root.line-numbers;
+                    color: #6e6e6e;
+                    font-family: "Cascadia Code";
+                    font-size: 14px;
+                    horizontal-alignment: right;
+                    vertical-alignment: top;
+                }
+
+                Rectangle {
+                    x: parent.width - 1px;
+                    y: 0px;
+                    width: 1px;
+                    height: 100%;
+                    background: #2b2b2b;
+                }
             }
-            font-family: "Cascadia Code";
-            font-size: 15px;
-            wrap: no-wrap;
+
+            // Editor text area with Kodo colors (the built-in TextEdit uses the Fluent palette)
+            ContextMenuArea {
+                x: 46px;
+                y: 0px;
+                width: parent.width - 46px;
+                height: 100%;
+                enabled: text-input.enabled;
+
+                Menu {
+                    MenuItem {
+                        title: "Undo";
+                        activated => { text-input.undo(); }
+                    }
+                    MenuItem {
+                        title: "Redo";
+                        activated => { text-input.redo(); }
+                    }
+                    MenuSeparator { }
+                    MenuItem {
+                        title: "Cut";
+                        enabled: text-input.has-selection;
+                        activated => { text-input.cut(); }
+                    }
+                    MenuItem {
+                        title: "Copy";
+                        enabled: text-input.has-selection;
+                        activated => { text-input.copy(); }
+                    }
+                    MenuItem {
+                        title: "Paste";
+                        activated => { text-input.paste(); }
+                    }
+                    MenuItem {
+                        title: "Select All";
+                        enabled: !root.text.is-empty;
+                        activated => { text-input.select-all(); }
+                    }
+                }
+
+                scroll-view := ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    content-width: max(self.visible-width, text-input.preferred-width + 4px);
+                    content-height: max(self.visible-height, text-input.preferred-height + 20px);
+                    vertical-scrollbar-policy: as-needed;
+                    horizontal-scrollbar-policy: as-needed;
+
+                    text-input := TextInput {
+                        x: 0px;
+                        y: 10px;
+                        width: max(parent.width, self.preferred-width + 4px);
+                        height: max(scroll-view.visible-height - 10px, self.preferred-height);
+                        text <=> root.text;
+                        single-line: false;
+                        wrap: no-wrap;
+                        color: #f4f4f4;
+                        selection-background-color: #264f78;
+                        selection-foreground-color: #ffffff;
+                        font-family: "Cascadia Code";
+                        font-size: 14px;
+                        page-height: scroll-view.visible-height;
+                        accessible-role: AccessibleRole.text-input;
+
+                        edited => {
+                            root.edited(self.text);
+                        }
+
+                        cursor-position-changed(cpos) => {
+                            if (cpos.x + scroll-view.content-x < 0px) {
+                                scroll-view.content-x = min(0px, max(parent.visible-width - self.width, -cpos.x));
+                            } else if (cpos.x + scroll-view.content-x > parent.visible-width) {
+                                scroll-view.content-x = min(0px, max(parent.visible-width - self.width, parent.visible-width - cpos.x));
+                            }
+                            if (cpos.y + scroll-view.content-y < 0px) {
+                                scroll-view.content-y = min(
+                                    0px,
+                                    parent.visible-height - cpos.y - 20px,
+                                    max(parent.visible-height - self.height, -cpos.y),
+                                );
+                            } else if (cpos.y + scroll-view.content-y > parent.visible-height - 20px) {
+                                scroll-view.content-y = min(0px, max(parent.visible-height - self.height, parent.visible-height - cpos.y - 20px));
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

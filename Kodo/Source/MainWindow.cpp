@@ -1,12 +1,15 @@
 // Licensed under GPL-v3.0
 
 #include "Log.h"
+#include "UI/Files.h"
 #include "UI/Welcome.h"
 #include "mainwindow.h"
 
 #include <slint.h>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 
@@ -15,6 +18,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
+#include <dwmapi.h>
 #endif
 
 void sidebar_wire(MainWindow& win);
@@ -53,22 +57,111 @@ static void load_fonts(MainWindow& win)
     }
 }
 
-static void rebuild_pinned(MainWindow& win)
+static std::string display_name(const std::filesystem::path& path)
 {
-    auto recent = win.get_recent();
-    auto pinned = std::make_shared<slint::VectorModel<PinnedEntry>>();
+    std::filesystem::path name = path.filename();
+    if (name.empty()) {
+        name = path;
+    }
+    return path_to_utf8(name);
+}
 
-    for (int i = 0; i < recent->row_count(); ++i) {
-        auto row = recent->row_data(i);
-        if (row.has_value() && row->pinned) {
-            PinnedEntry chip;
-            chip.name = row->name;
-            chip.index = i;
-            pinned->push_back(chip);
+struct OpenFileState {
+    std::filesystem::path path;
+    std::string text;
+    std::string saved_text;
+    std::string line_ending = "LF";
+};
+
+static OpenFileState g_open;
+
+static void update_dirty(MainWindow& win)
+{
+    win.set_dirty(!g_open.path.empty() && g_open.text != g_open.saved_text);
+}
+
+static void update_editor_stats(MainWindow& win, const std::string& text)
+{
+    FileStats stats = compute_file_stats(text);
+    win.set_line_stat_text((std::to_string(stats.lines) + " lines •").c_str());
+    win.set_char_stat_text((std::to_string(stats.chars) + " chars").c_str());
+    win.set_word_count_text((std::to_string(stats.words) + " words").c_str());
+
+    std::string numbers;
+    for (int line = 1; line <= stats.lines; ++line) {
+        if (line > 1) {
+            numbers += "\n";
         }
+        numbers += std::to_string(line);
+    }
+    win.set_line_numbers(numbers.c_str());
+}
+
+static bool open_path(MainWindow& win, const std::filesystem::path& path, bool remember)
+{
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::exists(path, ec) || std::filesystem::is_directory(path, ec)) {
+        std::string msg = "Could not open " + (path.empty() ? std::string("file") : display_name(path));
+        win.set_status_message(msg.c_str());
+        klog("files", "could not open %s: missing or is a folder", path_to_utf8(path).c_str());
+        return false;
     }
 
-    win.set_pinned(pinned);
+    const std::uintmax_t max_size = (std::uintmax_t)2 * 1024 * 1024;
+    std::uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec) {
+        win.set_status_message("Could not read the file size");
+        klog("files", "could not read size of %s", path_to_utf8(path).c_str());
+        return false;
+    }
+    if (size > max_size) {
+        win.set_status_message("File is too large to open (max 2 MB)");
+        klog("files", "refused %s: too large (%llu bytes)", path_to_utf8(path).c_str(), (unsigned long long)size);
+        return false;
+    }
+
+    std::ifstream in(path, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (!in && !in.eof()) {
+        win.set_status_message("Could not read the file");
+        klog("files", "could not read %s", path_to_utf8(path).c_str());
+        return false;
+    }
+    if (text.find('\0') != std::string::npos) {
+        win.set_status_message("Cannot open a binary file");
+        klog("files", "refused %s: binary data", path_to_utf8(path).c_str());
+        return false;
+    }
+    if (text.size() >= 3 && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) {
+        text.erase(0, 3);
+    }
+
+    g_open.path = path;
+    g_open.text = text;
+    g_open.saved_text = text;
+    g_open.line_ending = detect_line_ending(text);
+    win.set_dirty(false);
+
+    std::string name = display_name(path);
+    win.set_current_file(name.c_str());
+    win.set_current_path(path_to_utf8(path).c_str());
+    win.set_breadcrumb(file_breadcrumb(path).c_str());
+    win.set_tab_icon(file_tab_icon(path).c_str());
+    win.set_file_kind(file_kind_label(path).c_str());
+    win.set_encoding_text("UTF-8");
+    win.set_line_ending_text(g_open.line_ending.c_str());
+    win.set_indentation_text(detect_indentation(text).c_str());
+    win.set_show_word_count(is_plain_text_file(path));
+    win.set_caret_text("Ln 1, Col 1");
+    win.set_editor_text(text.c_str());
+    update_editor_stats(win, text);
+    std::string msg = "Opened " + name;
+    win.set_status_message(msg.c_str());
+    if (remember) {
+        recent_add(win, path);
+    }
+    klog("files", "opened %s (%llu bytes)", path_to_utf8(path).c_str(), (unsigned long long)size);
+    return true;
 }
 
 static void open_placeholder(MainWindow& win, const slint::SharedString& name, int index)
@@ -191,8 +284,8 @@ int main()
         }
 
         RecentEntry entry = *row;
-        open_placeholder(**ui, entry.name, index);
         klog("main", "recent row clicked: %s (index %d)", std::string(entry.name).c_str(), index);
+        open_path(**ui, recent_path_at(index), true);
     });
 
     win->on_resume_clicked([weak]() {
@@ -269,49 +362,28 @@ int main()
         RecentEntry entry = *row;
 
         if (action == "open") {
-            open_placeholder(**ui, entry.name, index);
             klog("home", "recent action open: %s", std::string(entry.name).c_str());
+            open_path(**ui, recent_path_at(index), true);
             return;
         }
 
         if (action == "pin") {
-            entry.pinned = !entry.pinned;
-            auto updated = std::make_shared<slint::VectorModel<RecentEntry>>();
-            for (int i = 0; i < recent->row_count(); ++i) {
-                if (i == index) {
-                    updated->push_back(entry);
-                    continue;
-                }
-                auto other = recent->row_data(i);
-                if (other.has_value()) {
-                    updated->push_back(*other);
+            recent_toggle_pin(**ui, index);
+            bool now_pinned = entry.pinned;
+            if (auto updated = (*ui)->get_recent(); updated && index < updated->row_count()) {
+                if (auto updated_row = updated->row_data(index); updated_row.has_value()) {
+                    now_pinned = updated_row->pinned;
                 }
             }
 
-            (*ui)->set_recent(updated);
-            rebuild_pinned(**ui);
-
-            std::string msg = (entry.pinned ? "Pinned " : "Unpinned ") + std::string(entry.name);
+            std::string msg = (now_pinned ? "Pinned " : "Unpinned ") + std::string(entry.name);
             (*ui)->set_status_message(msg.c_str());
-            klog("home", "recent %s: %s", entry.pinned ? "pinned" : "unpinned", std::string(entry.name).c_str());
+            klog("home", "recent %s: %s", now_pinned ? "pinned" : "unpinned", std::string(entry.name).c_str());
             return;
         }
 
         if (action == "remove") {
-            auto updated = std::make_shared<slint::VectorModel<RecentEntry>>();
-            for (int i = 0; i < recent->row_count(); ++i) {
-                if (i == index) {
-                    continue;
-                }
-                auto other = recent->row_data(i);
-                if (other.has_value()) {
-                    updated->push_back(*other);
-                }
-            }
-
-            (*ui)->set_recent(updated);
-            rebuild_pinned(**ui);
-
+            recent_remove(**ui, index);
             std::string msg = "Removed " + std::string(entry.name) + " from recent";
             (*ui)->set_status_message(msg.c_str());
             klog("home", "removed %s from recent", std::string(entry.name).c_str());
@@ -353,10 +425,10 @@ int main()
         }
 
         std::string typed(text);
+        g_open.text = typed;
+        update_dirty(**ui);
         klog("main", "editor text changed, %zu chars", typed.size());
-
-        std::string msg = std::to_string(typed.size()) + " chars";
-        (*ui)->set_status_message(msg.c_str());
+        update_editor_stats(**ui, typed);
     });
 
     win->on_nav_clicked([weak](const slint::SharedString& name) {
@@ -375,10 +447,54 @@ int main()
             return;
         }
 
+        if (action == "open-file") {
+            void* owner = nullptr;
+#ifdef _WIN32
+            owner = (*ui)->window().win32_hwnd();
+#endif
+            klog("main", "open file requested");
+            (*ui)->set_status_message("Choose a file to open...");
+            std::filesystem::path path = pick_file_to_open(owner);
+            if (path.empty()) {
+                (*ui)->set_status_message("Open file cancelled");
+                klog("main", "open file cancelled");
+                return;
+            }
+            open_path(**ui, path, true);
+            return;
+        }
+
+        if (action == "close-file") {
+            g_open = OpenFileState();
+            (*ui)->set_current_file("");
+            (*ui)->set_current_path("");
+            (*ui)->set_status_message("Welcome to Kodo!");
+            klog("files", "closed file, back to home");
+            return;
+        }
+
+        if (action == "save") {
+            if (g_open.path.empty()) {
+                (*ui)->set_status_message("No file to save");
+                return;
+            }
+            std::string name = display_name(g_open.path);
+            if (write_text_file(g_open.path, g_open.text)) {
+                g_open.saved_text = g_open.text;
+                update_dirty(**ui);
+                std::string msg = "Saved " + name;
+                (*ui)->set_status_message(msg.c_str());
+                klog("files", "saved %s", path_to_utf8(g_open.path).c_str());
+            } else {
+                std::string msg = "Could not save " + name;
+                (*ui)->set_status_message(msg.c_str());
+                klog("files", "could not save %s", path_to_utf8(g_open.path).c_str());
+            }
+            return;
+        }
+
         if (action == "clear-recent") {
-            auto empty = std::make_shared<slint::VectorModel<RecentEntry>>();
-            (*ui)->set_recent(empty);
-            rebuild_pinned(**ui);
+            recent_clear(**ui);
             (*ui)->set_status_message("Recent list cleared");
             klog("main", "recent list cleared");
             return;
@@ -422,6 +538,12 @@ int main()
         if (auto ui = weak.lock()) {
 #ifdef _WIN32
             HWND hwnd = (*ui)->window().win32_hwnd();
+            if (hwnd) {
+                BOOL dark_title = TRUE;
+                if (FAILED(DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_title, sizeof(dark_title)))) {
+                    DwmSetWindowAttribute(hwnd, 19, &dark_title, sizeof(dark_title));
+                }
+            }
             RECT area{};
             if (hwnd && SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0)) {
                 SetWindowPos(hwnd, nullptr, area.left, area.top, area.right - area.left, area.bottom - area.top, SWP_SHOWWINDOW);

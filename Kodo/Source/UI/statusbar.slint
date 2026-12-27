@@ -1,30 +1,276 @@
 // Licensed under GPL-v3.0
 
-export component StatusBar inherits Rectangle {
-    in property <string> message: "Welcome to Kodo!";
-    in property <string> file: "";
+component StatusDivider inherits Rectangle {
+    width: 1px;
+    height: 12px;
+    background: #2b2b2b;
+}
 
-    background: #181818;
-    height: 24px;
+component StatusBadge inherits Rectangle {
+    in property <string> label: "TXT";
+
+    height: 18px;
+    border-radius: 5px;
+    background: #252526;
+    border-width: 1px;
+    border-color: #2b2b2b;
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 12px;
+        alignment: center;
+        padding-left: 5px;
+        padding-right: 5px;
 
         Text {
+            text: root.label;
+            color: #8c00ff;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component StatusButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 20px;
+    border-radius: 5px;
+    background: touch.has-hover ? #252526 : transparent;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: 6px;
+        padding-right: 6px;
+
+        Text {
+            text: root.label;
+            color: #a0a0a0;
+            font-size: 11.5px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component StatusBar inherits Rectangle {
+    in property <bool> has-file: false;
+    in property <string> message: "Welcome to Kodo!";
+    in property <string> file-path: "";
+    in property <string> file-icon: "TXT";
+    in property <string> file-kind: "";
+    in property <string> encoding: "UTF-8";
+    in property <string> line-ending: "LF";
+    in property <string> indentation: "Spaces: 4";
+    in property <string> word-count: "0 words";
+    in property <bool> show-word-count: false;
+    in property <string> caret-text: "Ln 1, Col 1";
+    in property <string> line-stat: "1 lines •";
+    in property <string> char-stat: "0 chars";
+
+    callback terminal-clicked();
+    callback find-clicked();
+
+    height: 30px;
+    background: #181818;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 1px;
+        background: #2b2b2b;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        if root.has-file : HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+
+            VerticalLayout {
+                alignment: center;
+                StatusBadge {
+                    label: root.file-icon;
+                }
+            }
+
+            Text {
+                text: root.file-path;
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+                max-width: 440px;
+                overflow: elide;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            Text {
+                text: "No problems";
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.has-file : Text {
             text: root.message;
             color: #a0a0a0;
             font-size: 11.5px;
             vertical-alignment: center;
         }
 
-        Text {
-            text: "Terminal";
-            color: #a0a0a0;
-            font-size: 11.5px;
-            horizontal-alignment: right;
-            vertical-alignment: center;
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        if root.has-file : HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+
+            Text {
+                text: root.file-kind;
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            Text {
+                text: root.encoding;
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            Text {
+                text: root.line-ending;
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            Text {
+                text: root.indentation;
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+
+            if root.show-word-count : VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            if root.show-word-count : Text {
+                text: root.word-count;
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            Text {
+                text: root.caret-text;
+                color: #a0a0a0;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+
+                Text {
+                    text: root.line-stat;
+                    color: #a0a0a0;
+                    font-size: 11.5px;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: root.char-stat;
+                    color: #f4f4f4;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusDivider { }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                StatusButton {
+                    label: "Terminal";
+                    clicked => {
+                        root.terminal-clicked();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 22px;
+                    height: 20px;
+                    border-radius: 5px;
+                    background: find-touch.has-hover ? #252526 : transparent;
+
+                    Image {
+                        source: @image-url("../../Assets/Icons/magnifier.svg");
+                        width: 13px;
+                        height: 13px;
+                        colorize: find-touch.has-hover ? #f4f4f4 : #a0a0a0;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    find-touch := TouchArea {
+                        clicked => {
+                            root.find-clicked();
+                        }
+                    }
+                }
+            }
         }
     }
 }
