@@ -6,6 +6,7 @@
 #include <ctime>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -71,7 +72,7 @@ int solstice_day(int year, double base)
     return static_cast<int>(base + 0.24219 * y - y / 4);
 }
 
-std::string holiday_greeting(const Clock& c)
+std::string_view holiday_greeting(const Clock& c)
 {
     int m = c.month;
     int d = c.day;
@@ -105,37 +106,45 @@ std::string holiday_greeting(const Clock& c)
     return "";
 }
 
-void add(std::vector<std::string>& messages, const std::string& text, int weight)
+void add(std::vector<std::string_view>& messages, std::string_view text, int weight)
 {
-    for (int i = 0; i < weight; ++i) {
-        messages.push_back(text);
+    messages.insert(messages.end(), weight, text);
+}
+
+bool is_kodo_birthday(const Clock& c)
+{
+    return c.month == 4 && c.day == 18;
+}
+
+int kodo_age(const Clock& c)
+{
+    int age = c.year - 2026;
+    if (c.month < 4 || (c.month == 4 && c.day < 18)) {
+        age--;
     }
+    return age < 0 ? 0 : age;
+}
+
+std::string birthday_line(const Clock& c)
+{
+    return "Kodo turns " + std::to_string(kodo_age(c)) + " today! 🎂";
 }
 
 }
 
 bool kodo_birthday()
 {
-    Clock c = read_clock();
-    return c.month == 4 && c.day == 18;
+    return is_kodo_birthday(read_clock());
 }
 
 int kodo_birthday_age()
 {
-    Clock c = read_clock();
-    int age = c.year - 2026;
-    if (c.month < 4 || (c.month == 4 && c.day < 18)) {
-        age--;
-    }
-    if (age < 0) {
-        age = 0;
-    }
-    return age;
+    return kodo_age(read_clock());
 }
 
 std::string kodo_birthday_line()
 {
-    return "Kodo turns " + std::to_string(kodo_birthday_age()) + " today! 🎂";
+    return birthday_line(read_clock());
 }
 
 WelcomeMessage make_welcome_message()
@@ -144,22 +153,32 @@ WelcomeMessage make_welcome_message()
     const std::string dow = day_name(c.weekday);
     const std::string tod = time_of_day(c.hour);
     const std::string season = season_of(c.month);
-    const bool birthday = kodo_birthday();
+    const bool birthday = is_kodo_birthday(c);
+
+    const std::string age_line = birthday ? birthday_line(c) : std::string();
+    const std::string good = "Good " + tod;
+    const std::string hello = good + "!";
+    const std::string hello_build = good + ", ready to build?";
+    const std::string hello_go = good + ", let's get to it!";
+    const std::string great_time = "It's a great " + tod + " to code!";
+    const std::string happy_day = "Happy " + dow + "!";
 
     static thread_local std::mt19937 rng(std::random_device{}());
 
-    std::vector<std::string> messages;
+    std::vector<std::string_view> messages;
     messages.reserve(64);
 
-    std::string holiday = holiday_greeting(c);
+    const std::string_view holiday = holiday_greeting(c);
     if (!holiday.empty()) {
         add(messages, holiday, 8);
     }
 
     if (birthday) {
-        add(messages, kodo_birthday_line(), 5);
-        messages.push_back("Happy birthday, Kodo! Thanks for coding with us 🎉");
-        messages.push_back("It's Kodo's birthday! Let's celebrate with some great code 🎂");
+        add(messages, age_line, 5);
+        messages.insert(messages.end(), {
+            "Happy birthday, Kodo! Thanks for coding with us 🎉",
+            "It's Kodo's birthday! Let's celebrate with some great code 🎂",
+        });
     }
 
     if (c.minute == 11 && (c.hour == 11 || c.hour == 23)) {
@@ -178,14 +197,18 @@ WelcomeMessage make_welcome_message()
     // Northern Hemisphere seasons
     if (c.month == 6 && c.day == solstice_day(c.year, 21.075)) {
         add(messages, "Happy Summer Solstice! The longest day of the year.", 8);
-        messages.push_back("Maximum daylight today. Plenty of time to ship.");
-        messages.push_back("The sun's working overtime. You don't have to.");
+        messages.insert(messages.end(), {
+            "Maximum daylight today. Plenty of time to ship.",
+            "The sun's working overtime. You don't have to.",
+        });
     }
 
     if (c.month == 12 && c.day == solstice_day(c.year, 21.567)) {
         add(messages, "Happy Winter Solstice! The longest night of the year.", 8);
-        messages.push_back("Longest night of the year - perfect for a long coding session.");
-        messages.push_back("From here on, the days get longer. Keep going!");
+        messages.insert(messages.end(), {
+            "Longest night of the year - perfect for a long coding session.",
+            "From here on, the days get longer. Keep going!",
+        });
     }
 
     if (c.month == 12 && c.day == 31 && c.hour == 23) {
@@ -205,83 +228,109 @@ WelcomeMessage make_welcome_message()
     messages.push_back(weekday_messages[c.weekday % 7]);
 
     if (c.weekday == 5) {
-        messages.push_back("It's Friday - let's ship something before the weekend!");
-        messages.push_back("Friday energy. Let's make the most of it.");
+        messages.insert(messages.end(), {
+            "It's Friday - let's ship something before the weekend!",
+            "Friday energy. Let's make the most of it.",
+        });
     }
     if (c.weekday == 0 || c.weekday == 6) {
-        messages.push_back("Weekend warrior mode: activated.");
-        messages.push_back("No meetings on weekends. Just code.");
+        messages.insert(messages.end(), {
+            "Weekend warrior mode: activated.",
+            "No meetings on weekends. Just code.",
+        });
     }
     if (c.weekday == 1) {
-        messages.push_back("New week, new bugs to squash.");
-        messages.push_back("Monday's for the brave. Welcome back.");
+        messages.insert(messages.end(), {
+            "New week, new bugs to squash.",
+            "Monday's for the brave. Welcome back.",
+        });
     }
 
     if (tod != "night") {
-        messages.push_back("Good " + tod + "!");
-        messages.push_back("Good " + tod + ", ready to build?");
-        messages.push_back("Good " + tod + ", let's get to it!");
-        messages.push_back("It's a great " + tod + " to code!");
+        messages.insert(messages.end(), {
+            hello,
+            hello_build,
+            hello_go,
+            great_time,
+        });
     }
 
     if (tod == "morning") {
-        messages.push_back("Hey there, early bird!");
-        messages.push_back("Rise and shine, let's code!");
-        messages.push_back("Coffee in hand, let's ship something!");
-        messages.push_back("A fresh day, a fresh start.");
-        messages.push_back("Morning focus is unmatched.");
+        messages.insert(messages.end(), {
+            "Hey there, early bird!",
+            "Rise and shine, let's code!",
+            "Coffee in hand, let's ship something!",
+            "A fresh day, a fresh start.",
+            "Morning focus is unmatched.",
+        });
     }
     if (tod == "afternoon") {
-        messages.push_back("Afternoon grind, let's go!");
-        messages.push_back("Hope the day's treating you well!");
-        messages.push_back("Halfway through the day, keep it up!");
-        messages.push_back("Afternoon slump? Not here.");
+        messages.insert(messages.end(), {
+            "Afternoon grind, let's go!",
+            "Hope the day's treating you well!",
+            "Halfway through the day, keep it up!",
+            "Afternoon slump? Not here.",
+        });
     }
     if (tod == "evening") {
-        messages.push_back("Fancy coding over a cup of tea?");
-        messages.push_back("Winding down or just getting started?");
-        messages.push_back("Evening sessions hit different.");
-        messages.push_back("The day's winding down, but the code isn't.");
+        messages.insert(messages.end(), {
+            "Fancy coding over a cup of tea?",
+            "Winding down or just getting started?",
+            "Evening sessions hit different.",
+            "The day's winding down, but the code isn't.",
+        });
     }
     if (tod == "night") {
-        messages.push_back("Hey there, night owl!");
-        messages.push_back("Burning the midnight oil?");
-        messages.push_back("The best code gets written at night.");
-        messages.push_back("Still at it? Respect.");
-        messages.push_back("Late night, great code.");
-        messages.push_back("The quieter the world, the clearer the code.");
-        messages.push_back("Dark outside, bright ideas inside.");
-        messages.push_back("Another late one? Worth it.");
+        messages.insert(messages.end(), {
+            "Hey there, night owl!",
+            "Burning the midnight oil?",
+            "The best code gets written at night.",
+            "Still at it? Respect.",
+            "Late night, great code.",
+            "The quieter the world, the clearer the code.",
+            "Dark outside, bright ideas inside.",
+            "Another late one? Worth it.",
+        });
     }
 
     if (season == "winter") {
-        messages.push_back("Warm up your fingers - it's time to code.");
-        messages.push_back("Snow outside, cozy code inside.");
-        messages.push_back("Winter's here - perfect excuse to stay in and ship.");
+        messages.insert(messages.end(), {
+            "Warm up your fingers - it's time to code.",
+            "Snow outside, cozy code inside.",
+            "Winter's here - perfect excuse to stay in and ship.",
+        });
     }
     if (season == "spring") {
-        messages.push_back("Spring energy - let's build something fresh.");
-        messages.push_back("Spring cleaning? Let's refactor something too.");
-        messages.push_back("New blossoms, new builds.");
+        messages.insert(messages.end(), {
+            "Spring energy - let's build something fresh.",
+            "Spring cleaning? Let's refactor something too.",
+            "New blossoms, new builds.",
+        });
     }
     if (season == "summer") {
-        messages.push_back("Hot outside, hotter code.");
-        messages.push_back("Summer vibes, sharp code.");
-        messages.push_back("Long days, long streaks - let's keep building.");
+        messages.insert(messages.end(), {
+            "Hot outside, hotter code.",
+            "Summer vibes, sharp code.",
+            "Long days, long streaks - let's keep building.",
+        });
     }
     if (season == "autumn") {
-        messages.push_back("Cozy season, perfect for shipping features.");
-        messages.push_back("Leaves are falling, but your code's holding up.");
-        messages.push_back("Sweater weather, solid code.");
+        messages.insert(messages.end(), {
+            "Cozy season, perfect for shipping features.",
+            "Leaves are falling, but your code's holding up.",
+            "Sweater weather, solid code.",
+        });
     }
 
-    messages.push_back("Welcome back!");
-    messages.push_back("Great to see you!");
-    messages.push_back("Ready to code?");
-    messages.push_back("What are we building today?");
-    messages.push_back("Back at it again!");
-    messages.push_back("Let's get to work!");
-    messages.push_back("Happy " + dow + "!");
+    messages.insert(messages.end(), {
+        "Welcome back!",
+        "Great to see you!",
+        "Ready to code?",
+        "What are we building today?",
+        "Back at it again!",
+        "Let's get to work!",
+        happy_day,
+    });
 
     static const char* tagline = "Code fast. Stay light.";
     if (rng() % 10000 == 0) {
@@ -289,7 +338,7 @@ WelcomeMessage make_welcome_message()
     }
 
     std::uniform_int_distribution<size_t> pick(0, messages.size() - 1);
-    const std::string chosen = messages[pick(rng)];
+    const std::string_view chosen = messages[pick(rng)];
 
     WelcomeMessage out;
     if (chosen == tagline) {
