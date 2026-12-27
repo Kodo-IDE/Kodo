@@ -119,11 +119,7 @@ int kodo_birthday_age()
 
 std::string kodo_birthday_line()
 {
-    int age = kodo_birthday_age();
-    if (age == 1) {
-        return "Kodo turns 1 today! 🎂";
-    }
-    return "Kodo turns " + std::to_string(age) + " today! 🎂";
+    return "Kodo turns " + std::to_string(kodo_birthday_age()) + " today! 🎂";
 }
 
 WelcomeMessage make_welcome_message()
