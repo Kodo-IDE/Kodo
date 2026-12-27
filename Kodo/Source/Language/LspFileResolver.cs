@@ -54,6 +54,7 @@ internal sealed class LspFileResolver
                 if (ExtensionDeclaresFileExtension(candidate, ext)) { match = candidate; break; }
             }
             match ??= candidates.FirstOrDefault(candidate =>
+                !candidate.AllLspConfigurations.Any(configuration => configuration.FileExtensions.Length > 0) &&
                 candidate.Extensions.Any(fe => fe.Equals(ext, StringComparison.OrdinalIgnoreCase)));
         }
 

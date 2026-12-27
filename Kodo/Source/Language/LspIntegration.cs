@@ -977,18 +977,7 @@ public partial class MainWindow
             if (!LspDiagnosticsEnabled || !client.Supports("textDocument/diagnostic"))
                 return;
 
-            List<(string Path, int Version)> documents;
-            lock (_lspOpenLock)
-            {
-                documents = _lspDocumentClients
-                    .Where(pair => ReferenceEquals(pair.Value, client) && _lspOpenDocuments.Contains(pair.Key) &&
-                        _lspDocumentVersions.ContainsKey(pair.Key))
-                    .Select(pair => (pair.Key, _lspDocumentVersions[pair.Key]))
-                    .ToList();
-            }
-
-            foreach (var document in documents)
-                ScheduleLspPullDiagnostics(document.Path, client, FilePathToUri(document.Path), document.Version);
+            RefreshOpenLspDiagnostics(client);
         }
         catch (Exception ex)
         {
@@ -1684,8 +1673,29 @@ public partial class MainWindow
         }
     }
 
+    private void RefreshOpenLspDiagnostics(LspClient client)
+    {
+        if (!LspEnabled || !LspDiagnosticsEnabled || !client.Supports("textDocument/diagnostic")) return;
+        List<(string Path, int Version)> documents;
+        lock (_lspOpenLock)
+        {
+            documents = _lspDocumentClients
+                .Where(pair => ReferenceEquals(pair.Value, client) && _lspOpenDocuments.Contains(pair.Key) &&
+                    _lspDocumentVersions.ContainsKey(pair.Key))
+                .Select(pair => (pair.Key, _lspDocumentVersions[pair.Key]))
+                .ToList();
+        }
+        foreach (var document in documents)
+            ScheduleLspPullDiagnostics(document.Path, client, FilePathToUri(document.Path), document.Version);
+    }
+
     private async Task<object?> HandleLspServerRequestAsync(LspClient client, string method, JsonElement? parameters)
     {
+        if (method == "workspace/diagnostic/refresh")
+        {
+            RefreshOpenLspDiagnostics(client);
+            return null;
+        }
         if (method != "workspace/applyEdit") return null;
         try
         {
@@ -1864,7 +1874,8 @@ public partial class MainWindow
                 (diagnostics, rawDiagnostics) = (new List<LspRawDiagnostic>(), new List<JsonElement>());
 
             string refreshKey;
-            int? publishVersion = root.TryGetProperty("version", out var versionEl) ? LspDiagnosticNullableInt(versionEl) : null;
+            var hasPublishVersion = root.TryGetProperty("version", out var versionEl) && LspDiagnosticNullableInt(versionEl).HasValue;
+            int? publishVersion = hasPublishVersion ? LspDiagnosticNullableInt(versionEl) : null;
             var normPath = NormalizeFilePath(filePath);
             bool isOpen;
             int? sentVersion;
@@ -1878,6 +1889,15 @@ public partial class MainWindow
                     _lspDocumentVersions.TryGetValue(filePath, out currentVersion) ? currentVersion : null;
             }
             if (!isOpen) return;
+            if (!hasPublishVersion && sentVersion.HasValue && client.Supports("textDocument/diagnostic"))
+            {
+                var needsPull = false;
+                lock (_lspDiagnosticsLock)
+                    needsPull = !_lspDiagnosticVersions.TryGetValue(normPath, out var knownVersion) || knownVersion < sentVersion.Value;
+                if (needsPull)
+                    ScheduleLspPullDiagnostics(normPath, client, uri, sentVersion.Value);
+                return;
+            }
             publishVersion ??= sentVersion;
             if (publishVersion.HasValue && sentVersion.HasValue && publishVersion.Value != sentVersion.Value) return;
             lock (_lspDiagnosticsLock)
@@ -2087,10 +2107,28 @@ public partial class MainWindow
         return true;
     }
 
+    private bool AreStoredLspDiagnosticsCurrent(string filePath)
+    {
+        var normPath = NormalizeFilePath(filePath);
+        int? sentVersion;
+        lock (_lspOpenLock)
+            sentVersion = _lspDocumentVersions.TryGetValue(normPath, out var version) ? version :
+                _lspDocumentVersions.TryGetValue(filePath, out var fallbackVersion) ? fallbackVersion : null;
+        if (!sentVersion.HasValue) return true;
+        lock (_lspDiagnosticsLock)
+        {
+            if (_lspDiagnosticVersions.TryGetValue(normPath, out var diagnosticVersion) ||
+                _lspDiagnosticVersions.TryGetValue(filePath, out diagnosticVersion))
+                return diagnosticVersion >= sentVersion.Value;
+            return true;
+        }
+    }
+
     private List<ErrorSpan> GetLspDiagnosticsForFile(string? filePath, AvaloniaEdit.Document.TextDocument document, string encoding)
     {
         if (!LspEnabled || !LspDiagnosticsEnabled) return new();
         if (string.IsNullOrWhiteSpace(filePath)) return new();
+        if (!AreStoredLspDiagnosticsCurrent(filePath)) return new();
         var normPath = NormalizeFilePath(filePath);
         List<LspRawDiagnostic>? raw;
         lock (_lspDiagnosticsLock)
@@ -2159,7 +2197,11 @@ public partial class MainWindow
     {
         var extension = ResolveLspExtensionForFile(filePath);
         if (extension is null) yield break;
-        var configurations = extension.AllLspConfigurations.ToList();
+        var fileExtension = Path.GetExtension(filePath);
+        var configurations = extension.AllLspConfigurations
+            .Where(configuration => configuration.FileExtensions.Length == 0 ||
+                configuration.FileExtensions.Any(ext => ext.Equals(fileExtension, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
         if (ResolveLspConfigurationForFile(filePath) is { } preferred)
             configurations.Insert(0, preferred);
         var seen = new HashSet<LspClient>();

@@ -303,6 +303,7 @@ internal sealed class LspClient : IDisposable
                     {
                         ["configuration"] = true,
                         ["workspaceFolders"] = true,
+                        ["diagnostics"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["refreshSupport"] = true },
                         ["workspaceEdit"] = new Dictionary<string, object?>(StringComparer.Ordinal)
                         {
                             ["documentChanges"] = true,
