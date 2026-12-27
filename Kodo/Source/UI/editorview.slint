@@ -49,7 +49,6 @@ export component EditorView inherits Rectangle {
     VerticalLayout {
         spacing: 0px;
 
-        // Tab strip
         Rectangle {
             height: 36px;
             background: #181818;
@@ -59,7 +58,6 @@ export component EditorView inherits Rectangle {
                 padding-left: 6px;
                 spacing: 0px;
 
-                // Active tab: flat on the strip colour, accent underline, unsaved dot before close
                 Rectangle {
                     height: 35px;
                     width: tab-layout.preferred-width;
@@ -145,8 +143,6 @@ export component EditorView inherits Rectangle {
 
             }
 
-            // Tab actions: reload from disk, bookmarks, split editor
-            // v2.5: 8px side padding, 6px gap, 30x28 buttons centered in the strip
             Rectangle {
                 x: parent.width - self.width;
                 y: 0px;
@@ -196,7 +192,6 @@ export component EditorView inherits Rectangle {
             }
         }
 
-        // Breadcrumb
         Rectangle {
             height: 30px;
             background: #1e1e1e;
@@ -213,14 +208,12 @@ export component EditorView inherits Rectangle {
             }
         }
 
-        // Editor area
         Rectangle {
             horizontal-stretch: 1;
             vertical-stretch: 1;
             background: #1e1e1e;
             clip: true;
 
-            // Line number gutter
             Rectangle {
                 x: 0px;
                 y: 0px;
@@ -249,7 +242,6 @@ export component EditorView inherits Rectangle {
                 }
             }
 
-            // Editor text area with Kodo colors (the built-in TextEdit uses the Fluent palette)
             ContextMenuArea {
                 x: 46px;
                 y: 0px;

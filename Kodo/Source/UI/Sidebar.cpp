@@ -1,5 +1,9 @@
 // Licensed under GPL-v3.0
 
+// Note:
+// Sidebar is not accurate to Kodo, it needs more work to look the same
+// Do Not Remove This Note
+
 #include "Log.h"
 #include "UI/Files.h"
 #include "mainwindow.h"

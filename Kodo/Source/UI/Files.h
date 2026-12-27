@@ -7,10 +7,8 @@
 #include <filesystem>
 #include <string>
 
-// Convert between native paths and UTF-8 strings used by Slint.
 std::string path_to_utf8(const std::filesystem::path& path);
 
-// Editor info helpers, based on the v2.6 behaviour.
 struct FileStats {
     int lines = 0;
     int words = 0;
@@ -26,10 +24,8 @@ std::string detect_indentation(const std::string& text);
 FileStats compute_file_stats(const std::string& text);
 bool write_text_file(const std::filesystem::path& path, const std::string& text);
 
-// Native open-file dialog. Returns an empty path when cancelled.
 std::filesystem::path pick_file_to_open(void* owner_window);
 
-// Recent files: loaded from the user config folder and saved when they change.
 void recent_wire(MainWindow& win);
 bool recent_add(MainWindow& win, const std::filesystem::path& path);
 std::filesystem::path recent_path_at(int index);

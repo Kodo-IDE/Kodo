@@ -925,7 +925,6 @@ export component MainWindow inherits Window {
                         height: 52px;
                         background: #181818;
 
-                        // Left: brand and edit actions
                         HorizontalLayout {
                             x: 14px;
                             height: 100%;
@@ -979,7 +978,6 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Center: search box
                         Rectangle {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
@@ -1039,7 +1037,6 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Right: editor actions
                         if root.show-editor : HorizontalLayout {
                             x: parent.width - self.width - 14px;
                             height: 100%;

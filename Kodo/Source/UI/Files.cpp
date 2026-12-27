@@ -217,7 +217,7 @@ void apply_recent(MainWindow& win)
     win.set_pinned(pinned);
 }
 
-} // namespace
+}
 
 std::string path_to_utf8(const std::filesystem::path& path)
 {
