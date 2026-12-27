@@ -1,6 +1,6 @@
 // Licensed under GPL-v3.0
 
-#include "Log.h"
+#include "Infrastructure/Log.h"
 #include "Welcome.h"
 
 #include <ctime>

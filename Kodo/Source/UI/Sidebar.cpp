@@ -1,7 +1,7 @@
 // Licensed under GPL-v3.0
 
-#include "Log.h"
-#include "UI/Files.h"
+#include "Infrastructure/Log.h"
+#include "Files/Files.h"
 #include "mainwindow.h"
 
 #include <slint.h>
