@@ -6,6 +6,8 @@
 
 component RailButton inherits Rectangle {
     in property <image> icon;
+    in property <length> icon-size: 20px;
+    in property <string> tip: "";
     in property <bool> active: false;
     callback clicked();
 
@@ -20,8 +22,8 @@ component RailButton inherits Rectangle {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 20px;
-                height: 20px;
+                width: root.icon-size;
+                height: root.icon-size;
                 colorize: root.active ? #8c00ff : (touch.has-hover ? #f4f4f4 : #a0a0a0);
             }
         }
@@ -32,25 +34,32 @@ component RailButton inherits Rectangle {
             root.clicked();
         }
     }
+
+    if root.tip != "" : Tooltip {
+        text: @markdown("\{root.tip}");
+    }
 }
 
 export component Sidebar inherits Rectangle {
     in property <bool> home-active: true;
+    in property <bool> editor-active: false;
     callback nav-clicked(string);
 
     width: 60px;
     background: #181818;
 
     VerticalLayout {
+        width: 100%;
+        height: 100%;
         padding-top: 10px;
         padding-bottom: 10px;
         spacing: 4px;
-        alignment: start;
 
         HorizontalLayout {
             alignment: center;
             RailButton {
                 icon: @image-url("../../Assets/Icons/home.svg");
+                tip: "Home";
                 active: root.home-active;
                 clicked => { root.nav-clicked("home"); }
             }
@@ -59,6 +68,8 @@ export component Sidebar inherits Rectangle {
             alignment: center;
             RailButton {
                 icon: @image-url("../../Assets/Icons/pencil.svg");
+                tip: "Editor";
+                active: root.editor-active;
                 clicked => { root.nav-clicked("editor"); }
             }
         }
@@ -66,6 +77,7 @@ export component Sidebar inherits Rectangle {
             alignment: center;
             RailButton {
                 icon: @image-url("../../Assets/Icons/atlas.svg");
+                tip: "Atlas";
                 clicked => { root.nav-clicked("atlas"); }
             }
         }
@@ -73,6 +85,7 @@ export component Sidebar inherits Rectangle {
             alignment: center;
             RailButton {
                 icon: @image-url("../../Assets/Icons/insight.svg");
+                tip: "Insight";
                 clicked => { root.nav-clicked("insight"); }
             }
         }
@@ -80,20 +93,51 @@ export component Sidebar inherits Rectangle {
             alignment: center;
             RailButton {
                 icon: @image-url("../../Assets/Icons/github.svg");
+                tip: "Source Control (Ctrl+Shift+G)";
                 clicked => { root.nav-clicked("github"); }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px;
+                height: 2px;
+                border-radius: 1px;
+                background: #8c00ff;
+                opacity: 0.60;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/page-plus.svg");
+                tip: "New File";
+                clicked => { root.nav-clicked("new-file"); }
             }
         }
         HorizontalLayout {
             alignment: center;
             RailButton {
-                icon: @image-url("../../Assets/Icons/document-text.svg");
-                clicked => { root.nav-clicked("explorer"); }
+                icon: @image-url("../../Assets/Icons/arrow-down-tray.svg");
+                tip: "Open File";
+                clicked => { root.nav-clicked("open-file"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            RailButton {
+                icon: @image-url("../../Assets/Icons/folder-plus.svg");
+                tip: "Open Folder";
+                clicked => { root.nav-clicked("open-folder"); }
             }
         }
         HorizontalLayout {
             alignment: center;
             RailButton {
                 icon: @image-url("../../Assets/Icons/puzzle-piece.svg");
+                tip: "Extensions";
                 clicked => { root.nav-clicked("extensions"); }
             }
         }
@@ -106,8 +150,18 @@ export component Sidebar inherits Rectangle {
             alignment: center;
             RailButton {
                 icon: @image-url("../../Assets/Icons/gear.svg");
+                icon-size: 18px;
+                tip: "Settings";
                 clicked => { root.nav-clicked("settings"); }
             }
         }
+    }
+
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: #2b2b2b;
     }
 }
