@@ -1578,7 +1578,7 @@ internal static class LspServerResolver
         WorkingDirectory = cfg.WorkingDirectory,
         InitializationOptions = cfg.InitializationOptions,
         RootMarkers = cfg.RootMarkers,
-        ProviderId = cfg.ProviderId,
+        ProviderId = string.IsNullOrWhiteSpace(cfg.ProviderId) ? cfg.EffectiveProviderId : cfg.ProviderId,
         DisplayName = cfg.DisplayName,
         Version = cfg.Version,
         InstallMethod = cfg.InstallMethod,

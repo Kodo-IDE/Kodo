@@ -157,6 +157,7 @@ internal sealed class LspManager : IDisposable
         var identity = new
         {
             Root = rootIdentity,
+            Provider = config.EffectiveProviderId.ToLowerInvariant(),
             Command = includeCommand ? Expand(config.Command) : null,
             Arguments = config.Arguments.Select(Expand).ToArray(),
             WorkingDirectory = config.WorkingDirectory is null ? null : Expand(config.WorkingDirectory),

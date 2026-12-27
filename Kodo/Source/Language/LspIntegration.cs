@@ -1377,19 +1377,20 @@ public partial class MainWindow
             if (!isOpen) return;
             var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                var removedPendingText = false;
                 lock (_lspOpenLock)
                 {
                     pendingSync = _lspPendingTexts.ContainsKey(filePath) || _lspPendingChanges.ContainsKey(filePath);
                     if (!pendingSync && !forceSend) return (Text: (string?)null, Snapshot: (EditorTextSnapshot?)null, UsesIncrementalChanges: false, HasPending: false, Document: (AvaloniaEdit.Document.TextDocument?)null, DocumentVersion: (AvaloniaEdit.Document.ITextSourceVersion?)null, RevisionToken: CancellationToken.None);
-                    var removedPendingText = _lspPendingTexts.Remove(filePath);
+                    removedPendingText = _lspPendingTexts.Remove(filePath);
                     var hasPendingChanges = _lspPendingChanges.ContainsKey(filePath);
                     pendingSync = removedPendingText || hasPendingChanges;
-                    if (_lspPendingChanges.Remove(filePath, out var changes)) pendingChanges = changes;
+                    if (_lspPendingChanges.Remove(filePath, out var changes) && !removedPendingText) pendingChanges = changes;
                     syncCaptured = true;
                 }
                 LspClient? syncClient;
                 lock (_lspOpenLock) _lspDocumentClients.TryGetValue(filePath, out syncClient);
-                var usesIncrementalChanges = pendingChanges.Count > 0 && syncClient is not null && syncClient.SupportsIncrementalSync();
+                var usesIncrementalChanges = !removedPendingText && pendingChanges.Count > 0 && syncClient is not null && syncClient.SupportsIncrementalSync();
                 AvaloniaEdit.Document.TextDocument? activeDocument = null;
                 EditorTab? inactiveTab = null;
                 if (FileSystemPaths.Equals(_currentFilePath, filePath))
@@ -1604,11 +1605,12 @@ public partial class MainWindow
         {
             if (!_lspSubscribedClients.Add(client)) return;
         }
-        client.OnNotification += HandleLspNotification;
+        Action<string, JsonElement?> notificationHandler = (method, parameters) => HandleLspNotification(client, method, parameters);
+        client.OnNotification += notificationHandler;
         client.OnServerRequest += HandleLspServerRequestAsync;
         client.OnExit += code =>
         {
-            try { client.OnNotification -= HandleLspNotification; } catch { }
+            try { client.OnNotification -= notificationHandler; } catch { }
             try { client.OnServerRequest -= HandleLspServerRequestAsync; } catch { }
             lock (_lspDiagnosticsLock) _lspSubscribedClients.Remove(client);
             List<string> documents;
@@ -1736,10 +1738,10 @@ public partial class MainWindow
         return result;
     }
 
-    private void HandleLspNotification(string method, JsonElement? @params)
+    private void HandleLspNotification(LspClient client, string method, JsonElement? @params)
     {
         if (method == "textDocument/publishDiagnostics")
-            HandlePublishDiagnostics(@params);
+            HandlePublishDiagnostics(client, @params);
     }
 
     private bool IsLspPrimaryForFile(string? filePath)
@@ -1842,7 +1844,7 @@ public partial class MainWindow
     private static string LspDiagnosticString(JsonElement element, string fallback) =>
         element.ValueKind == JsonValueKind.String ? element.GetString() ?? fallback : fallback;
 
-    private void HandlePublishDiagnostics(JsonElement? @params)
+    private void HandlePublishDiagnostics(LspClient client, JsonElement? @params)
     {
         if (!LspEnabled || !LspDiagnosticsEnabled) return;
         if (@params is null) return;
@@ -1870,12 +1872,14 @@ public partial class MainWindow
             {
                 isOpen = _lspOpenDocuments.Contains(normPath) || _lspOpenDocuments.Contains(filePath) ||
                     _lspPendingOpens.Contains(normPath) || _lspPendingOpens.Contains(filePath);
+                if (_lspDocumentClients.TryGetValue(normPath, out var documentClient) && !ReferenceEquals(documentClient, client)) return;
+                if (_lspDocumentClients.TryGetValue(filePath, out documentClient) && !ReferenceEquals(documentClient, client)) return;
                 sentVersion = _lspDocumentVersions.TryGetValue(normPath, out var currentVersion) ||
                     _lspDocumentVersions.TryGetValue(filePath, out currentVersion) ? currentVersion : null;
             }
             if (!isOpen) return;
             publishVersion ??= sentVersion;
-            if (publishVersion.HasValue && sentVersion.HasValue && publishVersion.Value < sentVersion.Value) return;
+            if (publishVersion.HasValue && sentVersion.HasValue && publishVersion.Value != sentVersion.Value) return;
             lock (_lspDiagnosticsLock)
             {
                 if (publishVersion.HasValue && _lspDiagnosticVersions.TryGetValue(normPath, out var knownVersion) && publishVersion.Value < knownVersion) return;
@@ -1911,7 +1915,7 @@ public partial class MainWindow
                 int? sentVersion;
                 lock (_lspDiagnosticsLock) appliedVersion = _lspDiagnosticVersions.TryGetValue(refreshKey, out var av) ? av : null;
                 lock (_lspOpenLock) sentVersion = _lspDocumentVersions.TryGetValue(refreshKey, out var sv) ? sv : null;
-                if (appliedVersion.HasValue && sentVersion.HasValue && appliedVersion.Value < sentVersion.Value)
+                if (appliedVersion.HasValue && sentVersion.HasValue && appliedVersion.Value != sentVersion.Value)
                 {
                     KodoDiagnostics.LogDebug($"LSP stale publishDiagnostics dropped for {filePath} version={appliedVersion} sent={sentVersion}");
                     return;
@@ -2004,6 +2008,7 @@ public partial class MainWindow
             lock (_lspOpenLock)
             {
                 var isOpen = _lspOpenDocuments.Contains(normPath) || _lspOpenDocuments.Contains(filePath);
+                if (!_lspDocumentClients.TryGetValue(normPath, out var documentClient) || !ReferenceEquals(documentClient, client)) return;
                 int? latestVersion = _lspDocumentVersions.TryGetValue(normPath, out var version) ? version :
                     _lspDocumentVersions.TryGetValue(filePath, out var fallbackVersion) ? fallbackVersion : null;
                 if (!isOpen) return;
@@ -2052,7 +2057,7 @@ public partial class MainWindow
         int resultVersion,
         int? currentDocumentVersion,
         int? currentDiagnosticVersion) =>
-        (!currentDocumentVersion.HasValue || resultVersion >= currentDocumentVersion.Value) &&
+        (!currentDocumentVersion.HasValue || resultVersion == currentDocumentVersion.Value) &&
         (!currentDiagnosticVersion.HasValue || resultVersion >= currentDiagnosticVersion.Value);
 
     internal static bool TryRecordPulledDiagnosticsVersion(
