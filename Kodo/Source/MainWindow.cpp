@@ -9,10 +9,10 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -81,30 +81,43 @@ static void update_dirty(MainWindow& win)
     win.set_dirty(!g_open.path.empty() && g_open.text != g_open.saved_text);
 }
 
-static void update_editor_stats(MainWindow& win, const std::string& text)
+static void update_line_numbers(MainWindow& win, int lines)
 {
-    FileStats stats = compute_file_stats(text);
-    win.set_line_stat_text((std::to_string(stats.lines) + " lines •").c_str());
-    win.set_char_stat_text((std::to_string(stats.chars) + " chars").c_str());
-    win.set_word_count_text((std::to_string(stats.words) + " words").c_str());
+    static int shown_lines = 0;
+    if (lines == shown_lines) {
+        return;
+    }
+    shown_lines = lines;
 
     std::string numbers;
-    for (int line = 1; line <= stats.lines; ++line) {
+    numbers.reserve(static_cast<std::size_t>(lines) * 7);
+    for (int line = 1; line <= lines; ++line) {
         if (line > 1) {
-            numbers += "\n";
+            numbers += '\n';
         }
         numbers += std::to_string(line);
     }
     win.set_line_numbers(numbers.c_str());
 }
 
+static void update_editor_stats(MainWindow& win, const std::string& text)
+{
+    FileStats stats = compute_file_stats(text);
+    win.set_line_stat_text((std::to_string(stats.lines) + " lines •").c_str());
+    win.set_char_stat_text((std::to_string(stats.chars) + " chars").c_str());
+    win.set_word_count_text((std::to_string(stats.words) + " words").c_str());
+    update_line_numbers(win, static_cast<int>(stats.lines));
+}
+
 static bool open_path(MainWindow& win, const std::filesystem::path& path, bool remember)
 {
+    const std::string utf8_path = path_to_utf8(path);
+
     std::error_code ec;
     if (path.empty() || !std::filesystem::exists(path, ec) || std::filesystem::is_directory(path, ec)) {
         std::string msg = "Could not open " + (path.empty() ? std::string("file") : display_name(path));
         win.set_status_message(msg.c_str());
-        klog("files", "could not open %s: missing or is a folder", path_to_utf8(path).c_str());
+        klog("files", "could not open %s: missing or is a folder", utf8_path.c_str());
         return false;
     }
 
@@ -112,56 +125,60 @@ static bool open_path(MainWindow& win, const std::filesystem::path& path, bool r
     std::uintmax_t size = std::filesystem::file_size(path, ec);
     if (ec) {
         win.set_status_message("Could not read the file size");
-        klog("files", "could not read size of %s", path_to_utf8(path).c_str());
+        klog("files", "could not read size of %s", utf8_path.c_str());
         return false;
     }
     if (size > max_size) {
         win.set_status_message("File is too large to open (max 2 MB)");
-        klog("files", "refused %s: too large (%llu bytes)", path_to_utf8(path).c_str(), (unsigned long long)size);
+        klog("files", "refused %s: too large (%llu bytes)", utf8_path.c_str(), (unsigned long long)size);
         return false;
     }
 
     std::ifstream in(path, std::ios::binary);
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string text(static_cast<std::size_t>(size), '\0');
+    if (in) {
+        in.read(text.data(), static_cast<std::streamsize>(text.size()));
+        text.resize(static_cast<std::size_t>(in.gcount()));
+    }
     if (!in && !in.eof()) {
         win.set_status_message("Could not read the file");
-        klog("files", "could not read %s", path_to_utf8(path).c_str());
+        klog("files", "could not read %s", utf8_path.c_str());
         return false;
     }
     if (text.find('\0') != std::string::npos) {
         win.set_status_message("Cannot open a binary file");
-        klog("files", "refused %s: binary data", path_to_utf8(path).c_str());
+        klog("files", "refused %s: binary data", utf8_path.c_str());
         return false;
     }
-    if (text.size() >= 3 && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) {
+    if (text.starts_with("\xEF\xBB\xBF")) {
         text.erase(0, 3);
     }
 
     g_open.path = path;
-    g_open.text = text;
-    g_open.saved_text = text;
-    g_open.line_ending = detect_line_ending(text);
+    g_open.text = std::move(text);
+    g_open.saved_text = g_open.text;
+    g_open.line_ending = detect_line_ending(g_open.text);
     win.set_dirty(false);
 
     std::string name = display_name(path);
     win.set_current_file(name.c_str());
-    win.set_current_path(path_to_utf8(path).c_str());
+    win.set_current_path(utf8_path.c_str());
     win.set_breadcrumb(file_breadcrumb(path).c_str());
     win.set_tab_icon(file_tab_icon(path).c_str());
     win.set_file_kind(file_kind_label(path).c_str());
     win.set_encoding_text("UTF-8");
     win.set_line_ending_text(g_open.line_ending.c_str());
-    win.set_indentation_text(detect_indentation(text).c_str());
+    win.set_indentation_text(detect_indentation(g_open.text).c_str());
     win.set_show_word_count(is_plain_text_file(path));
     win.set_caret_text("Ln 1, Col 1");
-    win.set_editor_text(text.c_str());
-    update_editor_stats(win, text);
+    win.set_editor_text(g_open.text.c_str());
+    update_editor_stats(win, g_open.text);
     std::string msg = "Opened " + name;
     win.set_status_message(msg.c_str());
     if (remember) {
         recent_add(win, path);
     }
-    klog("files", "opened %s (%llu bytes)", path_to_utf8(path).c_str(), (unsigned long long)size);
+    klog("files", "opened %s (%llu bytes)", utf8_path.c_str(), (unsigned long long)size);
     return true;
 }
 
@@ -224,12 +241,13 @@ int main()
     load_fonts(*win);
 
     WelcomeMessage welcome = make_welcome_message();
+    const bool birthday = kodo_birthday();
     win->set_greeting(welcome.text.c_str());
     win->set_greeting_accent(welcome.accent.c_str());
-    win->set_birthday(kodo_birthday());
+    win->set_birthday(birthday);
     win->set_version_text("v3.0.0-DEV");
     win->set_continue_file("ANNOUNCEMENTS");
-    if (kodo_birthday()) {
+    if (birthday) {
         klog("welcome", "%s", kodo_birthday_line().c_str());
     }
 
@@ -336,9 +354,10 @@ int main()
     });
 
     win->on_link_clicked([weak](const slint::SharedString& url) {
-        klog("home", "release link clicked: %s", std::string(url).c_str());
+        const std::string link(url);
+        klog("home", "release link clicked: %s", link.c_str());
         if (auto ui = weak.lock()) {
-            open_external_link(**ui, "link", std::string(url).c_str());
+            open_external_link(**ui, "link", link.c_str());
         }
     });
 
@@ -361,9 +380,10 @@ int main()
         }
 
         RecentEntry entry = *row;
+        const std::string name(entry.name);
 
         if (action == "open") {
-            klog("home", "recent action open: %s", std::string(entry.name).c_str());
+            klog("home", "recent action open: %s", name.c_str());
             open_path(**ui, recent_path_at(index), true);
             return;
         }
@@ -377,17 +397,17 @@ int main()
                 }
             }
 
-            std::string msg = (now_pinned ? "Pinned " : "Unpinned ") + std::string(entry.name);
+            std::string msg = (now_pinned ? "Pinned " : "Unpinned ") + name;
             (*ui)->set_status_message(msg.c_str());
-            klog("home", "recent %s: %s", now_pinned ? "pinned" : "unpinned", std::string(entry.name).c_str());
+            klog("home", "recent %s: %s", now_pinned ? "pinned" : "unpinned", name.c_str());
             return;
         }
 
         if (action == "remove") {
             recent_remove(**ui, index);
-            std::string msg = "Removed " + std::string(entry.name) + " from recent";
+            std::string msg = "Removed " + name + " from recent";
             (*ui)->set_status_message(msg.c_str());
-            klog("home", "removed %s from recent", std::string(entry.name).c_str());
+            klog("home", "removed %s from recent", name.c_str());
             return;
         }
 
@@ -425,21 +445,18 @@ int main()
             return;
         }
 
-        std::string typed(text);
-        g_open.text = typed;
+        g_open.text = std::string(text);
         update_dirty(**ui);
-        klog("main", "editor text changed, %zu chars", typed.size());
-        update_editor_stats(**ui, typed);
+        update_editor_stats(**ui, g_open.text);
     });
 
     win->on_nav_clicked([weak](const slint::SharedString& name) {
-        klog("main", "rail button clicked: %s", std::string(name).c_str());
+        std::string action(name);
+        klog("main", "rail button clicked: %s", action.c_str());
         auto ui = weak.lock();
         if (!ui) {
             return;
         }
-
-        std::string action(name);
 
         if (action == "refresh-news") {
             (*ui)->set_status_message("Refreshing from GitHub...");
@@ -496,15 +513,15 @@ int main()
                 (*ui)->set_status_message("No file to save");
                 return;
             }
-            std::string name = display_name(g_open.path);
+            std::string file_name = display_name(g_open.path);
             if (write_text_file(g_open.path, g_open.text)) {
                 g_open.saved_text = g_open.text;
                 update_dirty(**ui);
-                std::string msg = "Saved " + name;
+                std::string msg = "Saved " + file_name;
                 (*ui)->set_status_message(msg.c_str());
                 klog("files", "saved %s", path_to_utf8(g_open.path).c_str());
             } else {
-                std::string msg = "Could not save " + name;
+                std::string msg = "Could not save " + file_name;
                 (*ui)->set_status_message(msg.c_str());
                 klog("files", "could not save %s", path_to_utf8(g_open.path).c_str());
             }
