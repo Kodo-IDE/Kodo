@@ -1442,7 +1442,7 @@ export component MainWindow inherits Window {
                                             }
                                         }
 
-                                        VerticalLayout {
+                                        if root.recent.length > 0 : VerticalLayout {
                                             padding-top: 12px;
                                             spacing: 4px;
 
@@ -1456,6 +1456,33 @@ export component MainWindow inherits Window {
                                                 pin-clicked => { root.recent-action("pin", idx); }
                                                 action(name) => { root.recent-action(name, idx); }
                                             }
+                                        }
+                                    }
+
+                                    if root.recent.length == 0 : VerticalLayout {
+                                        x: 0;
+                                        y: 44px;
+                                        width: 100%;
+                                        height: parent.height - 64px;
+                                        alignment: center;
+                                        spacing: 8px;
+
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Image {
+                                                source: @image-url("../../Assets/Icons/archive.svg");
+                                                width: 32px;
+                                                height: 32px;
+                                                colorize: #a0a0a0;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "No recently opened files";
+                                            color: #a0a0a0;
+                                            opacity: 0.70;
+                                            font-size: 12px;
+                                            horizontal-alignment: center;
                                         }
                                     }
                                 }
