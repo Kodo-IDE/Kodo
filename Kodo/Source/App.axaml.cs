@@ -67,8 +67,6 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         StartupTrace.Mark("framework init begin");
-        AptabaseClient.Initialize();
-        StartupTrace.Mark("telemetry initialized");
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

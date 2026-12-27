@@ -18,6 +18,7 @@ using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Kodo.Atlas;
 using Kodo.Editor;
@@ -906,6 +907,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _startupLaunchRequest = startupRequest ?? new LaunchRequest();
         _activeEditorPane = _editorPane;
         InitializeComponent();
+        InstallEditorWatermarkFixup(PrimaryEditorTextBox);
+        InstallEditorWatermarkFixup(SecondaryEditorTextBox);
         InitializeSmartSyntax();
         StartupTrace.Mark("xaml loaded");
         RefreshAccentDepthResources();
@@ -1001,12 +1004,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }, RoutingStrategies.Bubble);
         OpenTabs.CollectionChanged += OpenTabs_CollectionChanged;
         TerminalSessions.CollectionChanged += TerminalSessions_CollectionChanged;
-        TerminalHostControl.WorkingDirectoryChanged += TerminalHostControl_OnWorkingDirectoryChanged;
-        TerminalHostControl.TextScaleChanged += TerminalHostControl_OnTextScaleChanged;
-        TerminalHostControl.SearchRequested += TerminalHostControl_OnSearchRequested;
-        TerminalHostControl.LearningRequested += (_, id) => RecordPassiveAction(id);
-        TerminalHostControl.SearchStateChanged += TerminalHostControl_OnSearchStateChanged;
-        TerminalHostControl.DetachedSessionExited += TerminalHostControl_OnDetachedSessionExited;
         FileTreeItems.CollectionChanged += FileTreeItems_CollectionChanged;
         _fileTreeRefreshTimer.Tick += FileTreeRefreshTimer_OnTick;
         _searchDebounceTimer.Tick += SearchDebounceTimer_OnTick;
@@ -1058,6 +1055,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SecondaryImageScrollViewer.ScrollChanged += ImageScrollViewer_OnScrollChanged;
         _isFirstLaunch = !File.Exists(SettingsFilePath);
         var settings = LoadSettings();
+        _loadedSettings = settings;
         _safeModeBaseline = SafeModeSession.IsActive ? SafeModeSettingsBaseline.Capture(settings) : null;
         StartupTrace.Mark("settings loaded", $"firstLaunch={_isFirstLaunch} safeMode={SafeModeSession.IsActive}");
         InitializeKeybinds(settings);
@@ -1079,12 +1077,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         KodoDiagnostics.VerboseLoggingEnabled = _isVerboseLoggingEnabled;
         _isStatusBarFilePathVisible = settings.StatusBarFilePathVisible;
         _isWordWrapEnabled = settings.WordWrapEnabled;
-        ApplyThemeStyles();
         _isMinimapVisible = settings.MinimapVisible;
         _isQuickAccessHintsEnabled = settings.CommandPaletteHintsEnabled;
         _isQuickActionsEnabled = settings.QuickActionsEnabled;
         _isInsightSkipAnalysisPeriod = settings.InsightSkipAnalysisPeriod;
-        InitializeInsightLearning(settings);
         _isStickyScrollEnabled = settings.StickyScrollEnabled;
         _stickyScrollMaxLines = Math.Clamp(settings.StickyScrollMaxLines, 1, 5);
         _isInsightEnabled = settings.InsightEnabled && SafeModeSession.Policy.AllowInsight;
@@ -1139,7 +1135,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isDataTrackingEnabled = settings.AllowDataTracking;
         _hasRespondedToDataTrackingPrompt = settings.HasRespondedToDataTrackingPrompt;
         _hasAcceptedPrivacyPolicy = settings.HasAcceptedPrivacyPolicy;
-        AptabaseClient.SetEnabled(_isDataTrackingEnabled);
         _accentColorMode = settings.AccentColorMode is "kodo" or "windows" or "custom" or "theme"
             ? settings.AccentColorMode : "kodo";
         _customAccentHex = string.IsNullOrWhiteSpace(settings.CustomAccentHex)
@@ -1152,10 +1147,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _editorFontFamily = string.IsNullOrWhiteSpace(settings.EditorFontFamily) ? "Default" : settings.EditorFontFamily;
         LoadSavedSearches(settings.SavedSearches);
         _terminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 200, 200000);
-        TerminalHostControl.MaxScrollbackLines = _terminalScrollbackLines;
         _terminalPanelHeight = TerminalShellSupport.NormalizeTerminalPanelHeight(settings.TerminalPanelHeight);
         _terminalZoom = NormalizeTerminalZoom(settings.TerminalZoom);
-        TerminalHostControl.TextScale = _terminalZoom;
         _terminalSidebarWidth = TerminalShellSupport.NormalizeTerminalSidebarWidth(settings.TerminalSidebarWidth);
         _explorerPanelWidth = NormalizeExplorerPanelWidth(settings.ExplorerPanelWidth);
         _atlasSidebarWidth = NormalizeAtlasSidebarWidth(settings.AtlasSidebarWidth);
@@ -1241,10 +1234,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             installInBackground: () => IsAutoUpdateAppInBackgroundEnabled);
         _marketplaceRefreshTimer.Tick += MarketplaceRefreshTimer_OnTick;
 
-        EnsureExtensionsFolder();
-        StartupTrace.Mark("extensions folder ensured");
-        LoadOrScanStartupThemes();
-        StartupTrace.Mark("startup themes loaded");
         ApplyThemeBrushes(_requestedThemeName);
         StartupTrace.Mark("theme brushes applied");
 
@@ -2122,6 +2111,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool IsSmartSyntaxEnabled() =>
         IsSmartSyntaxEnabledFor(EditorTextBox);
+
+    private void UpdateEditorReadOnlyPreviewState()
+    {
+        var readOnlyPreview = ActiveEditorTab?.IsReadOnlyPreview == true;
+        PrimaryEditorTextBox.IsReadOnly = readOnlyPreview;
+        SecondaryEditorTextBox.IsReadOnly = readOnlyPreview;
+    }
 
     private static Color PushTowardExtreme(Color color, bool towardWhite, double amount)
     {
@@ -3790,6 +3786,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Styles.Add(_themeStyles);
     }
 
+    private static void InstallEditorWatermarkFixup(TextEditor editor)
+    {
+        TextArea? hookedArea = null;
+        void DisableWatermark(TextBlock? watermark)
+        {
+            if (watermark is null) return;
+            if (Avalonia.Data.BindingOperations.GetBindingExpressionBase(watermark, Visual.IsVisibleProperty) is { } binding)
+                binding.Dispose();
+            watermark.IsVisible = false;
+        }
+        void Apply()
+        {
+            if (editor.TextArea is not { } area) return;
+            if (!ReferenceEquals(hookedArea, area))
+            {
+                hookedArea = area;
+                area.TemplateApplied += (_, e) => DisableWatermark(e.NameScope.Find<TextBlock>("PART_Watermark"));
+            }
+            foreach (var watermark in area.GetVisualDescendants().OfType<TextBlock>())
+            {
+                if (string.Equals(watermark.Name, "PART_Watermark", StringComparison.Ordinal))
+                    DisableWatermark(watermark);
+            }
+        }
+        editor.TemplateApplied += (_, _) => Apply();
+        Apply();
+    }
+
     private static void SuppressNativeSearchPanel(TextEditor editor)
     {
         editor.TemplateApplied += (_, _) =>
@@ -4954,6 +4978,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         set
         {
             if (_isSearchPanelVisible == value) return;
+            if (value) EnsureSearchPanelBuilt();
             _isSearchPanelVisible = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsSearchPanelActive));
@@ -4965,7 +4990,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 _findMatchOffsets.Clear();
                 _currentFindMatchIndex = -1;
                 ResetHistoryIndex();
-                SearchPanelBorder.MinWidth = 0;
+                if (_searchPanelBorder is { } searchPanel)
+                    searchPanel.MinWidth = 0;
                 EditorTextBox?.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
             }
         }
@@ -5093,6 +5119,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         set
         {
             if (_isTerminalVisible == value) return;
+            if (value) EnsureTerminalPanelBuilt();
             _isTerminalVisible = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTerminalPanelVisible));
@@ -6889,6 +6916,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void InitializeKeybinds(AppSettings settings)
     {
         _keybinds = new Dictionary<string, KeyGesture>(StringComparer.OrdinalIgnoreCase);
+        if (_terminalHostControl is not null)
+            _terminalHostControl.Keybinds = _keybinds;
         _disabledKeybinds = settings.DisabledKeybinds is null
             ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(settings.DisabledKeybinds, StringComparer.OrdinalIgnoreCase);
@@ -6905,7 +6934,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _keybinds[def.Id] = gesture;
         }
 
-        TerminalHostControl.Keybinds = _keybinds;
+        if (_terminalHostControl is not null)
+            _terminalHostControl.Keybinds = _keybinds;
     }
 
     private Dictionary<string, string> BuildCustomKeybindsSnapshot()
@@ -7304,22 +7334,81 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     internal static TextDocument? CreateStartupRestoredDocument(string content, bool isCorrupted, bool isImagePreview) =>
         isCorrupted || isImagePreview ? null : CreateOffThreadDocument(content);
 
+    private AppSettings? _loadedSettings;
     private bool _settingsPageBuilt;
     private bool _insightPageBuilt;
     private bool _marketplacePageBuilt;
     private bool _tutorialPageBuilt;
     private bool _atlasPageBuilt;
+    private bool _searchPanelBuilt;
+    private bool _terminalPanelBuilt;
     private Control? _settingsPageRoot;
     private Control? _insightPageRoot;
     private Control? _marketplacePageRoot;
     private Control? _tutorialPageRoot;
     private Control? _atlasPageRoot;
+    private Control? _searchPanelRoot;
+    private Control? _terminalPanelRoot;
+    private Border? _searchPanelBorder;
+    private TextBox? _searchTextBox;
+    private TextBox? _replaceTextBox;
+    private ListBox? _searchResultsListBox;
+    private ConsoleTerminal? _terminalHostControl;
 
     private readonly Dictionary<string, Control> _lazyPageControls = new(StringComparer.Ordinal);
 
-    private T? FindSettingsControl<T>(string name) where T : Control =>
+    private T? FindLazyControl<T>(string name) where T : Control =>
         this.FindControl<T>(name) ??
         (_lazyPageControls.TryGetValue(name, out var control) ? control as T : null);
+
+    private T? FindSettingsControl<T>(string name) where T : Control => FindLazyControl<T>(name);
+
+    private Border SearchPanelBorder => _searchPanelBorder ?? EnsureSearchPanelBuilt();
+
+    private ListBox SearchResultsListBox => _searchResultsListBox ?? EnsureSearchPanelBuiltAndGetResults();
+
+    private ListBox EnsureSearchPanelBuiltAndGetResults()
+    {
+        EnsureSearchPanelBuilt();
+        return _searchResultsListBox ?? throw new InvalidOperationException("Search panel template did not produce a results list.");
+    }
+
+    private Border EnsureSearchPanelBuilt()
+    {
+        if (_searchPanelBorder is not null) return _searchPanelBorder;
+        BuildLazyPage("SearchPanelHost", "SearchPanelTemplate", ref _searchPanelBuilt, ref _searchPanelRoot, page =>
+        {
+            _searchPanelBorder = FindLazyControl<Border>("SearchPanelBorder") ?? page as Border;
+            _searchTextBox = FindLazyControl<TextBox>("SearchTextBox");
+            _replaceTextBox = FindLazyControl<TextBox>("ReplaceTextBox");
+            _searchResultsListBox = FindLazyControl<ListBox>("SearchResultsListBox");
+        });
+        return _searchPanelBorder ?? throw new InvalidOperationException("Search panel template did not produce a panel.");
+    }
+
+    private ConsoleTerminal TerminalHostControl => _terminalHostControl ?? EnsureTerminalPanelBuilt();
+
+    private ConsoleTerminal EnsureTerminalPanelBuilt()
+    {
+        if (_terminalHostControl is { } existing) return existing;
+        BuildLazyPage("TerminalPanelHost", "TerminalPanelTemplate", ref _terminalPanelBuilt, ref _terminalPanelRoot, page =>
+        {
+            var terminal = FindLazyControl<ConsoleTerminal>("TerminalHostControl")
+                ?? throw new InvalidOperationException("Terminal panel template did not produce a terminal.");
+            terminal.MaxScrollbackLines = _terminalScrollbackLines;
+            terminal.TextScale = _terminalZoom;
+            terminal.Keybinds = _keybinds;
+            terminal.WorkingDirectoryChanged += TerminalHostControl_OnWorkingDirectoryChanged;
+            terminal.TextScaleChanged += TerminalHostControl_OnTextScaleChanged;
+            terminal.SearchRequested += TerminalHostControl_OnSearchRequested;
+            terminal.LearningRequested += (_, id) => RecordPassiveAction(id);
+            terminal.SearchStateChanged += TerminalHostControl_OnSearchStateChanged;
+            terminal.DetachedSessionExited += TerminalHostControl_OnDetachedSessionExited;
+            _terminalHostControl = terminal;
+            ApplyTerminalTheme(terminal);
+        });
+        return _terminalHostControl ?? throw new InvalidOperationException("Terminal panel template did not produce a terminal.");
+    }
 
     private void IndexLazyPage(Control page)
     {
@@ -7332,7 +7421,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private Control? BuildLazyPage(string hostName, string templateKey, ref bool built, ref Control? root)
+    private Control? BuildLazyPage(string hostName, string templateKey, ref bool built, ref Control? root, Action<Control>? prepare = null)
     {
         if (root is not null) return root;
         if (built) return null;
@@ -7340,10 +7429,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (this.FindControl<Panel>(hostName) is not { } host) return null;
         if (!this.TryFindResource(templateKey, out var resource) || resource is not IDataTemplate template) return null;
         if (template.Build(this) is not Control page) return null;
-        page.DataContext = this;
-        host.Children.Add(page);
         root = page;
         IndexLazyPage(page);
+        prepare?.Invoke(page);
+        page.DataContext = this;
+        host.Children.Add(page);
         if (StartupTrace.IsEnabled)
             StartupTrace.Mark($"lazy page built {templateKey}", $"controls={page.GetLogicalDescendants().Count()} named={_lazyPageControls.Count}");
         return page;
@@ -7355,6 +7445,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         StartupTrace.Mark("window opened");
         StartGitHubStatusMonitor();
         Dispatcher.UIThread.Post(() => StartupTrace.Mark("first render pass"), DispatcherPriority.Render);
+        Dispatcher.UIThread.Post(InitializeDeferredCoreStartup, DispatcherPriority.Background);
         Dispatcher.UIThread.Post(LoadWindowIcon, DispatcherPriority.Background);
         StartupTrace.Mark("window icon deferred");
 
@@ -7393,7 +7484,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                         {
                             if (IsImagePreviewFile(path))
                             {
-                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: false, encoding: System.Text.Encoding.UTF8);
+                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null, isReadOnlyPreview: false);
                             }
                             var (encoding, corrupted) = await Task.Run(() =>
                             {
@@ -7402,40 +7493,38 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                                 return (SearchEngine.DetectFileEncoding(path), false);
                             }).ConfigureAwait(false);
 
-                            string content;
                             if (corrupted)
                             {
-                                content = string.Empty;
-                            }
-                            else if (new FileInfo(path).Length > MaxFileSizeForFullLoad)
-                            {
-                                content = await ReadLargeFileAsync(path, encoding).ConfigureAwait(false);
-                            }
-                            else
-                            {
-                                content = await File.ReadAllTextAsync(path, encoding).ConfigureAwait(false);
+                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: true, encoding, document: (TextDocument?)null, isReadOnlyPreview: false);
                             }
 
-                            var lineEnding = !corrupted && !string.IsNullOrEmpty(content)
+                            if (new FileInfo(path).Length > MaxFileSizeForFullLoad)
+                            {
+                                var loaded = await Task.Run(() => ReadLargeFileDocument(path, encoding)).ConfigureAwait(false);
+                                return (path: (string?)path, content: string.Empty, lineEnding: loaded.LineEnding, isCorrupted: false, encoding, document: (TextDocument?)loaded.Document, isReadOnlyPreview: true);
+                            }
+
+                            var content = await File.ReadAllTextAsync(path, encoding).ConfigureAwait(false);
+                            var lineEnding = !string.IsNullOrEmpty(content)
                                 ? DetectLineEnding(content)
                                 : Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
 
-                            return (path: (string?)path, content, lineEnding, isCorrupted: corrupted, encoding);
+                            return (path: (string?)path, content, lineEnding, isCorrupted: false, encoding, document: (TextDocument?)null, isReadOnlyPreview: false);
                         }
                         catch (Exception ex)
                         {
                             KodoDiagnostics.LogDebug($"Unable to restore startup tab '{path}'", ex);
                             return (path: (string?)null, content: string.Empty,
                                 lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF,
-                                isCorrupted: false, encoding: System.Text.Encoding.UTF8);
+                                isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null, isReadOnlyPreview: false);
                         }
                     }).ToArray();
 
                     var results = await Task.WhenAll(readTasks);
                     var restoredDocuments = await Task.WhenAll(results.Select(async result =>
-                        (result.path, document: result.path is null || result.isCorrupted || IsImagePreviewFile(result.path)
+                        (result.path, document: result.document ?? (result.path is null || result.isCorrupted || IsImagePreviewFile(result.path)
                             ? null
-                            : await Task.Run(() => CreateOffThreadDocument(result.content)).ConfigureAwait(false))));
+                            : await Task.Run(() => CreateOffThreadDocument(result.content)).ConfigureAwait(false)))));
                     startupRestoreLoading?.Report(0.6);
 
                     EditorTab? tabToActivate = null;
@@ -7452,7 +7541,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                             var tab = new EditorTab(result.path, Path.GetFileName(result.path), string.Empty, lineEnding: result.lineEnding)
                             {
                                 Encoding = result.encoding,
-                                Document = restoredDocument
+                                Document = restoredDocument,
+                                IsReadOnlyPreview = result.isReadOnlyPreview
                             };
                             if (result.isCorrupted)
                                 _corruptedTabs.Add(tab);
@@ -7552,6 +7642,40 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 IsUpdateSplashVisible = true;
             }
         }
+    }
+
+    private void InitializeDeferredCoreStartup()
+    {
+        StartupTrace.Mark("deferred core startup begin");
+        ApplyThemeStyles();
+        StartupTrace.Mark("theme styles applied");
+        EnsureExtensionsFolder();
+        StartupTrace.Mark("extensions folder ensured");
+        LoadOrScanStartupThemes();
+        StartupTrace.Mark("startup themes loaded");
+        var effectiveTheme = string.Equals(_requestedThemeName, "System", StringComparison.OrdinalIgnoreCase)
+            ? ResolveSystemThemeName()
+            : _requestedThemeName;
+        if (ThemeExtensions.Any(extension => extension.ThemeDefinition is { } theme &&
+            string.Equals(theme.ThemeId, effectiveTheme, StringComparison.OrdinalIgnoreCase)))
+        {
+            ApplyTheme(_requestedThemeName);
+            ApplyThemeToEditor();
+        }
+        if (_loadedSettings is { } settings)
+        {
+            InitializeInsightLearning(settings);
+            RefreshQuickActions();
+            RefreshOpenCommandPaletteRanking();
+            OnPropertyChanged(nameof(HasQuickAccessHintData));
+            OnPropertyChanged(nameof(HasQuickActionLearningData));
+            OnPropertyChanged(nameof(HasPaletteLearningData));
+        }
+        AptabaseClient.Initialize();
+        AptabaseClient.SetEnabled(_isDataTrackingEnabled);
+        if (IsTerminalPanelVisible)
+            EnsureTerminalPanelBuilt();
+        StartupTrace.Mark("deferred core startup end");
     }
 
     private void InitializeDeferredStartupWork()
@@ -7748,6 +7872,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             await ReportSaveRefusedAsync(
                 $"\"{ActiveEditorTab.DisplayName}\" is a binary or corrupted file, so it cannot be saved as text. The original bytes were left untouched.");
+            return false;
+        }
+        if (ActiveEditorTab is { IsReadOnlyPreview: true } previewTab)
+        {
+            await ReportSaveRefusedAsync(
+                $"\"{previewTab.DisplayName}\" is open in read-only preview mode because it is larger than {MaxFileSizeForFullLoad / 1_000_000} MB. The file was not changed.");
             return false;
         }
 
@@ -8371,6 +8501,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 ActiveEditorTab.Document = EditorTextBox.Document;
                 ActiveEditorTab.Content = string.Empty;
             }
+            UpdateEditorReadOnlyPreviewState();
             SetEditorSessionDocument(EditorTextBox.Document, _currentFilePath);
             EditorTextBox.TextArea.ClearSelection();
             EditorTextBox.TextArea.Caret.Offset = 0;
@@ -9078,7 +9209,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(TerminalFindCounterText));
         Dispatcher.UIThread.Post(() =>
         {
-            if (this.FindControl<TextBox>("TerminalFindTextBox") is not { } box) return;
+            if (FindLazyControl<TextBox>("TerminalFindTextBox") is not { } box) return;
             box.Focus();
             box.SelectAll();
         }, DispatcherPriority.Loaded);
@@ -9139,7 +9270,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(IsTerminalFindWholeWordEnabled));
         OnPropertyChanged(nameof(IsTerminalFindRegexEnabled));
         OnPropertyChanged(nameof(TerminalFindCounterText));
-        if (this.FindControl<TextBox>("TerminalFindTextBox") is { } box)
+        if (FindLazyControl<TextBox>("TerminalFindTextBox") is { } box)
         {
             box.Focus();
             box.SelectAll();
@@ -9215,7 +9346,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var point = e.GetCurrentPoint(this);
         if (!point.Properties.IsLeftButtonPressed || e.Source is not Visual source)
             return;
-        if (this.FindControl<ItemsControl>("TerminalSessionList") is not { } list)
+        if (FindLazyControl<ItemsControl>("TerminalSessionList") is not { } list)
             return;
 
         var chain = source.GetSelfAndVisualAncestors().ToList();
@@ -9284,14 +9415,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _terminalDragRow = null;
         _terminalDragActive = false;
         _terminalDragPreviousCursor = null;
-        if (this.FindControl<Border>("TerminalTabInsertIndicator") is { } indicator)
+        if (FindLazyControl<Border>("TerminalTabInsertIndicator") is { } indicator)
             indicator.IsVisible = false;
     }
 
     private void UpdateTerminalDropIndicator(PointerEventArgs e)
     {
-        if (this.FindControl<ItemsControl>("TerminalSessionList") is not { } list ||
-            this.FindControl<Border>("TerminalTabInsertIndicator") is not { } indicator)
+        if (FindLazyControl<ItemsControl>("TerminalSessionList") is not { } list ||
+            FindLazyControl<Border>("TerminalTabInsertIndicator") is not { } indicator)
             return;
 
         var position = e.GetPosition(list);
@@ -9324,7 +9455,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private int GetTerminalInsertIndex(PointerEventArgs e)
     {
-        if (this.FindControl<ItemsControl>("TerminalSessionList") is not { } list)
+        if (FindLazyControl<ItemsControl>("TerminalSessionList") is not { } list)
             return -1;
         var position = e.GetPosition(list);
         var rows = new List<(double Top, double Height)>();
@@ -11461,7 +11592,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Dispatcher.UIThread.Post(() =>
         {
-            var replaceTextBox = this.FindControl<TextBox>("ReplaceTextBox");
+            var replaceTextBox = FindLazyControl<TextBox>("ReplaceTextBox");
             if (replaceTextBox is null) return;
             replaceTextBox.Focus();
             replaceTextBox.SelectAll();
@@ -12306,12 +12437,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        if (IsTerminalVisible && ActiveTerminalSession is not null)
+        if (IsTerminalVisible && ActiveTerminalSession is not null && _terminalHostControl is { } terminalHost)
         {
             var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
             if (focused is not null &&
-                (ReferenceEquals(focused, TerminalHostControl) ||
-                 focused.GetSelfAndVisualAncestors().Any(v => ReferenceEquals(v, TerminalHostControl))))
+                (ReferenceEquals(focused, terminalHost) ||
+                 focused.GetSelfAndVisualAncestors().Any(v => ReferenceEquals(v, terminalHost))))
             {
                 _ = KeybindDefinitions
                     .FirstOrDefault(definition => definition.IsContextLocal && MatchesKeybind(e, definition.Id));

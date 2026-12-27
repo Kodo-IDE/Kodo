@@ -177,20 +177,23 @@ public partial class MainWindow
     private const string TerminalDarkMuted = "#9691A5";
     private const string IndentGuideFallback = "#808080";
 
+    private void ApplyTerminalTheme(ConsoleTerminal terminal)
+    {
+        terminal.ApplyKodoTheme(
+            GetTerminalThemeColor(EditorBackgroundBrush, Color.Parse(TerminalDarkBackground)),
+            GetTerminalThemeColor(PrimaryTextBrush, Color.Parse(TerminalDarkForeground)),
+            GetTerminalThemeColor(AccentBrush, KodoDesignTokens.AccentColor),
+            GetTerminalThemeColor(MutedTextBrush, Color.Parse(TerminalDarkMuted)));
+    }
+
     private void ApplyThemeToEditor()
     {
         ApplyAtlasTheme();
         ApplyStickyScrollTheme();
         EditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);
         SecondaryEditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);
-        if (TerminalHostControl is not null)
-        {
-            TerminalHostControl.ApplyKodoTheme(
-                GetTerminalThemeColor(EditorBackgroundBrush, Color.Parse(TerminalDarkBackground)),
-                GetTerminalThemeColor(PrimaryTextBrush, Color.Parse(TerminalDarkForeground)),
-                GetTerminalThemeColor(AccentBrush, KodoDesignTokens.AccentColor),
-                GetTerminalThemeColor(MutedTextBrush, Color.Parse(TerminalDarkMuted)));
-        }
+        if (_terminalHostControl is { } terminal)
+            ApplyTerminalTheme(terminal);
         if (EditorTextBox is null) return;
         _colorSwatchGenerator.PanelBrush = WindowBackgroundBrush;
         _colorSwatchGenerator.ButtonBrush = ButtonBrush;

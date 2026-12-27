@@ -252,6 +252,7 @@ public partial class MainWindow
         if (ReferenceEquals(ActiveEditorTab, tab))
         {
             EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
+            UpdateEditorReadOnlyPreviewState();
             if (scheduleContentLoad && !IsImagePreviewFile(tab.Path) &&
                 (tab.Document is null || !ReferenceEquals(EditorTextBox.Document, tab.Document) ||
                  tab.Document.TextLength == 0))
@@ -275,6 +276,7 @@ public partial class MainWindow
         CloseCompletionWindow();
         ClosePendingSmartSyntaxUndoGroups();
         ActiveEditorTab = tab;
+        UpdateEditorReadOnlyPreviewState();
         EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
         ImageZoomLevel = tab.GetViewState(_activeEditorPane.Id).ImageZoomLevel;
         _activeTabVersion++;
@@ -411,11 +413,12 @@ public partial class MainWindow
         EditorTextBox.ScrollToLine(Math.Clamp(viewState.TopLineNumber, 1, EditorTextBox.Document.LineCount));
         RestorePaneScrollOffset(activationPane, tab, EditorTextBox, activationVersion);
         QueueLspPresentationRefresh(immediate: true);
-        if (!tab.IsUntitled && !IsImagePreviewFile(tab.Path) && !IsLspDocumentOpenOrOpening(tab.Path))
+        if (!tab.IsUntitled && !IsImagePreviewFile(tab.Path) && !IsLspDocumentOpenOrOpening(tab.Path) &&
+            activeDocument is { } lspDocument && ShouldSyncLspDocument(tab.Path, lspDocument.TextLength))
         {
-            contentSnapshot ??= await EditorTextSnapshotStore.GetSnapshot(activeDocument).GetTextAsync();
+            contentSnapshot ??= await EditorTextSnapshotStore.GetSnapshot(lspDocument).GetTextAsync();
             if (IsTabActivationCurrent(tab, activationVersion, activationPane) &&
-                ReferenceEquals(EditorTextBox.Document, activeDocument))
+                ReferenceEquals(EditorTextBox.Document, lspDocument))
                 _ = LspNotifyDidOpenAsync(tab.Path, contentSnapshot);
         }
     }
@@ -813,14 +816,16 @@ public partial class MainWindow
         using var loading = BeginAppLoading($"Opening {Path.GetFileName(path)}");
         loading.Report(0.05);
 
-        string content;
+        var content = string.Empty;
         bool isCorrupted;
+        TextDocument? prebuiltDocument = null;
+        var isReadOnlyPreview = false;
         var fileEncoding = System.Text.Encoding.UTF8;
+        var lineEndingForTab = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
         try
         {
             if (IsImagePreviewFile(path))
             {
-                content = string.Empty;
                 isCorrupted = false;
             }
             else
@@ -835,9 +840,12 @@ public partial class MainWindow
                 isCorrupted = corrupted;
                 fileEncoding = encoding;
 
-                if (File.Exists(path) && new FileInfo(path).Length > MaxFileSizeForFullLoad)
+                if (File.Exists(path) && new FileInfo(path).Length > MaxFileSizeForFullLoad && !isCorrupted)
                 {
-                    content = await ReadLargeFileAsync(path, encoding);
+                    var loaded = await Task.Run(() => ReadLargeFileDocument(path, encoding));
+                    prebuiltDocument = loaded.Document;
+                    lineEndingForTab = loaded.LineEnding;
+                    isReadOnlyPreview = true;
                 }
                 else
                 {
@@ -852,9 +860,8 @@ public partial class MainWindow
         }
 
         loading.Report(0.7);
-        var lineEndingForTab = !IsImagePreviewFile(path) && !isCorrupted && !string.IsNullOrEmpty(content)
-            ? await Task.Run(() => DetectLineEnding(content))
-            : Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
+        if (prebuiltDocument is null && !IsImagePreviewFile(path) && !isCorrupted && !string.IsNullOrEmpty(content))
+            lineEndingForTab = await Task.Run(() => DetectLineEnding(content));
         loading.Report(0.85);
 
         var loadedExistingTab = OpenTabs.FirstOrDefault(tab =>
@@ -876,7 +883,12 @@ public partial class MainWindow
 
         NavigateTo(AppPage.Editor);
 
-        var tab = new EditorTab(path, Path.GetFileName(path), content, lineEnding: lineEndingForTab) { Encoding = fileEncoding };
+        var tab = new EditorTab(path, Path.GetFileName(path), content, lineEnding: lineEndingForTab)
+        {
+            Encoding = fileEncoding,
+            Document = prebuiltDocument,
+            IsReadOnlyPreview = isReadOnlyPreview
+        };
         if (isCorrupted)
             _corruptedTabs.Add(tab);
         CaptureTabDiskState(tab);
@@ -886,9 +898,64 @@ public partial class MainWindow
         if (!ReferenceEquals(_activeEditorPane, destinationPane))
             ActivateEditorPane(destinationPane, focusEditor: false);
         ActivateTab(tab);
-        if (!isCorrupted && !IsImagePreviewFile(path)) _ = LspNotifyDidOpenAsync(path, content);
+        if (isReadOnlyPreview)
+            ShowStatusBarMessage($"'{Path.GetFileName(path)}' opened in read-only preview mode because it is larger than {MaxFileSizeForFullLoad / 1_000_000} MB.");
+        if (!isCorrupted && !IsImagePreviewFile(path) && !isReadOnlyPreview && ShouldSyncLspDocument(path, content.Length))
+            _ = LspNotifyDidOpenAsync(path, content);
         loading.Report(1);
         if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
+    }
+
+    private static (TextDocument Document, Kodo.Models.LineEnding LineEnding) ReadLargeFileDocument(string path, System.Text.Encoding encoding)
+    {
+        var document = new TextDocument();
+        document.BeginUpdate();
+        var crlf = 0;
+        var lf = 0;
+        var cr = 0;
+        var pendingCarriageReturn = false;
+        var buffer = new char[256 * 1024];
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.SequentialScan);
+            using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: false);
+            int read;
+            while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                for (var i = 0; i < read; i++)
+                {
+                    var current = buffer[i];
+                    if (pendingCarriageReturn)
+                    {
+                        if (current == '\n')
+                        {
+                            crlf++;
+                            pendingCarriageReturn = false;
+                            continue;
+                        }
+                        cr++;
+                        pendingCarriageReturn = false;
+                    }
+                    if (current == '\r') pendingCarriageReturn = true;
+                    else if (current == '\n') lf++;
+                }
+                document.Insert(document.TextLength, new string(buffer, 0, read));
+            }
+            if (pendingCarriageReturn) cr++;
+        }
+        finally
+        {
+            document.EndUpdate();
+        }
+        var defaultLineEnding = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
+        var lineEnding = crlf == 0 && lf == 0 && cr == 0
+            ? defaultLineEnding
+            : crlf > lf && crlf > cr ? Kodo.Models.LineEnding.CRLF
+            : lf > crlf && lf > cr ? Kodo.Models.LineEnding.LF
+            : cr > crlf && cr > lf ? Kodo.Models.LineEnding.CR
+            : defaultLineEnding;
+        document.SetOwnerThread(UiThread);
+        return (document, lineEnding);
     }
 
     private static async Task<string> ReadLargeFileAsync(string path, System.Text.Encoding encoding)

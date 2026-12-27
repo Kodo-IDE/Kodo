@@ -58,7 +58,6 @@ class Program
         SingleInstance.StartListening();
         KodoPaths.MigrateLegacyData();
         StartupRecovery.Begin(SafeModeSession.IsActive, allowPrompt: true);
-        AptabaseClient.Initialize();
 
         var app = BuildAvaloniaApp();
 

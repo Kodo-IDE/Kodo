@@ -1014,14 +1014,10 @@ public partial class MainWindow
         NotifySearchModeChanged();
         RefreshSearchHistoryEntries();
         OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
-        if (this.FindControl<Border>("SearchPanelBorder") is { } searchPreset)
-            AnimationKit.PresetFade(searchPreset, 12);
+        var searchPanelBorder = EnsureSearchPanelBuilt();
+        AnimationKit.PresetFade(searchPanelBorder, 12);
         IsSearchPanelVisible = true;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (this.FindControl<Border>("SearchPanelBorder") is { } searchPanel)
-                AnimationKit.FadeIn(searchPanel, 160, 12);
-        }, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() => AnimationKit.FadeIn(searchPanelBorder, 160, 12), DispatcherPriority.Loaded);
         _searchResults.Clear();
         _searchDisplayItems.Clear();
         OnPropertyChanged(nameof(HasSearchResults));
@@ -1069,7 +1065,7 @@ public partial class MainWindow
     {
         Dispatcher.UIThread.Post(() =>
         {
-            var searchTextBox = this.FindControl<TextBox>("SearchTextBox");
+            var searchTextBox = FindLazyControl<TextBox>("SearchTextBox");
             if (searchTextBox is null) return;
             searchTextBox.Focus();
             searchTextBox.SelectAll();
@@ -1244,9 +1240,10 @@ public partial class MainWindow
 
     private void UpdateSearchPanelMinWidth()
     {
+        if (_searchPanelBorder is not { } searchPanel) return;
         if (_searchResults.Count == 0)
         {
-            SearchPanelBorder.MinWidth = 0;
+            searchPanel.MinWidth = 0;
             return;
         }
 
@@ -1274,7 +1271,7 @@ public partial class MainWindow
             if (groupWidth > maxWidth) maxWidth = groupWidth;
         }
 
-        SearchPanelBorder.MinWidth = Math.Min(maxWidth + paddingAndMargins, 640);
+        searchPanel.MinWidth = Math.Min(maxWidth + paddingAndMargins, 640);
     }
 
     private void ToggleGroup(SearchFileGroup group)
