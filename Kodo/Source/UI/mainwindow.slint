@@ -774,7 +774,7 @@ export component MainWindow inherits Window {
     preferred-width: 1440px;
     preferred-height: 860px;
     min-width: 1000px;
-    min-height: 620px;
+    min-height: 700px;
     background: #1e1e1e;
     default-font-family: "Inter";
 
@@ -1264,18 +1264,15 @@ export component MainWindow inherits Window {
                         }
                         }
 
-                        ScrollView {
+                        VerticalLayout {
                             vertical-stretch: 1;
                             horizontal-stretch: 1;
-                            content-width: self.width;
-                            vertical-scrollbar-policy: as-needed;
-                            horizontal-scrollbar-policy: always-off;
 
                             VerticalLayout {
                                 padding-left: 32px;
                                 padding-right: 32px;
-                                padding-top: 28px;
-                                padding-bottom: 36px;
+                                padding-top: 16px;
+                                padding-bottom: 16px;
                                 spacing: 16px;
 
                         Card {
@@ -1411,16 +1408,17 @@ export component MainWindow inherits Window {
                                 }
 
                                 Card {
-                                    min-height: 380px;
+                                    min-height: 120px;
                                     vertical-stretch: 1;
                                     max-height: 100000px;
 
                                     VerticalLayout {
-                                        alignment: start;
                                         padding: 20px;
-                                        spacing: 0px;
+                                        spacing: 12px;
 
                                         HorizontalLayout {
+                                            vertical-stretch: 0;
+
                                             SectionTitle {
                                                 label: "Recent";
                                             }
@@ -1441,48 +1439,51 @@ export component MainWindow inherits Window {
                                             }
                                         }
 
-                                        if root.recent.length > 0 : VerticalLayout {
-                                            padding-top: 12px;
-                                            spacing: 3px;
+                                        if root.recent.length > 0 : ScrollView {
+                                            vertical-stretch: 1;
+                                            content-width: self.visible-width;
+                                            horizontal-scrollbar-policy: always-off;
 
-                                            for row[idx] in root.recent : RecentRow {
-                                                name: row.name;
-                                                kind: row.kind;
-                                                when: row.when;
-                                                is-folder: row.is-folder;
-                                                pinned: row.pinned;
-                                                clicked => { root.recent-clicked(idx); }
-                                                pin-clicked => { root.recent-action("pin", idx); }
-                                                action(name) => { root.recent-action(name, idx); }
+                                            VerticalLayout {
+                                                alignment: start;
+                                                spacing: 3px;
+
+                                                for row[idx] in root.recent : RecentRow {
+                                                    name: row.name;
+                                                    kind: row.kind;
+                                                    when: row.when;
+                                                    is-folder: row.is-folder;
+                                                    pinned: row.pinned;
+                                                    clicked => { root.recent-clicked(idx); }
+                                                    pin-clicked => { root.recent-action("pin", idx); }
+                                                    action(name) => { root.recent-action(name, idx); }
+                                                }
                                             }
                                         }
-                                    }
 
-                                    if root.recent.length == 0 : VerticalLayout {
-                                        x: 0;
-                                        y: 44px;
-                                        width: 100%;
-                                        height: parent.height - 64px;
-                                        alignment: center;
-                                        spacing: 8px;
-
-                                        HorizontalLayout {
+                                        if root.recent.length == 0 : VerticalLayout {
+                                            vertical-stretch: 1;
                                             alignment: center;
-                                            Image {
-                                                source: @image-url("../../Assets/Icons/archive.svg");
-                                                width: 32px;
-                                                height: 32px;
-                                                colorize: #a0a0a0;
-                                                opacity: 0.35;
-                                            }
-                                        }
+                                            spacing: 8px;
 
-                                        Text {
-                                            text: "No recently opened files";
-                                            color: #a0a0a0;
-                                            opacity: 0.70;
-                                            font-size: 12px;
-                                            horizontal-alignment: center;
+                                            HorizontalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: @image-url("../../Assets/Icons/archive.svg");
+                                                    width: 32px;
+                                                    height: 32px;
+                                                    colorize: #a0a0a0;
+                                                    opacity: 0.35;
+                                                }
+                                            }
+
+                                            Text {
+                                                text: "No recently opened files";
+                                                color: #a0a0a0;
+                                                opacity: 0.70;
+                                                font-size: 12px;
+                                                horizontal-alignment: center;
+                                            }
                                         }
                                     }
                                 }
