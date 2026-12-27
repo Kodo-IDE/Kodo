@@ -406,13 +406,44 @@ public partial class MainWindow
         _ => $"'{runtime}' - install it and make sure it is on your PATH, then use this button again."
     };
 
-    private const long MaximumLspDocumentLength = 5_000_000;
+    private const long MaximumLspDocumentLength = 20_000_000;
+    private readonly HashSet<string> _lspDocumentLimitNotified = new(FileSystemPaths.Comparer);
+    private readonly object _lspDocumentLimitNotifiedLock = new();
 
     private bool ShouldSyncLspDocument(string? filePath, long documentLength = 0)
     {
         if (!LspEnabled) return false;
-        if (documentLength > MaximumLspDocumentLength) return false;
-        return ResolveLspExtensionForFile(filePath) is { HasLsp: true };
+        if (ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return false;
+        if (documentLength > MaximumLspDocumentLength)
+        {
+            NotifyLspDocumentTooLargeOnce(filePath);
+            return false;
+        }
+        return true;
+    }
+
+    private void NotifyLspDocumentTooLargeOnce(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return;
+        var normalizedPath = NormalizeFilePath(filePath);
+        lock (_lspDocumentLimitNotifiedLock)
+        {
+            if (!_lspDocumentLimitNotified.Add(normalizedPath)) return;
+        }
+
+        var message = $"Language server features are paused for \"{Path.GetFileName(normalizedPath)}\" because it is larger than {MaximumLspDocumentLength / 1_000_000} MB. The file is still editable and saves normally.";
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            ExtensionsStatusText = message;
+            ShowStatusBarMessage(message);
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            ExtensionsStatusText = message;
+            ShowStatusBarMessage(message);
+        });
     }
 
     private LoadedExtension? ResolveLspExtensionForFile(string? filePath)
@@ -471,7 +502,7 @@ public partial class MainWindow
 
                 var text = await GetEditorTabContentAsync(tab).ConfigureAwait(false);
                 var pathStillCurrent = await Dispatcher.UIThread.InvokeAsync(() =>
-                    OpenTabs.Contains(tab) && FileSystemPaths.Equals(tab.Path, targetPath));
+                    OpenTabs.Contains(tab) && IsSameDocument(tab.Path, targetPath));
                 if (!pathStillCurrent) continue;
 
                 await LspNotifyDidOpenAsync(targetPath, text).ConfigureAwait(false);
@@ -639,17 +670,17 @@ public partial class MainWindow
             Dispatcher.UIThread.Post(() => QueueLspDidChange(filePath));
             return;
         }
-        var isCurrentFile = FileSystemPaths.Equals(filePath, _currentFilePath);
+        var isCurrentFile = IsSameDocument(filePath, _currentFilePath);
         if (isCurrentFile && EditorTextBox?.Document is null) return;
 
         var tabForFile = isCurrentFile
             ? null
-            : OpenTabs.FirstOrDefault(tab => !tab.IsUntitled && FileSystemPaths.Equals(tab.Path, filePath));
+            : OpenTabs.FirstOrDefault(tab => !tab.IsUntitled && IsSameDocument(tab.Path, filePath));
         if (!isCurrentFile && tabForFile is null) return;
         var documentLength = isCurrentFile
             ? EditorTextBox!.Document!.TextLength
             : tabForFile!.Document?.TextLength ?? tabForFile.Content.Length;
-        if (documentLength > MaximumLspDocumentLength) return;
+        if (!ShouldSyncLspDocument(filePath, documentLength)) return;
         var requiresFullSync = true;
         lock (_lspOpenLock)
         {
@@ -928,8 +959,7 @@ public partial class MainWindow
 
     private async Task LspNotifyDidOpenAsync(string filePath, string content, CancellationToken cancellationToken = default)
     {
-        if (content.Length > MaximumLspDocumentLength) return;
-        if (ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return;
+        if (!ShouldSyncLspDocument(filePath, content.Length)) return;
         var gate = GetLspDocumentSyncGate(filePath);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try { await LspNotifyDidOpenCoreAsync(filePath, content, cancellationToken).ConfigureAwait(false); }
@@ -938,11 +968,10 @@ public partial class MainWindow
 
     private async Task LspNotifyActiveDocumentDidOpenAsync(string filePath)
     {
-        if (!ShouldSyncLspDocument(filePath)) return;
+        if (!LspEnabled || ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return;
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
-            FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } document &&
-            document.TextLength <= MaximumLspDocumentLength &&
-            ResolveLspExtensionForFile(filePath) is { HasLsp: true }
+            IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } document &&
+            ShouldSyncLspDocument(filePath, document.TextLength)
                 ? EditorTextSnapshotStore.GetSnapshot(document)
                 : null);
         if (snapshot is null) return;
@@ -1012,8 +1041,7 @@ public partial class MainWindow
             bool IsEligible(EditorTab tab) =>
                 !tab.IsUntitled &&
                 !IsImagePreviewFile(tab.Path) &&
-                ResolveLspExtensionForFile(tab.Path) is { HasLsp: true } &&
-                (tab.Document?.TextLength ?? tab.Content.Length) <= MaximumLspDocumentLength;
+                ShouldSyncLspDocument(tab.Path, tab.Document?.TextLength ?? tab.Content.Length);
             if (IsSplitScreenVisible)
             {
                 if (_editorPane.ActiveTab is { } primary && IsEligible(primary))
@@ -1054,7 +1082,7 @@ public partial class MainWindow
     private async Task<string?> CaptureActiveDocumentTextAsync(string filePath, CancellationToken cancellationToken = default)
     {
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
-            FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } document
+            IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } document
                 ? EditorTextSnapshotStore.GetSnapshot(document)
                 : null);
         return snapshot is null ? null : await snapshot.GetTextAsync(cancellationToken).ConfigureAwait(false);
@@ -1064,9 +1092,9 @@ public partial class MainWindow
     {
         var captured = await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
+            if (IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
                 return (Snapshot: (EditorTextSnapshot?)EditorTextSnapshotStore.GetSnapshot(activeDocument), Text: (string?)null);
-            var tab = OpenTabs.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.Path) && FileSystemPaths.Equals(candidate.Path, filePath));
+            var tab = OpenTabs.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.Path) && IsSameDocument(candidate.Path, filePath));
             if (tab?.Document is { } document)
                 return (Snapshot: (EditorTextSnapshot?)EditorTextSnapshotStore.GetSnapshot(document), Text: (string?)null);
             return (Snapshot: (EditorTextSnapshot?)null, Text: tab?.Content);
@@ -1083,7 +1111,11 @@ public partial class MainWindow
         filePath = NormalizeFilePath(filePath);
         var lspExt = ResolveLspExtensionForFile(filePath);
         if (lspExt is null || !lspExt.HasLsp) return;
-        if (content.Length > MaximumLspDocumentLength) return;
+        if (content.Length > MaximumLspDocumentLength)
+        {
+            NotifyLspDocumentTooLargeOnce(filePath);
+            return;
+        }
         var targetCfg = ResolveLspConfigurationForFile(filePath) ?? lspExt.Lsp ?? lspExt.Lsps.FirstOrDefault();
         if (targetCfg is null) return;
         lock (_lspOpenLock)
@@ -1261,7 +1293,7 @@ public partial class MainWindow
         }
         Dispatcher.UIThread.Post(() =>
         {
-            if (LspEnabled && FileSystemPaths.Equals(_currentFilePath, filePath))
+            if (LspEnabled && IsSameDocument(_currentFilePath, filePath))
                 QueueLspPresentationRefresh();
         });
     }
@@ -1330,13 +1362,13 @@ public partial class MainWindow
             var documentSource = await Dispatcher.UIThread.InvokeAsync(() =>
             {
 
-                if (FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
+                if (IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
                 {
-                    var ownerTab = OpenTabs.FirstOrDefault(tab => FileSystemPaths.Equals(tab.Path, filePath));
+                    var ownerTab = OpenTabs.FirstOrDefault(tab => IsSameDocument(tab.Path, filePath));
                     if (ownerTab is null || ReferenceEquals(ownerTab.Document, activeDocument))
                         return (Snapshot: EditorTextSnapshotStore.GetSnapshot(activeDocument), Text: (string?)null);
                 }
-                var inactiveTab = OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
+                var inactiveTab = OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && IsSameDocument(tab.Path, filePath));
                 var inactiveSnapshot = inactiveTab?.Document is { } inactiveDocument
                     ? EditorTextSnapshotStore.GetSnapshot(inactiveDocument)
                     : null;
@@ -1407,14 +1439,14 @@ public partial class MainWindow
                 var usesIncrementalChanges = !removedPendingText && pendingChanges.Count > 0 && syncClient is not null && syncClient.SupportsIncrementalSync();
                 AvaloniaEdit.Document.TextDocument? activeDocument = null;
                 EditorTab? inactiveTab = null;
-                if (FileSystemPaths.Equals(_currentFilePath, filePath))
+                if (IsSameDocument(_currentFilePath, filePath))
                 {
-                    var ownerTab = OpenTabs.FirstOrDefault(tab => FileSystemPaths.Equals(tab.Path, filePath));
+                    var ownerTab = OpenTabs.FirstOrDefault(tab => IsSameDocument(tab.Path, filePath));
 
                     if (ownerTab is null || ReferenceEquals(ownerTab.Document, EditorTextBox?.Document))
                         activeDocument = EditorTextBox?.Document;
                 }
-                inactiveTab ??= OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
+                inactiveTab ??= OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && IsSameDocument(tab.Path, filePath));
                 var snapshotDocument = activeDocument ?? inactiveTab?.Document;
                 var documentSnapshot = usesIncrementalChanges || snapshotDocument is null ? null : EditorTextSnapshotStore.GetSnapshot(snapshotDocument);
                 var currentText = usesIncrementalChanges || documentSnapshot is not null ? null : inactiveTab?.Content;
@@ -1748,7 +1780,7 @@ public partial class MainWindow
                 ReferenceEquals(captured.Value.Pane.ActiveTab, captured.Value.Tab) && ReferenceEquals(captured.Value.Editor.Document, captured.Value.Document) &&
                 ReferenceEquals(captured.Value.Document.Version, captured.Value.DocumentVersion) &&
                 EditorSession.Revision == captured.Value.Revision &&
-                FileSystemPaths.Equals(_currentFilePath, captured.Value.ActiveFilePath));
+                IsSameDocument(_currentFilePath, captured.Value.ActiveFilePath));
             if (!stillCurrent) return CreateWorkspaceApplyEditResult(false, "The active document changed");
             var snapshot = new CodeActionSnapshot(captured.Value.ContextPath, text, captured.Value.Document, captured.Value.DocumentVersion,
                 captured.Value.Revision, captured.Value.Caret, 0, captured.Value.Length,
@@ -1951,7 +1983,7 @@ public partial class MainWindow
                 _cachedInsightAnalysisVersion = -1;
                 _cachedInsightAnalysisText = null;
             }
-            if (FileSystemPaths.Equals(filePath, _currentFilePath))
+            if (IsSameDocument(filePath, _currentFilePath))
                 _lspDiagnosticsSeenForFile = true;
             Dispatcher.UIThread.Post(() =>
             {

@@ -1057,12 +1057,31 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SecondaryImageScrollViewer.ScrollChanged += ImageScrollViewer_OnScrollChanged;
         _isFirstLaunch = !File.Exists(SettingsFilePath);
         var settings = LoadSettings();
-        _loadedSettings = settings;
         _safeModeBaseline = SafeModeSession.IsActive ? SafeModeSettingsBaseline.Capture(settings) : null;
         StartupTrace.Mark("settings loaded", $"firstLaunch={_isFirstLaunch} safeMode={SafeModeSession.IsActive}");
         InitializeKeybinds(settings);
         InitializeDisabledExtensions(settings);
         StartupTrace.Mark("keybinds initialized");
+        ApplyThemeStyles();
+        try
+        {
+            EnsureExtensionsFolder();
+        }
+        catch (Exception ex)
+        {
+            _startupExtensionsFolderError = ex.Message;
+            KodoDiagnostics.LogWarning("Startup extensions folder could not be created", ex, operation: "Extensions folder");
+        }
+        try
+        {
+            LoadOrScanStartupThemes();
+        }
+        catch (Exception ex)
+        {
+            _startupThemeLoadError = ex.Message;
+            KodoDiagnostics.LogWarning("Startup theme extensions could not be loaded", ex, operation: "Theme loading");
+        }
+        StartupTrace.Mark("startup themes loaded");
         _requestedThemeName = string.IsNullOrWhiteSpace(settings.ThemeName) ? "Dark" : settings.ThemeName;
         _isAutoSaveEnabled = settings.AutoSaveEnabled;
         _isDiscordRichPresenceEnabled = settings.DiscordRichPresenceEnabled && SafeModeSession.Policy.AllowDiscordPresence;
@@ -1236,8 +1255,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             installInBackground: () => IsAutoUpdateAppInBackgroundEnabled);
         _marketplaceRefreshTimer.Tick += MarketplaceRefreshTimer_OnTick;
 
+        InitializeInsightLearning(settings);
+        StartupTrace.Mark("insight learning initialized");
         ApplyThemeBrushes(_requestedThemeName);
+        RefreshExtensionTheme();
         StartupTrace.Mark("theme brushes applied");
+        if (_isTerminalVisible)
+        {
+            EnsureTerminalPanelBuilt();
+            StartupTrace.Mark("terminal panel built");
+        }
 
         Closed += (_, _) =>
         {
@@ -1250,6 +1277,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         IsHomePageVisible = true;
 
         ApplyEditorSettings();
+        ApplyThemeToEditor();
+        StartupTrace.Mark("editor theme applied");
         ApplyReduceMotion();
         ApplyScreenReaderAnnouncements();
         Opened += MainWindow_OnOpened;
@@ -2113,13 +2142,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool IsSmartSyntaxEnabled() =>
         IsSmartSyntaxEnabledFor(EditorTextBox);
-
-    private void UpdateEditorReadOnlyPreviewState()
-    {
-        var readOnlyPreview = ActiveEditorTab?.IsReadOnlyPreview == true;
-        PrimaryEditorTextBox.IsReadOnly = readOnlyPreview;
-        SecondaryEditorTextBox.IsReadOnly = readOnlyPreview;
-    }
 
     private static Color PushTowardExtreme(Color color, bool towardWhite, double amount)
     {
@@ -6669,8 +6691,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void LoadWindowIcon()
     {
-        using var iconStream = AssetLoader.Open(new Uri("avares://Kodo/Assets/kodo-logo.png"));
-        Icon = new WindowIcon(iconStream);
+        try
+        {
+            using var iconStream = AssetLoader.Open(new Uri("avares://Kodo/Assets/kodo-logo.png"));
+            Icon = new WindowIcon(iconStream);
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Window icon could not be loaded", ex);
+        }
     }
 
     private string? GetDiscordApplicationId()
@@ -7360,7 +7389,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     internal static TextDocument? CreateStartupRestoredDocument(string content, bool isCorrupted, bool isImagePreview) =>
         isCorrupted || isImagePreview ? null : CreateOffThreadDocument(content);
 
-    private AppSettings? _loadedSettings;
+    private string? _startupThemeLoadError;
+    private string? _startupExtensionsFolderError;
     private bool _settingsPageBuilt;
     private bool _insightPageBuilt;
     private bool _marketplacePageBuilt;
@@ -7475,12 +7505,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Dispatcher.UIThread.Post(LoadWindowIcon, DispatcherPriority.Background);
         StartupTrace.Mark("window icon deferred");
 
-        ApplyThemeToEditor();
-        StartupTrace.Mark("editor theme applied");
         if (SafeModeSession.IsActive)
             ShowStatusBarMessage("Safe mode: optional features are disabled. Use Restart normally to return to the full editor.");
         else if (SettingsStore.HasUnreadableSettings)
             ShowStatusBarMessage("Your settings file could not be read. A preserved copy is available in the settings folder.");
+        else if (!string.IsNullOrWhiteSpace(_startupThemeLoadError))
+            ShowStatusBarMessage($"Your theme could not be fully loaded: {_startupThemeLoadError}");
+        else if (!string.IsNullOrWhiteSpace(_startupExtensionsFolderError))
+            ShowStatusBarMessage($"The extensions folder could not be prepared: {_startupExtensionsFolderError}");
         var startupRestoreLoading = IsRestoreOpenTabsOnLaunchEnabled &&
             (_startupOpenTabPaths.Count > 0 || !string.IsNullOrWhiteSpace(_startupFolderPath) || !string.IsNullOrWhiteSpace(_startupActivePage))
             ? BeginAppLoading("Restoring startup session")
@@ -7510,7 +7542,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                         {
                             if (IsImagePreviewFile(path))
                             {
-                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null, isReadOnlyPreview: false);
+                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null);
                             }
                             var (encoding, corrupted) = await Task.Run(() =>
                             {
@@ -7521,13 +7553,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
                             if (corrupted)
                             {
-                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: true, encoding, document: (TextDocument?)null, isReadOnlyPreview: false);
+                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: true, encoding, document: (TextDocument?)null);
                             }
 
                             if (new FileInfo(path).Length > MaxFileSizeForFullLoad)
                             {
                                 var loaded = await Task.Run(() => ReadLargeFileDocument(path, encoding)).ConfigureAwait(false);
-                                return (path: (string?)path, content: string.Empty, lineEnding: loaded.LineEnding, isCorrupted: false, encoding, document: (TextDocument?)loaded.Document, isReadOnlyPreview: true);
+                                return (path: (string?)path, content: string.Empty, lineEnding: loaded.LineEnding, isCorrupted: false, encoding, document: (TextDocument?)loaded.Document);
                             }
 
                             var content = await File.ReadAllTextAsync(path, encoding).ConfigureAwait(false);
@@ -7535,14 +7567,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                                 ? DetectLineEnding(content)
                                 : Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
 
-                            return (path: (string?)path, content, lineEnding, isCorrupted: false, encoding, document: (TextDocument?)null, isReadOnlyPreview: false);
+                            return (path: (string?)path, content, lineEnding, isCorrupted: false, encoding, document: (TextDocument?)null);
                         }
                         catch (Exception ex)
                         {
                             KodoDiagnostics.LogDebug($"Unable to restore startup tab '{path}'", ex);
                             return (path: (string?)null, content: string.Empty,
                                 lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF,
-                                isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null, isReadOnlyPreview: false);
+                                isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null);
                         }
                     }).ToArray();
 
@@ -7567,8 +7599,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                             var tab = new EditorTab(result.path, Path.GetFileName(result.path), string.Empty, lineEnding: result.lineEnding)
                             {
                                 Encoding = result.encoding,
-                                Document = restoredDocument,
-                                IsReadOnlyPreview = result.isReadOnlyPreview
+                                Document = restoredDocument
                             };
                             if (result.isCorrupted)
                                 _corruptedTabs.Add(tab);
@@ -7648,6 +7679,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         InitializeDeferredStartupWork();
         UpdateGitSourceControlLifecycle();
+        try
+        {
+            StartupRecovery.MarkHealthy();
+            KodoDiagnostics.LogDebug("Startup recovery: startup completed successfully; the failure count was cleared.");
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug("Startup recovery could not be marked healthy", ex);
+        }
 
         var isReturningUser = _hasCompletedTutorial;
 
@@ -7673,48 +7713,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void InitializeDeferredCoreStartup()
     {
         StartupTrace.Mark("deferred core startup begin");
-        ApplyThemeStyles();
-        StartupTrace.Mark("theme styles applied");
-        EnsureExtensionsFolder();
-        StartupTrace.Mark("extensions folder ensured");
-        LoadOrScanStartupThemes();
-        StartupTrace.Mark("startup themes loaded");
-        var effectiveTheme = string.Equals(_requestedThemeName, "System", StringComparison.OrdinalIgnoreCase)
-            ? ResolveSystemThemeName()
-            : _requestedThemeName;
-        if (ThemeExtensions.Any(extension => extension.ThemeDefinition is { } theme &&
-            string.Equals(theme.ThemeId, effectiveTheme, StringComparison.OrdinalIgnoreCase)))
+        try
         {
-            ApplyTheme(_requestedThemeName);
-            ApplyThemeToEditor();
+            AptabaseClient.Initialize();
+            AptabaseClient.SetEnabled(_isDataTrackingEnabled);
         }
-        if (_loadedSettings is { } settings)
+        catch (Exception ex)
         {
-            InitializeInsightLearning(settings);
-            RefreshQuickActions();
-            RefreshOpenCommandPaletteRanking();
-            OnPropertyChanged(nameof(HasQuickAccessHintData));
-            OnPropertyChanged(nameof(HasQuickActionLearningData));
-            OnPropertyChanged(nameof(HasPaletteLearningData));
+            KodoDiagnostics.LogWarning("Deferred telemetry initialization failed", ex, operation: "Telemetry initialization");
         }
-        AptabaseClient.Initialize();
-        AptabaseClient.SetEnabled(_isDataTrackingEnabled);
-        if (IsTerminalPanelVisible)
-            EnsureTerminalPanelBuilt();
         StartupTrace.Mark("deferred core startup end");
     }
 
     private void InitializeDeferredStartupWork()
     {
-        var extensionStartupLoading = BeginAppLoading("Loading extensions");
         _initialExtensionScanTask = Task.Run(async () =>
         {
             try
             {
-                extensionStartupLoading.Report(0.1);
-                await Task.Delay(750);
                 var scan = await Task.Run(() => ScanInstalledExtensions()).ConfigureAwait(false);
-                extensionStartupLoading.Report(0.7);
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     ApplyLoadedExtensionsResult(scan);
@@ -7722,10 +7739,24 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     if (SafeModeSession.IsActive)
                         ExtensionsStatusText = "Safe Mode: plugin assemblies are not loaded. Restart normally to use installed plugins.";
                 }, DispatcherPriority.Background);
-                extensionStartupLoading.Report(1);
             }
-            catch (Exception ex) { KodoDiagnostics.LogDebug("Deferred LoadExtensions failed", ex); }
-            finally { extensionStartupLoading.Dispose(); }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogWarning("Deferred extension loading failed", ex, operation: "Extension loading");
+                try
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        var message = $"Extensions could not be loaded: {ex.Message}";
+                        ExtensionsStatusText = message;
+                        ShowStatusBarMessage(message);
+                        SyncObservableCollection(ExtensionLoadErrors,
+                            ExtensionLoadErrors.Concat([message]).Distinct().ToList(), error => error);
+                        OnPropertyChanged(nameof(ExtensionLoadErrors));
+                    }, DispatcherPriority.Background);
+                }
+                catch { }
+            }
         });
 
         _ = Task.Run(async () =>
@@ -7735,7 +7766,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 await Task.Delay(TimeSpan.FromSeconds(1.5));
                 await Dispatcher.UIThread.InvokeAsync(SetupExtensionFolderWatchers);
             }
-            catch { }
+            catch (Exception ex) { KodoDiagnostics.LogDebug("Extension folder watcher setup failed", ex); }
         });
 
         _ = Task.Run(async () =>
@@ -7763,9 +7794,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                         _windowsThemePollTimer.Start();
                     }
                 });
-
             }
-            catch { }
+            catch (Exception ex) { KodoDiagnostics.LogDebug("Deferred network and update lifecycle setup failed", ex); }
         });
 
         _ = Task.Run(async () =>
@@ -7788,7 +7818,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                         ?? AvailableTerminalShells.FirstOrDefault();
                 });
             }
-            catch { }
+            catch (Exception ex) { KodoDiagnostics.LogDebug("Terminal shell detection failed", ex); }
         });
 
         _ = Task.Run(async () =>
@@ -7798,7 +7828,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 await Task.Delay(TimeSpan.FromSeconds(4));
                 await Dispatcher.UIThread.InvokeAsync(UpdateDiscordRichPresenceLifecycle);
             }
-            catch { }
+            catch (Exception ex) { KodoDiagnostics.LogDebug("Discord presence startup failed", ex); }
         });
 
         _ = Task.Run(async () =>
@@ -7809,7 +7839,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 await Dispatcher.UIThread.InvokeAsync(async () =>
                     await RunStaggeredStartupLoadingAsync());
             }
-            catch { }
+            catch (Exception ex) { KodoDiagnostics.LogDebug("Staggered startup loading failed", ex); }
         });
     }
 
@@ -7898,12 +7928,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             await ReportSaveRefusedAsync(
                 $"\"{ActiveEditorTab.DisplayName}\" is a binary or corrupted file, so it cannot be saved as text. The original bytes were left untouched.");
-            return false;
-        }
-        if (ActiveEditorTab is { IsReadOnlyPreview: true } previewTab)
-        {
-            await ReportSaveRefusedAsync(
-                $"\"{previewTab.DisplayName}\" is open in read-only preview mode because it is larger than {MaxFileSizeForFullLoad / 1_000_000} MB. The file was not changed.");
             return false;
         }
 
@@ -8527,7 +8551,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 ActiveEditorTab.Document = EditorTextBox.Document;
                 ActiveEditorTab.Content = string.Empty;
             }
-            UpdateEditorReadOnlyPreviewState();
             SetEditorSessionDocument(EditorTextBox.Document, _currentFilePath);
             EditorTextBox.TextArea.ClearSelection();
             EditorTextBox.TextArea.Caret.Offset = 0;

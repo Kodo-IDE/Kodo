@@ -94,17 +94,6 @@ public partial class App : Application
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(15));
-                    StartupRecovery.MarkHealthy();
-                    KodoDiagnostics.LogDebug("Startup recovery: startup completed successfully; the failure count was cleared.");
-                }
-                catch { }
-            });
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
                     await Task.Delay(TimeSpan.FromSeconds(3));
                     AptabaseClient.TrackEvent("app_launched");
                 }

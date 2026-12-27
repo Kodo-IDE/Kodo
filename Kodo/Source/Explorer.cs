@@ -252,7 +252,6 @@ public partial class MainWindow
         if (ReferenceEquals(ActiveEditorTab, tab))
         {
             EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
-            UpdateEditorReadOnlyPreviewState();
             if (scheduleContentLoad && !IsImagePreviewFile(tab.Path) &&
                 (tab.Document is null || !ReferenceEquals(EditorTextBox.Document, tab.Document) ||
                  tab.Document.TextLength == 0))
@@ -276,7 +275,6 @@ public partial class MainWindow
         CloseCompletionWindow();
         ClosePendingSmartSyntaxUndoGroups();
         ActiveEditorTab = tab;
-        UpdateEditorReadOnlyPreviewState();
         EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
         ImageZoomLevel = tab.GetViewState(_activeEditorPane.Id).ImageZoomLevel;
         _activeTabVersion++;
@@ -611,10 +609,17 @@ public partial class MainWindow
         var observedDocument = editor.Document;
         try
         {
-            var content = await Task.Run(async () => new FileInfo(tab.Path).Length > MaxFileSizeForFullLoad
-                ? await ReadLargeFileAsync(tab.Path, tab.Encoding).ConfigureAwait(false)
-                : await File.ReadAllTextAsync(tab.Path, tab.Encoding).ConfigureAwait(false)).ConfigureAwait(false);
-            var document = await Task.Run(() => CreateOffThreadDocument(content)).ConfigureAwait(false);
+            TextDocument document;
+            var fileLength = await Task.Run(() => TryGetFileLength(tab.Path)).ConfigureAwait(false);
+            if (fileLength > MaxFileSizeForFullLoad)
+            {
+                document = (await Task.Run(() => ReadLargeFileDocument(tab.Path, tab.Encoding)).ConfigureAwait(false)).Document;
+            }
+            else
+            {
+                var content = await File.ReadAllTextAsync(tab.Path, tab.Encoding).ConfigureAwait(false);
+                document = await Task.Run(() => CreateOffThreadDocument(content)).ConfigureAwait(false);
+            }
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (!IsSplitScreenVisible || !ReferenceEquals(pane.ActiveTab, tab) || tab.IsDirty ||
@@ -819,7 +824,6 @@ public partial class MainWindow
         var content = string.Empty;
         bool isCorrupted;
         TextDocument? prebuiltDocument = null;
-        var isReadOnlyPreview = false;
         var fileEncoding = System.Text.Encoding.UTF8;
         var lineEndingForTab = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
         try
@@ -845,7 +849,6 @@ public partial class MainWindow
                     var loaded = await Task.Run(() => ReadLargeFileDocument(path, encoding));
                     prebuiltDocument = loaded.Document;
                     lineEndingForTab = loaded.LineEnding;
-                    isReadOnlyPreview = true;
                 }
                 else
                 {
@@ -886,8 +889,7 @@ public partial class MainWindow
         var tab = new EditorTab(path, Path.GetFileName(path), content, lineEnding: lineEndingForTab)
         {
             Encoding = fileEncoding,
-            Document = prebuiltDocument,
-            IsReadOnlyPreview = isReadOnlyPreview
+            Document = prebuiltDocument
         };
         if (isCorrupted)
             _corruptedTabs.Add(tab);
@@ -898,10 +900,18 @@ public partial class MainWindow
         if (!ReferenceEquals(_activeEditorPane, destinationPane))
             ActivateEditorPane(destinationPane, focusEditor: false);
         ActivateTab(tab);
-        if (isReadOnlyPreview)
-            ShowStatusBarMessage($"'{Path.GetFileName(path)}' opened in read-only preview mode because it is larger than {MaxFileSizeForFullLoad / 1_000_000} MB.");
-        if (!isCorrupted && !IsImagePreviewFile(path) && !isReadOnlyPreview && ShouldSyncLspDocument(path, content.Length))
-            _ = LspNotifyDidOpenAsync(path, content);
+        if (!isCorrupted && !IsImagePreviewFile(path))
+        {
+            if (prebuiltDocument is null)
+            {
+                if (ShouldSyncLspDocument(path, content.Length))
+                    _ = LspNotifyDidOpenAsync(path, content);
+            }
+            else if (ShouldSyncLspDocument(path, prebuiltDocument.TextLength))
+            {
+                _ = LspNotifyActiveDocumentDidOpenAsync(path);
+            }
+        }
         loading.Report(1);
         if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
     }

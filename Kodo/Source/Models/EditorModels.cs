@@ -151,8 +151,6 @@ public class EditorTab : INotifyPropertyChanged
 
     internal TextDocument? Document { get; set; }
 
-    public bool IsReadOnlyPreview { get; set; }
-
     internal ITextSourceVersion? IndentationDetectionVersion { get; set; }
 
     internal (bool InsertSpaces, int TabSize)? DetectedIndentation { get; set; }
