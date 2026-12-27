@@ -406,6 +406,15 @@ public partial class MainWindow
         _ => $"'{runtime}' - install it and make sure it is on your PATH, then use this button again."
     };
 
+    private const long MaximumLspDocumentLength = 5_000_000;
+
+    private bool ShouldSyncLspDocument(string? filePath, long documentLength = 0)
+    {
+        if (!LspEnabled) return false;
+        if (documentLength > MaximumLspDocumentLength) return false;
+        return ResolveLspExtensionForFile(filePath) is { HasLsp: true };
+    }
+
     private LoadedExtension? ResolveLspExtensionForFile(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || IsPlainTextFile(filePath) || HasNoFileExtension(filePath))
@@ -623,7 +632,7 @@ public partial class MainWindow
     private void QueueLspDidChange(string filePath)
     {
         if (!LspEnabled) return;
-        if (ResolveLspExtensionForFile(filePath) is null) return;
+        if (ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return;
         var normalizedPath = NormalizeFilePath(filePath);
         if (!Dispatcher.UIThread.CheckAccess())
         {
@@ -633,9 +642,14 @@ public partial class MainWindow
         var isCurrentFile = FileSystemPaths.Equals(filePath, _currentFilePath);
         if (isCurrentFile && EditorTextBox?.Document is null) return;
 
-        if (!isCurrentFile &&
-            OpenTabs.FirstOrDefault(tab => !tab.IsUntitled && FileSystemPaths.Equals(tab.Path, filePath)) is null)
-            return;
+        var tabForFile = isCurrentFile
+            ? null
+            : OpenTabs.FirstOrDefault(tab => !tab.IsUntitled && FileSystemPaths.Equals(tab.Path, filePath));
+        if (!isCurrentFile && tabForFile is null) return;
+        var documentLength = isCurrentFile
+            ? EditorTextBox!.Document!.TextLength
+            : tabForFile!.Document?.TextLength ?? tabForFile.Content.Length;
+        if (documentLength > MaximumLspDocumentLength) return;
         var requiresFullSync = true;
         lock (_lspOpenLock)
         {
@@ -914,6 +928,8 @@ public partial class MainWindow
 
     private async Task LspNotifyDidOpenAsync(string filePath, string content, CancellationToken cancellationToken = default)
     {
+        if (content.Length > MaximumLspDocumentLength) return;
+        if (ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return;
         var gate = GetLspDocumentSyncGate(filePath);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try { await LspNotifyDidOpenCoreAsync(filePath, content, cancellationToken).ConfigureAwait(false); }
@@ -922,8 +938,11 @@ public partial class MainWindow
 
     private async Task LspNotifyActiveDocumentDidOpenAsync(string filePath)
     {
+        if (!ShouldSyncLspDocument(filePath)) return;
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
-            FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } document
+            FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } document &&
+            document.TextLength <= MaximumLspDocumentLength &&
+            ResolveLspExtensionForFile(filePath) is { HasLsp: true }
                 ? EditorTextSnapshotStore.GetSnapshot(document)
                 : null);
         if (snapshot is null) return;
@@ -990,15 +1009,20 @@ public partial class MainWindow
         var filePaths = await Dispatcher.UIThread.InvokeAsync(() =>
         {
             var paths = new List<string>();
+            bool IsEligible(EditorTab tab) =>
+                !tab.IsUntitled &&
+                !IsImagePreviewFile(tab.Path) &&
+                ResolveLspExtensionForFile(tab.Path) is { HasLsp: true } &&
+                (tab.Document?.TextLength ?? tab.Content.Length) <= MaximumLspDocumentLength;
             if (IsSplitScreenVisible)
             {
-                if (_editorPane.ActiveTab is { IsUntitled: false } primary && !IsImagePreviewFile(primary.Path))
+                if (_editorPane.ActiveTab is { } primary && IsEligible(primary))
                     paths.Add(primary.Path);
-                if (_secondaryEditorPane.ActiveTab is { IsUntitled: false } secondary && !IsImagePreviewFile(secondary.Path) &&
+                if (_secondaryEditorPane.ActiveTab is { } secondary && IsEligible(secondary) &&
                     !paths.Contains(secondary.Path, FileSystemPaths.Comparer))
                     paths.Add(secondary.Path);
             }
-            else if (ActiveEditorTab is { IsUntitled: false } active && !IsImagePreviewFile(active.Path))
+            else if (ActiveEditorTab is { } active && IsEligible(active))
             {
                 paths.Add(active.Path);
             }
@@ -1059,6 +1083,7 @@ public partial class MainWindow
         filePath = NormalizeFilePath(filePath);
         var lspExt = ResolveLspExtensionForFile(filePath);
         if (lspExt is null || !lspExt.HasLsp) return;
+        if (content.Length > MaximumLspDocumentLength) return;
         var targetCfg = ResolveLspConfigurationForFile(filePath) ?? lspExt.Lsp ?? lspExt.Lsps.FirstOrDefault();
         if (targetCfg is null) return;
         lock (_lspOpenLock)
