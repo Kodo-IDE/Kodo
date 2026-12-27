@@ -216,6 +216,7 @@ internal static class InsightKaleHintText
         Seed("symbols-large-file", "Type", "@", "in", "the", "palette", "to", "jump", "to", "a", "symbol", "in", "this", InsightKaleHintSlot.Count, "-line", "file"),
         Sentence("sticky-scroll", "Sticky scroll pins the enclosing scope while you scroll"),
         Seed("problems", InsightKaleHintSlot.Detail, ":", InsightKaleHintSlot.Shortcut, "goes", "to", "the", "next", "problem"),
+        Sentence("quick-fix", "Quick fixes are available here. Run Quick Fix from the Command Palette."),
         Seed("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved:", InsightKaleHintSlot.Shortcut, "then", InsightKaleHintSlot.Action),
         Seed("next-time-query-shortcut", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
         Seed("next-time-query-no-shortcut", "Next", "time:", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),

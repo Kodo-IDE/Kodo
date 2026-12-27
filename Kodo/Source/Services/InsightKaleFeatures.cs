@@ -223,26 +223,40 @@ internal static class InsightKaleFeatures
         if (focus.Length == 0) focus = "app";
         var kind = candidate.Kind.ToString().ToLowerInvariant();
         var group = Clean(candidate.Group);
-        var features = new List<string>(26)
+        var item = Clean(candidate.Id);
+        var extension = Clean(context.Extension);
+        if (extension.Length == 0) extension = "none";
+        var shown = state?.ShownCount ?? 0;
+        var dismissed = state?.DismissCount ?? 0;
+        var features = new List<string>(32)
         {
             $"kind:{kind}",
             $"focus:{focus}",
+            $"ext:{extension}",
             $"urgent:{candidate.Urgent}",
             $"immediate:{candidate.Immediate}",
             $"workflow:{candidate.WorkflowEvidence}",
             $"shortcut:{candidate.ShortcutId.Length > 0}",
             $"command:{candidate.CommandId.Length > 0}",
-            $"shown:{CountBucket(state?.ShownCount ?? 0)}",
-            $"dismissed:{CountBucket(state?.DismissCount ?? 0)}",
+            $"shown:{CountBucket(shown)}",
+            $"dismissed:{CountBucket(dismissed)}",
             $"discovered:{state?.DiscoveredAtUtc is not null}",
             $"benefit:{AmountBucket(candidate.Benefit, 40, 60, 80)}",
             $"relevance:{AmountBucket(candidate.Relevance, 60, 80, 95)}",
+            $"shown-ago:{RecencyBucket(state?.LastShownAtUtc, context.UtcNow)}",
+            $"dismissed-ago:{RecencyBucket(state?.DismissedAtUtc, context.UtcNow)}",
         };
+        if (shown > 0)
+        {
+            var dismissRate = dismissed / (double)shown;
+            features.Add($"dismiss-rate:{(dismissRate < 0.25 ? "low" : dismissRate < 0.6 ? "mid" : "high")}");
+        }
+        if (item.Length > 0) features.Add($"item:{item}");
+        if (group.Length > 0) features.Add($"group:{group}");
         var kindFocus = $"kind-focus:{kind}|{focus}";
         if (kindFocus.Length <= 80) features.Add(kindFocus);
         if (group.Length > 0)
         {
-            features.Add($"group:{group}");
             var groupFocus = $"group-focus:{group}|{focus}";
             if (groupFocus.Length <= 80) features.Add(groupFocus);
         }
@@ -254,11 +268,12 @@ internal static class InsightKaleFeatures
             var intentFocus = $"intent-focus:{intent}|{focus}";
             if (intentFocus.Length <= 80) features.Add(intentFocus);
         }
-        var hour = context.UtcNow.Hour;
+        var local = context.UtcNow.ToLocalTime();
+        var hour = local.Hour;
         var timePart = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night";
-        var dayPart = context.UtcNow.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "weekend" : "weekday";
+        var dayPart = local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "weekend" : "weekday";
         features.Add($"when:{dayPart}-{timePart}");
-        var contextFlags = new List<string>(10);
+        var contextFlags = new List<string>(12);
         if (context.FolderOpen) contextFlags.Add("folder");
         if (context.DirtyTabCount > 0) contextFlags.Add($"dirty{CountBucket(context.DirtyTabCount)}");
         if (context.HasDiagnostics) contextFlags.Add("diag");
@@ -266,32 +281,86 @@ internal static class InsightKaleFeatures
         if (context.SplitVisible || context.HasMultipleOpenEditors) contextFlags.Add("multi");
         if (context.SearchVisible) contextFlags.Add("search");
         if (context.SourceControlVisible) contextFlags.Add("git");
+        if (context.MarketplaceVisible) contextFlags.Add("market");
+        if (context.TerminalVisible) contextFlags.Add("term");
         if (context.BuildAvailable || context.RunAvailable) contextFlags.Add("build");
         if (context.ExtensionUpdatesAvailable > 0 || context.CompilerUpdatesAvailable > 0 || context.AppUpdateAvailable) contextFlags.Add("updates");
         if (context.QuickActionPreferences.Count == 0 && context.PalettePreferences.Count == 0) contextFlags.Add("noexp");
         var contextSignature = contextFlags.Count == 0 ? "plain" : string.Join("-", contextFlags);
-        if (contextSignature.Length <= 60) features.Add($"ctx:{contextSignature}");
+        if (contextSignature.Length <= 72) features.Add($"ctx:{contextSignature}");
         if (context.ExtensionUpdatesAvailable > 0) features.Add($"updates:ext-{CountBucket(context.ExtensionUpdatesAvailable)}");
         if (context.CompilerUpdatesAvailable > 0) features.Add($"updates:compiler-{CountBucket(context.CompilerUpdatesAvailable)}");
         if (context.AppUpdateAvailable) features.Add("updates:app");
-        var preference = CommandPreferenceStrength(candidate.CommandId, context);
-        if (preference > 0) features.Add($"pref:{StrengthBucket(preference)}");
-        var dismissRate = (state?.ShownCount ?? 0) > 0 ? (double)(state?.DismissCount ?? 0) / state!.ShownCount : 0;
-        if ((state?.ShownCount ?? 0) > 0)
-            features.Add($"dismiss-rate:{(dismissRate < 0.25 ? "low" : dismissRate < 0.6 ? "mid" : "high")}");
+        var preference = CommandPreference(candidate.CommandId, context);
+        if (preference.Strength > 0)
+        {
+            features.Add($"pref:{StrengthBucket(preference.Strength)}");
+            features.Add($"pref-ago:{RecencyBucket(preference.LastUsedUtc, context.UtcNow)}");
+        }
+        var quickPreference = QuickActionPreferenceStrength(candidate.CommandId, context);
+        if (quickPreference > 0) features.Add($"quick-pref:{StrengthBucket(quickPreference)}");
+        var association = QueryAssociationStrength(candidate.CommandId, context);
+        if (association > 0) features.Add($"assoc:{StrengthBucket(association)}");
         return features.ToArray();
     }
 
-    private static double CommandPreferenceStrength(string commandId, QuickAccessHintContext context)
+    private static (double Strength, DateTime? LastUsedUtc) CommandPreference(string commandId, QuickAccessHintContext context)
     {
-        if (commandId.Length == 0 || !context.LearningEnabled || !context.PaletteLearningEnabled) return 0;
+        if (commandId.Length == 0 || !context.LearningEnabled || !context.PaletteLearningEnabled) return (0, null);
         var best = 0d;
+        DateTime? bestUsed = null;
         foreach (var preference in context.PalettePreferences)
         {
             if (!string.Equals(preference.CommandId, commandId, StringComparison.Ordinal)) continue;
-            if (preference.Strength > best) best = preference.Strength;
+            if (!IsRecent(preference.LastUsedUtc, context.UtcNow)) continue;
+            if (preference.Strength <= best) continue;
+            best = preference.Strength;
+            bestUsed = preference.LastUsedUtc;
+        }
+        return (best, bestUsed);
+    }
+
+    private static double QuickActionPreferenceStrength(string commandId, QuickAccessHintContext context)
+    {
+        if (commandId.Length == 0 || !context.LearningEnabled || !context.QuickActionsLearningEnabled) return 0;
+        var best = 0d;
+        foreach (var preference in context.QuickActionPreferences)
+        {
+            if (preference.Strength <= best) continue;
+            if (!IsRecent(preference.LastUsedUtc, context.UtcNow)) continue;
+            if (!string.Equals(QuickActionIdentity.PaletteCommandForAction(preference.ActionId), commandId, StringComparison.Ordinal)) continue;
+            best = preference.Strength;
         }
         return best;
+    }
+
+    private static double QueryAssociationStrength(string commandId, QuickAccessHintContext context)
+    {
+        if (commandId.Length == 0 || !context.LearningEnabled || !context.PaletteLearningEnabled) return 0;
+        var best = 0d;
+        foreach (var association in context.QueryAssociations)
+        {
+            if (association.Strength <= best) continue;
+            if (!IsRecent(association.LastUsedUtc, context.UtcNow)) continue;
+            if (!string.Equals(association.CommandId, commandId, StringComparison.Ordinal)) continue;
+            best = association.Strength;
+        }
+        return best;
+    }
+
+    private static bool IsRecent(DateTime lastUsedUtc, DateTime utcNow) =>
+        utcNow - lastUsedUtc <= QuickAccessHintScoring.LearnedPreferenceRecency;
+
+    private static string RecencyBucket(DateTime? timestamp, DateTime utcNow)
+    {
+        if (timestamp is null) return "never";
+        var age = utcNow.ToUniversalTime() - timestamp.Value.ToUniversalTime();
+        if (age < TimeSpan.Zero) return "never";
+        if (age <= TimeSpan.FromMinutes(10)) return "fresh";
+        if (age <= TimeSpan.FromHours(1)) return "hour";
+        if (age <= TimeSpan.FromDays(1)) return "day";
+        if (age <= TimeSpan.FromDays(7)) return "week";
+        return "old";
     }
 
     public static string[] PaletteQuery(

@@ -1219,10 +1219,10 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         return cap * (1 - Math.Exp(-weight / 3));
     }
 
-    public double GetKaleAdjustment(string task, IEnumerable<string> features, DateTime utcNow, double maximumAdjustment, bool enabled)
+    public double GetKaleAdjustment(string task, IEnumerable<string> features, DateTime utcNow, double maximumAdjustment, bool enabled, int minimumPositiveDecisions = 0)
     {
         if (!enabled) return 0;
-        lock (_gate) return _kale.Adjustment(task, features, utcNow, maximumAdjustment);
+        lock (_gate) return _kale.Adjustment(task, features, utcNow, maximumAdjustment, minimumPositiveDecisions);
     }
 
     public void TrainKaleChoice(string task, IEnumerable<string> chosenFeatures, IEnumerable<IEnumerable<string>>? alternativeFeatures, DateTime utcNow, bool enabled, double scale = 1, bool markActivity = true)

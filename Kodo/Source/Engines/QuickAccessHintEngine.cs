@@ -155,6 +155,11 @@ public static class QuickAccessHintScoring
     public const double SuppressedScore = -1000;
     public static readonly TimeSpan InefficientUseRecency = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan LearnedPreferenceRecency = TimeSpan.FromDays(30);
+    public static readonly TimeSpan RecentExposureWindow = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan RecentDismissalWindow = TimeSpan.FromHours(2);
+    public const double RecentExposurePenalty = 8;
+    public const double RecentDismissalPenalty = 4;
+    public const double DismissRatePenalty = 10;
 
     public static string? SuppressionReason(QuickAccessHintCandidate candidate, QuickAccessHintState? state, DateTime utcNow)
     {
@@ -176,6 +181,20 @@ public static class QuickAccessHintScoring
         if (state is not null)
         {
             if (state.ShownCount > 0) score -= Math.Min(24, state.ShownCount * 6);
+            if (state.ShownCount > 0 && state.DismissCount > 0)
+                score -= Math.Min(DismissRatePenalty, state.DismissCount / (double)state.ShownCount * DismissRatePenalty);
+            if (state.LastShownAtUtc is { } shownAt)
+            {
+                var age = utcNow.ToUniversalTime() - shownAt.ToUniversalTime();
+                if (age >= TimeSpan.Zero && age < RecentExposureWindow)
+                    score -= RecentExposurePenalty * (1 - age.TotalMilliseconds / RecentExposureWindow.TotalMilliseconds);
+            }
+            if (state.DismissedAtUtc is { } dismissedAt)
+            {
+                var age = utcNow.ToUniversalTime() - dismissedAt.ToUniversalTime();
+                if (age >= TimeSpan.Zero && age < RecentDismissalWindow)
+                    score -= RecentDismissalPenalty * (1 - age.TotalMilliseconds / RecentDismissalWindow.TotalMilliseconds);
+            }
             if (state.DiscoveredAtUtc is not null)
                 score += candidate.ShortcutId.Length > 0 ? DiscoveredShortcutBonus : -10;
         }
@@ -187,6 +206,8 @@ public static class QuickAccessHintScoring
 public sealed class QuickAccessHintEngine
 {
     public static readonly TimeSpan HintDisplayLifetime = TimeSpan.FromSeconds(8);
+    private const int MaximumPendingRewards = 8;
+    private static readonly TimeSpan PendingRewardLifetime = TimeSpan.FromMinutes(10);
     private readonly IQuickAccessHintStateStore _store;
     private readonly Dictionary<string, HashSet<string>> _shortcutHints = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _commandHints = new(StringComparer.Ordinal);
@@ -204,6 +225,13 @@ public sealed class QuickAccessHintEngine
     private IReadOnlyList<QuickAccessHintCandidate> _lastCandidates = Array.Empty<QuickAccessHintCandidate>();
     private QuickAccessHintContext? _lastContext;
     private string? _lastLoggedDecision;
+    private readonly Dictionary<string, PendingHintReward> _pendingRewards = new(StringComparer.Ordinal);
+
+    private readonly record struct PendingHintReward(
+        QuickAccessHintCandidate Candidate,
+        IReadOnlyList<QuickAccessHintCandidate> Candidates,
+        QuickAccessHintContext Context,
+        DateTime ShownAtUtc);
 
     public QuickAccessHintEngine(IQuickAccessHintStateStore store) => _store = store;
 
@@ -223,6 +251,7 @@ public sealed class QuickAccessHintEngine
         }
 
         PruneUnavailableLearning(context);
+        PrunePendingRewards(context.UtcNow);
         var candidates = QuickAccessHintCatalog.Build(context)
             .Concat(extraCandidates ?? Array.Empty<QuickAccessHintCandidate>())
             .Where(candidate => candidate.Id.Length > 0 && (candidate.Text.Length > 0 || candidate.Inputs is not null))
@@ -269,6 +298,7 @@ public sealed class QuickAccessHintEngine
         if (_activeId is not { } id) return false;
         var candidate = _activeCandidate;
         var context = _activeContext;
+        _pendingRewards.Remove(id);
         _store.RecordQuickAccessHintIgnored(id, utcNow);
         if (candidate is not null && context is not null && _store.SupportsKale)
             _store.RecordHintKaleRejection(candidate, context with { UtcNow = utcNow });
@@ -308,11 +338,27 @@ public sealed class QuickAccessHintEngine
                 _lastInefficientUseUtc.Remove(commandId);
             }
         }
-        if (!_shortcutHints.TryGetValue(shortcutId, out var ids)) return;
+        var pending = MatchPendingReward(string.Empty, shortcutId, utcNow);
+        if (!_shortcutHints.TryGetValue(shortcutId, out var ids))
+        {
+            if (pending is { } shortcutReward)
+            {
+                _pendingRewards.Remove(shortcutReward.Candidate.Id);
+                RewardPending(shortcutReward, utcNow);
+            }
+            return;
+        }
         foreach (var id in ids)
             _store.RecordQuickAccessHintLearned(id, utcNow);
         var acceptedId = _activeId is { } activeId && ids.Contains(activeId) ? activeId : string.Empty;
+        if (acceptedId.Length == 0 && pending is { } shortcutPending && ids.Contains(shortcutPending.Candidate.Id))
+            acceptedId = shortcutPending.Candidate.Id;
         RecordHintUse(ids, utcNow, acceptedId);
+        if (pending is { } consumedShortcutReward)
+        {
+            _pendingRewards.Remove(consumedShortcutReward.Candidate.Id);
+            if (acceptedId.Length == 0) RewardPending(consumedShortcutReward, utcNow);
+        }
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
 
@@ -329,7 +375,16 @@ public sealed class QuickAccessHintEngine
             _inefficientCommands.Remove(commandId);
             _lastInefficientUseUtc.Remove(commandId);
         }
-        if (!_commandHints.TryGetValue(commandId, out var ids)) return;
+        var pending = MatchPendingReward(commandId, string.Empty, utcNow);
+        if (!_commandHints.TryGetValue(commandId, out var ids))
+        {
+            if (pending is { } commandReward)
+            {
+                _pendingRewards.Remove(commandReward.Candidate.Id);
+                RewardPending(commandReward, utcNow);
+            }
+            return;
+        }
         foreach (var id in ids)
         {
             _store.RecordQuickAccessHintDiscovered(id, utcNow);
@@ -337,8 +392,14 @@ public sealed class QuickAccessHintEngine
                 _recentShortcutMisses[shortcutId] = Math.Min(5, MissedCount(shortcutId) + 1);
         }
         var acceptedCandidateId = acceptedHintId.Length > 0 ? acceptedHintId : _activeId ?? string.Empty;
+        if (acceptedCandidateId.Length == 0 && pending is { } commandPending) acceptedCandidateId = commandPending.Candidate.Id;
         var acceptedId = ids.Contains(acceptedCandidateId) ? acceptedCandidateId : string.Empty;
         RecordHintUse(ids, utcNow, acceptedId);
+        if (pending is { } consumedCommandReward)
+        {
+            _pendingRewards.Remove(consumedCommandReward.Candidate.Id);
+            if (acceptedId.Length == 0) RewardPending(consumedCommandReward, utcNow);
+        }
         if (_activeId is not null && ids.Contains(_activeId)) ClearActive();
     }
 
@@ -417,10 +478,17 @@ public sealed class QuickAccessHintEngine
                 NoteRejection(rejections, reason);
                 continue;
             }
-            var score = QuickAccessHintScoring.Score(candidate, state, context.UtcNow);
-            score += ShortcutPressure(candidate);
-            if (_store.SupportsKale)
-                score += Math.Clamp(_store.GetHintKaleAdjustment(candidate, state, context), -8, 12);
+            var baseScore = QuickAccessHintScoring.Score(candidate, state, context.UtcNow);
+            baseScore += ShortcutPressure(candidate);
+            var kaleAdjustment = _store.SupportsKale
+                ? Math.Clamp(_store.GetHintKaleAdjustment(candidate, state, context), -12, 18)
+                : 0;
+            if (!candidate.Immediate && kaleAdjustment > 0 && baseScore < QuickAccessHintScoring.MinimumUsefulness)
+            {
+                NoteRejection(rejections, "kale-unfounded");
+                continue;
+            }
+            var score = baseScore + kaleAdjustment;
             if (!candidate.Immediate && score < QuickAccessHintScoring.MinimumUsefulness)
             {
                 NoteRejection(rejections, "threshold");
@@ -454,6 +522,7 @@ public sealed class QuickAccessHintEngine
         _activeKind = candidate.Kind;
         _activeCandidate = candidate;
         _activeContext = context;
+        RememberPendingReward(candidate, context, utcNow);
         LogDecision($"hint=selected id={candidate.Id} kind={candidate.Kind} score={score:0.###}");
         return new QuickAccessHintSelection(candidate.Id, text, score, candidate.ShortcutId, candidate.CommandId);
     }
@@ -480,6 +549,49 @@ public sealed class QuickAccessHintEngine
             else
                 _store.RecordHintKaleChoice(candidate, _lastCandidates, context);
         }
+    }
+
+    private void RememberPendingReward(QuickAccessHintCandidate candidate, QuickAccessHintContext? context, DateTime utcNow)
+    {
+        if (context is null || (candidate.CommandId.Length == 0 && candidate.ShortcutId.Length == 0)) return;
+        PrunePendingRewards(utcNow);
+        _pendingRewards[candidate.Id] = new PendingHintReward(candidate, _lastCandidates, context, utcNow);
+        while (_pendingRewards.Count > MaximumPendingRewards)
+        {
+            var oldest = _pendingRewards.MinBy(pair => pair.Value.ShownAtUtc);
+            if (string.IsNullOrEmpty(oldest.Key)) break;
+            _pendingRewards.Remove(oldest.Key);
+        }
+    }
+
+    private PendingHintReward? MatchPendingReward(string commandId, string shortcutId, DateTime utcNow)
+    {
+        PrunePendingRewards(utcNow);
+        PendingHintReward? best = null;
+        foreach (var reward in _pendingRewards.Values)
+        {
+            var matches = commandId.Length > 0 && string.Equals(reward.Candidate.CommandId, commandId, StringComparison.Ordinal) ||
+                          shortcutId.Length > 0 && string.Equals(reward.Candidate.ShortcutId, shortcutId, StringComparison.Ordinal);
+            if (!matches) continue;
+            if (best is null || reward.ShownAtUtc > best.Value.ShownAtUtc) best = reward;
+        }
+        return best;
+    }
+
+    private void RewardPending(PendingHintReward reward, DateTime utcNow)
+    {
+        if (!_store.SupportsKale) return;
+        _store.RecordHintKaleAcceptance(reward.Candidate, reward.Candidates, reward.Context with { UtcNow = utcNow });
+    }
+
+    private void PrunePendingRewards(DateTime utcNow)
+    {
+        if (_pendingRewards.Count == 0) return;
+        foreach (var id in _pendingRewards
+                     .Where(pair => utcNow - pair.Value.ShownAtUtc > PendingRewardLifetime)
+                     .Select(pair => pair.Key)
+                     .ToList())
+            _pendingRewards.Remove(id);
     }
 
     private QuickAccessHintState? StateOf(string id) => _store.GetQuickAccessHintState(id);
@@ -609,6 +721,13 @@ public static class QuickAccessHintCatalog
                     85, 100, 55, string.Empty,
                     Urgent: true, ShortcutId: "NextProblem",
                     Inputs: new QuickAccessHintInputs("problems", Shortcut: shortcut, Detail: context.DiagnosticsText)));
+            if (context.Commands.ContainsKey("cmd.quick-fix"))
+                Add(new QuickAccessHintCandidate(
+                    "quick-fix", "quick-fix", QuickAccessHintKind.Diagnostic,
+                    68, 88, 58, string.Empty,
+                    WorkflowEvidence: true,
+                    CommandId: "cmd.quick-fix",
+                    Inputs: new QuickAccessHintInputs("quick-fix")));
         }
 
         if (!context.AutoSaveEnabled && context.DirtyTabCount >= 2 && context.EditorFocused)
@@ -647,6 +766,9 @@ public static class QuickAccessHintCatalog
         {
             Add(EditorHint(context, "comment-line", "ToggleLineComment", "comments this line", 58, 80, 45));
             Add(EditorHint(context, "duplicate-line", "DuplicateLineDown", "duplicates this line", 56, 78, 45));
+            Add(EditorHint(context, "definition", "GoToDefinition", "jumps to a definition", 60, 85, 50));
+            if (!context.HasBookmarks)
+                Add(EditorHint(context, "bookmark-toggle", "ToggleBookmark", "bookmarks this line", 50, 72, 45));
         }
 
         if (context.EditorFocused && context.FolderOpen)
@@ -654,9 +776,6 @@ public static class QuickAccessHintCatalog
 
         if (context.EditorFocused)
         {
-            Add(EditorHint(context, "definition", "GoToDefinition", "jumps to a definition", 60, 85, 50));
-            if (!context.HasBookmarks)
-                Add(EditorHint(context, "bookmark-toggle", "ToggleBookmark", "bookmarks this line", 50, 72, 45));
             Add(EditorHint(context, "find-in-file", "FindInFile", "finds text in this file",
                 context.CaretLineCount >= 200 ? 50 : 35, context.CaretLineCount >= 200 ? 80 : 45, 35));
             if (context.CaretLineCount > 300)
@@ -910,7 +1029,7 @@ public static class QuickAccessHintCatalog
 
             foreach (var preference in context.PalettePreferences.Where(entry => entry.Strength > 0))
             {
-                if (preference.Strength <= InsightLearningStore.PassiveSignalWeight) continue;
+                if (preference.Strength <= InsightLearningStore.PassiveSignalWeight + 0.15) continue;
                 if (!IsRecent(preference.LastUsedUtc, context.UtcNow)) continue;
                 if (!context.Commands.TryGetValue(preference.CommandId, out var command)) continue;
                 if (QuickActionIdentity.IsSettingsChangeCommand(command.Id)) continue;
@@ -925,6 +1044,7 @@ public static class QuickAccessHintCatalog
             var focus = FocusOf(context);
             foreach (var preference in context.QuickActionPreferences.Where(entry => entry.Strength > 0))
             {
+                if (preference.Strength <= InsightLearningStore.PassiveSignalWeight) continue;
                 if (!IsRecent(preference.LastUsedUtc, context.UtcNow)) continue;
                 var commandId = QuickActionIdentity.PaletteCommandForAction(preference.ActionId);
                 if (commandId.Length == 0 || QuickActionIdentity.IsSettingsChangeCommand(commandId)) continue;

@@ -110,7 +110,7 @@ internal sealed class InsightKaleModel
     private const double MaximumWeight = 3;
     private const double MaximumDelta = 1;
     private const double DismissalScale = 0.35;
-    private const int MaximumFeaturesPerCandidate = 24;
+    private const int MaximumFeaturesPerCandidate = 32;
     private const int MaximumAlternatives = 6;
     private const int MaximumFeaturesPerDomain = 1024;
     private const int MaximumFeatures = 4096;
@@ -210,14 +210,19 @@ internal sealed class InsightKaleModel
         return double.IsFinite(score) ? score : double.NegativeInfinity;
     }
 
-    internal double Adjustment(string task, IEnumerable<string> features, DateTime utcNow, double maximumAdjustment)
+    internal double Adjustment(string task, IEnumerable<string> features, DateTime utcNow, double maximumAdjustment, int minimumPositiveDecisions = 0)
     {
         if (!double.IsFinite(maximumAdjustment) || maximumAdjustment <= 0) return 0;
         if (!_domains.TryGetValue(task, out var state) || state.Updates <= 0 || state.Weights.Count == 0) return 0;
         var raw = ScoreState(state, NormalizeFeatures(features), utcNow);
         if (!double.IsFinite(raw) || Math.Abs(raw) < 0.0001) return 0;
         var ramp = Math.Min(1, state.Updates / (double)MinimumRampUpdates);
-        return Math.Tanh(raw) * maximumAdjustment * ramp;
+        var adjustment = Math.Tanh(raw) * maximumAdjustment * ramp;
+        if (adjustment <= 0 || minimumPositiveDecisions <= 0) return adjustment;
+        if (Math.Abs(raw) < 0.1 || state.Decisions < minimumPositiveDecisions) return 0;
+        var accuracy = state.Decisions > 0 ? state.CorrectTop / (double)state.Decisions : 0;
+        if (accuracy < 0.5) return 0;
+        return adjustment * Math.Clamp(accuracy, 0.5, 1);
     }
 
     internal void TrainChoice(
