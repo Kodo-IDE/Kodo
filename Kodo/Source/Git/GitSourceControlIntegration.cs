@@ -154,6 +154,7 @@ internal sealed partial class GitSourceControlIntegration
         DisposeThemeSyncs(_dynamicThemeSyncs);
         DisposeThemeSyncs(_fixedThemeSyncs);
         RestoreEditorAfterDiff();
+        _window?.ClearDiffPreviewFiles();
         _window?.SetDiffPreviewState(false, null);
         _window?.ApplyGitFileDecorations(null, []);
         _window = null;
@@ -265,6 +266,7 @@ internal sealed partial class GitSourceControlIntegration
             var removedPreview = false;
             foreach (var item in e.OldItems.OfType<EditorTab>())
             {
+                _window?.UnregisterDiffPreviewFile(item.Path);
                 var keys = _diffPreviewPaths
                     .Where(pair => string.Equals(pair.Value, item.Path, StringComparison.OrdinalIgnoreCase))
                     .Select(pair => pair.Key)
@@ -2217,6 +2219,7 @@ internal sealed partial class GitSourceControlIntegration
     private async Task OpenDiffPreviewInEditorAsync(string path)
     {
         if (_window is null) return;
+        _window.RegisterDiffPreviewFile(path);
         var freshContent = await File.ReadAllTextAsync(path, _lifetime?.Token ?? CancellationToken.None);
         var existingTab = _window.OpenTabs.FirstOrDefault(tab => string.Equals(tab.Path, path, StringComparison.OrdinalIgnoreCase));
         if (existingTab is not null)

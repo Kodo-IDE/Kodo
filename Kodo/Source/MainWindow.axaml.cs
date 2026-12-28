@@ -4411,6 +4411,43 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private readonly HashSet<string> _diffPreviewFiles = new(FileSystemPaths.Comparer);
+
+    internal void RegisterDiffPreviewFile(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return;
+        _diffPreviewFiles.Add(NormalizeDiffPreviewPath(filePath));
+    }
+
+    internal void UnregisterDiffPreviewFile(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return;
+        _diffPreviewFiles.Remove(NormalizeDiffPreviewPath(filePath));
+    }
+
+    internal void ClearDiffPreviewFiles() => _diffPreviewFiles.Clear();
+
+    private static string NormalizeDiffPreviewPath(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch { return path; }
+    }
+
+    private bool IsDiffPreviewFile(string? filePath) =>
+        !string.IsNullOrWhiteSpace(filePath) &&
+        (_diffPreviewFiles.Contains(filePath) || _diffPreviewFiles.Contains(NormalizeDiffPreviewPath(filePath)));
+
+    private void ClearDiffPreviewDiagnostics()
+    {
+        _errorHighlightAppliedSignature = -1;
+        _deadCodeAppliedSignature = -1;
+        _activeEditorPane.InsightCacheSignature = -1;
+        ClearDeadCodeHighlighting();
+        ClearErrorHighlighting();
+        HideDiagnosticPopup();
+        RefreshStatusBarDiagnostics();
+    }
+
     private bool IsInsightBlacklisted(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath)) return false;
@@ -6401,6 +6438,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void UpdateTabDiagnostics(Kodo.Models.EditorTab? tab, IReadOnlyList<ErrorSpan> errorSpans, IReadOnlyList<DeadCodeSpan> deadSpans)
     {
         if (tab is null) return;
+        if (IsDiffPreviewFile(tab.Path))
+        {
+            tab.ClearDiagnostics();
+            UpdateFileTreeErrorCount(tab.Path, 0);
+            return;
+        }
         var errors = errorSpans.Count(s => string.Equals(s.Severity, "error", StringComparison.OrdinalIgnoreCase));
         var warnings = errorSpans.Count(s => string.Equals(s.Severity, "warning", StringComparison.OrdinalIgnoreCase));
         var infos = errorSpans.Count - errors - warnings;
@@ -6425,6 +6468,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var tab = inactivePane.ActiveTab;
         if (tab is null)
             return;
+        if (IsDiffPreviewFile(tab.Path))
+        {
+            UpdateTabDiagnostics(tab, Array.Empty<ErrorSpan>(), Array.Empty<DeadCodeSpan>());
+            ClearPaneDiagnosticHighlights(GetEditorForPane(inactivePane), redraw: true);
+            return;
+        }
 
         if (ResolveLspExtensionForFile(tab.Path) is { HasLsp: true } && LspEnabled && LspDiagnosticsEnabled)
         {
@@ -6452,6 +6501,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(filePath)) return;
         var matchingTabs = OpenTabs.Where(t => !t.IsUntitled && IsSameDocument(t.Path, filePath)).ToList();
         if (matchingTabs.Count == 0) return;
+        if (IsDiffPreviewFile(filePath))
+        {
+            foreach (var tab in matchingTabs)
+                tab.ClearDiagnostics();
+            foreach (var pane in new[] { _editorPane, _secondaryEditorPane })
+            {
+                if (FileSystemPaths.Equals(pane.ActiveTab?.Path, filePath))
+                    ClearPaneDiagnosticHighlights(GetEditorForPane(pane), redraw: true);
+            }
+            UpdateFileTreeErrorCount(filePath, 0);
+            return;
+        }
 
         List<LspRawDiagnostic>? raw = null;
         if (AreStoredLspDiagnosticsCurrent(filePath))
@@ -6511,7 +6572,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private List<ErrorSpan>? UpdateInactiveSplitPaneLspHighlightsForFile(string filePath)
     {
-        if (!IsSplitScreenVisible)
+        if (IsDiffPreviewFile(filePath) || !IsSplitScreenVisible)
             return null;
 
         var client = GetLspClientForFile(filePath);
@@ -6569,6 +6630,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async Task RefreshInactiveTabInsightDiagnosticsAsync(Kodo.Models.EditorTab tab)
     {
+        if (IsDiffPreviewFile(tab.Path))
+        {
+            tab.ClearDiagnostics();
+            UpdateFileTreeErrorCount(tab.Path, 0);
+            return;
+        }
         if (tab.IsUntitled || IsPlainTextFile(tab.Path) || HasNoFileExtension(tab.Path) || IsInsightBlacklisted(tab.Path) || IsErrorDeadCodeBlacklisted(tab.Path))
             return;
         if (!IsInsightEnabled || (!IsInsightErrorDetectionEnabled && !IsInsightDeadCodeEnabled)) return;
@@ -11665,6 +11732,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private (string? filePath, string lineText, string message, int offset, int length)? GetDiagnosticAtCaret()
     {
+        if (IsDiffPreviewFile(_currentFilePath)) return null;
         if (EditorTextBox?.Document is null || EditorTextBox.TextArea is null) return null;
         var caretOffset = EditorTextBox.TextArea.Caret.Offset;
         var doc = EditorTextBox.Document;
@@ -11940,6 +12008,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async Task UpdateErrorHighlightingAsync(string? textSnapshot = null)
     {
         var scanToken = RenewAnalysisCancellation(ref _errorAnalysisCancellation).Token;
+        if (IsDiffPreviewFile(_currentFilePath))
+        {
+            ClearDiffPreviewDiagnostics();
+            return;
+        }
         var hasLspForFile = LspEnabled && LspDiagnosticsEnabled &&
             ResolveLspExtensionForFile(_currentFilePath) is not null;
         if (EditorTextBox?.Document is null ||
@@ -12121,6 +12194,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (scanVersion != _insightDocVersion) return;
         if (EditorTextBox?.Document is null) return;
+        if (IsDiffPreviewFile(scanPath) || IsDiffPreviewFile(_currentFilePath) ||
+            !FileSystemPaths.Equals(scanPath, _currentFilePath)) return;
 
         var applyWatch = System.Diagnostics.Stopwatch.StartNew();
         var dismissedDiagnostics = new HashSet<string>(_dismissedDiagnostics, StringComparer.Ordinal);
@@ -12136,7 +12211,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 : SpanOverlapIndex.Build(filteredSpans, span => span.StartOffset, span => (long)span.StartOffset + Math.Max(1, span.Length));
             return (Spans: filteredSpans, Index: index);
         }, scanToken);
-        if (scanVersion != _insightDocVersion || signature != ComputeErrorHighlightSignature(scanVersion, scanPath, scanExtension) ||
+        if (scanVersion != _insightDocVersion || IsDiffPreviewFile(scanPath) || IsDiffPreviewFile(_currentFilePath) ||
+            !FileSystemPaths.Equals(scanPath, _currentFilePath) ||
+            signature != ComputeErrorHighlightSignature(scanVersion, scanPath, scanExtension) ||
             !ReferenceEquals(EditorTextBox?.Document, document)) return;
         var spans = filtered.Spans;
         var errorIndex = filtered.Index;

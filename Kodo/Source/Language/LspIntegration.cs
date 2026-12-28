@@ -413,6 +413,7 @@ public partial class MainWindow
     private bool ShouldSyncLspDocument(string? filePath, long documentLength = 0)
     {
         if (!LspEnabled) return false;
+        if (IsDiffPreviewFile(filePath)) return false;
         if (ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return false;
         if (documentLength > MaximumLspDocumentLength)
         {
@@ -1922,6 +1923,7 @@ public partial class MainWindow
             var uri = uriEl.GetString() ?? "";
             var filePath = FixCorruptedPath(FileUriToPath(uri));
             if (string.IsNullOrWhiteSpace(filePath)) filePath = FixCorruptedPath(uri);
+            if (IsDiffPreviewFile(filePath) || IsDiffPreviewFile(uri)) return;
 
             List<LspRawDiagnostic> diagnostics;
             List<JsonElement> rawDiagnostics;
@@ -2021,6 +2023,7 @@ public partial class MainWindow
 
     private void ScheduleLspPullDiagnostics(string filePath, LspClient client, string uri, int capturedVersion)
     {
+        if (IsDiffPreviewFile(filePath)) return;
         var normalizedPath = NormalizeFilePath(filePath);
         var cancellation = new CancellationTokenSource();
         lock (_lspDiagnosticPullLock)
@@ -2062,6 +2065,7 @@ public partial class MainWindow
     private async Task LspPullDiagnosticsAsync(string filePath, LspClient client, string uri, int capturedVersion, CancellationToken cancellationToken)
     {
         if (!LspEnabled || !LspDiagnosticsEnabled) return;
+        if (IsDiffPreviewFile(filePath)) return;
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -2184,7 +2188,7 @@ public partial class MainWindow
     private List<ErrorSpan> GetLspDiagnosticsForFile(string? filePath, AvaloniaEdit.Document.TextDocument document, string encoding)
     {
         if (!LspEnabled || !LspDiagnosticsEnabled) return new();
-        if (string.IsNullOrWhiteSpace(filePath)) return new();
+        if (string.IsNullOrWhiteSpace(filePath) || IsDiffPreviewFile(filePath)) return new();
         if (!AreStoredLspDiagnosticsCurrent(filePath)) return new();
         var normPath = NormalizeFilePath(filePath);
         List<LspRawDiagnostic>? raw;

@@ -240,6 +240,13 @@ public partial class MainWindow
 
     private async Task RefreshEditorInsightsAsync(InsightRefreshKind requestedKind)
     {
+        if (IsDiffPreviewFile(_currentFilePath))
+        {
+            CancelEditorAnalysisRequests();
+            ClearDiffPreviewDiagnostics();
+            CloseCompletionWindow();
+            return;
+        }
         var document = EditorTextBox?.Document;
         var len = document?.TextLength ?? 0;
         var refreshWatch = System.Diagnostics.Stopwatch.StartNew();
@@ -1104,7 +1111,7 @@ public partial class MainWindow
         string? filePath,
         ErrorLineHighlightRenderer renderer)
     {
-        if (IsErrorDeadCodeBlacklisted(filePath))
+        if (IsErrorDeadCodeBlacklisted(filePath) || IsDiffPreviewFile(filePath))
             return null;
 
         if (renderer.Spans.Count == 0)
@@ -1135,7 +1142,7 @@ public partial class MainWindow
         string? filePath,
         DeadCodeHighlightRenderer renderer)
     {
-        if (!IsInsightEnabled || !IsInsightDeadCodeEnabled || IsErrorDeadCodeBlacklisted(filePath))
+        if (!IsInsightEnabled || !IsInsightDeadCodeEnabled || IsErrorDeadCodeBlacklisted(filePath) || IsDiffPreviewFile(filePath))
             return null;
 
         if (!TryGetHoveredDocumentPosition(pointerPosition, textView, editor, out var line, out var colOffset, out var offset))
@@ -2223,6 +2230,11 @@ public partial class MainWindow
     private async Task UpdateDeadCodeHighlightingAsync(string? textSnapshot = null)
     {
         var scanToken = RenewAnalysisCancellation(ref _deadCodeAnalysisCancellation).Token;
+        if (IsDiffPreviewFile(_currentFilePath))
+        {
+            ClearDiffPreviewDiagnostics();
+            return;
+        }
         if (!IsInsightEnabled || !IsInsightDeadCodeEnabled ||
             EditorTextBox?.Document is null ||
             ActiveEditorTab is null || ActiveEditorTab.IsUntitled ||
@@ -2344,7 +2356,9 @@ public partial class MainWindow
                 : SpanOverlapIndex.Build(spans, span => span.StartOffset, span => (long)span.StartOffset + span.Length + 1);
             return (Spans: spans, Index: index);
         }, analysisToken);
-        if (scanVersion != _insightDocVersion || signature != ComputeDeadCodeSignature(scanVersion, _currentFilePath, scanExtension, _currentFolderPath) ||
+        if (scanVersion != _insightDocVersion || IsDiffPreviewFile(filePath) || IsDiffPreviewFile(_currentFilePath) ||
+            !FileSystemPaths.Equals(filePath, _currentFilePath) ||
+            signature != ComputeDeadCodeSignature(scanVersion, _currentFilePath, scanExtension, _currentFolderPath) ||
             !ReferenceEquals(EditorTextBox?.Document, document)) return;
         var spans = filtered.Spans;
         var spanIndex = filtered.Index;

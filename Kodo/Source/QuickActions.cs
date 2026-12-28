@@ -348,8 +348,9 @@ public partial class MainWindow
         var focus = CurrentInsightFocus();
         var dirtyCount = CountDirtyTabs();
         var selection = hasDocument && EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
-        var diagnostic = hasDocument ? GetDiagnosticAtCaret() is not null : false;
-        var hasProblems = hasDocument && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0);
+        var isDiffPreview = IsDiffPreviewFile(_currentFilePath);
+        var diagnostic = hasDocument && !isDiffPreview && GetDiagnosticAtCaret() is not null;
+        var hasProblems = hasDocument && !isDiffPreview && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0);
         var hasCodeActions = hasDocument && (rules?.HasCodeActionProvider == true || HasQuickActionLspCapability("textDocument/codeAction"));
         var document = hasDocument ? EditorTextBox!.Document : null;
         string Context(string category) => QuickActionContext.Key(

@@ -473,6 +473,7 @@ public partial class MainWindow
             CloseCompletionWindow();
         if (!tab.IsUntitled) _ = LspNotifyDidCloseAsync(tab.Path);
         _ = InsightWorkerGateway.Default.ForgetAsync(_insightEngine, tab.Path);
+        UnregisterDiffPreviewFile(tab.Path);
         OpenTabs.RemoveAt(index);
         RemoveTabFromPanes(tab);
         _corruptedTabs.Remove(tab);
