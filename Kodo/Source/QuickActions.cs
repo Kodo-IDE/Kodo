@@ -778,7 +778,7 @@ public partial class MainWindow
                      .OrderBy(item => item.OwnerName, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(item => item.Command.Title, StringComparer.OrdinalIgnoreCase))
             yield return new QuickActionCommandRegistration(
-                entry.Command.Id, entry.Command.Title, entry.Command.Category, KodoIcons.PuzzlePiece, entry.Command.CanExecute, entry.Command.Execute);
+                entry.Command.Id, entry.Command.Title, entry.Command.Category, QuickActionFallbackIcon, entry.Command.CanExecute, entry.Command.Execute);
     }
 
     private List<PaletteCommand> QuickActionCommandSource()
@@ -794,6 +794,8 @@ public partial class MainWindow
             return _quickActionCommandSource = [];
         }
     }
+
+    private static string QuickActionFallbackIcon => KodoIcons.QuickActionGeneral;
 
     private static string QuickActionIconFor(string commandId, string category) => commandId switch
     {
@@ -931,7 +933,7 @@ public partial class MainWindow
             "File" => KodoIcons.DocumentText,
             "Appearance" => KodoIcons.Droplet,
             "Git" => KodoIcons.Branch,
-            _ => KodoIcons.EllipsisHorizontal,
+            _ => QuickActionFallbackIcon,
         },
     };
 
