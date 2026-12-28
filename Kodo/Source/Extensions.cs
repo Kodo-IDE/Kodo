@@ -386,6 +386,8 @@ public partial class MainWindow
 
     private void LoadOrScanStartupThemes()
     {
+        if (!Directory.Exists(ExtensionsFolderPath) || !Directory.EnumerateFileSystemEntries(ExtensionsFolderPath).Any())
+            return;
         var fingerprint = ComputeInstalledThemeFingerprint();
         List<LoadedExtension>? themes = null;
         try

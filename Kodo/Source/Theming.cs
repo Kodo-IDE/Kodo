@@ -412,7 +412,9 @@ public partial class MainWindow
         if (extensionTheme is not null)
         {
             CurrentThemeName = extensionTheme.ThemeId;
-            Application.Current!.RequestedThemeVariant = string.Equals(extensionTheme.BaseTheme, "Light", StringComparison.OrdinalIgnoreCase) ? ThemeVariant.Light : ThemeVariant.Dark;
+            var extensionVariant = string.Equals(extensionTheme.BaseTheme, "Light", StringComparison.OrdinalIgnoreCase) ? ThemeVariant.Light : ThemeVariant.Dark;
+            if (!Equals(Application.Current!.RequestedThemeVariant, extensionVariant))
+                Application.Current.RequestedThemeVariant = extensionVariant;
             WindowBackgroundBrush = GetCachedBrush(extensionTheme.WindowBackground);
             TopBarBrush = GetCachedBrush(extensionTheme.TopBar);
             SidebarBrush = GetCachedBrush(extensionTheme.Sidebar);
@@ -433,7 +435,9 @@ public partial class MainWindow
         else
         {
             CurrentThemeName = effectiveThemeName == "Light" ? "Light" : "Dark";
-            Application.Current!.RequestedThemeVariant = CurrentThemeName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+            var builtInVariant = CurrentThemeName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+            if (!Equals(Application.Current!.RequestedThemeVariant, builtInVariant))
+                Application.Current.RequestedThemeVariant = builtInVariant;
             var pal = CurrentThemeName == "Light" ? LightPalette : DarkPalette;
             WindowBackgroundBrush = GetCachedBrush(pal["WindowBackground"]);
             TopBarBrush = GetCachedBrush(pal["TopBar"]);
