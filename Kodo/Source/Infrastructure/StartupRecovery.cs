@@ -1,8 +1,10 @@
 // Licensed under the GNU GPL-v3.0
 using System;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace Kodo;
 
@@ -97,9 +99,16 @@ internal sealed class StartupRecoveryStore
             var directory = Path.GetDirectoryName(_statePath);
             if (string.IsNullOrWhiteSpace(directory))
                 return;
-            Directory.CreateDirectory(directory);
+            if (!Directory.Exists(directory))
+                Directory.CreateDirectory(directory);
             var tempPath = _statePath + ".tmp";
-            File.WriteAllText(tempPath, JsonSerializer.Serialize(state));
+            var payload = string.Concat(
+                "{\"ConsecutiveFailures\":",
+                state.ConsecutiveFailures.ToString(CultureInfo.InvariantCulture),
+                ",\"LastStartWasSafeMode\":",
+                state.LastStartWasSafeMode ? "true" : "false",
+                "}");
+            File.WriteAllText(tempPath, payload);
             File.Move(tempPath, _statePath, overwrite: true);
         }
         catch (Exception ex)
@@ -127,6 +136,8 @@ internal static class StartupRecovery
 
     public static bool SafeModeSuggestionPending { get; private set; }
 
+    private static Task? _pendingAttemptRecord;
+
     public static bool Begin(bool safeMode, bool allowPrompt)
     {
         if (safeMode)
@@ -138,8 +149,18 @@ internal static class StartupRecovery
 
         if (!Store.ShouldOfferSafeMode())
         {
-            var state = Store.RecordStartupAttempt(false);
-            KodoDiagnostics.LogDebug($"Startup recovery: startup attempt recorded ({state.ConsecutiveFailures} consecutive unsuccessful attempt{(state.ConsecutiveFailures == 1 ? string.Empty : "s")}).");
+            _pendingAttemptRecord = Task.Run(() =>
+            {
+                try
+                {
+                    var state = Store.RecordStartupAttempt(false);
+                    KodoDiagnostics.LogDebug($"Startup recovery: startup attempt recorded ({state.ConsecutiveFailures} consecutive unsuccessful attempt{(state.ConsecutiveFailures == 1 ? string.Empty : "s")}).");
+                }
+                catch (Exception ex)
+                {
+                    KodoDiagnostics.LogDebug("Startup recovery: startup attempt could not be recorded", ex);
+                }
+            });
             return false;
         }
 
@@ -165,7 +186,16 @@ internal static class StartupRecovery
         return false;
     }
 
-    public static void MarkHealthy() => Store.MarkHealthy();
+    public static void MarkHealthy()
+    {
+        var pending = _pendingAttemptRecord;
+        _pendingAttemptRecord = null;
+        if (pending is not null)
+        {
+            try { pending.Wait(TimeSpan.FromSeconds(2)); } catch { }
+        }
+        Store.MarkHealthy();
+    }
 }
 
 internal static class StartupRecoveryPrompt
