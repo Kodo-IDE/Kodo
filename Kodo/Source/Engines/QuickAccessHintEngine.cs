@@ -686,7 +686,7 @@ public static class QuickAccessHintCatalog
         Add(HomeHint(context, "home-new-file", "new-file", "NewFile", "starts a new file", 55, 90, 60));
         Add(HomeHint(context, "home-open-file", "open-file", "OpenFile", "opens a file", 52, 85, 55));
         if (!context.FolderOpen)
-            Add(HomeHint(context, "home-open-folder", "open-folder", "OpenFolder", "opens a folder to get started", 60, 92, 70));
+            Add(HomeHint(context, "home-open-folder", "open-folder", "OpenFolder", "opens a folder", 60, 92, 70));
 
         if (context.AtlasVisible)
         {

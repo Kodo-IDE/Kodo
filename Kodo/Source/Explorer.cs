@@ -2528,7 +2528,7 @@ public partial class MainWindow
 
         var confirmed = await ShowConfirmationDialogAsync(
             "Clear Recent Files?",
-            "This removes every non-pinned entry from your Recent Files list. Pinned entries are kept. The files themselves aren't touched - only the list of shortcuts to them. This can't be undone.",
+            "This removes every non-pinned entry from your Recent Files list. Pinned entries and files are kept. This can't be undone.",
             confirmLabel: "Clear",
             isDestructive: true);
 

@@ -3315,7 +3315,7 @@ public partial class MainWindow
         if (mode == PaletteMode.Files && _quickAccessIndexing)
             statusText = "Indexing workspace files…";
         else if (query.Length > 0 && totalMatches > shownMatches)
-            statusText = $"Showing the first {shownMatches:N0} of {totalMatches:N0} results. Keep typing to narrow it down.";
+            statusText = $"Showing the first {shownMatches:N0} of {totalMatches:N0} results.";
         if (_commandPaletteStatus is not null)
         {
             _commandPaletteStatus.Text = statusText ?? string.Empty;

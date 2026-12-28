@@ -268,7 +268,7 @@ public partial class MainWindow
 
     public string InsightStorageSummary => UserInsight.LoadFailed
         ? "Saved learning data could not be read. Kodo is using defaults until you save new data."
-        : $"Stored locally in {Path.GetFileName(UserInsight.FilePath)}. Insight uses KALE, a multi-layer on-device neural network, and never connects to the network.";
+        : $"Stored locally in {Path.GetFileName(UserInsight.FilePath)}.";
 
     public double InsightAnalysisProgress => CalculateInsightAnalysisProgress(
         UserInsight.AnalysisCompletedDays,
@@ -305,7 +305,7 @@ public partial class MainWindow
     }
 
     public string InsightAnalysisDetailText =>
-        "Only qualifying coding days of actual Kodo use count, so time away does not move the count. Insight details appear after the period ends. Completion ranking and Quick Access Hints use KALE immediately, and established Quick Actions preferences can still guide suggestions before then. Clearing learning data starts the Analysis Period again.";
+        "Only qualifying coding days count. Insight details appear after the period ends; KALE completion ranking and Quick Access Hints work immediately. Clearing learning data restarts the Analysis Period.";
 
     public string InsightHintsStatusText => SafeModeSession.IsActive
         ? "Paused in Safe Mode"
@@ -334,7 +334,7 @@ public partial class MainWindow
     public string InsightLearningStatusDetail => SafeModeSession.IsActive
         ? RegionalSpelling.Apply("Learning and personalization are paused. Restart Kodo normally to use them.")
         : IsInsightLearningEnabled
-            ? "KALE, the Kodo Adaptive Learning Engine, uses a multi-layer on-device neural network that learns from your choices and never connects to the network."
+            ? "Learns from local choices only. Never connects to the network."
             : "New interactions are not recorded. Existing learning data is kept.";
 
     public string InsightPreferencesStatusText
@@ -664,7 +664,7 @@ public partial class MainWindow
         newCount = Math.Max(0, newCount);
         updatedCount = Math.Max(0, updatedCount);
         if (newCount == 0 && updatedCount == 0)
-            return RegionalSpelling.Apply("Insight hasn't learned anything new today. Your existing preferences are still helping personalize Kodo.");
+            return RegionalSpelling.Apply("Insight hasn't learned anything new today.");
 
         var parts = new List<string>(2);
         if (newCount > 0) parts.Add(newCount == 1 ? "1 new preference established" : $"{newCount} new preferences established");
