@@ -919,6 +919,8 @@ public partial class MainWindow
     private static (TextDocument Document, Kodo.Models.LineEnding LineEnding) ReadLargeFileDocument(string path, System.Text.Encoding encoding)
     {
         var document = new TextDocument();
+        var undoSizeLimit = document.UndoStack.SizeLimit;
+        document.UndoStack.SizeLimit = 0;
         document.BeginUpdate();
         var crlf = 0;
         var lf = 0;
@@ -964,6 +966,7 @@ public partial class MainWindow
             : lf > crlf && lf > cr ? Kodo.Models.LineEnding.LF
             : cr > crlf && cr > lf ? Kodo.Models.LineEnding.CR
             : defaultLineEnding;
+        document.UndoStack.SizeLimit = undoSizeLimit;
         document.SetOwnerThread(UiThread);
         return (document, lineEnding);
     }
