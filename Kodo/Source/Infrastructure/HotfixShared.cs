@@ -1036,6 +1036,7 @@ internal static class HotfixShared
         if (plus >= 0) core = core[..plus];
         if (core.EndsWith("-BETA", StringComparison.OrdinalIgnoreCase)) return "-BETA";
         if (core.EndsWith("-DEV", StringComparison.OrdinalIgnoreCase)) return "-DEV";
+        if (core.EndsWith("-TEST", StringComparison.OrdinalIgnoreCase)) return "-TEST";
         return "";
     }
 
