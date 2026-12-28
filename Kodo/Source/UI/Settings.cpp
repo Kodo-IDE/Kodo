@@ -276,21 +276,17 @@ void push_keybind_rows(MainWindow& win)
 static std::optional<slint::ComponentHandle<AccentDialog>> g_accent_dialog;
 static std::atomic<int> search_generation{0};
 
+#ifdef _WIN32
 unsigned read_registry_dword(HKEY root, const wchar_t* subkey, const wchar_t* name, unsigned fallback)
 {
-#ifdef _WIN32
     DWORD value = 0;
     DWORD size = sizeof(value);
     if (RegGetValueW(root, subkey, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS) {
         return static_cast<unsigned>(value);
     }
-#else
-    (void)root;
-    (void)subkey;
-    (void)name;
-#endif
     return fallback;
 }
+#endif
 
 bool system_uses_light_theme()
 {
