@@ -20,10 +20,24 @@ namespace Kodo;
 public partial class MainWindow
 {
     private bool _isQuickActionsEnabled = true;
+    private bool _isQuickActionsLearningEnabled = true;
+    private bool _isPaletteLearningEnabled = true;
     private bool _isInsightSkipAnalysisPeriod;
     private InsightUserIntelligence? _userInsight;
-    private InsightUserIntelligence UserInsight =>
-        _userInsight ??= InsightUserIntelligence.Load(KodoPaths.SettingsWritePath("quick-actions-learning.json"));
+    private InsightUserIntelligence UserInsight
+    {
+        get
+        {
+            if (_userInsight is not null) return _userInsight;
+            var loaded = InsightUserIntelligence.Load(KodoPaths.SettingsWritePath("quick-actions-learning.json"));
+            loaded.IsQuickActionsLearningEnabled = _isQuickActionsLearningEnabled;
+            loaded.IsPaletteLearningEnabled = _isPaletteLearningEnabled;
+            loaded.IsLearningEnabled = _isInsightLearningEnabled;
+            loaded.SkipAnalysisPeriod = SafeModeSession.Policy.AllowPersonalization && _isInsightSkipAnalysisPeriod;
+            _userInsight = loaded;
+            return loaded;
+        }
+    }
     private readonly DispatcherTimer _insightSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(900) };
     public ObservableCollection<QuickActionItem> QuickActions { get; } = new();
     private readonly Dictionary<string, DiscoveredQuickAction> _discoveredQuickActions = new(StringComparer.Ordinal);
@@ -50,7 +64,7 @@ public partial class MainWindow
     public bool HasQuickActions => IsQuickActionsEnabled && QuickActions.Count > 0;
     public bool IsQuickActionsLearningEnabled
     {
-        get => UserInsight.IsQuickActionsLearningEnabled;
+        get => _isQuickActionsLearningEnabled;
         set
         {
             if (value && !SafeModeSession.Policy.AllowPersonalization)
@@ -58,8 +72,9 @@ public partial class MainWindow
                 ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
                 return;
             }
-            if (UserInsight.IsQuickActionsLearningEnabled == value) return;
-            UserInsight.IsQuickActionsLearningEnabled = value;
+            if (_isQuickActionsLearningEnabled == value) return;
+            _isQuickActionsLearningEnabled = value;
+            if (_userInsight is not null) _userInsight.IsQuickActionsLearningEnabled = value;
             OnPropertyChanged();
             SaveSettings();
             RefreshQuickActions();
@@ -71,7 +86,7 @@ public partial class MainWindow
 
     public bool IsPaletteLearningEnabled
     {
-        get => UserInsight.IsPaletteLearningEnabled;
+        get => _isPaletteLearningEnabled;
         set
         {
             if (value && !SafeModeSession.Policy.AllowPersonalization)
@@ -79,8 +94,9 @@ public partial class MainWindow
                 ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
                 return;
             }
-            if (UserInsight.IsPaletteLearningEnabled == value) return;
-            UserInsight.IsPaletteLearningEnabled = value;
+            if (_isPaletteLearningEnabled == value) return;
+            _isPaletteLearningEnabled = value;
+            if (_userInsight is not null) _userInsight.IsPaletteLearningEnabled = value;
             OnPropertyChanged();
             SaveSettings();
             RefreshOpenCommandPaletteRanking();
@@ -102,7 +118,7 @@ public partial class MainWindow
             }
             if (_isInsightSkipAnalysisPeriod == value) return;
             _isInsightSkipAnalysisPeriod = value;
-            UserInsight.SkipAnalysisPeriod = value && SafeModeSession.Policy.AllowPersonalization;
+            if (_userInsight is not null) _userInsight.SkipAnalysisPeriod = value && SafeModeSession.Policy.AllowPersonalization;
             OnPropertyChanged();
             SaveSettings();
             RefreshQuickActions();
@@ -150,13 +166,9 @@ public partial class MainWindow
 
     public bool HasPaletteLearningData => _userInsight?.HasPaletteLearningData == true;
 
-    private void InitializeInsightLearning(AppSettings settings)
+    private void InitializeInsightLearning()
     {
         var personalizationEnabled = SafeModeSession.Policy.AllowPersonalization;
-        UserInsight.IsQuickActionsLearningEnabled = personalizationEnabled && settings.QuickActionsLearningEnabled;
-        UserInsight.IsPaletteLearningEnabled = personalizationEnabled && settings.PaletteLearningEnabled;
-        UserInsight.IsLearningEnabled = personalizationEnabled && settings.InsightLearningEnabled;
-        UserInsight.SkipAnalysisPeriod = personalizationEnabled && settings.InsightSkipAnalysisPeriod;
         if (!personalizationEnabled)
         {
             SafeModeSession.LogSkipped("personalization", RegionalSpelling.Apply("Insight learning and personalization are paused in Safe Mode."));

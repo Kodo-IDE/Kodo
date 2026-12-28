@@ -334,9 +334,11 @@ public partial class MainWindow
         ? $"A backup file is available: {Path.GetFileName(UserInsight.BackupFilePath)}."
         : "No backup file exists yet.";
 
+    private bool _isInsightLearningEnabled = true;
+
     public bool IsInsightLearningEnabled
     {
-        get => UserInsight.IsLearningEnabled;
+        get => _isInsightLearningEnabled;
         set
         {
             if (value && !SafeModeSession.Policy.AllowPersonalization)
@@ -344,8 +346,9 @@ public partial class MainWindow
                 ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
                 return;
             }
-            if (UserInsight.IsLearningEnabled == value) return;
-            UserInsight.IsLearningEnabled = value;
+            if (_isInsightLearningEnabled == value) return;
+            _isInsightLearningEnabled = value;
+            if (_userInsight is not null) _userInsight.IsLearningEnabled = value;
             OnPropertyChanged();
             SaveSettings();
             RefreshQuickActions();
