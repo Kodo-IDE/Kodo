@@ -46,12 +46,28 @@ jobs:
       - name: Install Inno Setup 6
         run: choco install innosetup --yes --no-progress
 
+      - name: Stamp test version
+        shell: pwsh
+        run: |
+          . ./dev/scripts/KodoBuild.ps1
+          $kodoRoot = Join-Path $env:GITHUB_WORKSPACE 'Kodo'
+          $version = Get-KodoVersion -KodoRoot $kodoRoot
+          $testVersion = "v$version-TEST"
+          $source = Join-Path $kodoRoot 'Kodo/Source'
+          foreach ($relative in @('MainWindow.cpp', 'UI/mainwindow.slint', 'UI/settings.slint', 'UI/settingscards.slint')) {
+            $path = Join-Path $source $relative
+            $text = [IO.File]::ReadAllText($path)
+            $updated = [regex]::Replace($text, 'v\d+(?:\.\d+)+-DEV', $testVersion)
+            if ($updated -ne $text) { [IO.File]::WriteAllText($path, $updated, [Text.UTF8Encoding]::new($false)) }
+          }
+
       - name: Build Windows test installer
         shell: pwsh
         run: |
           . ./dev/scripts/KodoBuild.ps1
           $kodoRoot = Join-Path $env:GITHUB_WORKSPACE 'Kodo'
           $version = Get-KodoVersion -KodoRoot $kodoRoot
+          $testVersion = "$version-TEST"
           $published = @(Invoke-KodoPublish -KodoRoot $kodoRoot -RuntimeId 'win-x64' -Configuration 'Release' -SlintDir 'C:\slint')[-1]
           if (-not (Test-Path -LiteralPath $published -PathType Container)) { throw "Published Kodo directory was not found: $published" }
           $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
@@ -60,17 +76,20 @@ jobs:
             if (Test-Path -LiteralPath $known) { $iscc = $known }
           }
           if (-not $iscc) { throw 'Inno Setup 6 compiler (ISCC.exe) is required.' }
+          $output = Join-Path $env:RUNNER_TEMP 'kodo-test-output'
+          if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $output | Out-Null
           $staged = Join-Path $env:RUNNER_TEMP 'kodo-test-installer'
           if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $staged | Out-Null
-          $env:KODO_VERSION = $version
+          $env:KODO_VERSION = $testVersion
           $env:KODO_PUBLISH_DIR = $published
-          & $iscc "/O$staged" ./dev/KodoInstaller.iss
+          & $iscc "/O$output" ./dev/KodoInstaller.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)." }
-          $installer = Join-Path $staged "Kodo-v$version-Windows-x64-Installer.exe"
+          $installer = Join-Path $output "Kodo-v$testVersion-Windows-x64-Installer.exe"
           if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "Expected installer was not produced: $installer" }
           $artifact = Join-Path $staged "Kodo-v$version-Windows-x64-Installer-TEST.exe"
-          Rename-Item -LiteralPath $installer -NewName (Split-Path -Leaf $artifact)
+          Copy-Item -LiteralPath $installer -Destination $artifact -Force
           Write-Output "Created $artifact"
 
       - name: Upload Windows test installer
