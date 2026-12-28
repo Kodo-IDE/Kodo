@@ -1,0 +1,796 @@
+// Licensed under GPL-v3.0
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette, SettingsState } from "theme.slint";
+import {
+    ThemeSettingsCard,
+    AccentSettingsCard,
+    EditorSettingsCard,
+    KeyboardSettingsCard,
+    InsightSettingsCard,
+    AtlasSettingsCard,
+    LspSettingsCard,
+    WorkspaceSettingsCard,
+    TerminalSettingsCard,
+    DiscordSettingsCard,
+    GitSettingsCard,
+    UpdatesSettingsCard,
+    PerformanceSettingsCard,
+    AccessibilitySettingsCard,
+    PrivacySettingsCard,
+    PersonalizationSettingsCard,
+    DeveloperOptionsSettingsCard,
+    HelpSettingsCard,
+    AboutSettingsCard,
+    WhatsNewSettingsCard,
+} from "settingscards.slint";
+
+component NavButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 33px;
+    border-radius: 8px;
+    background: root.active ? Palette.accent : (touch.has-hover ? Palette.hover : transparent);
+
+    HorizontalLayout {
+        alignment: start;
+        padding-left: 12px;
+        padding-right: 12px;
+
+        Text {
+            text: root.label;
+            color: root.active ? Palette.accent-foreground : (touch.has-hover ? Palette.text : Palette.muted);
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component SectionHeader inherits HorizontalLayout {
+    in property <string> label;
+
+    height: 20px;
+    spacing: 12px;
+    padding-left: 4px;
+    padding-right: 4px;
+    alignment: start;
+
+    Text {
+        text: root.label;
+        color: Palette.accent;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        vertical-alignment: center;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+
+        Rectangle {
+            height: 1px;
+            background: Palette.accent;
+            opacity: 0.18;
+        }
+    }
+}
+
+export component SettingsView inherits Rectangle {
+    in property <string> release-title: "";
+    in property <string> release-tag: "";
+    in property <string> release-status: "";
+    in property <styled-text> release-notes;
+    in property <string> about-version: "v3.0.0-DEV";
+    in-out property <bool> release-open: false;
+    property <bool> searching: SettingsState.search-active;
+
+    background: Palette.window-bg;
+
+    function card-shown(id: string) -> bool {
+        if (id == "theme") { return SettingsState.show-theme; }
+        if (id == "accent") { return SettingsState.show-accent; }
+        if (id == "editor") { return SettingsState.show-editor; }
+        if (id == "keyboard") { return SettingsState.show-keyboard; }
+        if (id == "insight") { return SettingsState.show-insight; }
+        if (id == "atlas") { return SettingsState.show-atlas; }
+        if (id == "lsp") { return SettingsState.show-lsp; }
+        if (id == "workspace") { return SettingsState.show-workspace; }
+        if (id == "terminal") { return SettingsState.show-terminal; }
+        if (id == "discord") { return SettingsState.show-discord; }
+        if (id == "git") { return SettingsState.show-git; }
+        if (id == "updates") { return SettingsState.show-updates; }
+        if (id == "performance") { return SettingsState.show-performance; }
+        if (id == "accessibility") { return SettingsState.show-accessibility; }
+        if (id == "privacy") { return SettingsState.show-privacy; }
+        if (id == "personalization") { return SettingsState.show-personalization; }
+        if (id == "devoptions") { return SettingsState.show-devoptions; }
+        if (id == "help") { return SettingsState.show-help; }
+        if (id == "about") { return SettingsState.show-about; }
+        if (id == "whatsnew") { return SettingsState.show-whatsnew; }
+        return false;
+    }
+
+    function section-shown(tag: string) -> bool {
+        if (tag == "appearance") { return SettingsState.show-theme || SettingsState.show-accent; }
+        if (tag == "editor") { return SettingsState.show-editor; }
+        if (tag == "keyboard") { return SettingsState.show-keyboard; }
+        if (tag == "insight") { return SettingsState.show-insight; }
+        if (tag == "atlas") { return SettingsState.show-atlas; }
+        if (tag == "lsp") { return SettingsState.show-lsp; }
+        if (tag == "general") { return SettingsState.show-workspace; }
+        if (tag == "terminal") { return SettingsState.show-terminal; }
+        if (tag == "integrations") { return SettingsState.show-discord || SettingsState.show-git; }
+        if (tag == "updates") { return SettingsState.show-updates; }
+        if (tag == "performance") { return SettingsState.show-performance; }
+        if (tag == "accessibility") { return SettingsState.show-accessibility; }
+        if (tag == "privacy") { return SettingsState.show-privacy; }
+        if (tag == "personalization") { return SettingsState.show-personalization; }
+        if (tag == "devoptions") { return SettingsState.show-devoptions; }
+        if (tag == "helpabout") { return SettingsState.show-help || SettingsState.show-about || SettingsState.show-whatsnew; }
+        return false;
+    }
+
+    function top-shown(id: string) -> bool {
+        return SettingsState.search-active && root.card-shown(id);
+    }
+
+    function main-shown(id: string) -> bool {
+        return !SettingsState.search-active;
+    }
+
+    function sync-section(top: length) {
+        if (SettingsState.search-active) {
+            return;
+        }
+        if (top + 40px >= helpabout-row.y) { SettingsState.section = "helpabout"; return; }
+        if (top + 40px >= devoptions-row.y) { SettingsState.section = "devoptions"; return; }
+        if (top + 40px >= personalization-row.y) { SettingsState.section = "personalization"; return; }
+        if (top + 40px >= privacy-row.y) { SettingsState.section = "privacy"; return; }
+        if (top + 40px >= accessibility-row.y) { SettingsState.section = "accessibility"; return; }
+        if (top + 40px >= performance-row.y) { SettingsState.section = "performance"; return; }
+        if (top + 40px >= updates-row.y) { SettingsState.section = "updates"; return; }
+        if (top + 40px >= integrations-row.y) { SettingsState.section = "integrations"; return; }
+        if (top + 40px >= terminal-row.y) { SettingsState.section = "terminal"; return; }
+        if (top + 40px >= general-row.y) { SettingsState.section = "general"; return; }
+        if (top + 40px >= lsp-row.y) { SettingsState.section = "lsp"; return; }
+        if (top + 40px >= atlas-row.y) { SettingsState.section = "atlas"; return; }
+        if (top + 40px >= insight-row.y) { SettingsState.section = "insight"; return; }
+        if (top + 40px >= keyboard-row.y) { SettingsState.section = "keyboard"; return; }
+        if (top + 40px >= editor-row.y) { SettingsState.section = "editor"; return; }
+        SettingsState.section = "appearance";
+    }
+
+    function go(tag: string) {
+        SettingsState.section = tag;
+        SettingsState.search-input = "";
+        SettingsState.search("");
+        if (tag == "appearance") { settings-scroll.content-y = -(appearance-row.y + 12px); }
+        if (tag == "editor") { settings-scroll.content-y = -(editor-row.y + 12px); }
+        if (tag == "keyboard") { settings-scroll.content-y = -(keyboard-row.y + 12px); }
+        if (tag == "insight") { settings-scroll.content-y = -(insight-row.y + 12px); }
+        if (tag == "atlas") { settings-scroll.content-y = -(atlas-row.y + 12px); }
+        if (tag == "lsp") { settings-scroll.content-y = -(lsp-row.y + 12px); }
+        if (tag == "general") { settings-scroll.content-y = -(general-row.y + 12px); }
+        if (tag == "terminal") { settings-scroll.content-y = -(terminal-row.y + 12px); }
+        if (tag == "integrations") { settings-scroll.content-y = -(integrations-row.y + 12px); }
+        if (tag == "updates") { settings-scroll.content-y = -(updates-row.y + 12px); }
+        if (tag == "performance") { settings-scroll.content-y = -(performance-row.y + 12px); }
+        if (tag == "accessibility") { settings-scroll.content-y = -(accessibility-row.y + 12px); }
+        if (tag == "privacy") { settings-scroll.content-y = -(privacy-row.y + 12px); }
+        if (tag == "personalization") { settings-scroll.content-y = -(personalization-row.y + 12px); }
+        if (tag == "devoptions") { settings-scroll.content-y = -(devoptions-row.y + 12px); }
+        if (tag == "helpabout") { settings-scroll.content-y = -(helpabout-row.y + 12px); }
+    }
+
+    changed searching => {
+        if (self.searching) {
+            settings-scroll.content-y = 0px;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            width: 232px;
+            background: Palette.chrome-bg;
+
+            Rectangle {
+                x: parent.width - 1px;
+                y: 0px;
+                width: 1px;
+                height: 100%;
+                background: Palette.border;
+            }
+
+            VerticalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                padding-top: 22px;
+                padding-bottom: 22px;
+                spacing: 0px;
+
+                VerticalLayout {
+                    spacing: 5px;
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    padding-bottom: 20px;
+
+                    HorizontalLayout {
+                        height: 40px;
+                        spacing: 10px;
+                        alignment: start;
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                width: 36px;
+                                height: 36px;
+                                border-radius: 10px;
+                                background: Palette.accent;
+
+                                Image {
+                                    source: @image-url("../../Assets/Icons/gear.svg");
+                                    width: 20px;
+                                    height: 20px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Palette.accent-foreground;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "Settings";
+                            color: Palette.text;
+                            font-size: 18px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Text {
+                        text: "Customize your workspace";
+                        color: Palette.muted;
+                        font-size: 11px;
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    max-height: 100000px;
+                    content-width: self.visible-width;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: as-needed;
+
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        NavButton { label: "Appearance"; active: SettingsState.section == "appearance"; clicked => { root.go("appearance"); } }
+                        NavButton { label: "Editor"; active: SettingsState.section == "editor"; clicked => { root.go("editor"); } }
+                        NavButton { label: "Keyboard Shortcuts"; active: SettingsState.section == "keyboard"; clicked => { root.go("keyboard"); } }
+                        NavButton { label: "Insight"; active: SettingsState.section == "insight"; clicked => { root.go("insight"); } }
+                        NavButton { label: "Atlas"; active: SettingsState.section == "atlas"; clicked => { root.go("atlas"); } }
+                        NavButton { label: "Language Servers"; active: SettingsState.section == "lsp"; clicked => { root.go("lsp"); } }
+                        NavButton { label: "Workspace"; active: SettingsState.section == "general"; clicked => { root.go("general"); } }
+                        NavButton { label: "Terminal"; active: SettingsState.section == "terminal"; clicked => { root.go("terminal"); } }
+                        NavButton { label: "Integrations"; active: SettingsState.section == "integrations"; clicked => { root.go("integrations"); } }
+                        NavButton { label: "Updates"; active: SettingsState.section == "updates"; clicked => { root.go("updates"); } }
+                        NavButton { label: "Performance"; active: SettingsState.section == "performance"; clicked => { root.go("performance"); } }
+                        NavButton { label: "Accessibility"; active: SettingsState.section == "accessibility"; clicked => { root.go("accessibility"); } }
+                        NavButton { label: "Privacy"; active: SettingsState.section == "privacy"; clicked => { root.go("privacy"); } }
+                        NavButton { label: "Personalization"; active: SettingsState.section == "personalization"; clicked => { root.go("personalization"); } }
+                        NavButton { label: "Developer Options"; active: SettingsState.section == "devoptions"; clicked => { root.go("devoptions"); } }
+                        NavButton { label: "Help & About"; active: SettingsState.section == "helpabout"; clicked => { root.go("helpabout"); } }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            max-height: 100000px;
+            spacing: 0px;
+
+            Rectangle {
+                height: 64px;
+                background: Palette.chrome-bg;
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: 100%;
+                    height: 1px;
+                    background: Palette.border;
+                }
+
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 520px;
+                    height: 36px;
+                    border-radius: 8px;
+                    background: Palette.surface;
+                    border-width: 1px;
+                    border-color: Palette.accent;
+
+                    HorizontalLayout {
+                        width: 100%;
+                        height: 100%;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Image {
+                                source: @image-url("../../Assets/Icons/magnifier.svg");
+                                width: 14px;
+                                height: 14px;
+                                colorize: Palette.muted;
+                            }
+                        }
+
+                        Text {
+                            text: "Search files (> commands, : line, @ symbol)";
+                            color: Palette.muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            overflow: elide;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                width: 44px;
+                                height: 20px;
+                                border-radius: 6px;
+                                background: Palette.surface;
+                                border-width: 1px;
+                                border-color: Palette.border;
+
+                                Text {
+                                    text: "Ctrl+P";
+                                    color: Palette.muted;
+                                    font-size: 10px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: parent.width - self.width - 28px;
+                    y: (parent.height - self.height) / 2;
+                    width: 320px;
+                    height: 36px;
+                    border-radius: 8px;
+                    background: Palette.surface;
+                    border-width: 1px;
+                    border-color: search-input.has-focus ? Palette.accent : Palette.border;
+
+                    search-input := TextInput {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        height: parent.height;
+                        single-line: true;
+                        color: Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        text <=> SettingsState.search-input;
+
+                        edited => {
+                            SettingsState.search-input = self.text;
+                            SettingsState.search(self.text);
+                        }
+
+                        accepted => {
+                            SettingsState.search(self.text);
+                        }
+                    }
+
+                    if SettingsState.search-input == "" : Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        height: parent.height;
+                        text: "Search settings...";
+                        color: Palette.muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                horizontal-stretch: 1;
+
+                settings-scroll := ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    max-height: 100000px;
+                    content-width: self.visible-width;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: as-needed;
+
+                    changed content-y => {
+                        root.sync-section(-self.content-y);
+                    }
+
+
+                    VerticalLayout {
+                        padding-left: 36px;
+                        padding-right: 36px;
+                        padding-top: 28px;
+                        padding-bottom: SettingsState.search-active ? 8px : 36px;
+                        spacing: 0px;
+
+                        HorizontalLayout {
+                            alignment: center;
+
+                            VerticalLayout {
+                                width: min(920px, settings-scroll.visible-width - 72px);
+                                spacing: 16px;
+
+                                if SettingsState.search-active : VerticalLayout {
+                                    spacing: 16px;
+
+                                    if SettingsState.search-empty : VerticalLayout {
+                                        spacing: 4px;
+                                        padding-top: 8px;
+                                        padding-left: 4px;
+
+                                        Text {
+                                            text: "No settings match your search.";
+                                            color: Palette.text;
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                        }
+
+                                        Text {
+                                            text: "Try a different word, or clear the search box above.";
+                                            color: Palette.muted;
+                                            font-size: 12px;
+                                        }
+                                    }
+
+                                    if root.top-shown("theme") : ThemeSettingsCard { }
+                                    if root.top-shown("accent") : AccentSettingsCard { }
+                                    if root.top-shown("editor") : EditorSettingsCard { }
+                                    if root.top-shown("keyboard") : KeyboardSettingsCard { }
+                                    if root.top-shown("insight") : InsightSettingsCard { }
+                                    if root.top-shown("atlas") : AtlasSettingsCard { }
+                                    if root.top-shown("lsp") : LspSettingsCard { }
+                                    if root.top-shown("workspace") : WorkspaceSettingsCard { }
+                                    if root.top-shown("terminal") : TerminalSettingsCard { }
+                                    if root.top-shown("discord") : DiscordSettingsCard { }
+                                    if root.top-shown("git") : GitSettingsCard { }
+                                    if root.top-shown("updates") : UpdatesSettingsCard { }
+                                    if root.top-shown("performance") : PerformanceSettingsCard { }
+                                    if root.top-shown("accessibility") : AccessibilitySettingsCard { }
+                                    if root.top-shown("privacy") : PrivacySettingsCard { }
+                                    if root.top-shown("personalization") : PersonalizationSettingsCard { }
+                                    if root.top-shown("devoptions") : DeveloperOptionsSettingsCard { }
+                                    if root.top-shown("help") : HelpSettingsCard { }
+                                    if root.top-shown("about") : AboutSettingsCard { about-version: root.about-version; }
+                                    if root.top-shown("whatsnew") : WhatsNewSettingsCard {
+                                        release-title: root.release-title;
+                                        release-tag: root.release-tag;
+                                        release-status: root.release-status;
+                                        release-notes: root.release-notes;
+                                    }
+                                }
+
+                                original-list := Rectangle {
+                                    width: 100%;
+                                    height: SettingsState.search-active ? 0px : original-layout.height;
+                                    clip: true;
+                                    visible: !SettingsState.search-active;
+
+                                original-layout := VerticalLayout {
+                                    width: 100%;
+                                    height: self.preferred-height;
+                                    spacing: 16px;
+
+                                appearance-row := HorizontalLayout {
+                                    visible: root.section-shown("appearance") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "APPEARANCE";
+                                    }
+                                }
+
+                                ThemeSettingsCard {
+                                    visible: root.main-shown("theme");
+                                }
+
+                                AccentSettingsCard {
+                                    visible: root.main-shown("accent");
+                                }
+
+                                editor-row := HorizontalLayout {
+                                    visible: root.section-shown("editor") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "EDITOR";
+                                    }
+                                }
+
+                                EditorSettingsCard {
+                                    visible: root.main-shown("editor");
+                                }
+
+                                keyboard-row := HorizontalLayout {
+                                    visible: root.section-shown("keyboard") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "KEYBOARD SHORTCUTS";
+                                    }
+                                }
+
+                                KeyboardSettingsCard {
+                                    visible: root.main-shown("keyboard");
+                                }
+
+                                insight-row := HorizontalLayout {
+                                    visible: root.section-shown("insight") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "INSIGHT";
+                                    }
+                                }
+
+                                InsightSettingsCard {
+                                    visible: root.main-shown("insight");
+                                }
+
+                                atlas-row := HorizontalLayout {
+                                    visible: root.section-shown("atlas") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "ATLAS";
+                                    }
+                                }
+
+                                AtlasSettingsCard {
+                                    visible: root.main-shown("atlas");
+                                }
+
+                                lsp-row := HorizontalLayout {
+                                    visible: root.section-shown("lsp") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "LANGUAGE SERVERS";
+                                    }
+                                }
+
+                                LspSettingsCard {
+                                    visible: root.main-shown("lsp");
+                                }
+
+                                general-row := HorizontalLayout {
+                                    visible: root.section-shown("general") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "WORKSPACE";
+                                    }
+                                }
+
+                                WorkspaceSettingsCard {
+                                    visible: root.main-shown("workspace");
+                                }
+
+                                terminal-row := HorizontalLayout {
+                                    visible: root.section-shown("terminal") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "TERMINAL";
+                                    }
+                                }
+
+                                TerminalSettingsCard {
+                                    visible: root.main-shown("terminal");
+                                }
+
+                                integrations-row := HorizontalLayout {
+                                    visible: root.section-shown("integrations") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "INTEGRATIONS";
+                                    }
+                                }
+
+                                DiscordSettingsCard {
+                                    visible: root.main-shown("discord");
+                                }
+
+                                GitSettingsCard {
+                                    visible: root.main-shown("git");
+                                }
+
+                                updates-row := HorizontalLayout {
+                                    visible: root.section-shown("updates") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "UPDATES";
+                                    }
+                                }
+
+                                UpdatesSettingsCard {
+                                    visible: root.main-shown("updates");
+                                }
+
+                                performance-row := HorizontalLayout {
+                                    visible: root.section-shown("performance") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "PERFORMANCE";
+                                    }
+                                }
+
+                                PerformanceSettingsCard {
+                                    visible: root.main-shown("performance");
+                                }
+
+                                accessibility-row := HorizontalLayout {
+                                    visible: root.section-shown("accessibility") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "ACCESSIBILITY";
+                                    }
+                                }
+
+                                AccessibilitySettingsCard {
+                                    visible: root.main-shown("accessibility");
+                                }
+
+                                privacy-row := HorizontalLayout {
+                                    visible: root.section-shown("privacy") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "PRIVACY";
+                                    }
+                                }
+
+                                PrivacySettingsCard {
+                                    visible: root.main-shown("privacy");
+                                }
+
+                                personalization-row := HorizontalLayout {
+                                    visible: root.section-shown("personalization") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "PERSONALIZATION";
+                                    }
+                                }
+
+                                PersonalizationSettingsCard {
+                                    visible: root.main-shown("personalization");
+                                }
+
+                                devoptions-row := HorizontalLayout {
+                                    visible: root.section-shown("devoptions") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "DEVELOPER OPTIONS";
+                                    }
+                                }
+
+                                DeveloperOptionsSettingsCard {
+                                    visible: root.main-shown("devoptions");
+                                }
+
+                                helpabout-row := HorizontalLayout {
+                                    visible: root.section-shown("helpabout") && !SettingsState.search-active;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 10px;
+
+                                    SectionHeader {
+                                        horizontal-stretch: 1;
+                                        label: "HELP & ABOUT";
+                                    }
+                                }
+
+                                HelpSettingsCard {
+                                    visible: root.main-shown("help");
+                                }
+
+                                AboutSettingsCard {
+                                    visible: root.main-shown("about");
+                                    about-version: root.about-version;
+                                }
+
+                                WhatsNewSettingsCard {
+                                    visible: root.main-shown("whatsnew");
+                                    release-title: root.release-title;
+                                    release-tag: root.release-tag;
+                                    release-status: root.release-status;
+                                    release-notes: root.release-notes;
+                                }
+                                }
+                                }
+
+                            }
+                        }
+                    }
+                }
+
+            }
+        }
+    }
+}

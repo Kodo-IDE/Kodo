@@ -1,5 +1,7 @@
 // Licensed under GPL-v3.0
 
+import { Palette } from "theme.slint";
+
 // Note:
 // Sidebar is not accurate to Kodo, it needs more work to look the same
 // Do Not Remove This Note
@@ -14,7 +16,7 @@ component RailButton inherits Rectangle {
     width: 52px;
     height: 44px;
     border-radius: 8px;
-    background: root.active ? #343434 : (touch.has-hover ? #343434 : transparent);
+    background: root.active ? Palette.hover : (touch.has-hover ? Palette.hover : transparent);
 
     HorizontalLayout {
         alignment: center;
@@ -24,7 +26,7 @@ component RailButton inherits Rectangle {
                 source: root.icon;
                 width: root.icon-size;
                 height: root.icon-size;
-                colorize: root.active ? #8c00ff : (touch.has-hover ? #f4f4f4 : #a0a0a0);
+                colorize: root.active ? Palette.accent : (touch.has-hover ? Palette.text : Palette.muted);
             }
         }
     }
@@ -43,10 +45,12 @@ component RailButton inherits Rectangle {
 export component Sidebar inherits Rectangle {
     in property <bool> home-active: true;
     in property <bool> editor-active: false;
+    in property <bool> settings-active: false;
+    in property <bool> show-quick-actions: true;
     callback nav-clicked(string);
 
     width: 60px;
-    background: #181818;
+    background: Palette.chrome-bg;
 
     VerticalLayout {
         width: 100%;
@@ -73,28 +77,32 @@ export component Sidebar inherits Rectangle {
                 clicked => { root.nav-clicked("editor"); }
             }
         }
-        HorizontalLayout {
-            alignment: center;
-            RailButton {
-                icon: @image-url("../../Assets/Icons/atlas.svg");
-                tip: "Atlas";
-                clicked => { root.nav-clicked("atlas"); }
+        if root.show-quick-actions : VerticalLayout {
+            spacing: 4px;
+
+            HorizontalLayout {
+                alignment: center;
+                RailButton {
+                    icon: @image-url("../../Assets/Icons/atlas.svg");
+                    tip: "Atlas";
+                    clicked => { root.nav-clicked("atlas"); }
+                }
             }
-        }
-        HorizontalLayout {
-            alignment: center;
-            RailButton {
-                icon: @image-url("../../Assets/Icons/insight.svg");
-                tip: "Insight";
-                clicked => { root.nav-clicked("insight"); }
+            HorizontalLayout {
+                alignment: center;
+                RailButton {
+                    icon: @image-url("../../Assets/Icons/insight.svg");
+                    tip: "Insight";
+                    clicked => { root.nav-clicked("insight"); }
+                }
             }
-        }
-        HorizontalLayout {
-            alignment: center;
-            RailButton {
-                icon: @image-url("../../Assets/Icons/github.svg");
-                tip: "Source Control (Ctrl+Shift+G)";
-                clicked => { root.nav-clicked("github"); }
+            HorizontalLayout {
+                alignment: center;
+                RailButton {
+                    icon: @image-url("../../Assets/Icons/github.svg");
+                    tip: "Source Control (Ctrl+Shift+G)";
+                    clicked => { root.nav-clicked("github"); }
+                }
             }
         }
 
@@ -104,7 +112,7 @@ export component Sidebar inherits Rectangle {
                 width: 28px;
                 height: 2px;
                 border-radius: 1px;
-                background: #8c00ff;
+                background: Palette.accent;
                 opacity: 0.60;
             }
         }
@@ -152,6 +160,7 @@ export component Sidebar inherits Rectangle {
                 icon: @image-url("../../Assets/Icons/gear.svg");
                 icon-size: 18px;
                 tip: "Settings";
+                active: root.settings-active;
                 clicked => { root.nav-clicked("settings"); }
             }
         }
@@ -162,6 +171,6 @@ export component Sidebar inherits Rectangle {
         y: 0px;
         width: 1px;
         height: parent.height;
-        background: #2b2b2b;
+        background: Palette.border;
     }
 }

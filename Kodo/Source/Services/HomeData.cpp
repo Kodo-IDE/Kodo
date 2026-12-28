@@ -1,6 +1,7 @@
 // Licensed under GPL-v3.0
 
 #include "Infrastructure/Log.h"
+#include "Services/Settings.h"
 #include "mainwindow.h"
 
 #include <slint.h>
@@ -594,16 +595,26 @@ void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak)
 {
     g_window = weak;
 
+    const AppSettings& s = app_settings();
+    const bool fetch_news = !(s.perf_mode && s.news_disabled);
+    const bool fetch_release = !(s.perf_mode && s.whats_new_disabled);
+
     if (auto ui = weak.lock()) {
-        (*ui)->set_news_loading(true);
-        (*ui)->set_news_error(false);
-        if (std::string((*ui)->get_release_title()).empty()) {
+        if (fetch_news) {
+            (*ui)->set_news_loading(true);
+            (*ui)->set_news_error(false);
+        }
+        if (fetch_release && std::string((*ui)->get_release_title()).empty()) {
             (*ui)->set_release_status("Loading latest release...");
         }
     }
 
-    fetch_announcements();
-    fetch_releases();
+    if (fetch_news) {
+        fetch_announcements();
+    }
+    if (fetch_release) {
+        fetch_releases();
+    }
 }
 
 void home_wire(const slint::ComponentWeakHandle<MainWindow>& weak)

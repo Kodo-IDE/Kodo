@@ -25,7 +25,9 @@ add_executable(kodo
     UI/Sidebar.cpp
     UI/EditorView.cpp
     UI/StatusBar.cpp
+    UI/Settings.cpp
     Services/HomeData.cpp
+    Services/Settings.cpp
     Services/Welcome.cpp
     Files/Files.cpp
 )

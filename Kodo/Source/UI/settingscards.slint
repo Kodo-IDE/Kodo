@@ -1,0 +1,2219 @@
+// Licensed under GPL-v3.0
+
+import { Palette, SettingsState } from "theme.slint";
+
+component CardTitle inherits HorizontalLayout {
+    in property <string> label;
+
+    height: 22px;
+    spacing: 10px;
+    alignment: start;
+
+    Rectangle {
+        width: 3px;
+        height: 22px;
+        border-radius: 1px;
+        background: Palette.accent;
+    }
+
+    Text {
+        text: root.label;
+        color: Palette.text;
+        font-size: 18px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+component CardDesc inherits Text {
+    in property <string> label;
+
+    text: root.label;
+    color: Palette.muted;
+    font-size: 11px;
+    wrap: word-wrap;
+}
+
+component GroupHeader inherits Text {
+    in property <string> label;
+
+    text: root.label;
+    color: Palette.muted;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+component SmallNote inherits Text {
+    in property <string> label;
+
+    text: root.label;
+    color: Palette.muted;
+    font-size: 11px;
+    wrap: word-wrap;
+}
+
+component TextButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    in property <bool> compact: false;
+    callback clicked();
+
+    height: root.compact ? 30px : 34px;
+    horizontal-stretch: 0;
+    border-radius: 8px;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
+    border-width: 1px;
+    border-color: Palette.border;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: root.compact ? 8px : 12px;
+        padding-right: root.compact ? 8px : 12px;
+
+        Text {
+            text: root.label;
+            color: root.danger ? #e5484d : Palette.text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component LinkButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 24px;
+    horizontal-stretch: 0;
+    background: transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Text {
+                text: root.label;
+                color: touch.has-hover ? Palette.accent : Palette.text;
+                font-size: 12px;
+                font-weight: 500;
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: touch.has-hover ? Palette.accent : Palette.muted;
+            opacity: 0.7;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component SettingCheck inherits Rectangle {
+    in property <string> label;
+    in property <string> desc: "";
+    in property <bool> checked: false;
+    callback toggled(bool);
+
+    height: self.preferred-height;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 2px;
+        alignment: start;
+
+        HorizontalLayout {
+            height: 22px;
+            spacing: 8px;
+            alignment: start;
+
+            VerticalLayout {
+                alignment: center;
+
+                Rectangle {
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 4px;
+                    background: root.checked ? Palette.accent : Palette.window-bg;
+                    border-width: 1px;
+                    border-color: root.checked ? Palette.accent : Palette.check-border;
+
+                    Image {
+                        source: @image-url("../../Assets/Icons/check.svg");
+                        width: 11px;
+                        height: 11px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        colorize: Palette.accent-foreground;
+                        visible: root.checked;
+                    }
+                }
+            }
+
+            Text {
+                text: root.label;
+                color: Palette.text;
+                font-size: 12px;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.desc != "" : HorizontalLayout {
+            padding-left: 28px;
+
+            Text {
+                text: root.desc;
+                color: Palette.muted;
+                font-size: 11px;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+component SettingCombo inherits Rectangle {
+    in property <string> key;
+    in property <[string]> options: [];
+    in property <int> current: 0;
+    in property <length> field-width: 180px;
+
+    height: 30px;
+    width: root.field-width;
+    horizontal-stretch: 0;
+    border-radius: 8px;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
+    border-width: 1px;
+    border-color: popup.is-open ? Palette.accent : Palette.border;
+
+    HorizontalLayout {
+        alignment: start;
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+
+        Text {
+            text: root.current >= 0 && root.current < root.options.length ? root.options[root.current] : "";
+            color: Palette.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: @image-url("../../Assets/Icons/chevron-down.svg");
+                width: 9px;
+                height: 9px;
+                colorize: Palette.muted;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            if popup.is-open {
+                popup.close();
+            } else {
+                popup.show();
+            }
+        }
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: max(root.width, 160px);
+        height: root.options.length * 28px + 8px;
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            background: Palette.card;
+            border-width: 1px;
+            border-color: Palette.border;
+            border-radius: 8px;
+
+            VerticalLayout {
+                padding: 4px;
+                spacing: 0px;
+
+                for opt[idx] in root.options : Rectangle {
+                    height: 28px;
+                    border-radius: 4px;
+                    background: idx == root.current ? Palette.accent : (opt-touch.has-hover ? Palette.hover : transparent);
+
+                    Text {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: opt;
+                        color: idx == root.current ? Palette.accent-foreground : Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    opt-touch := TouchArea {
+                        clicked => {
+                            popup.close();
+                            SettingsState.change(root.key, "\{idx}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component SettingInput inherits Rectangle {
+    in property <string> key;
+    in-out property <string> value: "";
+    in property <string> placeholder: "";
+    in property <length> field-width: 220px;
+
+    height: 34px;
+    width: root.field-width;
+    horizontal-stretch: 0;
+    border-radius: 8px;
+    background: Palette.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Palette.accent : Palette.border;
+
+    input := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text <=> root.value;
+        single-line: true;
+        color: Palette.text;
+        font-size: 12px;
+        vertical-alignment: center;
+
+        edited => {
+            root.value = self.text;
+            SettingsState.change(root.key, self.text);
+        }
+    }
+
+    if root.value == "" : Text {
+        x: 11px;
+        width: parent.width - 22px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Palette.muted;
+        opacity: 0.75;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component LabeledInput inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> key;
+    in-out property <string> value: "";
+    in property <string> placeholder: "";
+
+    spacing: 12px;
+    alignment: start;
+
+    Text {
+        width: 120px;
+        text: root.label;
+        color: Palette.text;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+
+    SettingInput {
+        key: root.key;
+        value <=> root.value;
+        placeholder: root.placeholder;
+    }
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> desc: "";
+
+    spacing: 12px;
+    alignment: start;
+
+    VerticalLayout {
+        spacing: 4px;
+
+        Text {
+            text: root.label;
+            color: Palette.text;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+
+        if root.desc != "" : Text {
+            text: root.desc;
+            color: Palette.muted;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component SwatchButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> light: false;
+    in property <brush> swatch: #8c00ff;
+    in property <bool> gradient: false;
+    callback clicked();
+
+    width: 120px;
+    height: self.preferred-height;
+    horizontal-stretch: 0;
+    border-radius: 8px;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
+    border-width: 1px;
+    border-color: Palette.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+
+        if root.gradient : Rectangle {
+            height: 28px;
+            border-radius: 8px;
+            background: @linear-gradient(90deg, #ff3b30 0%, #ff9500 18%, #ffcc00 34%, #34c759 50%, #00c7be 66%, #007aff 82%, #af52de 100%);
+        }
+
+        if !root.gradient : Rectangle {
+            height: 28px;
+            border-radius: 8px;
+            background: root.swatch;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 4px;
+
+            Text {
+                text: root.label;
+                color: Palette.text;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: "●";
+                color: Palette.accent;
+                font-size: 11px;
+                vertical-alignment: center;
+                visible: root.active;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component ThemeCardButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <color> preview-bg: #1e1e1e;
+    in property <color> preview-border: #2b2b2b;
+    callback clicked();
+
+    width: 170px;
+    height: self.preferred-height;
+    horizontal-stretch: 0;
+    border-radius: 8px;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
+    border-width: 1px;
+    border-color: Palette.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        Rectangle {
+            height: 96px;
+            border-radius: 12px;
+            background: root.preview-bg;
+            border-width: 1px;
+            border-color: root.preview-border;
+
+            Rectangle {
+                x: 12px;
+                y: 12px;
+                width: 42px;
+                height: 10px;
+                border-radius: 5px;
+                background: Palette.accent;
+            }
+
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                border-radius: 12px;
+                border-width: 2px;
+                border-color: Palette.accent;
+                visible: root.active;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 4px;
+
+            Text {
+                text: root.label;
+                color: Palette.text;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: "●";
+                color: Palette.accent;
+                font-size: 11px;
+                vertical-alignment: center;
+                visible: root.active;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ThemeSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Theme"; }
+            CardDesc { label: "Choose the colour theme Kodo uses across the whole app."; }
+            GroupHeader { label: "BUILT-IN"; }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+
+                ThemeCardButton {
+                    label: "Dark";
+                    active: SettingsState.theme == "Dark";
+                    preview-bg: #1e1e1e;
+                    preview-border: #2b2b2b;
+                    clicked => { SettingsState.action("theme:Dark"); }
+                }
+
+                ThemeCardButton {
+                    label: "Light";
+                    active: SettingsState.theme == "Light";
+                    preview-bg: #ffffff;
+                    preview-border: #d7dce5;
+                    clicked => { SettingsState.action("theme:Light"); }
+                }
+
+                ThemeCardButton {
+                    label: "System Default";
+                    active: SettingsState.theme == "System";
+                    preview-bg: #1e1e1e;
+                    preview-border: #2b2b2b;
+                    clicked => { SettingsState.action("theme:System"); }
+                }
+            }
+
+            GroupHeader { label: "INSTALLED THEME EXTENSIONS"; }
+
+            HorizontalLayout {
+                height: 24px;
+                alignment: start;
+                spacing: 10px;
+
+                Text {
+                    text: "High Contrast Themes";
+                    color: Palette.text;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: "2 themes";
+                    color: Palette.muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: "›";
+                    color: Palette.muted;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+
+            SmallNote { label: "Current theme: \{SettingsState.theme}"; }
+        }
+    }
+
+export component AccentSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Accent Colour"; }
+            CardDesc { label: "Sets the colour used for buttons, highlights, and selection."; }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+
+                SwatchButton {
+                    label: "Kodo";
+                    active: SettingsState.accent-mode == "kodo";
+                    swatch: #8c00ff;
+                    clicked => { SettingsState.action("accent:kodo"); }
+                }
+
+                SwatchButton {
+                    label: "Windows";
+                    active: SettingsState.accent-mode == "windows";
+                    swatch: #0078d4;
+                    clicked => { SettingsState.action("accent:windows"); }
+                }
+
+                SwatchButton {
+                    label: "Custom";
+                    active: SettingsState.accent-mode == "custom";
+                    gradient: SettingsState.accent-mode != "custom";
+                    swatch: Palette.accent;
+                    clicked => { SettingsState.action("open-accent-dialog"); }
+                }
+            }
+
+            SmallNote {
+                label: SettingsState.accent-mode == "custom" ? "Custom accent: \{SettingsState.custom-accent}. Click Custom to pick a new colour." : "Click Custom to pick your own accent colour.";
+            }
+        }
+    }
+
+export component EditorSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Editor"; }
+            CardDesc { label: "Control how text looks, wraps, and indents in the editor."; }
+            GroupHeader { label: "VIEW"; }
+
+            SettingCheck {
+                label: "Word wrap";
+                desc: "Wrap long lines at the window edge instead of scrolling sideways.";
+                checked: SettingsState.word-wrap;
+                toggled(v) => { SettingsState.change("word-wrap", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Minimap";
+                desc: "Show a scaled overview of the file beside the editor.";
+                checked: SettingsState.minimap;
+                toggled(v) => { SettingsState.change("minimap", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Sticky scroll";
+                desc: "Keep the class or block you're inside pinned to the top while scrolling.";
+                checked: SettingsState.sticky-scroll;
+                toggled(v) => { SettingsState.change("sticky-scroll", v ? "true" : "false"); }
+            }
+
+            if SettingsState.sticky-scroll : VerticalLayout {
+                padding-left: 28px;
+                spacing: 4px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    Text {
+                        text: "Sticky scroll lines";
+                        color: Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+
+                    SettingCombo {
+                        key: "sticky-scroll-index";
+                        options: ["1 line", "2 lines", "3 lines", "4 lines", "5 lines"];
+                        current: SettingsState.sticky-scroll-index;
+                        field-width: 120px;
+                    }
+                }
+
+                SmallNote { label: "How many nested scopes stay pinned at once."; }
+            }
+
+            GroupHeader { label: "QUICK ACTIONS PANEL"; }
+
+            SettingCheck {
+                label: "Show Quick Actions";
+                desc: "Show the Quick Actions panel in the Activity Bar.";
+                checked: SettingsState.quick-actions;
+                toggled(v) => { SettingsState.change("quick-actions", v ? "true" : "false"); }
+            }
+
+            SmallNote { label: "Quick Actions learning is controlled in the Insight section."; }
+
+            GroupHeader { label: "INDENTATION"; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                Text {
+                    text: "Tab size";
+                    color: Palette.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                SettingCombo {
+                    key: "tab-index";
+                    options: ["2 spaces", "4 spaces", "8 spaces", "Tab"];
+                    current: SettingsState.tab-index;
+                    field-width: 120px;
+                }
+            }
+
+            SmallNote { label: "Spaces inserted for each tab, or a real tab character."; }
+
+            SettingCheck {
+                label: "Detect indentation automatically";
+                desc: "Match each file's existing indentation until you change it here.";
+                checked: SettingsState.auto-detect-indentation;
+                toggled(v) => { SettingsState.change("auto-detect-indentation", v ? "true" : "false"); }
+            }
+
+            GroupHeader { label: "SMART SYNTAX"; }
+
+            SettingCheck {
+                label: "Enable Smart Syntax";
+                desc: "Pair brackets and quotes, indent blocks, format pasted code, and toggle line comments.";
+                checked: SettingsState.smart-syntax;
+                toggled(v) => { SettingsState.change("smart-syntax", v ? "true" : "false"); }
+            }
+
+            GroupHeader { label: "FONT"; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                Text {
+                    text: "Font size";
+                    color: Palette.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                TextButton {
+                    label: "−";
+                    compact: true;
+                    clicked => { SettingsState.action("font-decrease"); }
+                }
+
+                Rectangle {
+                    width: 44px;
+                    height: 30px;
+                    border-radius: 8px;
+                    background: Palette.surface;
+                    border-width: 1px;
+                    border-color: Palette.border;
+
+                    Text {
+                        text: "\{SettingsState.editor-font-size}";
+                        color: Palette.text;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                TextButton {
+                    label: "+";
+                    compact: true;
+                    clicked => { SettingsState.action("font-increase"); }
+                }
+            }
+
+            SmallNote { label: "Size of editor text, in pixels."; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                Text {
+                    text: "Font";
+                    color: Palette.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                SettingCombo {
+                    key: "font-index";
+                    options: ["Default", "Cascadia Code", "Consolas", "JetBrains Mono", "Fira Code", "Source Code Pro", "Iosevka", "Hack", "Menlo", "SF Mono", "DejaVu Sans Mono", "Ubuntu Mono", "Liberation Mono", "Noto Sans Mono", "Courier New"];
+                    current: SettingsState.font-index;
+                    field-width: 180px;
+                }
+            }
+
+            SmallNote { label: "Typeface used in the editor."; }
+        }
+    }
+
+export component KeyboardSettingsCard inherits Rectangle {
+    property <bool> expanded: false;
+    background: Palette.card;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Palette.border;
+
+    capture-scope := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+
+        key-pressed(event) => {
+            if SettingsState.capture-id == "" {
+                return reject;
+            }
+            if event.text == Key.Escape {
+                SettingsState.action("keybind-cancel");
+                return accept;
+            }
+            if event.text == Key.F11 {
+                SettingsState.action("keybind-capture:" +
+                    (event.modifiers.control ? "Ctrl+" : "") +
+                    (event.modifiers.shift ? "Shift+" : "") +
+                    (event.modifiers.alt ? "Alt+" : "") +
+                    (event.modifiers.meta ? "Meta+" : "") + "F11");
+                return accept;
+            }
+            if event.text != "" {
+                SettingsState.action("keybind-capture:" +
+                    (event.modifiers.control ? "Ctrl+" : "") +
+                    (event.modifiers.shift ? "Shift+" : "") +
+                    (event.modifiers.alt ? "Alt+" : "") +
+                    (event.modifiers.meta ? "Meta+" : "") + event.text);
+                return accept;
+            }
+            return accept;
+        }
+    }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            spacing: 16px;
+
+            CardTitle {
+                label: "Keyboard Shortcuts";
+                horizontal-stretch: 1;
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                TextButton {
+                    label: root.expanded ? "Hide shortcuts" : "Show shortcuts";
+                    compact: true;
+                    clicked => { root.expanded = !root.expanded; }
+                }
+            }
+        }
+
+        if root.expanded : VerticalLayout {
+            spacing: 14px;
+
+            SmallNote { label: "Click Edit, then press a new key combination. Some shortcuts are fixed and listed under Other. Changes save automatically."; }
+
+            HorizontalLayout {
+                height: 22px;
+                spacing: 0px;
+                padding-left: 4px;
+                padding-right: 4px;
+
+                Text { width: 164px; text: "SHORTCUT"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: "ACTION"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
+                Text { width: 72px; text: "EDIT"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; horizontal-alignment: center; vertical-alignment: center; }
+                Text { width: 72px; text: "RESET"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; horizontal-alignment: center; vertical-alignment: center; }
+                Text { width: 88px; text: "STATE"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+
+            Rectangle { height: 1px; background: Palette.border; }
+
+            for row in SettingsState.keybind-rows : HorizontalLayout {
+                height: 36px;
+                spacing: 0px;
+                padding-left: 4px;
+                padding-right: 4px;
+
+                Rectangle {
+                    width: 156px;
+                    height: 30px;
+                    border-radius: 8px;
+                    background: Palette.surface;
+                    border-width: 1px;
+                    border-color: SettingsState.capture-id == row.id ? Palette.accent : Palette.border;
+
+                    Text {
+                        x: 9px;
+                        width: parent.width - 18px;
+                        height: parent.height;
+                        text: SettingsState.capture-id == row.id ? "Press keys..." : row.gesture;
+                        color: SettingsState.capture-id == row.id ? Palette.accent : Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    width: 8px;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: row.label;
+                    color: row.enabled ? Palette.text : Palette.muted;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                VerticalLayout {
+                    width: 72px;
+                    alignment: center;
+
+                    TextButton {
+                        label: SettingsState.capture-id == row.id ? "Cancel" : "Edit";
+                        compact: true;
+                        clicked => {
+                            if SettingsState.capture-id == row.id {
+                                SettingsState.action("keybind-cancel");
+                            } else {
+                                SettingsState.action("keybind-edit:" + row.id);
+                                capture-scope.focus();
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    width: 72px;
+                    alignment: center;
+
+                    if row.custom || !row.enabled : TextButton {
+                        label: "Reset";
+                        compact: true;
+                        clicked => { SettingsState.action("keybind-reset:" + row.id); }
+                    }
+                }
+
+                VerticalLayout {
+                    width: 88px;
+                    alignment: center;
+
+                    TextButton {
+                        label: row.enabled ? "Enabled" : "Disabled";
+                        compact: true;
+                        clicked => { SettingsState.action("keybind-toggle:" + row.id); }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Palette.border; }
+
+            GroupHeader { label: "OTHER"; }
+
+            HorizontalLayout {
+                height: 22px;
+                spacing: 0px;
+                padding-left: 4px;
+                padding-right: 4px;
+
+                Text { width: 164px; text: "SHORTCUT"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: "ACTION"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
+            }
+
+            HorizontalLayout {
+                height: 28px;
+                padding-left: 4px;
+                padding-right: 4px;
+
+                Text { width: 164px; text: "Ctrl + Z / Ctrl + Y"; color: Palette.text; font-size: 12px; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: "Undo / redo in the editor"; color: Palette.text; font-size: 12px; vertical-alignment: center; }
+            }
+
+            HorizontalLayout {
+                height: 28px;
+                padding-left: 4px;
+                padding-right: 4px;
+
+                Text { width: 164px; text: "Ctrl + C / Ctrl + V"; color: Palette.text; font-size: 12px; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: "Copy / paste in the editor"; color: Palette.text; font-size: 12px; vertical-alignment: center; }
+            }
+
+            if SettingsState.status-text != "" : SmallNote { label: "\{SettingsState.status-text}"; }
+        }
+    }
+}
+
+export component InsightSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Insight"; }
+            CardDesc { label: "Kodo's built-in code analysis, suggestions, and the controls for what it learns."; }
+
+            SettingCheck {
+                label: "Enable Insight";
+                desc: "Turn Insight's analysis, suggestions, and learning on or off.";
+                checked: SettingsState.insight-enabled;
+                toggled(v) => { SettingsState.change("insight-enabled", v ? "true" : "false"); }
+            }
+
+            GroupHeader { label: "PERSONALIZATION"; }
+
+            VerticalLayout {
+                spacing: 8px;
+
+                SettingCheck {
+                    label: "Learn from my usage";
+                    desc: "Turning this off stops new learning and removes its effect, but keeps what has already been learned until you reset it in the Insight Dashboard.";
+                    checked: SettingsState.insight-learning;
+                    toggled(v) => { SettingsState.change("insight-learning", v ? "true" : "false"); }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+
+                    TextButton {
+                        label: "Open Insight Dashboard";
+                        clicked => { SettingsState.action("open-insight"); }
+                    }
+                }
+            }
+
+            GroupHeader { label: "ANALYSIS"; }
+
+            if SettingsState.insight-enabled : VerticalLayout {
+                spacing: 14px;
+
+                SettingCheck {
+                    label: "Code suggestions";
+                    desc: "Predict the next pieces of code as you type.";
+                    checked: SettingsState.insight-code;
+                    toggled(v) => { SettingsState.change("insight-code", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Dead code (experimental)";
+                    desc: "Highlight code that nothing reaches or calls.";
+                    checked: SettingsState.insight-dead-code;
+                    toggled(v) => { SettingsState.change("insight-dead-code", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Error detection (experimental)";
+                    desc: "Flag unmatched brackets, unterminated strings, and missing punctuation. Language server errors still appear.";
+                    checked: SettingsState.insight-error-detection;
+                    toggled(v) => { SettingsState.change("insight-error-detection", v ? "true" : "false"); }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Text {
+                        text: "⚠";
+                        color: #f2c94c;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "Error detection and dead code are experimental - always double-check their results.";
+                        color: Palette.muted;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            GroupHeader { label: "EXCLUDED FILES"; }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                LabeledInput {
+                    label: "Ignored file types";
+                    key: "insight-blacklist";
+                    value <=> SettingsState.insight-blacklist;
+                    placeholder: ".txt,.md";
+                }
+
+                SmallNote { label: "Comma-separated extensions Insight skips when suggesting code, e.g. .txt,.md"; }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                LabeledInput {
+                    label: "Ignored by error detection and dead code";
+                    key: "insight-dead-blacklist";
+                    value <=> SettingsState.insight-dead-blacklist;
+                    placeholder: ".cs,.cpp";
+                }
+
+                SmallNote { label: "Comma-separated extensions these analyses skip, e.g. .cs,.cpp"; }
+            }
+        }
+    }
+
+export component AtlasSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Atlas"; }
+            CardDesc { label: "Control what the project map draws, how much it opens, and what its sidebar shows."; }
+            GroupHeader { label: "MAP"; }
+
+            SettingCheck {
+                label: "Dot grid";
+                desc: "Draw the dotted alignment grid behind the map.";
+                checked: SettingsState.atlas-grid;
+                toggled(v) => { SettingsState.change("atlas-grid", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Reveal the active file when Atlas opens";
+                desc: "Centre the map on the file you were editing instead of leaving it where it was.";
+                checked: SettingsState.atlas-reveal-active;
+                toggled(v) => { SettingsState.change("atlas-reveal-active", v ? "true" : "false"); }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    Text {
+                        text: "Auto-expand depth";
+                        color: Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+
+                    SettingCombo {
+                        key: "atlas-auto-expand-index";
+                        options: ["Root only", "1 level", "2 levels", "3 levels"];
+                        current: SettingsState.atlas-auto-expand-index;
+                        field-width: 120px;
+                    }
+                }
+
+                SmallNote { label: "How many folder levels open on their own when a map is built. Applies the next time the map is rebuilt."; }
+            }
+
+            GroupHeader { label: "RELATIONSHIPS"; }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    Text {
+                        text: "Exploration depth";
+                        color: Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+
+                    SettingCombo {
+                        key: "atlas-explore-depth-index";
+                        options: ["One level", "Two levels"];
+                        current: SettingsState.atlas-explore-depth-index;
+                        field-width: 120px;
+                    }
+                }
+
+                SmallNote { label: "How many relationship steps one expansion follows. Two levels add the relationships of the nodes it finds."; }
+            }
+
+            SettingCheck {
+                label: "Show containment edges";
+                desc: "Draw the lines that connect a folder, file or symbol to what it holds.";
+                checked: SettingsState.atlas-structure;
+                toggled(v) => { SettingsState.change("atlas-structure", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Show reference edges";
+                desc: "Draw the lines between a symbol and the symbols that reference it.";
+                checked: SettingsState.atlas-references;
+                toggled(v) => { SettingsState.change("atlas-references", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Show call edges";
+                desc: "Draw the lines between a caller and the function it calls.";
+                checked: SettingsState.atlas-calls;
+                toggled(v) => { SettingsState.change("atlas-calls", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Show file dependency edges";
+                desc: "Draw the lines between files that depend on other files.";
+                checked: SettingsState.atlas-dependencies;
+                toggled(v) => { SettingsState.change("atlas-dependencies", v ? "true" : "false"); }
+            }
+
+            GroupHeader { label: "SIDEBAR"; }
+
+            SettingCheck {
+                label: "Show tips";
+                desc: "Keep the click, double-click and expansion dot reminders under the symbol list.";
+                checked: SettingsState.atlas-tips;
+                toggled(v) => { SettingsState.change("atlas-tips", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Show the legend";
+                desc: "Keep the folder, file and symbol colour key under the sidebar tips.";
+                checked: SettingsState.atlas-legend;
+                toggled(v) => { SettingsState.change("atlas-legend", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Ask before rebuilding the map";
+                desc: "Show a confirmation before Atlas reads the folder again.";
+                checked: SettingsState.atlas-confirm-rebuild;
+                toggled(v) => { SettingsState.change("atlas-confirm-rebuild", v ? "true" : "false"); }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+
+                TextButton {
+                    label: "Rebuild the map now";
+                    clicked => { SettingsState.action("rebuild-atlas"); }
+                }
+            }
+        }
+    }
+
+export component LspSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Language Servers"; }
+
+            SettingCheck {
+                label: "Enable language server features";
+                desc: "Use language servers for completion, diagnostics, and navigation.";
+                checked: SettingsState.lsp-enabled;
+                toggled(v) => { SettingsState.change("lsp-enabled", v ? "true" : "false"); }
+            }
+
+            if SettingsState.lsp-enabled : VerticalLayout {
+                spacing: 14px;
+
+                GroupHeader { label: "DIAGNOSTICS & HIGHLIGHTS"; }
+
+                SettingCheck {
+                    label: "Diagnostics and error highlighting";
+                    desc: "Underline errors and warnings reported by the server.";
+                    checked: SettingsState.lsp-diagnostics;
+                    toggled(v) => { SettingsState.change("lsp-diagnostics", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Reference highlighting";
+                    desc: "Highlight other uses of the symbol under the caret.";
+                    checked: SettingsState.lsp-highlights;
+                    toggled(v) => { SettingsState.change("lsp-highlights", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Semantic highlighting";
+                    desc: "Colour symbols by meaning using language server data.";
+                    checked: SettingsState.lsp-semantic;
+                    toggled(v) => { SettingsState.change("lsp-semantic", v ? "true" : "false"); }
+                }
+
+                GroupHeader { label: "COMPLETION & ASSISTANCE"; }
+
+                SettingCheck {
+                    label: "Completion suggestions";
+                    desc: "Offer completions while you type.";
+                    checked: SettingsState.lsp-completion;
+                    toggled(v) => { SettingsState.change("lsp-completion", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Hover documentation";
+                    desc: "Show documentation when you hover over a symbol.";
+                    checked: SettingsState.lsp-hover;
+                    toggled(v) => { SettingsState.change("lsp-hover", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Signature help";
+                    desc: "Show parameter hints while you type a call.";
+                    checked: SettingsState.lsp-signature;
+                    toggled(v) => { SettingsState.change("lsp-signature", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Inlay hints";
+                    desc: "Show inline type and parameter hints.";
+                    checked: SettingsState.lsp-inlay;
+                    toggled(v) => { SettingsState.change("lsp-inlay", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Code folding";
+                    desc: "Collapse blocks and regions in the editor.";
+                    checked: SettingsState.lsp-folding;
+                    toggled(v) => { SettingsState.change("lsp-folding", v ? "true" : "false"); }
+                }
+
+                GroupHeader { label: "INSTALLATION"; }
+
+                SettingCheck {
+                    label: "Install missing servers automatically";
+                    desc: "Installs servers into Kodo's data folder. Servers already on your system stay available when this is off.";
+                    checked: SettingsState.lsp-auto-install;
+                    toggled(v) => { SettingsState.change("lsp-auto-install", v ? "true" : "false"); }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+
+                    TextButton {
+                        label: "Re-check language servers";
+                        clicked => { SettingsState.action("recheck-lsp"); }
+                    }
+                }
+
+                SmallNote { label: "Use this after installing a runtime or server so Kodo can find it, and to bring back install prompts you dismissed."; }
+            }
+        }
+    }
+
+export component WorkspaceSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Workspace"; }
+            CardDesc { label: "Control autosave, tab restore, and status bar details."; }
+            GroupHeader { label: "AUTOSAVE"; }
+
+            SettingCheck {
+                label: "Autosave";
+                desc: "Save your work shortly after you stop typing.";
+                checked: SettingsState.autosave;
+                toggled(v) => { SettingsState.change("autosave", v ? "true" : "false"); }
+            }
+
+            GroupHeader { label: "SESSION"; }
+
+            SettingCheck {
+                label: "Restore session on launch";
+                desc: "Reopen your folder, editor tabs, panes and Atlas map when Kodo last closed.";
+                checked: SettingsState.restore-session;
+                toggled(v) => { SettingsState.change("restore-session", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Confirm before closing unsaved tabs";
+                desc: "Ask before closing a tab that has unsaved changes.";
+                checked: SettingsState.confirm-close;
+                toggled(v) => { SettingsState.change("confirm-close", v ? "true" : "false"); }
+            }
+
+            GroupHeader { label: "STATUS BAR"; }
+
+            SettingCheck {
+                label: "Full file paths in the status bar";
+                desc: "Show the whole path instead of just the file name.";
+                checked: SettingsState.status-full-path;
+                toggled(v) => { SettingsState.change("status-full-path", v ? "true" : "false"); }
+            }
+        }
+    }
+
+export component TerminalSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Terminal"; }
+            CardDesc { label: "Choose the shell new terminals start in and how much history to keep."; }
+            GroupHeader { label: "SHELL"; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                Text {
+                    text: "Default shell";
+                    color: Palette.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                SettingCombo {
+                    key: "shell-index";
+                    options: ["PowerShell", "Command Prompt"];
+                    current: SettingsState.shell-index;
+                    field-width: 180px;
+                }
+            }
+
+            SmallNote { label: "New terminal sessions use the selected shell. PowerShell is preferred when it is available."; }
+
+            GroupHeader { label: "HISTORY"; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                Text {
+                    text: "Scrollback lines";
+                    color: Palette.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                SettingInput {
+                    key: "terminal-scrollback-text";
+                    value <=> SettingsState.terminal-scrollback-text;
+                    placeholder: "5000";
+                    field-width: 120px;
+                }
+            }
+
+            SmallNote { label: "How much terminal output history to keep, from 200 to 200000 lines. Higher values use more memory. Applies to new terminal sessions."; }
+        }
+    }
+
+export component DiscordSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Discord Rich Presence"; }
+
+            SettingCheck {
+                label: "Discord Rich Presence";
+                desc: "Show what you're working on in your Discord profile.";
+                checked: SettingsState.discord-rpc;
+                toggled(v) => { SettingsState.change("discord-rpc", v ? "true" : "false"); }
+            }
+        }
+    }
+
+export component GitSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Git Source Control"; }
+
+            SettingCheck {
+                label: "Git Source Control";
+                desc: "Show Git status, staging, diffs, and commits in the Activity Bar. Requires Git on PATH.";
+                checked: SettingsState.git-scm;
+                toggled(v) => { SettingsState.change("git-scm", v ? "true" : "false"); }
+            }
+        }
+    }
+
+export component UpdatesSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Updates"; }
+            CardDesc { label: "Keep Kodo and your installed extensions up to date."; }
+            GroupHeader { label: "APPLICATION"; }
+
+            SettingCheck {
+                label: "Check for Kodo updates automatically";
+                desc: "Look for new versions when Kodo starts.";
+                checked: SettingsState.auto-update-app;
+                toggled(v) => { SettingsState.change("auto-update-app", v ? "true" : "false"); }
+            }
+
+            if SettingsState.auto-update-app : VerticalLayout {
+                padding-left: 28px;
+                spacing: 4px;
+
+                SettingCheck {
+                    label: "Update Kodo in the background";
+                    desc: "Downloads new versions in the background and shows an update prompt when it's ready. You choose when to restart.";
+                    checked: SettingsState.auto-update-app-bg;
+                    toggled(v) => { SettingsState.change("auto-update-app-bg", v ? "true" : "false"); }
+                }
+            }
+
+            SmallNote { label: "Checked on launch and every few hours."; }
+
+            GroupHeader { label: "EXTENSIONS"; }
+
+            SettingCheck {
+                label: "Update extensions automatically";
+                desc: "Keep installed extensions up to date.";
+                checked: SettingsState.auto-update-ext;
+                toggled(v) => { SettingsState.change("auto-update-ext", v ? "true" : "false"); }
+            }
+
+            if SettingsState.auto-update-ext : VerticalLayout {
+                padding-left: 28px;
+                spacing: 4px;
+
+                SettingCheck {
+                    label: "Update without showing progress";
+                    desc: "Installs pending extension updates silently, without changing the status message below while it works.";
+                    checked: SettingsState.auto-update-ext-bg;
+                    toggled(v) => { SettingsState.change("auto-update-ext-bg", v ? "true" : "false"); }
+                }
+            }
+        }
+    }
+
+export component PerformanceSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Performance"; }
+
+            SettingCheck {
+                label: "Performance mode";
+                desc: "Turn off non-essential features to reduce memory and CPU use.";
+                checked: SettingsState.perf-mode;
+                toggled(v) => { SettingsState.change("perf-mode", v ? "true" : "false"); }
+            }
+
+            if SettingsState.perf-mode : VerticalLayout {
+                padding-left: 28px;
+                spacing: 14px;
+
+                SettingCheck {
+                    label: "Disable News & Announcements";
+                    desc: "Hides the News card from the home screen and stops fetching announcements from GitHub or the local cache.";
+                    checked: SettingsState.news-disabled;
+                    toggled(v) => { SettingsState.change("news-disabled", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Disable What's New";
+                    desc: "Hides the What's New card from the home screen and stops fetching release notes from GitHub.";
+                    checked: SettingsState.whats-new-disabled;
+                    toggled(v) => { SettingsState.change("whats-new-disabled", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Debounce search results";
+                    desc: "Extensions, Compilers, Languages, Installed, and Settings search only refresh after you stop typing, instead of on every keystroke.";
+                    checked: SettingsState.debounce-search;
+                    toggled(v) => { SettingsState.change("debounce-search", v ? "true" : "false"); }
+                }
+            }
+
+            SmallNote { label: "When Performance mode is on, you can choose which features to disable individually. Disabled features are hidden from the home screen and their refresh buttons are turned off."; }
+        }
+    }
+
+export component AccessibilitySettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Accessibility"; }
+
+            SettingCheck {
+                label: "Screen reader announcements";
+                desc: "Announces save status, cursor position, and document changes to screen readers. Turn off if announcements are distracting.";
+                checked: SettingsState.screen-reader;
+                toggled(v) => { SettingsState.change("screen-reader", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Reduce motion";
+                desc: "Turns off hover and fade transitions across the UI.";
+                checked: SettingsState.reduce-motion;
+                toggled(v) => { SettingsState.change("reduce-motion", v ? "true" : "false"); }
+            }
+
+            SettingCheck {
+                label: "Large text";
+                desc: "Enlarges editor text by 30% for easier reading.";
+                checked: SettingsState.large-text;
+                toggled(v) => { SettingsState.change("large-text", v ? "true" : "false"); }
+            }
+        }
+    }
+
+export component PrivacySettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Privacy"; }
+
+            SettingCheck {
+                label: "Share anonymous usage data";
+                desc: "Sends anonymous usage events such as feature use and crash reports. No file contents, paths, or personal information is included.";
+                checked: SettingsState.data-tracking;
+                toggled(v) => { SettingsState.change("data-tracking", v ? "true" : "false"); }
+            }
+
+            SmallNote { label: "Kodo can send anonymous usage events - like which features are used and crash reports - to help prioritize fixes and improvements. No file contents, file paths, or personal information are ever included. You can change this at any time."; }
+
+            HorizontalLayout {
+                alignment: start;
+
+                TextButton {
+                    label: "Open Privacy Policy";
+                    clicked => { SettingsState.action("open-privacy"); }
+                }
+            }
+        }
+    }
+
+export component PersonalizationSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Personalization"; }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                LabeledInput {
+                    label: "Name";
+                    key: "user-name";
+                    value <=> SettingsState.user-name;
+                    placeholder: "e.g. Alex (optional)";
+                }
+
+                SmallNote { label: "Shown in the welcome message on the Home screen."; }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                LabeledInput {
+                    label: "Country";
+                    key: "user-country";
+                    value <=> SettingsState.user-country;
+                    placeholder: "e.g. CA, US, GB (auto-detected)";
+                }
+
+                SmallNote { label: "Sets regional spelling and your hemisphere. Detected from your system if left blank."; }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    Text {
+                        width: 120px;
+                        text: "Hemisphere";
+                        color: Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+
+                    SettingCombo {
+                        key: "hemisphere-index";
+                        options: ["Auto-detect from country", "Northern hemisphere", "Southern hemisphere"];
+                        current: SettingsState.hemisphere-index;
+                        field-width: 220px;
+                    }
+                }
+
+                SmallNote { label: "Used for seasonal wording on the Home screen."; }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                LabeledInput {
+                    label: "Time zone offset";
+                    key: "user-timezone";
+                    value <=> SettingsState.user-timezone;
+                    placeholder: "e.g. -5, +1 (auto-detected)";
+                }
+
+                SmallNote { label: "Picks the greeting for the time of day. Detected automatically if left blank."; }
+            }
+
+            SmallNote { label: "These settings personalize the welcome message on the Home screen. Your name is used in greetings when set. Country is auto-detected from your system if left blank. Hemisphere and time zone are also auto-detected when possible."; }
+        }
+    }
+
+export component DeveloperOptionsSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Developer Options"; }
+
+            SettingCheck {
+                label: "Show developer options";
+                desc: "Reveal the logging, folder, and maintenance tools below.";
+                checked: SettingsState.dev-options;
+                toggled(v) => { SettingsState.change("dev-options", v ? "true" : "false"); }
+            }
+
+            if SettingsState.dev-options : VerticalLayout {
+                spacing: 14px;
+
+                GroupHeader { label: "DIAGNOSTICS & LOGGING"; }
+
+                SettingCheck {
+                    label: "Debug logging";
+                    desc: "Adds debug traces to kodo.log and keeps logs across launches instead of resetting them.";
+                    checked: SettingsState.verbose-logging;
+                    toggled(v) => { SettingsState.change("verbose-logging", v ? "true" : "false"); }
+                }
+
+                SettingCheck {
+                    label: "Runtime metrics logging";
+                    desc: "Appends a GC, heap, and thread sample to kodo.log every 10 seconds.";
+                    checked: SettingsState.runtime-metrics;
+                    toggled(v) => { SettingsState.change("runtime-metrics", v ? "true" : "false"); }
+                }
+
+                VerticalLayout {
+                    spacing: 4px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+
+                        Text {
+                            text: "Slow stage threshold (ms)";
+                            color: Palette.text;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+
+                        SettingInput {
+                            key: "slow-stage";
+                            value <=> SettingsState.slow-stage;
+                            placeholder: "0";
+                            field-width: 100px;
+                        }
+                    }
+
+                    SmallNote { label: "Log UI stages slower than this many milliseconds; 0 uses the built-in limits."; }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    TextButton {
+                        label: "Copy Diagnostic Info";
+                        clicked => { SettingsState.action("copy-diagnostics"); }
+                    }
+
+                    TextButton {
+                        label: "Clear Logs";
+                        clicked => { SettingsState.action("clear-logs"); }
+                    }
+                }
+
+                SmallNote { label: "Copy version, system, and log details, or delete both log files."; }
+
+                GroupHeader { label: "INSIGHT"; }
+
+                SettingCheck {
+                    label: "Force skip Analysis Period";
+                    desc: "Skips the Analysis Period so Insight shows results immediately. Results will still take a few days of usage to feel correct.";
+                    checked: SettingsState.insight-skip;
+                    toggled(v) => { SettingsState.change("insight-skip", v ? "true" : "false"); }
+                }
+
+                GroupHeader { label: "FOLDERS"; }
+
+                SmallNote { label: "Open folders Kodo uses on this machine for logs, settings, and extensions."; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    TextButton { label: "Open Crash Logs Folder"; clicked => { SettingsState.action("open-crash-folder"); } }
+                    TextButton { label: "Open Settings Folder"; clicked => { SettingsState.action("open-settings-folder"); } }
+                    TextButton { label: "Open Extensions Folder"; clicked => { SettingsState.action("open-extensions-folder"); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    TextButton { label: "Open Plugin Cache Folder"; clicked => { SettingsState.action("open-plugin-cache-folder"); } }
+                    TextButton { label: "Open Data Folder"; clicked => { SettingsState.action("open-data-folder"); } }
+                }
+
+                GroupHeader { label: "SETTINGS DATA"; }
+
+                SmallNote { label: "Back up or restore your settings, or show the first-launch prompts again."; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    TextButton { label: "Backup Settings Data"; clicked => { SettingsState.action("backup-settings"); } }
+                    if SettingsState.has-backup : TextButton { label: "Restore Settings Backup"; danger: true; clicked => { SettingsState.action("restore-backup"); } }
+                    if SettingsState.has-backup : TextButton { label: "Clear Settings Backup"; danger: true; clicked => { SettingsState.action("clear-backup"); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    TextButton { label: "Export Settings"; clicked => { SettingsState.action("export-settings"); } }
+                    TextButton { label: "Import Settings"; clicked => { SettingsState.action("import-settings"); } }
+                    TextButton { label: "Reset Tutorial & Consent Prompts"; clicked => { SettingsState.action("reset-prompts"); } }
+                }
+
+                GroupHeader { label: "MAINTENANCE"; }
+
+                SmallNote { label: "Clear caches, export your data, or reset Kodo to defaults."; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    TextButton { label: "Clear Cache"; clicked => { SettingsState.action("clear-cache"); } }
+                    TextButton { label: "Export Kodo Data"; clicked => { SettingsState.action("export-data"); } }
+                    TextButton { label: "Reset Kodo"; danger: true; clicked => { SettingsState.action("reset-kodo"); } }
+                }
+
+                GroupHeader { label: "SAFE MODE"; }
+
+                SmallNote { label: "Start Kodo with non-essential features turned off for this session."; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    TextButton { label: "Restart in Safe Mode"; clicked => { SettingsState.action("start-safe-mode"); } }
+                }
+            }
+
+            if SettingsState.status-text != "" : SmallNote { label: "\{SettingsState.status-text}"; }
+        }
+    }
+
+export component HelpSettingsCard inherits Rectangle {
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "Help"; }
+            CardDesc { label: "Open the tutorial, join the community, or visit the website."; }
+
+            HorizontalLayout {
+                spacing: 14px;
+                alignment: start;
+
+                LinkButton { label: "Open Tutorial"; clicked => { SettingsState.action("open-tutorial"); } }
+                LinkButton { label: "Join the Discord Server"; clicked => { SettingsState.action("open-discord"); } }
+                LinkButton { label: "Visit Website"; clicked => { SettingsState.action("open-website"); } }
+            }
+        }
+    }
+
+export component AboutSettingsCard inherits Rectangle {
+    in property <string> about-version: "v3.0.0-DEV";
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            CardTitle { label: "About"; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 8px;
+                        clip: true;
+
+                        Image {
+                            source: @image-url("../../Assets/kodo-logo.png");
+                            width: 36px;
+                            height: 36px;
+                            image-fit: cover;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+
+                    Text {
+                        text: "Kodo for Windows";
+                        color: Palette.text;
+                        font-size: 14px;
+                        font-weight: 600;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 0px;
+                        alignment: start;
+
+                        Text {
+                            text: "Code fast. Stay ";
+                            color: Palette.muted;
+                            font-size: 12px;
+                        }
+
+                        Text {
+                            text: "light.";
+                            color: Palette.accent;
+                            font-size: 12px;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Text {
+                        text: root.about-version;
+                        color: Palette.muted;
+                        font-size: 11px;
+                    }
+                }
+            }
+
+            SmallNote { label: "© 2026 Kodo-IDE, built by KerbalMissile and SS-YYC. Licensed under the GNU GPL-v3.0 license."; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                TextButton {
+                    label: "Check for Updates";
+                    clicked => { SettingsState.action("check-updates"); }
+                }
+            }
+
+            if SettingsState.status-text != "" : SmallNote { label: "\{SettingsState.status-text}"; }
+        }
+    }
+
+export component WhatsNewSettingsCard inherits Rectangle {
+    in property <string> release-title: "";
+    in property <string> release-tag: "";
+    in property <string> release-status: "";
+    in property <styled-text> release-notes;
+    in-out property <bool> release-open: false;
+        background: Palette.card;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 8px;
+                        background: Palette.surface;
+                        border-width: 1px;
+                        border-color: Palette.border;
+
+                        Image {
+                            source: @image-url("../../Assets/Icons/news-file.svg");
+                            width: 16px;
+                            height: 16px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            colorize: Palette.accent;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+
+                    Text {
+                        text: "What's New";
+                        color: Palette.text;
+                        font-size: 18px;
+                        font-weight: 600;
+                    }
+
+                    Text {
+                        text: root.release-title != "" ? root.release-title : "Release notes from GitHub";
+                        color: Palette.muted;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    TextButton {
+                        label: root.release-open ? "Hide details" : "Show details";
+                        compact: true;
+                        clicked => { root.release-open = !root.release-open; }
+                    }
+                }
+            }
+
+            if SettingsState.perf-mode && SettingsState.whats-new-disabled : VerticalLayout {
+                spacing: 6px;
+
+                Rectangle {
+                    width: 82px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: Palette.surface;
+                    border-width: 1px;
+                    border-color: Palette.border;
+
+                    Text {
+                        text: "DISABLED";
+                        color: Palette.muted;
+                        font-size: 10px;
+                        letter-spacing: 0.6px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                SmallNote { label: "What's New is turned off by Performance mode."; }
+            }
+
+            if !(SettingsState.perf-mode && SettingsState.whats-new-disabled) : VerticalLayout {
+                spacing: 10px;
+
+                if !root.release-open : Text {
+                    text: root.release-status != "" ? root.release-status : "Open the details to read the latest release notes.";
+                    color: Palette.muted;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                if root.release-open : VerticalLayout {
+                    spacing: 6px;
+
+                    Text {
+                        text: root.release-title;
+                        color: Palette.text;
+                        font-size: 14px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: root.release-tag;
+                        color: Palette.muted;
+                        font-size: 11px;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        TextButton {
+                            label: "Refresh";
+                            compact: true;
+                            clicked => { SettingsState.action("refresh-release"); }
+                        }
+
+                        TextButton {
+                            label: "View on GitHub";
+                            compact: true;
+                            clicked => { SettingsState.action("view-release"); }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Palette.border; }
+
+                    StyledText {
+                        text: root.release-notes;
+                        width: 100%;
+                        default-color: Palette.muted;
+                        default-font-size: 12px;
+                        link-color: Palette.accent;
+                        link-clicked(url) => { SettingsState.action("open-link:" + url); }
+                    }
+                }
+            }
+        }
+    }

@@ -2,10 +2,12 @@
 
 #include "Infrastructure/Log.h"
 #include "Files/Files.h"
+#include "Services/Settings.h"
 #include "Services/Welcome.h"
 #include "mainwindow.h"
 
 #include <slint.h>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -27,6 +29,7 @@ void editor_wire(MainWindow& win);
 void status_wire(MainWindow& win);
 void home_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
 void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak);
+void settings_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
 
 static std::filesystem::path app_dir()
 {
@@ -75,6 +78,10 @@ struct OpenFileState {
 };
 
 static OpenFileState g_open;
+static std::atomic<int> g_autosave_generation{0};
+
+static void schedule_autosave(const slint::ComponentWeakHandle<MainWindow>& weak);
+static bool open_path(MainWindow& win, const std::filesystem::path& path, bool remember);
 
 static void update_dirty(MainWindow& win)
 {
@@ -168,18 +175,54 @@ static bool open_path(MainWindow& win, const std::filesystem::path& path, bool r
     win.set_file_kind(file_kind_label(path).c_str());
     win.set_encoding_text("UTF-8");
     win.set_line_ending_text(g_open.line_ending.c_str());
-    win.set_indentation_text(detect_indentation(g_open.text).c_str());
+    std::string indentation = detect_indentation(g_open.text);
+    win.set_indentation_text(indentation.c_str());
+    if (app_settings().auto_detect_indentation) {
+        bool use_spaces = !indentation.starts_with("Tab");
+        int size = 4;
+        if (indentation.find("2") != std::string::npos) size = 2;
+        else if (indentation.find("8") != std::string::npos) size = 8;
+        win.set_editor_use_spaces(use_spaces);
+        win.set_editor_tab_text(use_spaces ? slint::SharedString(std::string(static_cast<size_t>(size), ' ').c_str()) : slint::SharedString("\t"));
+    }
     win.set_show_word_count(is_plain_text_file(path));
     win.set_caret_text("Ln 1, Col 1");
     win.set_editor_text(g_open.text.c_str());
+    win.set_sticky_text("");
     update_editor_stats(win, g_open.text);
     std::string msg = "Opened " + name;
     win.set_status_message(msg.c_str());
     if (remember) {
         recent_add(win, path);
+        app_settings().last_file = utf8_path;
+        settings_save();
     }
     klog("files", "opened %s (%llu bytes)", utf8_path.c_str(), (unsigned long long)size);
     return true;
+}
+
+static void schedule_autosave(const slint::ComponentWeakHandle<MainWindow>& weak)
+{
+    if (!app_settings().autosave || g_open.path.empty() || g_open.text == g_open.saved_text) {
+        return;
+    }
+    const int generation = ++g_autosave_generation;
+    slint::Timer::single_shot(std::chrono::milliseconds(1500), [weak, generation]() {
+        if (generation != g_autosave_generation.load() || !app_settings().autosave) {
+            return;
+        }
+        auto ui = weak.lock();
+        if (!ui || g_open.path.empty() || g_open.text == g_open.saved_text) {
+            return;
+        }
+        if (write_text_file(g_open.path, g_open.text)) {
+            g_open.saved_text = g_open.text;
+            update_dirty(**ui);
+            std::string msg = "Autosaved " + display_name(g_open.path);
+            (*ui)->set_status_message(msg.c_str());
+            klog("files", "autosaved %s", path_to_utf8(g_open.path).c_str());
+        }
+    });
 }
 
 static void open_placeholder(MainWindow& win, const slint::SharedString& name, int index)
@@ -240,6 +283,8 @@ int main()
 
     load_fonts(*win);
 
+    settings_load();
+
     WelcomeMessage welcome = make_welcome_message();
     const bool birthday = kodo_birthday();
     win->set_greeting(welcome.text.c_str());
@@ -254,7 +299,17 @@ int main()
     sidebar_wire(*win);
     editor_wire(*win);
     status_wire(*win);
+    settings_wire(weak);
     home_wire(weak);
+
+    if (app_settings().restore_session && !app_settings().last_file.empty()) {
+        std::filesystem::path last = std::filesystem::u8path(app_settings().last_file);
+        std::error_code ec;
+        if (std::filesystem::exists(last, ec) && !std::filesystem::is_directory(last, ec)) {
+            klog("session", "restoring last session file %s", app_settings().last_file.c_str());
+            open_path(*win, last, false);
+        }
+    }
 
     win->on_file_clicked([weak](int index) {
         auto ui = weak.lock();
@@ -264,6 +319,7 @@ int main()
 
         if (index < 0) {
             (*ui)->set_current_file("");
+            (*ui)->set_show_settings(false);
             (*ui)->set_status_message("Welcome to Kodo!");
             klog("main", "back to home");
             return;
@@ -445,9 +501,24 @@ int main()
             return;
         }
 
-        g_open.text = std::string(text);
+        std::string incoming(text);
+        if (app_settings().smart_syntax && incoming.size() == g_open.text.size() + 1 && incoming.starts_with(g_open.text)) {
+            char added = incoming.back();
+            const char* closer = nullptr;
+            if (added == '(') closer = ")";
+            else if (added == '[') closer = "]";
+            else if (added == '{') closer = "}";
+            else if (added == '"') closer = "\"";
+            else if (added == '\'') closer = "'";
+            if (closer) {
+                incoming += closer;
+                (*ui)->set_editor_text(incoming.c_str());
+            }
+        }
+        g_open.text = incoming;
         update_dirty(**ui);
         update_editor_stats(**ui, g_open.text);
+        schedule_autosave(weak);
     });
 
     win->on_nav_clicked([weak](const slint::SharedString& name) {
@@ -462,6 +533,19 @@ int main()
             (*ui)->set_status_message("Refreshing from GitHub...");
             home_refresh(weak);
             klog("main", "refreshing news from GitHub");
+            return;
+        }
+
+        if (action == "settings") {
+            (*ui)->set_show_settings(true);
+            klog("main", "settings page opened");
+            return;
+        }
+
+        if (action == "editor") {
+            if (!std::string((*ui)->get_current_file()).empty()) {
+                (*ui)->set_show_settings(false);
+            }
             return;
         }
 
@@ -500,12 +584,35 @@ int main()
         }
 
         if (action == "close-file") {
+            if (app_settings().confirm_close && !g_open.path.empty() && g_open.text != g_open.saved_text) {
+#ifdef _WIN32
+                int answer = MessageBoxW((*ui)->window().win32_hwnd(),
+                                         L"This tab has unsaved changes. Save before closing?",
+                                         L"Kodo", MB_YESNOCANCEL | MB_ICONWARNING);
+                if (answer == IDCANCEL) {
+                    return;
+                }
+                if (answer == IDYES) {
+                    if (!write_text_file(g_open.path, g_open.text)) {
+                        (*ui)->set_status_message("Could not save the file");
+                        return;
+                    }
+                }
+#else
+                (*ui)->set_status_message("This tab has unsaved changes");
+                return;
+#endif
+            }
             g_open = OpenFileState();
             (*ui)->set_current_file("");
             (*ui)->set_current_path("");
             (*ui)->set_status_message("Welcome to Kodo!");
             klog("files", "closed file, back to home");
             return;
+        }
+
+        if (action == "open-file" || action == "close-file") {
+            (*ui)->set_show_settings(false);
         }
 
         if (action == "save") {

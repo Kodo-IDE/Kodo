@@ -1,5 +1,7 @@
 // Licensed under GPL-v3.0
 
+import { Palette } from "theme.slint";
+
 import { ScrollView } from "std-widgets.slint";
 
 component TabActionButton inherits Rectangle {
@@ -10,7 +12,7 @@ component TabActionButton inherits Rectangle {
     width: 30px;
     height: 28px;
     border-radius: 6px;
-    background: touch.has-hover ? #343434 : transparent;
+    background: touch.has-hover ? Palette.hover : transparent;
 
     Image {
         source: root.icon;
@@ -18,7 +20,7 @@ component TabActionButton inherits Rectangle {
         height: 16px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        colorize: touch.has-hover ? #f4f4f4 : #a0a0a0;
+        colorize: touch.has-hover ? Palette.text : Palette.muted;
     }
 
     touch := TouchArea {
@@ -38,20 +40,30 @@ export component EditorView inherits Rectangle {
     in property <bool> dirty: false;
     in property <string> breadcrumb: "";
     in property <string> line-numbers: "1";
+    in property <length> editor-font-size: 14px;
+    in property <string> editor-font-family: "Cascadia Code";
+    in property <bool> wrap-lines: false;
+    in property <bool> show-minimap: false;
+    in property <bool> sticky-scroll: false;
+    in property <string> sticky-text: "";
+    in property <string> tab-text: "    ";
+    in property <string> tab-char: "";
+    in property <bool> use-spaces: true;
     in-out property <string> text: "";
 
     callback edited(string);
     callback close-clicked();
     callback action(string);
+    callback viewport-line(float);
 
-    background: #1e1e1e;
+    background: Palette.window-bg;
 
     VerticalLayout {
         spacing: 0px;
 
         Rectangle {
             height: 36px;
-            background: #181818;
+            background: Palette.chrome-bg;
 
             HorizontalLayout {
                 alignment: start;
@@ -72,7 +84,7 @@ export component EditorView inherits Rectangle {
                         height: 2.5px;
                         border-top-left-radius: 1.5px;
                         border-top-right-radius: 1.5px;
-                        background: #8c00ff;
+                        background: Palette.accent;
                     }
 
                     tab-layout := HorizontalLayout {
@@ -83,7 +95,7 @@ export component EditorView inherits Rectangle {
 
                         Text {
                             text: root.tab-icon;
-                            color: #a0a0a0;
+                            color: Palette.muted;
                             opacity: 0.85;
                             font-family: "Cascadia Code";
                             font-size: 11px;
@@ -93,7 +105,7 @@ export component EditorView inherits Rectangle {
 
                         Text {
                             text: root.current-file;
-                            color: #f4f4f4;
+                            color: Palette.text;
                             font-size: 12px;
                             font-weight: 500;
                             vertical-alignment: center;
@@ -107,7 +119,7 @@ export component EditorView inherits Rectangle {
                                 width: 7px;
                                 height: 7px;
                                 border-radius: 3.5px;
-                                background: #8c00ff;
+                                background: Palette.accent;
                             }
                         }
 
@@ -121,7 +133,7 @@ export component EditorView inherits Rectangle {
                                     width: 22px;
                                     height: 22px;
                                     border-radius: 12px;
-                                    background: close-touch.has-hover ? #343434 : transparent;
+                                    background: close-touch.has-hover ? Palette.hover : transparent;
 
                                     Image {
                                         source: @image-url("../../Assets/Icons/x-mark.svg");
@@ -129,7 +141,7 @@ export component EditorView inherits Rectangle {
                                         height: 10px;
                                         x: (parent.width - self.width) / 2;
                                         y: (parent.height - self.height) / 2;
-                                        colorize: #f4f4f4;
+                                        colorize: Palette.text;
                                     }
                                 }
                             }
@@ -148,14 +160,14 @@ export component EditorView inherits Rectangle {
                 y: 0px;
                 width: 118px;
                 height: parent.height;
-                background: #181818;
+                background: Palette.chrome-bg;
 
                 Rectangle {
                     x: 0px;
                     y: 0px;
                     width: 1px;
                     height: 100%;
-                    background: #2b2b2b;
+                    background: Palette.border;
                 }
 
                 TabActionButton {
@@ -188,13 +200,13 @@ export component EditorView inherits Rectangle {
                 y: parent.height - 1px;
                 width: 100%;
                 height: 1px;
-                background: #2b2b2b;
+                background: Palette.border;
             }
         }
 
         Rectangle {
             height: 30px;
-            background: #1e1e1e;
+            background: Palette.window-bg;
 
             Text {
                 x: 14px;
@@ -211,7 +223,7 @@ export component EditorView inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
             vertical-stretch: 1;
-            background: #1e1e1e;
+            background: Palette.window-bg;
             clip: true;
 
             Rectangle {
@@ -219,7 +231,7 @@ export component EditorView inherits Rectangle {
                 y: 0px;
                 width: 24px;
                 height: 100%;
-                background: #1e1e1e;
+                background: Palette.window-bg;
 
                 Text {
                     x: 0px;
@@ -227,8 +239,8 @@ export component EditorView inherits Rectangle {
                     width: parent.width - 6px;
                     text: root.line-numbers;
                     color: #6e6e6e;
-                    font-family: "Cascadia Code";
-                    font-size: 14px;
+                    font-family: root.editor-font-family;
+                    font-size: root.editor-font-size;
                     horizontal-alignment: right;
                     vertical-alignment: top;
                 }
@@ -238,14 +250,14 @@ export component EditorView inherits Rectangle {
                     y: 0px;
                     width: 1px;
                     height: 100%;
-                    background: #2b2b2b;
+                    background: Palette.border;
                 }
             }
 
             ContextMenuArea {
                 x: 46px;
                 y: 0px;
-                width: parent.width - 46px;
+                width: parent.width - 46px - (root.show-minimap ? 72px : 0px);
                 height: 100%;
                 enabled: text-input.enabled;
 
@@ -283,29 +295,38 @@ export component EditorView inherits Rectangle {
                 scroll-view := ScrollView {
                     width: 100%;
                     height: 100%;
-                    content-width: max(self.visible-width, text-input.preferred-width + 4px);
+                    content-width: root.wrap-lines ? self.visible-width : max(self.visible-width, text-input.preferred-width + 4px);
                     content-height: max(self.visible-height, text-input.preferred-height + 20px);
                     vertical-scrollbar-policy: as-needed;
-                    horizontal-scrollbar-policy: as-needed;
+                    horizontal-scrollbar-policy: root.wrap-lines ? always-off : as-needed;
+
+                    changed content-y => {
+                        root.viewport-line(max(0px, -self.content-y) / max(1px, root.editor-font-size * 1.35));
+                    }
 
                     text-input := TextInput {
                         x: 0px;
                         y: 10px;
-                        width: max(parent.width, self.preferred-width + 4px);
+                        width: root.wrap-lines ? parent.width - 4px : max(parent.width, self.preferred-width + 4px);
                         height: max(scroll-view.visible-height - 10px, self.preferred-height);
                         text <=> root.text;
                         single-line: false;
-                        wrap: no-wrap;
-                        color: #f4f4f4;
-                        selection-background-color: #264f78;
-                        selection-foreground-color: #ffffff;
-                        font-family: "Cascadia Code";
-                        font-size: 14px;
+                        wrap: root.wrap-lines ? word-wrap : no-wrap;
+                        color: Palette.text;
+                        selection-background-color: Palette.selection;
+                        selection-foreground-color: Palette.text;
+                        font-family: root.editor-font-family;
+                        font-size: root.editor-font-size;
                         page-height: scroll-view.visible-height;
                         accessible-role: AccessibleRole.text-input;
 
                         edited => {
-                            root.edited(self.text);
+                            if root.use-spaces && root.tab-char != "" && root.tab-text != "" {
+                                if self.text != self.text.replace-all(root.tab-char, root.tab-text) {
+                                    self.text = self.text.replace-all(root.tab-char, root.tab-text);
+                                }
+                            }
+                            root.edited(root.text);
                         }
 
                         cursor-position-changed(cpos) => {
@@ -325,6 +346,64 @@ export component EditorView inherits Rectangle {
                             }
                         }
                     }
+                }
+            }
+
+            if root.sticky-scroll && root.sticky-text != "" : Rectangle {
+                x: 24px;
+                y: 0px;
+                width: parent.width - 24px - (root.show-minimap ? 72px : 0px);
+                height: 24px;
+                background: Palette.window-bg;
+                clip: true;
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: 100%;
+                    height: 1px;
+                    background: Palette.border;
+                }
+
+                Text {
+                    x: 22px;
+                    width: parent.width - 30px;
+                    height: parent.height;
+                    text: root.sticky-text;
+                    color: Palette.muted;
+                    font-family: root.editor-font-family;
+                    font-size: root.editor-font-size;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            if root.show-minimap : Rectangle {
+                x: parent.width - 72px;
+                y: 0px;
+                width: 72px;
+                height: 100%;
+                background: Palette.window-bg;
+                clip: true;
+
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: 1px;
+                    height: 100%;
+                    background: Palette.border;
+                }
+
+                Text {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 12px;
+                    text: root.text;
+                    color: Palette.muted;
+                    opacity: 0.55;
+                    font-family: root.editor-font-family;
+                    font-size: 2px;
+                    wrap: no-wrap;
+                    vertical-alignment: top;
                 }
             }
         }

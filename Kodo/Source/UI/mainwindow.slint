@@ -8,6 +8,9 @@ import { ScrollView } from "std-widgets.slint";
 import { Sidebar } from "sidebar.slint";
 import { EditorView } from "editorview.slint";
 import { StatusBar } from "statusbar.slint";
+import { Palette, SettingsState } from "theme.slint";
+import { SettingsView } from "settings.slint";
+export { Palette, SettingsState }
 
 export struct BannerEntry {
     title: string,
@@ -41,9 +44,9 @@ component PillButton inherits Rectangle {
 
     height: root.h;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         alignment: center;
@@ -52,7 +55,7 @@ component PillButton inherits Rectangle {
 
         Text {
             text: root.label;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 600;
             horizontal-alignment: center;
@@ -75,9 +78,9 @@ component IconButton inherits Rectangle {
     width: 32px;
     height: 30px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         alignment: center;
@@ -87,7 +90,7 @@ component IconButton inherits Rectangle {
                 source: root.icon;
                 width: 14px;
                 height: 14px;
-                colorize: #f4f4f4;
+                colorize: Palette.text;
             }
         }
     }
@@ -116,13 +119,13 @@ component SectionTitle inherits HorizontalLayout {
             width: 3px;
             height: root.pill-height;
             border-radius: 1px;
-            background: #8c00ff;
+            background: Palette.accent;
         }
     }
 
     Text {
         text: root.label;
-        color: #f4f4f4;
+        color: Palette.text;
         font-size: root.size;
         font-weight: 600;
         vertical-alignment: center;
@@ -137,9 +140,9 @@ component ActionTile inherits Rectangle {
 
     height: 72px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     VerticalLayout {
         alignment: center;
@@ -152,13 +155,13 @@ component ActionTile inherits Rectangle {
                 source: root.icon;
                 width: 20px;
                 height: 20px;
-                colorize: #8c00ff;
+                colorize: Palette.accent;
             }
         }
 
         Text {
             text: root.label;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 600;
             horizontal-alignment: center;
@@ -183,9 +186,9 @@ component SocialButton inherits Rectangle {
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         alignment: center;
@@ -199,7 +202,7 @@ component SocialButton inherits Rectangle {
                     source: layer;
                     width: 14px;
                     height: 14px;
-                    colorize: #f4f4f4;
+                    colorize: Palette.text;
                 }
             }
         }
@@ -220,9 +223,9 @@ component PinnedChip inherits Rectangle {
     horizontal-stretch: 0;
     height: 28px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         alignment: center;
@@ -232,7 +235,7 @@ component PinnedChip inherits Rectangle {
         Text {
             text: root.label;
             max-width: 240px;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 400;
             vertical-alignment: center;
@@ -298,9 +301,9 @@ component RecentRow inherits Rectangle {
 
     height: 32px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : transparent;
+    background: touch.has-hover ? Palette.hover : transparent;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     touch := TouchArea {
         clicked => {
@@ -326,7 +329,7 @@ component RecentRow inherits Rectangle {
         Text {
             text: root.name;
             max-width: 420px;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;
@@ -338,7 +341,7 @@ component RecentRow inherits Rectangle {
             Rectangle {
                 height: 18px;
                 border-radius: 9px;
-                background: #8c00ff;
+                background: Palette.accent;
 
                 HorizontalLayout {
                     alignment: center;
@@ -384,7 +387,7 @@ component RecentRow inherits Rectangle {
                 width: 24px;
                 height: 24px;
                 border-radius: 8px;
-                background: pin-touch.has-hover ? #343434 : transparent;
+                background: pin-touch.has-hover ? Palette.hover : transparent;
 
                 HorizontalLayout {
                     width: 100%;
@@ -398,7 +401,7 @@ component RecentRow inherits Rectangle {
                             source: @image-url("../../Assets/Icons/pin.svg");
                             width: 12px;
                             height: 12px;
-                            colorize: root.pinned ? #8c00ff : #8a8a8a;
+                            colorize: root.pinned ? Palette.accent : #8a8a8a;
                         }
                     }
                 }
@@ -472,7 +475,7 @@ component NewsItem inherits Rectangle {
 
         if root.title != "" : Text {
             text: root.title;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 600;
             wrap: word-wrap;
@@ -480,14 +483,14 @@ component NewsItem inherits Rectangle {
 
         if root.date != "" : Text {
             text: root.date;
-            color: #a0a0a0;
+            color: Palette.muted;
             opacity: 0.70;
             font-size: 11px;
         }
 
         if root.body != "" : Text {
             text: root.body;
-            color: #a0a0a0;
+            color: Palette.muted;
             font-size: 12px;
             wrap: word-wrap;
         }
@@ -507,7 +510,7 @@ component TabLabel inherits Rectangle {
 
         Text {
             text: root.label;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 14px;
             font-weight: root.active ? 600 : 400;
         }
@@ -515,7 +518,7 @@ component TabLabel inherits Rectangle {
         Rectangle {
             height: 2px;
             border-radius: 1px;
-            background: #8c00ff;
+            background: Palette.accent;
             visible: root.active;
         }
     }
@@ -539,7 +542,7 @@ component StateMessage inherits Rectangle {
 
         if root.icon != "" : Text {
             text: root.icon;
-            color: #a0a0a0;
+            color: Palette.muted;
             opacity: 0.35;
             font-size: 26px;
             horizontal-alignment: center;
@@ -547,7 +550,7 @@ component StateMessage inherits Rectangle {
 
         Text {
             text: root.text;
-            color: #a0a0a0;
+            color: Palette.muted;
             opacity: 0.55;
             font-size: 11px;
             horizontal-alignment: center;
@@ -557,10 +560,10 @@ component StateMessage inherits Rectangle {
 }
 
 component Card inherits Rectangle {
-    background: #252526;
+    background: Palette.card;
     border-radius: 12px;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 }
 
 component ToolbarIconButton inherits Rectangle {
@@ -571,9 +574,9 @@ component ToolbarIconButton inherits Rectangle {
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         alignment: center;
@@ -583,7 +586,7 @@ component ToolbarIconButton inherits Rectangle {
                 source: root.icon;
                 width: 14px;
                 height: 14px;
-                colorize: touch.has-hover ? #f4f4f4 : #a0a0a0;
+                colorize: touch.has-hover ? Palette.text : Palette.muted;
             }
         }
     }
@@ -605,9 +608,9 @@ component ToolbarButton inherits Rectangle {
 
     height: 30px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         width: 100%;
@@ -618,7 +621,7 @@ component ToolbarButton inherits Rectangle {
 
         Text {
             text: root.label;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;
@@ -639,9 +642,9 @@ component ToolbarMenuButton inherits Rectangle {
 
     height: 30px;
     border-radius: 8px;
-    background: root.primary ? (touch.has-hover ? #9b2bff : #8c00ff) : (touch.has-hover ? #343434 : #252526);
+    background: root.primary ? (touch.has-hover ? Palette.accent-hover : Palette.accent) : (touch.has-hover ? Palette.hover : Palette.surface);
     border-width: root.primary ? 0px : 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         width: 100%;
@@ -653,7 +656,7 @@ component ToolbarMenuButton inherits Rectangle {
 
         Text {
             text: root.label;
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;
@@ -665,7 +668,7 @@ component ToolbarMenuButton inherits Rectangle {
                 source: @image-url("../../Assets/Icons/chevron-down.svg");
                 width: 9px;
                 height: 9px;
-                colorize: root.primary ? #ffffff : #a0a0a0;
+                colorize: root.primary ? #ffffff : Palette.muted;
             }
         }
     }
@@ -685,9 +688,9 @@ component ToolbarBadgeButton inherits Rectangle {
     width: 38px;
     height: 30px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         width: 100%;
@@ -720,9 +723,9 @@ component ToolbarPasteButton inherits Rectangle {
 
     height: 30px;
     border-radius: 8px;
-    background: touch.has-hover ? #343434 : #252526;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
-    border-color: #2b2b2b;
+    border-color: Palette.border;
 
     HorizontalLayout {
         width: 100%;
@@ -738,13 +741,13 @@ component ToolbarPasteButton inherits Rectangle {
                 source: @image-url("../../Assets/Icons/paste.svg");
                 width: 13px;
                 height: 13px;
-                colorize: #f4f4f4;
+                colorize: Palette.text;
             }
         }
 
         Text {
             text: "Paste";
-            color: #f4f4f4;
+            color: Palette.text;
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;
@@ -756,7 +759,7 @@ component ToolbarPasteButton inherits Rectangle {
                 source: @image-url("../../Assets/Icons/chevron-down.svg");
                 width: 9px;
                 height: 9px;
-                colorize: #a0a0a0;
+                colorize: Palette.muted;
             }
         }
     }
@@ -775,7 +778,7 @@ export component MainWindow inherits Window {
     preferred-height: 860px;
     min-width: 1000px;
     min-height: 700px;
-    background: #1e1e1e;
+    background: Palette.window-bg;
     default-font-family: "Inter";
 
     in-out property <[string]> files: [];
@@ -825,8 +828,26 @@ export component MainWindow inherits Window {
     callback version-tapped();
     callback resume-clicked();
     callback link-clicked(string);
+    callback shortcut-pressed(string) -> bool;
+    callback editor-scrolled(int);
+
+    in-out property <bool> show-settings: false;
+    in-out property <bool> hide-news: false;
+    in-out property <bool> hide-whats-new: false;
+    in-out property <length> editor-font-size: 14px;
+    in-out property <bool> word-wrap: false;
+    in-out property <string> editor-font-family: "Cascadia Code";
+    in-out property <bool> status-full-path: true;
+    in-out property <bool> show-minimap: false;
+    in-out property <bool> sticky-scroll: false;
+    in-out property <bool> show-quick-actions: true;
+    in-out property <string> editor-tab-text: "    ";
+    in-out property <string> editor-tab-char: "";
+    in-out property <bool> editor-use-spaces: true;
+    in-out property <string> sticky-text: "";
 
     property <bool> show-editor: root.current-file != "";
+    property <bool> whats-new-shown: root.whats-new-tab;
 
     key-handler := FocusScope {
         width: 100%;
@@ -838,60 +859,70 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.F11) {
-                root.full-screen = !root.full-screen;
-                return accept;
+                if (root.shortcut-pressed("F11")) {
+                    return accept;
+                }
+                return reject;
+            }
+            if (event.text != "") {
+                if (root.shortcut-pressed(
+                    (event.modifiers.control ? "Ctrl+" : "") +
+                    (event.modifiers.shift ? "Shift+" : "") +
+                    (event.modifiers.alt ? "Alt+" : "") +
+                    (event.modifiers.meta ? "Meta+" : "") +
+                    event.text)) {
+                    return accept;
+                }
             }
             return reject;
         }
 
-        KeyBinding {
-            keys: @keys(Control + S);
-            activated => { root.nav-clicked("save"); }
-        }
-
-        KeyBinding {
-            keys: @keys(Control + O);
-            activated => { root.nav-clicked("open-file"); }
-        }
-
-        KeyBinding {
-            keys: @keys(Control + W);
-            activated => { root.nav-clicked("close-file"); }
-        }
-
-        KeyBinding {
-            keys: @keys(Control + H);
-            activated => { root.file-clicked(-1); }
-        }
-
-        VerticalLayout {
+        HorizontalLayout {
             max-height: 100000px;
 
-            HorizontalLayout {
+            Sidebar {
                 vertical-stretch: 1;
-                max-height: 100000px;
-
-                Sidebar {
-                    vertical-stretch: 1;
-                    home-active: !root.show-editor;
-                    editor-active: root.show-editor;
-                    nav-clicked(name) => {
-                        if (name == "home") {
-                            root.file-clicked(-1);
-                        } else {
-                            root.nav-clicked(name);
-                        }
+                home-active: !root.show-editor && !root.show-settings;
+                editor-active: root.show-editor && !root.show-settings;
+                settings-active: root.show-settings;
+                show-quick-actions: root.show-quick-actions;
+                nav-clicked(name) => {
+                    if (name == "home") {
+                        root.file-clicked(-1);
+                    } else {
+                        root.nav-clicked(name);
                     }
                 }
+            }
 
-                VerticalLayout {
+            VerticalLayout {
+                vertical-stretch: 1;
+                horizontal-stretch: 1;
+                max-height: 100000px;
+
+            VerticalLayout {
+                vertical-stretch: 1;
+                horizontal-stretch: 1;
+                max-height: 100000px;
+
+                if root.show-settings : SettingsView {
+                    vertical-stretch: 1;
+                    horizontal-stretch: 1;
+                    release-title: root.release-title;
+                    release-tag: root.release-tag;
+                    release-status: root.release-status;
+                    release-notes: root.release-notes;
+                    about-version: root.version-text;
+                }
+
+                if !root.show-settings : VerticalLayout {
                     vertical-stretch: 1;
                     horizontal-stretch: 1;
                     max-height: 100000px;
 
                     for banner[idx] in root.banners : Rectangle {
                         height: 40px;
-                        background: #181818;
+                        background: Palette.chrome-bg;
 
                         HorizontalLayout {
                             padding-left: 18px;
@@ -904,13 +935,13 @@ export component MainWindow inherits Window {
                                     width: 3px;
                                     height: 14px;
                                     border-radius: 1px;
-                                    background: #8c00ff;
+                                    background: Palette.accent;
                                 }
                             }
 
                             Text {
                                 text: banner.title;
-                                color: #f4f4f4;
+                                color: Palette.text;
                                 font-size: 14px;
                                 font-weight: 600;
                                 vertical-alignment: center;
@@ -918,7 +949,7 @@ export component MainWindow inherits Window {
 
                             Text {
                                 text: banner.body;
-                                color: #f4f4f4;
+                                color: Palette.text;
                                 font-size: 14px;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
@@ -932,7 +963,7 @@ export component MainWindow inherits Window {
                                     width: 26px;
                                     height: 26px;
                                     border-radius: 6px;
-                                    background: close-touch.has-hover ? #252526 : transparent;
+                                    background: close-touch.has-hover ? Palette.surface : transparent;
 
                                     Image {
                                         source: @image-url("../../Assets/Icons/x-mark.svg");
@@ -940,7 +971,7 @@ export component MainWindow inherits Window {
                                         height: 12px;
                                         x: (parent.width - self.width) / 2;
                                         y: (parent.height - self.height) / 2;
-                                        colorize: #a0a0a0;
+                                        colorize: Palette.muted;
                                     }
 
                                     close-touch := TouchArea {
@@ -955,7 +986,7 @@ export component MainWindow inherits Window {
 
                     Rectangle {
                         height: 52px;
-                        background: #181818;
+                        background: Palette.chrome-bg;
 
                         HorizontalLayout {
                             x: 14px;
@@ -982,7 +1013,7 @@ export component MainWindow inherits Window {
 
                             Text {
                                 text: "Kodo";
-                                color: #f4f4f4;
+                                color: Palette.text;
                                 font-size: 18px;
                                 font-weight: 600;
                                 vertical-alignment: center;
@@ -1020,9 +1051,9 @@ export component MainWindow inherits Window {
                             width: 520px;
                             height: 36px;
                             border-radius: 8px;
-                            background: #252526;
+                            background: Palette.surface;
                             border-width: 1px;
-                            border-color: #2b2b2b;
+                            border-color: Palette.border;
 
                             HorizontalLayout {
                                 width: 100%;
@@ -1037,13 +1068,13 @@ export component MainWindow inherits Window {
                                         source: @image-url("../../Assets/Icons/magnifier.svg");
                                         width: 14px;
                                         height: 14px;
-                                        colorize: #a0a0a0;
+                                        colorize: Palette.muted;
                                     }
                                 }
 
                                 Text {
                                     text: "Search files (> commands, : line, @ symbol)";
-                                    color: #a0a0a0;
+                                    color: Palette.muted;
                                     font-size: 12px;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
@@ -1057,13 +1088,13 @@ export component MainWindow inherits Window {
                                         width: 44px;
                                         height: 20px;
                                         border-radius: 6px;
-                                        background: #252526;
+                                        background: Palette.surface;
                                         border-width: 1px;
-                                        border-color: #2b2b2b;
+                                        border-color: Palette.border;
 
                                         Text {
                                             text: "Ctrl+P";
-                                            color: #a0a0a0;
+                                            color: Palette.muted;
                                             font-size: 10px;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
@@ -1092,7 +1123,7 @@ export component MainWindow inherits Window {
                                     Rectangle {
                                         width: 1px;
                                         height: 20px;
-                                        background: #2b2b2b;
+                                        background: Palette.border;
                                     }
                                 }
 
@@ -1119,7 +1150,7 @@ export component MainWindow inherits Window {
 
                     Rectangle {
                         height: 1px;
-                        background: #2b2b2b;
+                        background: Palette.border;
                     }
 
                     if root.show-editor : EditorView {
@@ -1130,6 +1161,16 @@ export component MainWindow inherits Window {
                         dirty: root.dirty;
                         breadcrumb: root.breadcrumb;
                         line-numbers: root.line-numbers;
+                        editor-font-size: root.editor-font-size;
+                        editor-font-family: root.editor-font-family;
+                        wrap-lines: root.word-wrap;
+                        show-minimap: root.show-minimap;
+                        sticky-scroll: root.sticky-scroll;
+                        sticky-text: root.sticky-text;
+                        tab-text: root.editor-tab-text;
+                        tab-char: root.editor-tab-char;
+                        use-spaces: root.editor-use-spaces;
+                        viewport-line(line) => { root.editor-scrolled(line); }
                         text <=> root.editor-text;
                         edited(t) => {
                             root.text-edited(t);
@@ -1157,15 +1198,15 @@ export component MainWindow inherits Window {
                         Rectangle {
                             height: 100px;
                             border-radius: 12px;
-                            background: #252526;
+                            background: Palette.surface;
                             border-width: 1px;
-                            border-color: #2b2b2b;
+                            border-color: Palette.border;
 
                             Rectangle {
                                 width: 100%;
                                 height: 100%;
                                 border-radius: 12px;
-                                background: #8c00ff;
+                                background: Palette.accent;
                                 opacity: 0.18;
                             }
 
@@ -1190,12 +1231,12 @@ export component MainWindow inherits Window {
                                                 width: 3px;
                                                 height: 14px;
                                                 border-radius: 1px;
-                                                background: #8c00ff;
+                                                background: Palette.accent;
                                             }
                                         }
                                         Text {
                                             text: "KODO";
-                                            color: #8c00ff;
+                                            color: Palette.accent;
                                             font-size: 11px;
                                             font-weight: 600;
                                             letter-spacing: 0.8px;
@@ -1213,14 +1254,14 @@ export component MainWindow inherits Window {
 
                                         Text {
                                             text: root.greeting;
-                                            color: #f4f4f4;
+                                            color: Palette.text;
                                             font-size: 30px;
                                             font-weight: 700;
                                         }
 
                                         Text {
                                             text: root.greeting-accent;
-                                            color: #8c00ff;
+                                            color: Palette.accent;
                                             font-size: 30px;
                                             font-weight: 700;
                                             visible: root.greeting-accent != "";
@@ -1234,9 +1275,9 @@ export component MainWindow inherits Window {
                                         min-width: 88px;
                                         height: 28px;
                                         border-radius: 12px;
-                                        background: #1e1e1e;
+                                        background: Palette.window-bg;
                                         border-width: 1px;
-                                        border-color: #8c00ff;
+                                        border-color: Palette.accent;
 
                                         HorizontalLayout {
                                             alignment: center;
@@ -1245,7 +1286,7 @@ export component MainWindow inherits Window {
 
                                             Text {
                                                 text: root.version-text;
-                                                color: #f4f4f4;
+                                                color: Palette.text;
                                                 font-size: 12px;
                                                 font-weight: 600;
                                                 horizontal-alignment: center;
@@ -1277,7 +1318,7 @@ export component MainWindow inherits Window {
 
                         Card {
                             height: 64px;
-                            border-color: #8c00ff;
+                            border-color: Palette.accent;
 
                             HorizontalLayout {
                                 padding-left: 18px;
@@ -1290,7 +1331,7 @@ export component MainWindow inherits Window {
                                         width: 3px;
                                         height: 30px;
                                         border-radius: 1px;
-                                        background: #8c00ff;
+                                        background: Palette.accent;
                                     }
                                 }
 
@@ -1300,7 +1341,7 @@ export component MainWindow inherits Window {
 
                                     Text {
                                         text: "CONTINUE";
-                                        color: #8c00ff;
+                                        color: Palette.accent;
                                         font-size: 11px;
                                         font-weight: 600;
                                     }
@@ -1308,7 +1349,7 @@ export component MainWindow inherits Window {
                                     Text {
                                         text: root.current-file == "" ? root.continue-file : root.current-file;
                                         max-width: 520px;
-                                        color: #f4f4f4;
+                                        color: Palette.text;
                                         font-size: 14px;
                                         font-weight: 600;
                                         overflow: elide;
@@ -1373,7 +1414,7 @@ export component MainWindow inherits Window {
 
                                         Text {
                                             text: "Open a file or folder to get started, or create something new.";
-                                            color: #a0a0a0;
+                                            color: Palette.muted;
                                             font-size: 12px;
                                         }
 
@@ -1472,14 +1513,14 @@ export component MainWindow inherits Window {
                                                     source: @image-url("../../Assets/Icons/archive.svg");
                                                     width: 32px;
                                                     height: 32px;
-                                                    colorize: #a0a0a0;
+                                                    colorize: Palette.muted;
                                                     opacity: 0.35;
                                                 }
                                             }
 
                                             Text {
                                                 text: "No recently opened files";
-                                                color: #a0a0a0;
+                                                color: Palette.muted;
                                                 opacity: 0.70;
                                                 font-size: 12px;
                                                 horizontal-alignment: center;
@@ -1514,7 +1555,7 @@ export component MainWindow inherits Window {
                                                     width: 3px;
                                                     height: 20px;
                                                     border-radius: 1px;
-                                                    background: #8c00ff;
+                                                    background: Palette.accent;
                                                 }
                                             }
 
@@ -1528,7 +1569,7 @@ export component MainWindow inherits Window {
 
                                                     Text {
                                                         text: "Marketplace";
-                                                        color: #f4f4f4;
+                                                        color: Palette.text;
                                                         font-size: 12px;
                                                         font-weight: 600;
                                                         vertical-alignment: center;
@@ -1561,7 +1602,7 @@ export component MainWindow inherits Window {
 
                                         Rectangle {
                                             height: 1px;
-                                            background: #8c00ff;
+                                            background: Palette.accent;
                                             opacity: 0.18;
                                         }
 
@@ -1609,7 +1650,7 @@ export component MainWindow inherits Window {
                                                 alignment: center;
                                                 TabLabel {
                                                     label: "News";
-                                                    active: !root.whats-new-tab;
+                                                    active: !root.whats-new-shown;
                                                     clicked => { root.whats-new-tab = false; }
                                                 }
                                             }
@@ -1618,7 +1659,7 @@ export component MainWindow inherits Window {
                                                 alignment: center;
                                                 TabLabel {
                                                     label: "What's New";
-                                                    active: root.whats-new-tab;
+                                                    active: root.whats-new-shown;
                                                     clicked => { root.whats-new-tab = true; }
                                                 }
                                             }
@@ -1633,10 +1674,10 @@ export component MainWindow inherits Window {
                                                     spacing: 8px;
                                                     IconButton {
                                                         icon: @image-url("../../Assets/Icons/arrow-path.svg");
-                                                        tip: root.whats-new-tab ? "Check for newer release information" : "Refresh news";
+                                                        tip: root.whats-new-shown ? "Check for newer release information" : "Refresh news";
                                                         clicked => { root.nav-clicked("refresh-news"); }
                                                     }
-                                                    if root.whats-new-tab : PillButton {
+                                                    if root.whats-new-shown : PillButton {
                                                         label: "GitHub";
                                                         h: 30px;
                                                         pad-x: 10px;
@@ -1648,39 +1689,66 @@ export component MainWindow inherits Window {
 
                                         Rectangle {
                                             height: 1px;
-                                            background: #8c00ff;
+                                            background: Palette.accent;
                                         }
 
                                         Rectangle {
                                             vertical-stretch: 1;
                                             clip: true;
 
-                                            if !root.whats-new-tab : Rectangle {
+                                            if !root.whats-new-shown : Rectangle {
                                                 width: 100%;
                                                 height: 100%;
                                                 background: transparent;
 
-                                                if root.news-loading : StateMessage {
+                                                if root.hide-news : VerticalLayout {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    alignment: center;
+                                                    cross-axis-alignment: center;
+                                                    spacing: 8px;
+
+                                                    Text {
+                                                        text: "DISABLED";
+                                                        color: Palette.accent;
+                                                        font-size: 11px;
+                                                        font-weight: 600;
+                                                        letter-spacing: 1px;
+                                                        horizontal-alignment: center;
+                                                    }
+
+                                                    Text {
+                                                        text: "News & Announcements are turned off by Performance mode.";
+                                                        width: 220px;
+                                                        color: Palette.muted;
+                                                        opacity: 0.65;
+                                                        font-size: 11px;
+                                                        horizontal-alignment: center;
+                                                        wrap: TextWrap.word-wrap;
+                                                    }
+                                                }
+
+                                                if !root.hide-news && root.news-loading : StateMessage {
                                                     width: 100%;
                                                     height: 100%;
                                                     text: "Loading news...";
                                                 }
 
-                                                if !root.news-loading && root.news-error : StateMessage {
+                                                if !root.hide-news && !root.news-loading && root.news-error : StateMessage {
                                                     width: 100%;
                                                     height: 100%;
                                                     icon: "⚠";
                                                     text: "Could not load news.";
                                                 }
 
-                                                if !root.news-loading && !root.news-error && root.news.length == 0 : StateMessage {
+                                                if !root.hide-news && !root.news-loading && !root.news-error && root.news.length == 0 : StateMessage {
                                                     width: 100%;
                                                     height: 100%;
                                                     icon: "📰";
                                                     text: "No announcements yet.";
                                                 }
 
-                                                if !root.news-loading && !root.news-error && root.news.length > 0 : ScrollView {
+                                                if !root.hide-news && !root.news-loading && !root.news-error && root.news.length > 0 : ScrollView {
                                                     width: 100%;
                                                     height: 100%;
                                                     content-width: self.width;
@@ -1705,25 +1773,52 @@ export component MainWindow inherits Window {
 
                                                             if idx < root.news.length - 1 : Rectangle {
                                                                 height: 1px;
-                                                                background: #2b2b2b;
+                                                                background: Palette.border;
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
 
-                                            if root.whats-new-tab : Rectangle {
+                                            if root.whats-new-shown : Rectangle {
                                                 width: 100%;
                                                 height: 100%;
                                                 background: transparent;
 
-                                                if root.release-title == "" : StateMessage {
+                                                if root.hide-whats-new : VerticalLayout {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    alignment: center;
+                                                    cross-axis-alignment: center;
+                                                    spacing: 8px;
+
+                                                    Text {
+                                                        text: "DISABLED";
+                                                        color: Palette.accent;
+                                                        font-size: 11px;
+                                                        font-weight: 600;
+                                                        letter-spacing: 1px;
+                                                        horizontal-alignment: center;
+                                                    }
+
+                                                    Text {
+                                                        text: "What's New is turned off by Performance mode.";
+                                                        width: 220px;
+                                                        color: Palette.muted;
+                                                        opacity: 0.65;
+                                                        font-size: 11px;
+                                                        horizontal-alignment: center;
+                                                        wrap: TextWrap.word-wrap;
+                                                    }
+                                                }
+
+                                                if !root.hide-whats-new && root.release-title == "" : StateMessage {
                                                     width: 100%;
                                                     height: 100%;
                                                     text: root.release-status;
                                                 }
 
-                                                if root.release-title != "" : ScrollView {
+                                                if !root.hide-whats-new && root.release-title != "" : ScrollView {
                                                     width: 100%;
                                                     height: 100%;
                                                     content-width: self.width;
@@ -1742,7 +1837,7 @@ export component MainWindow inherits Window {
 
                                                             Text {
                                                                 text: root.release-title;
-                                                                color: #8c00ff;
+                                                                color: Palette.accent;
                                                                 font-size: 14px;
                                                                 font-weight: 600;
                                                                 overflow: elide;
@@ -1750,7 +1845,7 @@ export component MainWindow inherits Window {
 
                                                             Text {
                                                                 text: root.release-tag;
-                                                                color: #a0a0a0;
+                                                                color: Palette.muted;
                                                                 opacity: 0.75;
                                                                 font-size: 11px;
                                                             }
@@ -1759,9 +1854,9 @@ export component MainWindow inherits Window {
                                                         StyledText {
                                                             text: root.release-notes;
                                                             width: 100%;
-                                                            default-color: #a0a0a0;
+                                                            default-color: Palette.muted;
                                                             default-font-size: 12px;
-                                                            link-color: #8c00ff;
+                                                            link-color: Palette.accent;
                                                             link-clicked(url) => {
                                                                 root.link-clicked(url);
                                                             }
@@ -1780,10 +1875,10 @@ export component MainWindow inherits Window {
                 }
             }
 
-            StatusBar {
+            if !root.show-settings : StatusBar {
                 has-file: root.show-editor;
                 message: root.status-message;
-                file-path: root.current-file;
+                file-path: root.status-full-path ? root.current-path : root.current-file;
                 file-icon: root.tab-icon;
                 file-kind: root.file-kind;
                 encoding: root.encoding-text;
@@ -1796,6 +1891,293 @@ export component MainWindow inherits Window {
                 char-stat: root.char-stat-text;
                 terminal-clicked => { root.nav-clicked("terminal"); }
                 find-clicked => { root.nav-clicked("find-in-file"); }
+            }
+            }
+        }
+    }
+}
+export component AccentDialog inherits Window {
+    title: "Custom Accent Colour";
+    icon: @image-url("../../Assets/kodo-logo.png");
+    width: 400px;
+    height: 532px;
+    background: root.col-window-bg;
+    default-font-family: "Inter";
+
+    in property <color> col-window-bg: #1e1e1e;
+    in property <color> col-card: #252526;
+    in property <color> col-surface: #2d2d30;
+    in property <color> col-hover: #343434;
+    in property <color> col-border: #3a3a3a;
+    in property <color> col-text: #f4f4f4;
+    in property <color> col-muted: #a0a0a0;
+    in property <color> col-accent: #8c00ff;
+    in property <color> col-accent-foreground: #ffffff;
+
+    in-out property <float> hue: 283;
+    in-out property <float> sat: 1;
+    in-out property <float> val: 1;
+    in property <color> hue-color: #8c00ff;
+    in property <color> swatch-color: #8c00ff;
+    in-out property <string> hex: "#8C00FF";
+
+    callback hsv-changed(float, float, float);
+    callback hex-edited(string);
+    callback apply(string);
+    callback cancel();
+
+    function update-sv(px: length, py: length) {
+        root.sat = max(0, min(1, px / sv.width));
+        root.val = max(0, min(1, 1 - py / sv.height));
+        root.hsv-changed(root.hue, root.sat, root.val);
+    }
+
+    function update-hue(px: length) {
+        root.hue = max(0, min(360, px / hs.width * 360));
+        root.hsv-changed(root.hue, root.sat, root.val);
+    }
+
+    VerticalLayout {
+        padding: 14px;
+
+        Rectangle {
+            background: root.col-card;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: root.col-border;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 12px;
+                            background: root.col-accent;
+
+                            Image {
+                                source: @image-url("../../Assets/Icons/droplet.svg");
+                                width: 22px;
+                                height: 22px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                colorize: root.col-accent-foreground;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+
+                        Text {
+                            text: "Custom Accent Colour";
+                            color: root.col-text;
+                            font-size: 20px;
+                            font-weight: 700;
+                        }
+
+                        Text {
+                            text: "Pick a colour for highlights, selections and buttons";
+                            color: root.col-muted;
+                            font-size: 12px;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    sv := Rectangle {
+                        width: 300px;
+                        height: 200px;
+                        border-radius: 6px;
+                        clip: true;
+                        background: root.hue-color;
+
+                        Rectangle {
+                            width: 100%;
+                            height: 100%;
+                            background: @linear-gradient(90deg, white 0%, transparent 100%);
+                        }
+
+                        Rectangle {
+                            width: 100%;
+                            height: 100%;
+                            background: @linear-gradient(180deg, transparent 0%, black 100%);
+                        }
+
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            border-radius: 7px;
+                            background: transparent;
+                            border-width: 2px;
+                            border-color: white;
+                            x: root.sat * (parent.width - self.width);
+                            y: (1 - root.val) * (parent.height - self.height);
+                        }
+
+                        sv-touch := TouchArea {
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down) {
+                                    root.update-sv(self.mouse-x, self.mouse-y);
+                                }
+                            }
+                            moved => {
+                                if (self.pressed) {
+                                    root.update-sv(self.mouse-x, self.mouse-y);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    hs := Rectangle {
+                        width: 300px;
+                        height: 20px;
+                        border-radius: 5px;
+                        clip: false;
+                        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+
+                        Rectangle {
+                            width: 6px;
+                            height: 24px;
+                            border-radius: 3px;
+                            background: white;
+                            border-width: 1px;
+                            border-color: #202020;
+                            y: (parent.height - self.height) / 2;
+                            x: root.hue / 360 * (parent.width - self.width);
+                        }
+
+                        hs-touch := TouchArea {
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down) {
+                                    root.update-hue(self.mouse-x);
+                                }
+                            }
+                            moved => {
+                                if (self.pressed) {
+                                    root.update-hue(self.mouse-x);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    Rectangle {
+                        width: 46px;
+                        height: 40px;
+                        border-radius: 8px;
+                        background: root.swatch-color;
+                        border-width: 1px;
+                        border-color: root.col-border;
+                    }
+
+                    Rectangle {
+                        height: 40px;
+                        horizontal-stretch: 1;
+                        border-radius: 8px;
+                        background: root.col-surface;
+                        border-width: 2px;
+                        border-color: hex-input.has-focus ? root.col-accent : root.col-border;
+
+                        hex-input := TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text <=> root.hex;
+                            single-line: true;
+                            color: root.col-text;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+
+
+                            edited => {
+                                root.hex = self.text;
+                                root.hex-edited(self.text);
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: transparent;
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 8px;
+                        background: cancel-touch.has-hover ? root.col-hover : root.col-surface;
+                        border-width: 1px;
+                        border-color: root.col-border;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            padding-left: 18px;
+                            padding-right: 18px;
+
+                            Text {
+                                text: "Cancel";
+                                color: root.col-text;
+                                font-size: 13px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        cancel-touch := TouchArea {
+                            clicked => { root.cancel(); }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 8px;
+                        background: root.col-accent;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            padding-left: 22px;
+                            padding-right: 22px;
+
+                            Text {
+                                text: "Apply";
+                                color: root.col-accent-foreground;
+                                font-size: 13px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        apply-touch := TouchArea {
+                            clicked => { root.apply(root.hex); }
+                        }
+                    }
+                }
             }
         }
     }

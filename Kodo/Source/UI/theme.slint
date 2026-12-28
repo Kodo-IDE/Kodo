@@ -1,0 +1,147 @@
+// Licensed under GPL-v3.0
+
+export global Palette {
+    in-out property <color> accent: #8c00ff;
+    in-out property <color> accent-foreground: #ffffff;
+    in-out property <color> accent-hover: #9b2bff;
+    in-out property <color> window-bg: #1e1e1e;
+    in-out property <color> chrome-bg: #181818;
+    in-out property <color> surface: #252526;
+    in-out property <color> card: #252526;
+    in-out property <color> hover: #343434;
+    in-out property <color> border: #2b2b2b;
+    in-out property <color> text: #f4f4f4;
+    in-out property <color> muted: #a0a0a0;
+    in-out property <color> check-border: #7a7a7a;
+    in-out property <color> selection: #264f78;
+}
+
+export struct KeybindRow {
+    id: string,
+    label: string,
+    gesture: string,
+    custom: bool,
+    enabled: bool,
+}
+
+export global SettingsState {
+    in-out property <string> section: "appearance";
+    in-out property <string> search-input: "";
+    in-out property <bool> search-empty: false;
+    in-out property <bool> search-active: false;
+    in-out property <[KeybindRow]> keybind-rows: [];
+    in-out property <string> capture-id: "";
+    in-out property <color> windows-accent: #0078d4;
+    in-out property <bool> show-theme: true;
+    in-out property <bool> show-accent: true;
+    in-out property <bool> show-editor: true;
+    in-out property <bool> show-keyboard: true;
+    in-out property <bool> show-insight: true;
+    in-out property <bool> show-atlas: true;
+    in-out property <bool> show-lsp: true;
+    in-out property <bool> show-workspace: true;
+    in-out property <bool> show-terminal: true;
+    in-out property <bool> show-discord: true;
+    in-out property <bool> show-git: true;
+    in-out property <bool> show-updates: true;
+    in-out property <bool> show-performance: true;
+    in-out property <bool> show-accessibility: true;
+    in-out property <bool> show-privacy: true;
+    in-out property <bool> show-personalization: true;
+    in-out property <bool> show-devoptions: true;
+    in-out property <bool> show-help: true;
+    in-out property <bool> show-about: true;
+    in-out property <bool> show-whatsnew: true;
+    in-out property <string> status-text: "";
+    in-out property <bool> has-backup: false;
+
+    in-out property <string> theme: "Dark";
+    in-out property <string> accent-mode: "kodo";
+    in-out property <string> custom-accent: "#8C00FF";
+
+    in-out property <bool> word-wrap: false;
+    in-out property <bool> minimap: true;
+    in-out property <bool> sticky-scroll: true;
+    in-out property <int> sticky-scroll-index: 4;
+    in-out property <bool> quick-actions: true;
+    in-out property <int> tab-index: 1;
+    in-out property <bool> auto-detect-indentation: true;
+    in-out property <bool> smart-syntax: true;
+    in-out property <int> editor-font-size: 14;
+    in-out property <int> font-index: 0;
+    in-out property <bool> large-text: false;
+
+    in-out property <bool> autosave: false;
+    in-out property <bool> restore-session: false;
+    in-out property <bool> confirm-close: true;
+    in-out property <bool> status-full-path: true;
+
+    in-out property <int> shell-index: 0;
+    in-out property <int> terminal-scrollback: 5000;
+    in-out property <string> terminal-scrollback-text: "5000";
+
+    in-out property <bool> discord-rpc: true;
+    in-out property <bool> git-scm: true;
+
+    in-out property <bool> auto-update-app: true;
+    in-out property <bool> auto-update-app-bg: false;
+    in-out property <bool> auto-update-ext: false;
+    in-out property <bool> auto-update-ext-bg: false;
+
+    in-out property <bool> perf-mode: false;
+    in-out property <bool> news-disabled: false;
+    in-out property <bool> whats-new-disabled: false;
+    in-out property <bool> debounce-search: false;
+
+    in-out property <bool> screen-reader: true;
+    in-out property <bool> reduce-motion: false;
+
+    in-out property <bool> data-tracking: true;
+
+    in-out property <string> user-name: "";
+    in-out property <string> user-country: "";
+    in-out property <int> hemisphere-index: 0;
+    in-out property <string> user-timezone: "";
+
+    in-out property <bool> dev-options: false;
+    in-out property <bool> verbose-logging: false;
+    in-out property <bool> runtime-metrics: false;
+    in-out property <string> slow-stage: "0";
+
+    in-out property <bool> insight-enabled: true;
+    in-out property <bool> insight-learning: true;
+    in-out property <bool> insight-code: true;
+    in-out property <bool> insight-dead-code: false;
+    in-out property <bool> insight-error-detection: false;
+    in-out property <string> insight-blacklist: ".txt,.md";
+    in-out property <string> insight-dead-blacklist: "";
+    in-out property <bool> insight-skip: false;
+
+    in-out property <bool> lsp-enabled: true;
+    in-out property <bool> lsp-diagnostics: true;
+    in-out property <bool> lsp-highlights: true;
+    in-out property <bool> lsp-semantic: false;
+    in-out property <bool> lsp-completion: true;
+    in-out property <bool> lsp-hover: true;
+    in-out property <bool> lsp-signature: true;
+    in-out property <bool> lsp-inlay: true;
+    in-out property <bool> lsp-folding: true;
+    in-out property <bool> lsp-auto-install: false;
+
+    in-out property <bool> atlas-grid: true;
+    in-out property <bool> atlas-reveal-active: false;
+    in-out property <int> atlas-auto-expand-index: 1;
+    in-out property <int> atlas-explore-depth-index: 0;
+    in-out property <bool> atlas-structure: true;
+    in-out property <bool> atlas-references: true;
+    in-out property <bool> atlas-calls: true;
+    in-out property <bool> atlas-dependencies: true;
+    in-out property <bool> atlas-tips: true;
+    in-out property <bool> atlas-legend: true;
+    in-out property <bool> atlas-confirm-rebuild: false;
+
+    callback change(string, string);
+    callback action(string);
+    callback search(string);
+
+}

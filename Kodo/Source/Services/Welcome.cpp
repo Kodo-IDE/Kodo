@@ -1,8 +1,10 @@
 // Licensed under GPL-v3.0
 
 #include "Infrastructure/Log.h"
+#include "Services/Settings.h"
 #include "Welcome.h"
 
+#include <cctype>
 #include <ctime>
 #include <random>
 #include <string>
@@ -21,9 +23,88 @@ struct Clock {
     int day_of_year = 0;
 };
 
+int timezone_offset_hours()
+{
+    const std::string text = app_settings().user_timezone;
+    std::string trimmed;
+    for (char c : text) {
+        if (!std::isspace(static_cast<unsigned char>(c))) {
+            trimmed += c;
+        }
+    }
+    if (trimmed.empty()) {
+        return 0;
+    }
+    size_t pos = 0;
+    int sign = 1;
+    if (trimmed[pos] == '+') {
+        ++pos;
+    } else if (trimmed[pos] == '-') {
+        sign = -1;
+        ++pos;
+    }
+    if (pos >= trimmed.size()) {
+        return 0;
+    }
+    int value = 0;
+    for (; pos < trimmed.size(); ++pos) {
+        if (!std::isdigit(static_cast<unsigned char>(trimmed[pos]))) {
+            return 0;
+        }
+        value = value * 10 + (trimmed[pos] - '0');
+    }
+    if (value > 14) {
+        return 0;
+    }
+    return sign * value;
+}
+
+bool southern_hemisphere()
+{
+    const int mode = app_settings().user_hemisphere;
+    if (mode == 1) {
+        return false;
+    }
+    if (mode == 2) {
+        return true;
+    }
+    std::string country = app_settings().user_country;
+    for (char& c : country) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    static const char* southern[] = {
+        "AO", "AR", "AU", "BO", "BR", "BW", "CL", "EC", "FJ", "ID", "MG", "MZ", "NA",
+        "NZ", "PE", "PG", "PY", "TZ", "UY", "ZA", "ZM", "ZW"
+    };
+    for (const char* code : southern) {
+        if (country == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string user_name()
+{
+    const std::string text = app_settings().user_name;
+    size_t start = 0;
+    size_t end = text.size();
+    while (start < end && std::isspace(static_cast<unsigned char>(text[start]))) {
+        ++start;
+    }
+    while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1]))) {
+        --end;
+    }
+    return text.substr(start, end - start);
+}
+
 Clock read_clock()
 {
     std::time_t now = std::time(nullptr);
+    const int offset = timezone_offset_hours();
+    if (offset != 0) {
+        now += static_cast<std::time_t>(offset) * 3600;
+    }
     std::tm tm{};
 #ifdef _WIN32
     localtime_s(&tm, &now);
@@ -59,6 +140,12 @@ std::string time_of_day(int hour)
 
 std::string season_of(int month)
 {
+    if (southern_hemisphere()) {
+        if (month == 12 || month <= 2) return "summer";
+        if (month <= 5) return "autumn";
+        if (month <= 8) return "winter";
+        return "spring";
+    }
     if (month == 12 || month <= 2) return "winter";
     if (month <= 5) return "spring";
     if (month <= 8) return "summer";
@@ -162,6 +249,15 @@ WelcomeMessage make_welcome_message()
     const std::string hello_go = good + ", let's get to it!";
     const std::string great_time = "It's a great " + tod + " to code!";
     const std::string happy_day = "Happy " + dow + "!";
+    const std::string name = user_name();
+    const std::string name_good = (!name.empty() && tod != "night") ? ("Good " + tod + ", " + name + "!") : std::string();
+    const std::string name_ready = name.empty() ? std::string() : ("Hey " + name + "! Ready to build?");
+    const std::string name_welcome = name.empty() ? std::string() : ("Welcome back, " + name + "!");
+    const std::string name_go = name.empty() ? std::string() : ("Let's go, " + name + "!");
+    const std::string name_great = name.empty() ? std::string() : ("Great to see you again, " + name + "!");
+    const std::string name_session = name.empty() ? std::string() : ("Ready for another session, " + name + "?");
+    const std::string name_build = name.empty() ? std::string() : ("Time to build something great, " + name + "!");
+    const std::string name_workspace = name.empty() ? std::string() : ("Your workspace is ready, " + name + ".");
 
     static thread_local std::mt19937 rng(std::random_device{}());
 
@@ -179,6 +275,13 @@ WelcomeMessage make_welcome_message()
             "Happy birthday, Kodo! Thanks for coding with us 🎉",
             "It's Kodo's birthday! Let's celebrate with some great code 🎂",
         });
+    }
+
+    if (!name.empty()) {
+        if (!name_good.empty()) {
+            messages.push_back(name_good);
+        }
+        messages.insert(messages.end(), { name_ready, name_welcome, name_go, name_great, name_session, name_build, name_workspace });
     }
 
     if (c.minute == 11 && (c.hour == 11 || c.hour == 23)) {
