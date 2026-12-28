@@ -1098,6 +1098,74 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
+    public void FillerHint_IsNotShown()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var filler = Candidate("filler", "filler") with { Purposeful = false };
+
+        Assert.Null(engine.Evaluate(Context(Now), [filler]));
+
+        var context = Context(Now, editorFocused: true) with { CaretLineHasText = true, CaretLineCount = 600 };
+        var catalog = QuickAccessHintCatalog.Build(context).ToDictionary(candidate => candidate.Id, StringComparer.Ordinal);
+        Assert.False(catalog["comment-line"].Purposeful);
+        Assert.False(catalog["definition"].Purposeful);
+        Assert.False(catalog["find-in-project"].Purposeful);
+        Assert.True(catalog["find-in-file"].Purposeful);
+        Assert.True(catalog["go-to-line"].Purposeful);
+        Assert.True(catalog["symbols-large-file"].Purposeful);
+    }
+
+    [Fact]
+    public void LearnedHints_ThatContradictCurrentStateAreNotSuggested()
+    {
+        var commands = StandardCommands();
+        commands["cmd.open-folder"] = new("cmd.open-folder", "Open Folder", "File", "OpenFolder", "Ctrl+K");
+        commands["cmd.close-folder"] = new("cmd.close-folder", "Close Folder", "File", "CloseFolder", "Ctrl+Shift+W");
+        commands["cmd.save"] = new("cmd.save", "Save", "File", "Save", "Ctrl+S");
+
+        var openFolder = new QuickAccessHintEngine(new FakeStateStore());
+        var openFolderContext = Context(Now, editorFocused: true) with
+        {
+            Commands = commands,
+            PalettePreferences = [new InsightPaletteCommandPreference("cmd.open-folder", 0.9, Now)],
+        };
+        Assert.Null(openFolder.Evaluate(openFolderContext));
+
+        var closeFolder = new QuickAccessHintEngine(new FakeStateStore());
+        var closeFolderContext = Context(Now, editorFocused: true) with
+        {
+            FolderOpen = false,
+            Commands = commands,
+            PalettePreferences = [new InsightPaletteCommandPreference("cmd.close-folder", 0.9, Now)],
+        };
+        Assert.Null(closeFolder.Evaluate(closeFolderContext));
+
+        var save = new QuickAccessHintEngine(new FakeStateStore());
+        var saveContext = Context(Now, editorFocused: true) with
+        {
+            AutoSaveEnabled = true,
+            DirtyTabCount = 0,
+            Commands = commands,
+            PalettePreferences = [new InsightPaletteCommandPreference("cmd.save", 0.9, Now)],
+        };
+        Assert.Null(save.Evaluate(saveContext));
+    }
+
+    [Fact]
+    public void SingleUnsavedFile_ProducesSaveHint()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with { DirtyTabCount = 1, AutoSaveEnabled = false };
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.Equal("save-one", selection!.Id);
+        Assert.Contains("Ctrl+S", selection.Text, StringComparison.Ordinal);
+        Assert.Contains("saves this file", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Palette_NoLongerExposesADismissControl()
     {
         Assert.Null(typeof(MainWindow).GetMethod(
