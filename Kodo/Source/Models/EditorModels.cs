@@ -395,6 +395,31 @@ public class EditorTab : INotifyPropertyChanged
 
     public void ClearDiagnostics() => UpdateDiagnostics(0, 0, 0, 0);
 
+    private string _gitStatusText = string.Empty;
+    private string _gitStatusTooltip = string.Empty;
+    private IBrush _gitStatusBrush = Brushes.Transparent;
+
+    public string GitStatusText => _gitStatusText;
+    public string GitStatusTooltip => _gitStatusTooltip;
+    public IBrush GitStatusBrush => _gitStatusBrush;
+    public bool HasGitStatus => _gitStatusText.Length > 0;
+
+    internal void UpdateGitStatus(string? text, string? tooltip, IBrush? brush)
+    {
+        text ??= string.Empty;
+        tooltip ??= string.Empty;
+        brush ??= Brushes.Transparent;
+        if (_gitStatusText == text && _gitStatusTooltip == tooltip && ReferenceEquals(_gitStatusBrush, brush))
+            return;
+        _gitStatusText = text;
+        _gitStatusTooltip = tooltip;
+        _gitStatusBrush = brush;
+        OnPropertyChanged(nameof(GitStatusText));
+        OnPropertyChanged(nameof(GitStatusTooltip));
+        OnPropertyChanged(nameof(GitStatusBrush));
+        OnPropertyChanged(nameof(HasGitStatus));
+    }
+
     public void Rename(string path, string displayName)
     {
         Path = path;
@@ -572,6 +597,36 @@ public class FileTreeItem : INotifyPropertyChanged
         OnPropertyChanged(nameof(ErrorCount));
         OnPropertyChanged(nameof(HasErrorDiagnostics));
         OnPropertyChanged(nameof(ErrorCountTooltip));
+    }
+
+    private string _gitStatusText = string.Empty;
+    private string _gitStatusTooltip = string.Empty;
+    private IBrush _gitStatusBrush = Brushes.Transparent;
+    private bool _hasGitDirectoryChanges;
+
+    public string GitStatusText => _gitStatusText;
+    public string GitStatusTooltip => _gitStatusTooltip;
+    public IBrush GitStatusBrush => _gitStatusBrush;
+    public bool HasGitStatus => _gitStatusText.Length > 0;
+    public bool HasGitDirectoryChanges => _hasGitDirectoryChanges;
+
+    internal void UpdateGitStatus(string? text, string? tooltip, IBrush? brush, bool directoryChanges = false)
+    {
+        text ??= string.Empty;
+        tooltip ??= string.Empty;
+        brush ??= Brushes.Transparent;
+        if (_gitStatusText == text && _gitStatusTooltip == tooltip &&
+            ReferenceEquals(_gitStatusBrush, brush) && _hasGitDirectoryChanges == directoryChanges)
+            return;
+        _gitStatusText = text;
+        _gitStatusTooltip = tooltip;
+        _gitStatusBrush = brush;
+        _hasGitDirectoryChanges = directoryChanges;
+        OnPropertyChanged(nameof(GitStatusText));
+        OnPropertyChanged(nameof(GitStatusTooltip));
+        OnPropertyChanged(nameof(GitStatusBrush));
+        OnPropertyChanged(nameof(HasGitStatus));
+        OnPropertyChanged(nameof(HasGitDirectoryChanges));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

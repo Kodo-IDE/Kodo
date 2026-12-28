@@ -1,4 +1,6 @@
 // Licensed under the GNU GPL-v3.0
+using Avalonia.Media;
+using Kodo;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -46,6 +48,28 @@ internal sealed record GitChange(string Path, char IndexStatus, char WorktreeSta
 
     public IReadOnlyList<string> Pathspecs
         => IsRenameOrCopy && !string.IsNullOrEmpty(OriginalPath) ? [OriginalPath, Path] : [Path];
+}
+
+internal sealed record GitFileDecoration(char Badge, string Description, IBrush Brush, int Priority);
+
+internal static class GitFileDecorations
+{
+    public static GitFileDecoration ForChange(GitChange change)
+    {
+        if (change.IsConflicted)
+            return new('!', "Merge conflict", KodoDesignTokens.DangerBrush, 5);
+        if (change.IsUntracked)
+            return new('U', "Untracked", KodoDesignTokens.SuccessBrush, 1);
+        if (change.IsDeletedInWorktree)
+            return new('D', "Deleted", KodoDesignTokens.DangerBrush, 4);
+        if (change.IndexStatus is 'R' or 'C' || change.WorktreeStatus is 'R' or 'C')
+            return new(change.IndexStatus == 'C' || change.WorktreeStatus == 'C' ? 'C' : 'R',
+                change.IndexStatus == 'C' || change.WorktreeStatus == 'C' ? "Copied" : "Renamed",
+                KodoDesignTokens.WarningBrush, 3);
+        if (change.IndexStatus == 'A' || change.WorktreeStatus == 'A')
+            return new('A', "Added", KodoDesignTokens.SuccessBrush, 2);
+        return new('M', "Modified", KodoDesignTokens.WarningBrush, 3);
+    }
 }
 
 internal sealed record GitBranch(
