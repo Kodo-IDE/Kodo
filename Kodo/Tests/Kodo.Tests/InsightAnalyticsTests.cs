@@ -438,7 +438,7 @@ public sealed class InsightAnalyticsFormattingTests
     {
         using var scope = new RegionalSpellingScope("GB");
         Assert.Equal(
-            "Insight hasn't learned anything new today. Your existing preferences are still helping personalise Kodo.",
+            "Insight hasn't learned anything new today.",
             MainWindow.FormatInsightTodayLearningSummary(0, 0));
         Assert.Equal("1 new preference established today.", MainWindow.FormatInsightTodayLearningSummary(1, 0));
         Assert.Equal("2 new preferences established today.", MainWindow.FormatInsightTodayLearningSummary(2, 0));
