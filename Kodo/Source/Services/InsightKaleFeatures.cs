@@ -233,6 +233,10 @@ internal static class InsightKaleFeatures
             $"kind:{kind}",
             $"focus:{focus}",
             $"ext:{extension}",
+            $"fresh:{candidate.Fresh}",
+            $"purposeful:{candidate.Purposeful}",
+            $"actionable:{QuickAccessHintScoring.IsActionable(candidate)}",
+            $"priority:{QuickAccessHintPolicies.For(candidate.Kind).Priority}",
             $"urgent:{candidate.Urgent}",
             $"immediate:{candidate.Immediate}",
             $"workflow:{candidate.WorkflowEvidence}",
@@ -291,6 +295,10 @@ internal static class InsightKaleFeatures
         if (context.ExtensionUpdatesAvailable > 0) features.Add($"updates:ext-{CountBucket(context.ExtensionUpdatesAvailable)}");
         if (context.CompilerUpdatesAvailable > 0) features.Add($"updates:compiler-{CountBucket(context.CompilerUpdatesAvailable)}");
         if (context.AppUpdateAvailable) features.Add("updates:app");
+        features.Add($"git-ahead:{CountBucket(context.SourceControlAhead)}");
+        features.Add($"git-behind:{CountBucket(context.SourceControlBehind)}");
+        features.Add($"git-staged:{CountBucket(context.SourceControlStagedCount)}");
+        features.Add($"git-unstaged:{CountBucket(context.SourceControlUnstagedCount)}");
         var preference = CommandPreference(candidate.CommandId, context);
         if (preference.Strength > 0)
         {

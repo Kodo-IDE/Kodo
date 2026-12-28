@@ -211,14 +211,15 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     public bool SupportsKale => IsLearningEnabled;
 
     public double GetHintKaleAdjustment(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) =>
-        _store.GetKaleAdjustment(InsightKaleTasks.Hints, InsightKaleFeatures.Hint(candidate, state, context), context.UtcNow, 18, HintsInfluenceActive, minimumPositiveDecisions: 3);
+        _store.GetKaleAdjustment(InsightKaleTasks.Hints, InsightKaleFeatures.Hint(candidate, state, context), context.UtcNow, 36, HintsInfluenceActive, minimumPositiveDecisions: 3);
 
     public string GenerateHintText(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context)
     {
         if (candidate.Inputs is null) return candidate.Text;
-        if (!HintsInfluenceActive) return InsightKaleHintText.GenerateFallback(candidate.Inputs);
-        var generated = _store.GenerateHintText(candidate.Inputs, context.UtcNow);
-        return generated.Length > 0 ? generated : InsightKaleHintText.GenerateFallback(candidate.Inputs);
+        var tone = InsightKaleHintText.ToneFor(candidate);
+        if (!HintsInfluenceActive) return InsightKaleHintText.GenerateFallback(candidate.Inputs, tone);
+        var generated = _store.GenerateHintText(candidate.Inputs, context.UtcNow, tone);
+        return generated.Length > 0 ? generated : InsightKaleHintText.GenerateFallback(candidate.Inputs, tone);
     }
 
     public void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
@@ -247,6 +248,8 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     private double RankScore(QuickAccessHintCandidate candidate, QuickAccessHintContext context) =>
         QuickAccessHintScoring.Score(candidate, GetQuickAccessHintState(candidate.Id), context.UtcNow) +
+        (QuickAccessHintScoring.IsActionable(candidate) ? QuickAccessHintScoring.ActionableNotificationBonus : 0) +
+        (candidate.Fresh ? QuickAccessHintScoring.FreshNotificationBonus : 0) +
         (candidate.Urgent ? 15 : 0) + (candidate.Immediate ? QuickAccessHintScoring.ImmediatePriority : 0);
 
     public void RecordHintKaleRejection(QuickAccessHintCandidate rejected, QuickAccessHintContext context)

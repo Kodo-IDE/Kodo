@@ -886,9 +886,9 @@ public sealed class InsightLearningStore : IQuickAccessHintStateStore
         }
     }
 
-    public string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow)
+    public string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow, string tone = "calm")
     {
-        lock (_gate) return _kale.GenerateHintText(inputs, utcNow);
+        lock (_gate) return _kale.GenerateHintText(inputs, utcNow, tone);
     }
 
     public string BackupFilePath => FilePath + BackupSuffix;

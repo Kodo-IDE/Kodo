@@ -20,6 +20,14 @@ public sealed class QuickAccessHintEngineTests
     {
         private readonly Dictionary<string, QuickAccessHintState> _states = new(StringComparer.Ordinal);
 
+        public bool SupportsKaleValue { get; init; }
+        public Func<QuickAccessHintCandidate, double>? Adjustment { get; init; }
+
+        public bool SupportsKale => SupportsKaleValue;
+
+        public double GetHintKaleAdjustment(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) =>
+            Adjustment?.Invoke(candidate) ?? 0;
+
         public QuickAccessHintState? GetQuickAccessHintState(string id) =>
             _states.TryGetValue(id, out var state) ? state : null;
 
@@ -387,6 +395,181 @@ public sealed class QuickAccessHintEngineTests
         Assert.Equal("save-all", selection!.Id);
         Assert.Contains("3 files are unsaved", selection.Text, StringComparison.Ordinal);
         Assert.Contains("Ctrl+Shift+P", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SingleUnsavedFile_ProducesUnsavedNotification()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with { DirtyTabCount = 1, AutoSaveEnabled = false };
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.Equal("save-one", selection!.Id);
+        Assert.Contains("1 file has unsaved changes", selection.Text, StringComparison.Ordinal);
+        Assert.Contains("Ctrl+S", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SourceControlState_ProducesActionableNotification()
+    {
+        var commands = StandardCommands();
+        commands["cmd.git-push"] = new("cmd.git-push", "Push", "Git", "", "");
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with
+        {
+            Commands = commands,
+            SourceControlAhead = 2,
+        };
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.Equal("git-push", selection!.Id);
+        Assert.Contains("2 unpushed commits", selection.Text, StringComparison.Ordinal);
+        Assert.Contains("Push", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void KaleSignal_CanPromoteAHintFromBelowTheStaticThreshold()
+    {
+        var store = new FakeStateStore
+        {
+            SupportsKaleValue = true,
+            Adjustment = candidate => string.Equals(candidate.Id, "kale-choice", StringComparison.Ordinal) ? 36 : 0,
+        };
+        var engine = new QuickAccessHintEngine(store);
+        var candidate = Candidate("kale-choice", "kale-choice", benefit: 40, relevance: 50, discovery: 20);
+
+        Assert.True(QuickAccessHintScoring.Score(candidate, null, Now) < QuickAccessHintScoring.MinimumUsefulness);
+        var selection = engine.Evaluate(Context(Now), [candidate]);
+
+        Assert.NotNull(selection);
+        Assert.Equal("kale-choice", selection!.Id);
+    }
+
+    [Fact]
+    public void KaleHintText_GeneratesSpecificUrgentWording()
+    {
+        var inputs = new QuickAccessHintInputs("save-all", Shortcut: "Ctrl+Shift+P", Action: "Save All", Count: 3);
+
+        var text = InsightKaleHintText.GenerateFallback(inputs, "urgent");
+
+        Assert.Contains("3 files are unsaved", text, StringComparison.Ordinal);
+        Assert.Contains("Ctrl+Shift+P", text, StringComparison.Ordinal);
+        Assert.Contains("Save All", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("…", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FillerHint_IsNotShownWithoutKaleEvidence()
+    {
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var filler = Candidate("filler", "filler") with { Purposeful = false };
+
+        Assert.Null(engine.Evaluate(Context(Now), [filler]));
+    }
+
+    [Fact]
+    public void FillerHint_CanBeShownWhenKaleLearnsIt()
+    {
+        var store = new FakeStateStore
+        {
+            SupportsKaleValue = true,
+            Adjustment = candidate => string.Equals(candidate.Id, "filler", StringComparison.Ordinal) ? 20 : 0,
+        };
+        var engine = new QuickAccessHintEngine(store);
+        var filler = Candidate("filler", "filler") with { Purposeful = false };
+
+        var selection = engine.Evaluate(Context(Now), [filler]);
+
+        Assert.NotNull(selection);
+        Assert.Equal("filler", selection!.Id);
+    }
+
+    [Fact]
+    public void LearnedHints_ThatContradictCurrentStateAreNotSuggested()
+    {
+        var commands = StandardCommands();
+        commands["cmd.close-folder"] = new("cmd.close-folder", "Close Folder", "File", "CloseFolder", "Ctrl+Shift+W");
+        commands["cmd.save"] = new("cmd.save", "Save", "File", "Save", "Ctrl+S");
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now, editorFocused: true) with
+        {
+            Focus = "editor",
+            FolderOpen = false,
+            AutoSaveEnabled = true,
+            DirtyTabCount = 1,
+            Commands = commands,
+            PalettePreferences =
+            [
+                new InsightPaletteCommandPreference("cmd.close-folder", 0.9, Now),
+                new InsightPaletteCommandPreference("cmd.save", 0.9, Now),
+            ],
+        };
+
+        Assert.Null(engine.Evaluate(context));
+    }
+
+    [Fact]
+    public void SingleExtensionUpdateWithoutAName_UsesSingularWording()
+    {
+        var commands = StandardCommands();
+        commands["cmd.marketplace-update-all"] = new("cmd.marketplace-update-all", "Update All", "Extensions", "", "");
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now) with
+        {
+            Commands = commands,
+            ExtensionUpdatesAvailable = 1,
+            ExtensionUpdateName = "",
+        };
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.Equal("extension-updates", selection!.Id);
+        Assert.Contains("1 extension update", selection.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 extension updates", selection.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SingleStagedChange_UsesSingularWording()
+    {
+        var commands = StandardCommands();
+        commands["cmd.git-commit"] = new("cmd.git-commit", "Commit", "Git", "", "");
+        var engine = new QuickAccessHintEngine(new FakeStateStore());
+        var context = Context(Now) with
+        {
+            Commands = commands,
+            SourceControlStagedCount = 1,
+        };
+
+        var selection = engine.Evaluate(context);
+
+        Assert.NotNull(selection);
+        Assert.Equal("git-commit-staged", selection!.Id);
+        Assert.Contains("1 ", selection.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 changes", selection.Text, StringComparison.Ordinal);
+        Assert.Contains("staged", selection.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("commit", selection.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ExpiredHint_IsClearedWithoutCountingAsAnIgnore()
+    {
+        var store = new FakeStateStore();
+        var engine = new QuickAccessHintEngine(store);
+        var hint = Candidate("expiry", "expiry");
+        Assert.Equal("expiry", engine.Evaluate(Context(Now), [hint])!.Id);
+
+        Assert.True(engine.NoteExpired(Now.AddSeconds(8)));
+
+        Assert.False(engine.HasActiveHint);
+        var state = store.GetQuickAccessHintState("expiry");
+        Assert.NotNull(state);
+        Assert.Null(state!.DismissedAtUtc);
+        Assert.Equal(1, state.ShownCount);
     }
 
     [Fact]

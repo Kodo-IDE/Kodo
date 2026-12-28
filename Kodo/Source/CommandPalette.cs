@@ -1051,6 +1051,7 @@ public partial class MainWindow
         _quickAccessHintTimer.Tick += (_, _) =>
         {
             StopQuickAccessHintTimer();
+            QuickAccessHintEngine.NoteExpired(DateTime.UtcNow);
             ClearQuickAccessHint();
             RefreshQuickAccessIdlePlaceholder(allowNewHint: false);
         };

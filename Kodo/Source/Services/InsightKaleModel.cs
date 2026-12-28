@@ -110,9 +110,9 @@ internal sealed class InsightKaleModel
     private const double MaximumWeight = 3;
     private const double MaximumDelta = 1;
     private const double DismissalScale = 0.35;
-    private const int MaximumFeaturesPerCandidate = 32;
+    private const int MaximumFeaturesPerCandidate = 40;
     private const int MaximumAlternatives = 6;
-    private const int MaximumFeaturesPerDomain = 1024;
+    private const int MaximumFeaturesPerDomain = 2048;
     private const int MaximumFeatures = 4096;
     private const int MaximumDomains = 16;
     private const int MinimumRampUpdates = 3;
@@ -195,10 +195,10 @@ internal sealed class InsightKaleModel
                 yield return state.LastUpdatedUtcTicks;
     }
 
-    internal string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow)
+    internal string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow, string tone = "calm")
     {
         EnsureHintTextSeed();
-        return InsightKaleHintText.Generate(this, inputs, utcNow);
+        return InsightKaleHintText.Generate(this, inputs, utcNow, tone);
     }
 
     internal double TextLogit(string task, IEnumerable<string> features, DateTime utcNow)
