@@ -1,0 +1,571 @@
+// Licensed under GPL-v3.0
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette, TabEntry, FileTreeEntry } from "theme.slint";
+
+component ExplorerButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip: "";
+    callback clicked();
+
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: touch.has-hover ? Palette.hover : transparent;
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: touch.has-hover ? Palette.text : Palette.muted;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    if root.tip != "" : Tooltip {
+        text: @markdown("\{root.tip}");
+    }
+}
+
+component ExplorerPillButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 8px;
+    background: touch.has-hover ? Palette.hover : Palette.surface;
+    border-width: 1px;
+    border-color: Palette.border;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: 12px;
+        padding-right: 12px;
+
+        Text {
+            text: root.label;
+            color: Palette.text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component SectionHeading inherits Rectangle {
+    in property <string> label: "";
+    in property <int> count: 0;
+
+    height: 26px;
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.label;
+                color: Palette.muted;
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 0.8px;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        if root.count > 0 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 16px;
+                border-radius: 8px;
+                background: Palette.surface;
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-left: 6px;
+                    padding-right: 6px;
+
+                    Text {
+                        text: "\{root.count}";
+                        color: Palette.muted;
+                        font-size: 9px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component OpenTabRow inherits Rectangle {
+    in property <string> name: "";
+    in property <string> icon: "";
+    in property <bool> dirty: false;
+    in property <bool> active: false;
+    callback clicked();
+    callback close-clicked();
+
+    height: 26px;
+    background: root.active ? Palette.hover : (touch.has-hover ? Palette.surface : transparent);
+
+    touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 4px;
+        spacing: 7px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 16px;
+                border-radius: 4px;
+                background: Palette.surface;
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-left: 2px;
+                    padding-right: 2px;
+
+                    Text {
+                        text: root.icon;
+                        color: Palette.muted;
+                        font-family: "Cascadia Code";
+                        font-size: 8px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: root.name;
+            color: root.active ? Palette.text : Palette.muted;
+            font-size: 12px;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+        }
+
+        if root.dirty : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Palette.accent;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                background: close-touch.has-hover ? Palette.hover : transparent;
+
+                Image {
+                    source: @image-url("../../Assets/Icons/x-mark.svg");
+                    width: 9px;
+                    height: 9px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: close-touch.has-hover ? Palette.text : Palette.muted;
+                }
+
+                close-touch := TouchArea {
+                    clicked => {
+                        root.close-clicked();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component FileTreeRow inherits Rectangle {
+    in property <string> name: "";
+    in property <string> icon: "";
+    in property <color> icon-color: #a0a0a0;
+    in property <int> depth: 0;
+    in property <bool> is-folder: false;
+    in property <bool> expanded: false;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 24px;
+    background: root.active ? Palette.hover : (touch.has-hover ? Palette.surface : transparent);
+
+    touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px + root.depth * 12px;
+        padding-right: 8px;
+        spacing: 4px;
+
+        if root.is-folder : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.expanded ? @image-url("../../Assets/Icons/chevron-down.svg") : @image-url("../../Assets/Icons/chevron-right.svg");
+                width: 9px;
+                height: 9px;
+                colorize: Palette.muted;
+            }
+        }
+
+        if root.is-folder : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.expanded ? @image-url("../../Assets/Icons/folder-open.svg") : @image-url("../../Assets/Icons/folder.svg");
+                width: 14px;
+                height: 14px;
+                colorize: Palette.muted;
+            }
+        }
+
+        if !root.is-folder : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 16px;
+
+                Text {
+                    text: root.icon;
+                    color: root.icon-color;
+                    font-family: "Cascadia Code";
+                    font-size: 8px;
+                    font-weight: 700;
+                    width: 100%;
+                    height: 100%;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        Text {
+            text: root.name;
+            color: Palette.text;
+            font-size: 12px;
+            font-weight: root.is-folder ? 500 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+        }
+    }
+
+    Tooltip {
+        text: @markdown("\{root.name}");
+    }
+}
+
+export component ExplorerPanel inherits Rectangle {
+    in property <[TabEntry]> tabs: [];
+    in property <int> active-tab: -1;
+    in property <[FileTreeEntry]> file-tree: [];
+    in property <bool> has-workspace: false;
+    in property <string> workspace-name: "";
+    in property <string> workspace-path: "";
+
+    callback tab-clicked(int);
+    callback tab-close(int);
+    callback tree-clicked(int);
+    callback nav(string);
+
+    width: 260px;
+    background: Palette.chrome-bg;
+
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Palette.border;
+    }
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+
+        Rectangle {
+            height: 38px;
+            background: Palette.chrome-bg;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                padding-left: 12px;
+                padding-right: 6px;
+                spacing: 7px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 3px;
+                        height: 14px;
+                        border-radius: 2px;
+                        background: Palette.accent;
+                    }
+                }
+
+                Text {
+                    text: "EXPLORER";
+                    color: Palette.muted;
+                    font-size: 11px;
+                    font-weight: 600;
+                    letter-spacing: 0.8px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    ExplorerButton {
+                        icon: @image-url("../../Assets/Icons/page-plus.svg");
+                        tip: "New File";
+                        clicked => { root.nav("new-file"); }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    ExplorerButton {
+                        icon: @image-url("../../Assets/Icons/arrow-path.svg");
+                        tip: "Refresh Explorer";
+                        clicked => { root.nav("refresh-explorer"); }
+                    }
+                }
+
+                if root.has-workspace : VerticalLayout {
+                    alignment: center;
+                    ExplorerButton {
+                        icon: @image-url("../../Assets/Icons/chevron-up-down.svg");
+                        tip: "Collapse Folders";
+                        clicked => { root.nav("collapse-tree"); }
+                    }
+                }
+
+                if root.has-workspace : VerticalLayout {
+                    alignment: center;
+                    ExplorerButton {
+                        icon: @image-url("../../Assets/Icons/folder-x.svg");
+                        tip: "Close Folder";
+                        clicked => { root.nav("close-folder"); }
+                    }
+                }
+            }
+
+            Rectangle {
+                x: 0px;
+                y: parent.height - 1px;
+                width: 100%;
+                height: 1px;
+                background: Palette.border;
+            }
+        }
+
+        if root.has-workspace : Rectangle {
+            height: 30px;
+            background: Palette.chrome-bg;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 6px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../../Assets/Icons/folder-open.svg");
+                        width: 13px;
+                        height: 13px;
+                        colorize: Palette.accent;
+                    }
+                }
+
+                Text {
+                    text: root.workspace-name;
+                    color: Palette.text;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+            }
+
+            Tooltip {
+                text: @markdown("\{root.workspace-path}");
+            }
+        }
+
+        if root.tabs.length > 0 : SectionHeading {
+            label: "OPEN EDITORS";
+            count: root.tabs.length;
+        }
+
+        if root.tabs.length > 0 : Rectangle {
+            height: min(156px, root.tabs.length * 26px + 4px);
+            background: transparent;
+
+            open-tabs-scroll := ScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.visible-width;
+                content-height: open-tabs-list.preferred-height;
+                horizontal-scrollbar-policy: always-off;
+                vertical-scrollbar-policy: as-needed;
+
+                open-tabs-list := VerticalLayout {
+                    alignment: start;
+                    spacing: 0px;
+
+                    for tab[idx] in root.tabs : OpenTabRow {
+                        name: tab.name;
+                        icon: tab.icon;
+                        dirty: tab.dirty;
+                        active: idx == root.active-tab;
+                        clicked => { root.tab-clicked(idx); }
+                        close-clicked => { root.tab-close(idx); }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Palette.border;
+            visible: root.has-workspace || root.tabs.length > 0;
+        }
+
+        if root.has-workspace : ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: as-needed;
+
+            VerticalLayout {
+                padding-top: 4px;
+                padding-bottom: 8px;
+                spacing: 0px;
+
+                for row[idx] in root.file-tree : FileTreeRow {
+                    name: row.name;
+                    icon: row.icon;
+                    icon-color: row.icon-color;
+                    depth: row.depth;
+                    is-folder: row.is-folder;
+                    expanded: row.expanded;
+                    active: row.active;
+                    clicked => { root.tree-clicked(idx); }
+                }
+            }
+        }
+
+        if root.has-workspace && root.file-tree.length == 0 : VerticalLayout {
+            padding-top: 18px;
+            padding-bottom: 18px;
+            alignment: center;
+            cross-axis-alignment: center;
+
+            Text {
+                text: "This folder is empty";
+                color: Palette.muted;
+                opacity: 0.7;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+
+        if !root.has-workspace : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            cross-axis-alignment: center;
+            spacing: 10px;
+            padding-left: 18px;
+            padding-right: 18px;
+
+            HorizontalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../../Assets/Icons/folder.svg");
+                    width: 30px;
+                    height: 30px;
+                    colorize: Palette.muted;
+                    opacity: 0.40;
+                }
+            }
+
+            Text {
+                text: "No folder opened";
+                color: Palette.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "Open a folder to browse its files and subfolders.";
+                color: Palette.muted;
+                opacity: 0.65;
+                font-size: 11px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            ExplorerPillButton {
+                label: "Open Folder";
+                clicked => { root.nav("open-folder"); }
+            }
+        }
+    }
+}

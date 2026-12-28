@@ -26,10 +26,17 @@ add_executable(kodo
     UI/EditorView.cpp
     UI/StatusBar.cpp
     UI/Settings.cpp
+    UI/Explorer.cpp
+    UI/Compiler.cpp
     Services/HomeData.cpp
     Services/Settings.cpp
     Services/Welcome.cpp
+    Services/Project.cpp
+    Services/Process.cpp
     Files/Files.cpp
+    Files/FileIcons.cpp
+    Files/Explorer.cpp
+    Infrastructure/Paths.cpp
 )
 
 slint_target_sources(kodo UI/mainwindow.slint)

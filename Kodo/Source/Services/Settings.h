@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 struct AppSettings {
     std::string theme = "Dark";
@@ -94,6 +95,8 @@ struct AppSettings {
     bool atlas_confirm_rebuild = false;
 
     std::string last_file;
+    std::string last_folder;
+    std::vector<std::string> open_tabs;
 
     std::map<std::string, std::string> custom_keybinds;
     std::set<std::string> disabled_keybinds;

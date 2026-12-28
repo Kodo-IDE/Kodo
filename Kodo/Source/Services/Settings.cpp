@@ -352,6 +352,18 @@ void settings_load()
     set_bool(v, "atlasConfirmRebuild", g_settings.atlas_confirm_rebuild);
 
     set_string(v, "lastFile", g_settings.last_file);
+    set_string(v, "lastFolder", g_settings.last_folder);
+    g_settings.open_tabs.clear();
+    auto tabs_it = v.find("openTabs");
+    if (tabs_it != v.end()) {
+        std::stringstream entries(tabs_it->second);
+        std::string entry;
+        while (std::getline(entries, entry, '\n')) {
+            if (!entry.empty()) {
+                g_settings.open_tabs.push_back(entry);
+            }
+        }
+    }
 
     g_settings.custom_keybinds.clear();
     auto keybinds_it = v.find("keybinds");
@@ -464,6 +476,15 @@ void settings_save()
     line("atlasLegend", json_bool(s.atlas_legend));
     line("atlasConfirmRebuild", json_bool(s.atlas_confirm_rebuild));
     line("lastFile", json_string(s.last_file));
+    line("lastFolder", json_string(s.last_folder));
+    std::string tabs_payload;
+    for (const std::string& path : s.open_tabs) {
+        if (!tabs_payload.empty()) {
+            tabs_payload += '\n';
+        }
+        tabs_payload += path;
+    }
+    line("openTabs", json_string(tabs_payload));
 
     std::string keybind_payload;
     for (const auto& [id, gesture] : s.custom_keybinds) {

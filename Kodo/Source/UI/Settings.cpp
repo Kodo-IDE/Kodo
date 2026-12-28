@@ -110,6 +110,7 @@ const KeybindDef kKeybinds[] = {
     { "settings", "Open Settings", "Ctrl+," },
     { "save", "Save", "Ctrl+S" },
     { "open", "Open file", "Ctrl+O" },
+    { "folder", "Open folder", "Ctrl+K" },
     { "close", "Close tab", "Ctrl+W" },
     { "fullscreen", "Toggle full screen", "F11" },
 };
@@ -821,6 +822,8 @@ void settings_wire(const slint::ComponentWeakHandle<MainWindow>& weak)
                 (*ui)->invoke_nav_clicked("save");
             } else if (id == "open") {
                 (*ui)->invoke_nav_clicked("open-file");
+            } else if (id == "folder") {
+                (*ui)->invoke_nav_clicked("open-folder");
             } else if (id == "close") {
                 (*ui)->invoke_nav_clicked("close-file");
             } else if (id == "fullscreen") {

@@ -2,6 +2,7 @@
 
 #include "Infrastructure/Log.h"
 #include "Files/Files.h"
+#include "Files/FileIcons.h"
 
 #include <algorithm>
 #include <cctype>
@@ -38,16 +39,6 @@ long long now_seconds()
 {
     return (long long)std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
-}
-
-std::filesystem::path utf8_to_path(const std::string& text)
-{
-    std::u8string u8;
-    u8.reserve(text.size());
-    for (char c : text) {
-        u8.push_back((char8_t)(unsigned char)c);
-    }
-    return std::filesystem::path(u8);
 }
 
 std::filesystem::path recent_store_path()
@@ -161,7 +152,7 @@ std::string relative_when(long long opened_at)
 
 std::string entry_name(const StoredRecent& entry)
 {
-    std::filesystem::path path = utf8_to_path(entry.path);
+    std::filesystem::path path = path_from_utf8(entry.path);
     std::filesystem::path name = path.filename();
     if (name.empty()) {
         name = path;
@@ -174,7 +165,7 @@ std::string entry_kind(const StoredRecent& entry)
     if (entry.folder) {
         return "Folder";
     }
-    std::filesystem::path path = utf8_to_path(entry.path);
+    std::filesystem::path path = path_from_utf8(entry.path);
     std::string ext = path_to_utf8(path.extension());
     if (ext.empty()) {
         return "File";
@@ -220,12 +211,6 @@ void apply_recent(MainWindow& win)
 
 }
 
-std::string path_to_utf8(const std::filesystem::path& path)
-{
-    std::u8string u8 = path.u8string();
-    return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
-}
-
 std::string file_breadcrumb(const std::filesystem::path& path)
 {
     std::string root = path_to_utf8(path.root_name());
@@ -249,56 +234,7 @@ std::string file_breadcrumb(const std::filesystem::path& path)
 
 std::string file_tab_icon(const std::filesystem::path& path)
 {
-    static const std::pair<const char*, const char*> kNamedIcons[] = {
-        { "makefile", "MK" }, { "gnumakefile", "MK" }, { "dockerfile", "DOCK" },
-        { "license", "LIC" }, { "licence", "LIC" }, { "copying", "LIC" },
-        { "readme", "RMD" }, { "changelog", "LOG" }, { "changes", "LOG" },
-        { "contributing", "CONTR" }, { "security", "SEC" },
-    };
-    static const std::pair<const char*, const char*> kExtIcons[] = {
-        { ".txt", "TXT" }, { ".rst", "TXT" }, { ".log", "TXT" },
-        { ".md", "MD" }, { ".markdown", "MD" },
-        { ".cpp", "C++" }, { ".cc", "C++" }, { ".cxx", "C++" },
-        { ".hpp", "H++" }, { ".hh", "H++" }, { ".h", "H" }, { ".c", "C" },
-        { ".cs", "C#" }, { ".csproj", "C#" }, { ".sln", "SLN" },
-        { ".json", "JSON" }, { ".jsonc", "JSON" }, { ".jsonl", "JSON" },
-        { ".yaml", "YAML" }, { ".yml", "YAML" }, { ".toml", "TOML" },
-        { ".xml", "XML" }, { ".html", "HTML" }, { ".htm", "HTML" },
-        { ".css", "CSS" }, { ".js", "JS" }, { ".ts", "TS" }, { ".tsx", "TSX" },
-        { ".jsx", "JSX" }, { ".py", "PY" }, { ".rs", "RS" }, { ".go", "GO" },
-        { ".sh", "SH" }, { ".bash", "SH" }, { ".bat", "BAT" }, { ".cmd", "BAT" },
-        { ".ps1", "PS1" }, { ".slint", "SLNT" }, { ".cmake", "CMAKE" },
-        { ".ini", "CFG" }, { ".cfg", "CFG" }, { ".conf", "CFG" }, { ".env", "ENV" },
-        { ".sql", "SQL" }, { ".lua", "LUA" }, { ".java", "JAVA" }, { ".rb", "RB" },
-    };
-
-    std::string name = path_to_utf8(path.filename());
-    std::string lower = name;
-    for (char& c : lower) {
-        c = (char)std::tolower((unsigned char)c);
-    }
-    for (const auto& item : kNamedIcons) {
-        if (lower == item.first) {
-            return item.second;
-        }
-    }
-    size_t dot = lower.rfind('.');
-    if (dot != std::string::npos) {
-        std::string ext = lower.substr(dot);
-        for (const auto& item : kExtIcons) {
-            if (ext == item.first) {
-                return item.second;
-            }
-        }
-        std::string fallback = lower.substr(dot + 1);
-        for (char& c : fallback) {
-            c = (char)std::toupper((unsigned char)c);
-        }
-        if (!fallback.empty()) {
-            return fallback.substr(0, 4);
-        }
-    }
-    return "TXT";
+    return file_icon_for(path, false, false).text;
 }
 
 std::string file_kind_label(const std::filesystem::path& path)
@@ -476,6 +412,122 @@ std::filesystem::path pick_file_to_open(void* owner_window)
 #endif
 }
 
+std::filesystem::path pick_folder_to_open(void* owner_window)
+{
+#ifdef _WIN32
+    HWND owner = (HWND)owner_window;
+    HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (FAILED(init)) {
+        klog("files", "could not start COM for the folder dialog");
+        return {};
+    }
+
+    std::filesystem::path picked;
+    IFileOpenDialog* dialog = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+    if (SUCCEEDED(hr) && dialog) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        dialog->SetTitle(L"Open Folder");
+
+        if (owner) {
+            EnableWindow(owner, FALSE);
+        }
+        hr = dialog->Show(owner);
+        if (owner) {
+            EnableWindow(owner, TRUE);
+        }
+
+        if (SUCCEEDED(hr)) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+                PWSTR text = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &text)) && text) {
+                    picked = std::filesystem::path(text);
+                    CoTaskMemFree(text);
+                }
+                item->Release();
+            }
+        }
+        dialog->Release();
+    } else {
+        klog("files", "could not create the folder dialog");
+    }
+
+    CoUninitialize();
+    return picked;
+#else
+    (void)owner_window;
+    klog("files", "the open folder dialog is not implemented on this platform yet");
+    return {};
+#endif
+}
+
+std::filesystem::path pick_file_to_save(void* owner_window, const std::string& suggested_name)
+{
+#ifdef _WIN32
+    HWND owner = (HWND)owner_window;
+    HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (FAILED(init)) {
+        klog("files", "could not start COM for the save dialog");
+        return {};
+    }
+
+    std::filesystem::path picked;
+    IFileSaveDialog* dialog = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+    if (SUCCEEDED(hr) && dialog) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT);
+        dialog->SetTitle(L"Save File");
+
+        COMDLG_FILTERSPEC filters[] = {
+            { L"All files (*.*)", L"*.*" },
+            { L"Text files (*.txt;*.md)", L"*.txt;*.md" },
+        };
+        dialog->SetFileTypes((UINT)(sizeof(filters) / sizeof(filters[0])), filters);
+
+        std::wstring wide_name(suggested_name.begin(), suggested_name.end());
+        if (!wide_name.empty()) {
+            dialog->SetFileName(wide_name.c_str());
+        }
+
+        if (owner) {
+            EnableWindow(owner, FALSE);
+        }
+        hr = dialog->Show(owner);
+        if (owner) {
+            EnableWindow(owner, TRUE);
+        }
+
+        if (SUCCEEDED(hr)) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+                PWSTR text = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &text)) && text) {
+                    picked = std::filesystem::path(text);
+                    CoTaskMemFree(text);
+                }
+                item->Release();
+            }
+        }
+        dialog->Release();
+    } else {
+        klog("files", "could not create the save dialog");
+    }
+
+    CoUninitialize();
+    return picked;
+#else
+    (void)owner_window;
+    (void)suggested_name;
+    klog("files", "the save file dialog is not implemented on this platform yet");
+    return {};
+#endif
+}
+
 void recent_wire(MainWindow& win)
 {
     if (!g_loaded) {
@@ -525,7 +577,7 @@ std::filesystem::path recent_path_at(int index)
     if (index < 0 || index >= (int)g_recent.size()) {
         return {};
     }
-    return utf8_to_path(g_recent[index].path);
+    return path_from_utf8(g_recent[index].path);
 }
 
 void recent_toggle_pin(MainWindow& win, int index)

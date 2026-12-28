@@ -1,13 +1,17 @@
 // Licensed under GPL-v3.0
 
 #include "Infrastructure/Log.h"
+#include "Infrastructure/Paths.h"
+#include "Files/Explorer.h"
 #include "Files/Files.h"
 #include "Services/Settings.h"
 #include "Services/Welcome.h"
 #include "mainwindow.h"
 
 #include <slint.h>
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -15,6 +19,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -30,6 +35,13 @@ void status_wire(MainWindow& win);
 void home_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
 void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak);
 void settings_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
+void explorer_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
+void explorer_sync(MainWindow& win);
+void workspace_open(MainWindow& win, const std::filesystem::path& folder, bool remember);
+void workspace_close(MainWindow& win);
+void compiler_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
+void compiler_refresh(MainWindow& win);
+void compiler_run(const slint::ComponentWeakHandle<MainWindow>& weak, bool build);
 
 static std::filesystem::path app_dir()
 {
@@ -70,22 +82,130 @@ static std::string display_name(const std::filesystem::path& path)
     return path_to_utf8(name);
 }
 
-struct OpenFileState {
+static std::string lower_text(const std::string& text)
+{
+    std::string out = text;
+    for (char& c : out) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+static bool same_path(const std::filesystem::path& a, const std::filesystem::path& b)
+{
+    if (a.empty() || b.empty()) {
+        return false;
+    }
+    return lower_text(path_to_utf8(a.lexically_normal())) == lower_text(path_to_utf8(b.lexically_normal()));
+}
+
+struct OpenTab {
     std::filesystem::path path;
+    std::string name;
     std::string text;
     std::string saved_text;
     std::string line_ending = "LF";
 };
 
-static OpenFileState g_open;
+struct TabsState {
+    std::vector<OpenTab> tabs;
+    int active = -1;
+    int next_untitled = 1;
+};
+
+static TabsState g_tabs_state;
 static std::atomic<int> g_autosave_generation{0};
 
-static void schedule_autosave(const slint::ComponentWeakHandle<MainWindow>& weak);
-static bool open_path(MainWindow& win, const std::filesystem::path& path, bool remember);
+static OpenTab* active_tab()
+{
+    if (g_tabs_state.active < 0 || g_tabs_state.active >= static_cast<int>(g_tabs_state.tabs.size())) {
+        return nullptr;
+    }
+    return &g_tabs_state.tabs[static_cast<size_t>(g_tabs_state.active)];
+}
+
+static bool tab_dirty(const OpenTab& tab)
+{
+    return tab.text != tab.saved_text;
+}
+
+static void push_tabs(MainWindow& win)
+{
+    auto model = std::make_shared<slint::VectorModel<TabEntry>>();
+    for (const OpenTab& tab : g_tabs_state.tabs) {
+        TabEntry row;
+        row.name = slint::SharedString(tab.name.c_str());
+        std::string icon = "TXT";
+        if (!tab.path.empty()) {
+            icon = file_tab_icon(tab.path);
+        }
+        row.icon = slint::SharedString(icon.c_str());
+        row.dirty = tab_dirty(tab);
+        model->push_back(row);
+    }
+    win.set_tabs(model);
+    win.set_active_tab(g_tabs_state.active);
+}
+
+static void persist_tabs()
+{
+    AppSettings& s = app_settings();
+    s.open_tabs.clear();
+    for (const OpenTab& tab : g_tabs_state.tabs) {
+        if (!tab.path.empty()) {
+            s.open_tabs.push_back(path_to_utf8(tab.path));
+        }
+    }
+    if (OpenTab* tab = active_tab()) {
+        s.last_file = tab->path.empty() ? std::string() : path_to_utf8(tab->path);
+    } else {
+        s.last_file.clear();
+    }
+}
+
+static bool read_text_file(const std::filesystem::path& path, std::string& text, std::string& error)
+{
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::exists(path, ec) || std::filesystem::is_directory(path, ec)) {
+        error = "Could not open " + (path.empty() ? std::string("file") : display_name(path));
+        return false;
+    }
+
+    const std::uintmax_t max_size = (std::uintmax_t)2 * 1024 * 1024;
+    std::uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec) {
+        error = "Could not read the file size";
+        return false;
+    }
+    if (size > max_size) {
+        error = "File is too large to open (max 2 MB)";
+        return false;
+    }
+
+    std::ifstream in(path, std::ios::binary);
+    text.assign(static_cast<std::size_t>(size), '\0');
+    if (in) {
+        in.read(text.data(), static_cast<std::streamsize>(text.size()));
+        text.resize(static_cast<std::size_t>(in.gcount()));
+    }
+    if (!in && !in.eof()) {
+        error = "Could not read the file";
+        return false;
+    }
+    if (text.find('\0') != std::string::npos) {
+        error = "Cannot open a binary file";
+        return false;
+    }
+    if (text.starts_with("\xEF\xBB\xBF")) {
+        text.erase(0, 3);
+    }
+    return true;
+}
 
 static void update_dirty(MainWindow& win)
 {
-    win.set_dirty(!g_open.path.empty() && g_open.text != g_open.saved_text);
+    OpenTab* tab = active_tab();
+    win.set_dirty(tab != nullptr && tab_dirty(*tab));
 }
 
 static void update_line_numbers(MainWindow& win, int lines)
@@ -116,94 +236,313 @@ static void update_editor_stats(MainWindow& win, const std::string& text)
     update_line_numbers(win, static_cast<int>(stats.lines));
 }
 
+static void apply_active_tab(MainWindow& win)
+{
+    OpenTab* tab = active_tab();
+    if (!tab) {
+        win.set_current_file("");
+        win.set_current_path("");
+        win.set_breadcrumb("");
+        win.set_tab_icon("TXT");
+        win.set_file_kind("");
+        win.set_encoding_text("UTF-8");
+        win.set_line_ending_text("LF");
+        win.set_indentation_text("Spaces: 4");
+        win.set_show_word_count(false);
+        win.set_dirty(false);
+        win.set_caret_text("Ln 1, Col 1");
+        win.set_editor_text("");
+        win.set_sticky_text("");
+        update_editor_stats(win, "");
+        return;
+    }
+
+    win.set_current_file(slint::SharedString(tab->name.c_str()));
+    if (tab->path.empty()) {
+        win.set_current_path("");
+        win.set_breadcrumb(slint::SharedString(tab->name.c_str()));
+        win.set_tab_icon("TXT");
+        win.set_file_kind("Plain Text");
+        win.set_show_word_count(true);
+        win.set_indentation_text("Spaces: 4");
+    } else {
+        const std::string utf8_path = path_to_utf8(tab->path);
+        win.set_current_path(slint::SharedString(utf8_path.c_str()));
+        win.set_breadcrumb(slint::SharedString(file_breadcrumb(tab->path).c_str()));
+        win.set_tab_icon(slint::SharedString(file_tab_icon(tab->path).c_str()));
+        win.set_file_kind(slint::SharedString(file_kind_label(tab->path).c_str()));
+        win.set_show_word_count(is_plain_text_file(tab->path));
+        std::string indentation = detect_indentation(tab->text);
+        win.set_indentation_text(slint::SharedString(indentation.c_str()));
+        if (app_settings().auto_detect_indentation) {
+            bool use_spaces = !indentation.starts_with("Tab");
+            int size = 4;
+            if (indentation.find("2") != std::string::npos) size = 2;
+            else if (indentation.find("8") != std::string::npos) size = 8;
+            win.set_editor_use_spaces(use_spaces);
+            win.set_editor_tab_text(use_spaces ? slint::SharedString(std::string(static_cast<size_t>(size), ' ').c_str()) : slint::SharedString("\t"));
+        }
+    }
+    win.set_encoding_text("UTF-8");
+    win.set_line_ending_text(slint::SharedString(tab->line_ending.c_str()));
+    win.set_caret_text("Ln 1, Col 1");
+    win.set_editor_text(slint::SharedString(tab->text.c_str()));
+    win.set_sticky_text("");
+    win.set_dirty(tab_dirty(*tab));
+    update_editor_stats(win, tab->text);
+}
+
+static bool pick_save_path(const slint::ComponentWeakHandle<MainWindow>& weak, const std::string& suggested_name, std::filesystem::path& output)
+{
+    void* owner = nullptr;
+    if (auto ui = weak.lock()) {
+#ifdef _WIN32
+        owner = (*ui)->window().win32_hwnd();
+#else
+        (void)owner;
+#endif
+    }
+    output = pick_file_to_save(owner, suggested_name);
+    return !output.empty();
+}
+
+static bool save_tab(const slint::ComponentWeakHandle<MainWindow>& weak, int index)
+{
+    auto ui = weak.lock();
+    if (!ui) {
+        return false;
+    }
+    if (index < 0 || index >= static_cast<int>(g_tabs_state.tabs.size())) {
+        return false;
+    }
+    OpenTab& tab = g_tabs_state.tabs[static_cast<size_t>(index)];
+
+    const bool was_untitled = tab.path.empty();
+    if (was_untitled) {
+        std::filesystem::path picked;
+        if (!pick_save_path(weak, tab.name, picked)) {
+            (*ui)->set_status_message("Save cancelled");
+            klog("files", "save cancelled for untitled tab");
+            return false;
+        }
+        tab.path = picked;
+        tab.name = display_name(picked);
+        recent_add(**ui, picked);
+    }
+
+    if (!write_text_file(tab.path, tab.text)) {
+        std::string msg = "Could not save " + tab.name;
+        (*ui)->set_status_message(slint::SharedString(msg.c_str()));
+        klog("files", "could not save %s", path_to_utf8(tab.path).c_str());
+        return false;
+    }
+
+    tab.saved_text = tab.text;
+    persist_tabs();
+    settings_save();
+    push_tabs(**ui);
+    if (was_untitled) {
+        explorer_refresh();
+    }
+    if (index == g_tabs_state.active) {
+        if (was_untitled) {
+            apply_active_tab(**ui);
+        } else {
+            update_dirty(**ui);
+        }
+        explorer_sync(**ui);
+        compiler_refresh(**ui);
+    }
+    std::string msg = "Saved " + tab.name;
+    (*ui)->set_status_message(slint::SharedString(msg.c_str()));
+    klog("files", "saved %s", path_to_utf8(tab.path).c_str());
+    return true;
+}
+
+static bool confirm_close_tab(const slint::ComponentWeakHandle<MainWindow>& weak, int index)
+{
+    if (index < 0 || index >= static_cast<int>(g_tabs_state.tabs.size())) {
+        return false;
+    }
+    OpenTab& tab = g_tabs_state.tabs[static_cast<size_t>(index)];
+    if (!tab_dirty(tab)) {
+        return true;
+    }
+    if (!app_settings().confirm_close) {
+        return true;
+    }
+    auto ui = weak.lock();
+    if (!ui) {
+        return false;
+    }
+#ifdef _WIN32
+    std::string prompt = "\"" + tab.name + "\" has unsaved changes. Save before closing?";
+    std::wstring wide(prompt.begin(), prompt.end());
+    int answer = MessageBoxW((*ui)->window().win32_hwnd(),
+                             wide.c_str(),
+                             L"Kodo", MB_YESNOCANCEL | MB_ICONWARNING);
+    if (answer == IDCANCEL) {
+        return false;
+    }
+    if (answer == IDYES) {
+        return save_tab(weak, index);
+    }
+    return true;
+#else
+    (*ui)->set_status_message("This tab has unsaved changes");
+    return false;
+#endif
+}
+
+static void close_tab(const slint::ComponentWeakHandle<MainWindow>& weak, int index)
+{
+    auto ui = weak.lock();
+    if (!ui) {
+        return;
+    }
+    if (index < 0 || index >= static_cast<int>(g_tabs_state.tabs.size())) {
+        return;
+    }
+    if (!confirm_close_tab(weak, index)) {
+        return;
+    }
+    const std::string name = g_tabs_state.tabs[static_cast<size_t>(index)].name;
+    g_tabs_state.tabs.erase(g_tabs_state.tabs.begin() + index);
+    if (g_tabs_state.active == index) {
+        g_tabs_state.active = std::min(index, static_cast<int>(g_tabs_state.tabs.size()) - 1);
+    } else if (g_tabs_state.active > index) {
+        --g_tabs_state.active;
+    }
+    persist_tabs();
+    settings_save();
+    push_tabs(**ui);
+    apply_active_tab(**ui);
+    if (g_tabs_state.tabs.empty() && !explorer_has_root()) {
+        (*ui)->set_editor_page(false);
+    }
+    explorer_sync(**ui);
+    compiler_refresh(**ui);
+    std::string msg = g_tabs_state.tabs.empty() ? "Welcome to Kodo!" : "Closed " + name;
+    (*ui)->set_status_message(slint::SharedString(msg.c_str()));
+    klog("files", "closed tab %s (%d left)", name.c_str(), static_cast<int>(g_tabs_state.tabs.size()));
+}
+
+static void activate_tab(MainWindow& win, int index)
+{
+    if (index < 0 || index >= static_cast<int>(g_tabs_state.tabs.size())) {
+        return;
+    }
+    g_tabs_state.active = index;
+    win.set_editor_page(true);
+    win.set_show_settings(false);
+    persist_tabs();
+    settings_save();
+    push_tabs(win);
+    apply_active_tab(win);
+    explorer_sync(win);
+    compiler_refresh(win);
+    OpenTab& tab = g_tabs_state.tabs[static_cast<size_t>(index)];
+    std::string msg = "Switched to " + tab.name;
+    win.set_status_message(slint::SharedString(msg.c_str()));
+}
+
+static void open_untitled(MainWindow& win, const std::string& preferred_name = "")
+{
+    OpenTab tab;
+    tab.name = preferred_name.empty() ? "untitled-" + std::to_string(g_tabs_state.next_untitled++) + ".txt" : preferred_name;
+    tab.text = "";
+    tab.saved_text = "";
+    tab.line_ending = "LF";
+    g_tabs_state.tabs.push_back(tab);
+    g_tabs_state.active = static_cast<int>(g_tabs_state.tabs.size()) - 1;
+    win.set_editor_page(true);
+    win.set_show_settings(false);
+    persist_tabs();
+    push_tabs(win);
+    apply_active_tab(win);
+    explorer_sync(win);
+    compiler_refresh(win);
+    std::string msg = "New file " + g_tabs_state.tabs.back().name;
+    win.set_status_message(slint::SharedString(msg.c_str()));
+    klog("files", "created untitled tab %s", g_tabs_state.tabs.back().name.c_str());
+}
+
 static bool open_path(MainWindow& win, const std::filesystem::path& path, bool remember)
 {
     const std::string utf8_path = path_to_utf8(path);
-
-    std::error_code ec;
-    if (path.empty() || !std::filesystem::exists(path, ec) || std::filesystem::is_directory(path, ec)) {
-        std::string msg = "Could not open " + (path.empty() ? std::string("file") : display_name(path));
-        win.set_status_message(msg.c_str());
-        klog("files", "could not open %s: missing or is a folder", utf8_path.c_str());
+    std::string text;
+    std::string error;
+    if (!read_text_file(path, text, error)) {
+        win.set_status_message(slint::SharedString(error.c_str()));
+        klog("files", "could not open %s: %s", utf8_path.c_str(), error.c_str());
         return false;
     }
 
-    const std::uintmax_t max_size = (std::uintmax_t)2 * 1024 * 1024;
-    std::uintmax_t size = std::filesystem::file_size(path, ec);
-    if (ec) {
-        win.set_status_message("Could not read the file size");
-        klog("files", "could not read size of %s", utf8_path.c_str());
-        return false;
-    }
-    if (size > max_size) {
-        win.set_status_message("File is too large to open (max 2 MB)");
-        klog("files", "refused %s: too large (%llu bytes)", utf8_path.c_str(), (unsigned long long)size);
-        return false;
+    int existing = -1;
+    for (int i = 0; i < static_cast<int>(g_tabs_state.tabs.size()); ++i) {
+        if (same_path(g_tabs_state.tabs[static_cast<size_t>(i)].path, path)) {
+            existing = i;
+            break;
+        }
     }
 
-    std::ifstream in(path, std::ios::binary);
-    std::string text(static_cast<std::size_t>(size), '\0');
-    if (in) {
-        in.read(text.data(), static_cast<std::streamsize>(text.size()));
-        text.resize(static_cast<std::size_t>(in.gcount()));
-    }
-    if (!in && !in.eof()) {
-        win.set_status_message("Could not read the file");
-        klog("files", "could not read %s", utf8_path.c_str());
-        return false;
-    }
-    if (text.find('\0') != std::string::npos) {
-        win.set_status_message("Cannot open a binary file");
-        klog("files", "refused %s: binary data", utf8_path.c_str());
-        return false;
-    }
-    if (text.starts_with("\xEF\xBB\xBF")) {
-        text.erase(0, 3);
+    if (existing >= 0) {
+        OpenTab& tab = g_tabs_state.tabs[static_cast<size_t>(existing)];
+        if (!tab_dirty(tab)) {
+            tab.text = text;
+            tab.saved_text = text;
+            tab.line_ending = detect_line_ending(tab.text);
+        }
+        g_tabs_state.active = existing;
+    } else {
+        OpenTab tab;
+        tab.path = path;
+        tab.name = display_name(path);
+        tab.text = std::move(text);
+        tab.saved_text = tab.text;
+        tab.line_ending = detect_line_ending(tab.text);
+        g_tabs_state.tabs.push_back(std::move(tab));
+        g_tabs_state.active = static_cast<int>(g_tabs_state.tabs.size()) - 1;
     }
 
-    g_open.path = path;
-    g_open.text = std::move(text);
-    g_open.saved_text = g_open.text;
-    g_open.line_ending = detect_line_ending(g_open.text);
-    win.set_dirty(false);
+    win.set_editor_page(true);
+    win.set_show_settings(false);
+    persist_tabs();
+    push_tabs(win);
+    apply_active_tab(win);
+    explorer_sync(win);
+    compiler_refresh(win);
 
     std::string name = display_name(path);
-    win.set_current_file(name.c_str());
-    win.set_current_path(utf8_path.c_str());
-    win.set_breadcrumb(file_breadcrumb(path).c_str());
-    win.set_tab_icon(file_tab_icon(path).c_str());
-    win.set_file_kind(file_kind_label(path).c_str());
-    win.set_encoding_text("UTF-8");
-    win.set_line_ending_text(g_open.line_ending.c_str());
-    std::string indentation = detect_indentation(g_open.text);
-    win.set_indentation_text(indentation.c_str());
-    if (app_settings().auto_detect_indentation) {
-        bool use_spaces = !indentation.starts_with("Tab");
-        int size = 4;
-        if (indentation.find("2") != std::string::npos) size = 2;
-        else if (indentation.find("8") != std::string::npos) size = 8;
-        win.set_editor_use_spaces(use_spaces);
-        win.set_editor_tab_text(use_spaces ? slint::SharedString(std::string(static_cast<size_t>(size), ' ').c_str()) : slint::SharedString("\t"));
-    }
-    win.set_show_word_count(is_plain_text_file(path));
-    win.set_caret_text("Ln 1, Col 1");
-    win.set_editor_text(g_open.text.c_str());
-    win.set_sticky_text("");
-    update_editor_stats(win, g_open.text);
     std::string msg = "Opened " + name;
-    win.set_status_message(msg.c_str());
+    win.set_status_message(slint::SharedString(msg.c_str()));
     if (remember) {
         recent_add(win, path);
-        app_settings().last_file = utf8_path;
         settings_save();
     }
-    klog("files", "opened %s (%llu bytes)", utf8_path.c_str(), (unsigned long long)size);
+    const unsigned long long opened_size = active_tab() ? static_cast<unsigned long long>(active_tab()->text.size()) : 0;
+    klog("files", "opened %s (%llu bytes)", utf8_path.c_str(), opened_size);
     return true;
+}
+
+void tabs_open_file(MainWindow& win, const std::filesystem::path& path, bool remember)
+{
+    open_path(win, path, remember);
 }
 
 static void schedule_autosave(const slint::ComponentWeakHandle<MainWindow>& weak)
 {
-    if (!app_settings().autosave || g_open.path.empty() || g_open.text == g_open.saved_text) {
+    if (!app_settings().autosave) {
+        return;
+    }
+    bool has_work = false;
+    for (const OpenTab& tab : g_tabs_state.tabs) {
+        if (!tab.path.empty() && tab_dirty(tab)) {
+            has_work = true;
+            break;
+        }
+    }
+    if (!has_work) {
         return;
     }
     const int generation = ++g_autosave_generation;
@@ -212,29 +551,67 @@ static void schedule_autosave(const slint::ComponentWeakHandle<MainWindow>& weak
             return;
         }
         auto ui = weak.lock();
-        if (!ui || g_open.path.empty() || g_open.text == g_open.saved_text) {
+        if (!ui) {
             return;
         }
-        if (write_text_file(g_open.path, g_open.text)) {
-            g_open.saved_text = g_open.text;
+        int saved = 0;
+        for (OpenTab& tab : g_tabs_state.tabs) {
+            if (tab.path.empty() || !tab_dirty(tab)) {
+                continue;
+            }
+            if (write_text_file(tab.path, tab.text)) {
+                tab.saved_text = tab.text;
+                ++saved;
+                klog("files", "autosaved %s", path_to_utf8(tab.path).c_str());
+            }
+        }
+        if (saved > 0) {
+            push_tabs(**ui);
             update_dirty(**ui);
-            std::string msg = "Autosaved " + display_name(g_open.path);
-            (*ui)->set_status_message(msg.c_str());
-            klog("files", "autosaved %s", path_to_utf8(g_open.path).c_str());
+            std::string msg = "Autosaved " + std::to_string(saved) + (saved == 1 ? " file" : " files");
+            (*ui)->set_status_message(slint::SharedString(msg.c_str()));
         }
     });
 }
 
+static void reload_clean_tabs(MainWindow& win)
+{
+    int reloaded = 0;
+    int skipped = 0;
+    for (OpenTab& tab : g_tabs_state.tabs) {
+        if (tab.path.empty()) {
+            continue;
+        }
+        if (tab_dirty(tab)) {
+            ++skipped;
+            continue;
+        }
+        std::string text;
+        std::string error;
+        if (read_text_file(tab.path, text, error)) {
+            tab.text = std::move(text);
+            tab.saved_text = tab.text;
+            tab.line_ending = detect_line_ending(tab.text);
+            ++reloaded;
+        }
+    }
+    push_tabs(win);
+    apply_active_tab(win);
+    explorer_sync(win);
+    compiler_refresh(win);
+    std::string msg = "Reloaded " + std::to_string(reloaded) + (reloaded == 1 ? " tab" : " tabs");
+    if (skipped > 0) {
+        msg += " (" + std::to_string(skipped) + " with unsaved changes skipped)";
+    }
+    win.set_status_message(slint::SharedString(msg.c_str()));
+    klog("files", "reloaded %d tabs, skipped %d", reloaded, skipped);
+}
+
 static void open_placeholder(MainWindow& win, const slint::SharedString& name, int index)
 {
-    win.set_selected_index(index);
-    win.set_current_file(name);
-
-    std::string text = "// " + std::string(name) + "\n// placeholder, nothing loaded yet.\n";
-    win.set_editor_text(text.c_str());
-
-    std::string msg = "opened " + std::string(name);
-    win.set_status_message(msg.c_str());
+    (void)index;
+    open_untitled(win, std::string(name));
+    win.set_status_message(slint::SharedString(("opened " + std::string(name)).c_str()));
 }
 
 static bool open_url(const std::string& url)
@@ -300,16 +677,67 @@ int main()
     editor_wire(*win);
     status_wire(*win);
     settings_wire(weak);
+    explorer_wire(weak);
+    compiler_wire(weak);
     home_wire(weak);
 
-    if (app_settings().restore_session && !app_settings().last_file.empty()) {
-        std::filesystem::path last = std::filesystem::u8path(app_settings().last_file);
-        std::error_code ec;
-        if (std::filesystem::exists(last, ec) && !std::filesystem::is_directory(last, ec)) {
-            klog("session", "restoring last session file %s", app_settings().last_file.c_str());
-            open_path(*win, last, false);
+    if (app_settings().restore_session) {
+        if (!app_settings().last_folder.empty()) {
+            std::filesystem::path folder = path_from_utf8(app_settings().last_folder);
+            std::error_code ec;
+            if (std::filesystem::is_directory(folder, ec)) {
+                klog("session", "restoring last folder %s", app_settings().last_folder.c_str());
+                workspace_open(*win, folder, false);
+            }
         }
+        const std::vector<std::string> saved_tabs = app_settings().open_tabs;
+        const std::string saved_active = app_settings().last_file;
+        for (const std::string& saved : saved_tabs) {
+            std::filesystem::path file = path_from_utf8(saved);
+            std::error_code ec;
+            if (std::filesystem::exists(file, ec) && !std::filesystem::is_directory(file, ec)) {
+                klog("session", "restoring tab %s", saved.c_str());
+                open_path(*win, file, false);
+            }
+        }
+        if (!saved_active.empty()) {
+            std::filesystem::path last = path_from_utf8(saved_active);
+            std::error_code ec;
+            if (std::filesystem::exists(last, ec) && !std::filesystem::is_directory(last, ec)) {
+                int existing = -1;
+                for (int i = 0; i < static_cast<int>(g_tabs_state.tabs.size()); ++i) {
+                    if (same_path(g_tabs_state.tabs[static_cast<size_t>(i)].path, last)) {
+                        existing = i;
+                        break;
+                    }
+                }
+                if (existing >= 0) {
+                    g_tabs_state.active = existing;
+                    push_tabs(*win);
+                    apply_active_tab(*win);
+                } else {
+                    open_path(*win, last, false);
+                }
+            }
+        }
+        if (!g_tabs_state.tabs.empty() || explorer_has_root()) {
+            win->set_editor_page(true);
+        }
+        explorer_sync(*win);
+        compiler_refresh(*win);
     }
+
+    win->on_tab_clicked([weak](int index) {
+        auto ui = weak.lock();
+        if (!ui) {
+            return;
+        }
+        activate_tab(**ui, index);
+    });
+
+    win->on_tab_close([weak](int index) {
+        close_tab(weak, index);
+    });
 
     win->on_file_clicked([weak](int index) {
         auto ui = weak.lock();
@@ -318,7 +746,7 @@ int main()
         }
 
         if (index < 0) {
-            (*ui)->set_current_file("");
+            (*ui)->set_editor_page(false);
             (*ui)->set_show_settings(false);
             (*ui)->set_status_message("Welcome to Kodo!");
             klog("main", "back to home");
@@ -360,7 +788,11 @@ int main()
 
         RecentEntry entry = *row;
         klog("main", "recent row clicked: %s (index %d)", std::string(entry.name).c_str(), index);
-        open_path(**ui, recent_path_at(index), true);
+        if (entry.is_folder) {
+            workspace_open(**ui, recent_path_at(index), true);
+        } else {
+            open_path(**ui, recent_path_at(index), true);
+        }
     });
 
     win->on_resume_clicked([weak]() {
@@ -368,14 +800,24 @@ int main()
         if (!ui) {
             return;
         }
-
-        slint::SharedString name = (*ui)->get_continue_file();
-        if (name.empty()) {
-            name = "ANNOUNCEMENTS";
+        if (!g_tabs_state.tabs.empty()) {
+            (*ui)->set_editor_page(true);
+            (*ui)->set_show_settings(false);
+            apply_active_tab(**ui);
+            klog("home", "resume clicked: active tab restored");
+            return;
         }
-
-        open_placeholder(**ui, name, 0);
-        klog("home", "resume clicked: %s", std::string(name).c_str());
+        if (!app_settings().last_file.empty()) {
+            std::filesystem::path last = path_from_utf8(app_settings().last_file);
+            std::error_code ec;
+            if (std::filesystem::exists(last, ec) && !std::filesystem::is_directory(last, ec)) {
+                open_path(**ui, last, true);
+                klog("home", "resume clicked: reopened last file");
+                return;
+            }
+        }
+        open_untitled(**ui);
+        klog("home", "resume clicked: new file");
     });
 
     win->on_version_tapped([weak]() {
@@ -440,7 +882,11 @@ int main()
 
         if (action == "open") {
             klog("home", "recent action open: %s", name.c_str());
-            open_path(**ui, recent_path_at(index), true);
+            if (entry.is_folder) {
+                workspace_open(**ui, recent_path_at(index), true);
+            } else {
+                open_path(**ui, recent_path_at(index), true);
+            }
             return;
         }
 
@@ -497,12 +943,13 @@ int main()
 
     win->on_text_edited([weak](const slint::SharedString& text) {
         auto ui = weak.lock();
-        if (!ui) {
+        OpenTab* tab = active_tab();
+        if (!ui || !tab) {
             return;
         }
 
         std::string incoming(text);
-        if (app_settings().smart_syntax && incoming.size() == g_open.text.size() + 1 && incoming.starts_with(g_open.text)) {
+        if (app_settings().smart_syntax && incoming.size() == tab->text.size() + 1 && incoming.starts_with(tab->text)) {
             char added = incoming.back();
             const char* closer = nullptr;
             if (added == '(') closer = ")";
@@ -512,12 +959,13 @@ int main()
             else if (added == '\'') closer = "'";
             if (closer) {
                 incoming += closer;
-                (*ui)->set_editor_text(incoming.c_str());
+                (*ui)->set_editor_text(slint::SharedString(incoming.c_str()));
             }
         }
-        g_open.text = incoming;
+        tab->text = incoming;
         update_dirty(**ui);
-        update_editor_stats(**ui, g_open.text);
+        push_tabs(**ui);
+        update_editor_stats(**ui, tab->text);
         schedule_autosave(weak);
     });
 
@@ -547,9 +995,75 @@ int main()
         }
 
         if (action == "editor") {
-            if (!std::string((*ui)->get_current_file()).empty()) {
-                (*ui)->set_show_settings(false);
+            (*ui)->set_show_settings(false);
+            (*ui)->set_editor_page(true);
+            apply_active_tab(**ui);
+            explorer_sync(**ui);
+            compiler_refresh(**ui);
+            return;
+        }
+
+        if (action == "run" || action == "build") {
+            (*ui)->set_show_settings(false);
+            (*ui)->set_editor_page(true);
+            compiler_run(weak, action == "build");
+            return;
+        }
+
+        if (action == "new-file") {
+            open_untitled(**ui);
+            return;
+        }
+
+        if (action == "refresh-explorer") {
+            explorer_refresh();
+            explorer_sync(**ui);
+            (*ui)->set_status_message("Explorer refreshed");
+            return;
+        }
+
+        if (action == "collapse-tree") {
+            explorer_collapse_all();
+            explorer_sync(**ui);
+            return;
+        }
+
+        if (action == "close-folder") {
+            workspace_close(**ui);
+            return;
+        }
+
+        if (action == "open-folder") {
+            static bool folder_dialog_open = false;
+            if (folder_dialog_open) {
+                return;
             }
+            folder_dialog_open = true;
+
+            void* owner = nullptr;
+#ifdef _WIN32
+            owner = (*ui)->window().win32_hwnd();
+#endif
+            klog("main", "open folder requested");
+            (*ui)->set_status_message("Choose a folder to open...");
+
+            slint::ComponentWeakHandle<MainWindow> weak_copy = weak;
+            std::thread([weak_copy, owner]() {
+                std::filesystem::path folder = pick_folder_to_open(owner);
+                slint::invoke_from_event_loop([weak_copy, folder]() {
+                    folder_dialog_open = false;
+                    auto handle = weak_copy.lock();
+                    if (!handle) {
+                        return;
+                    }
+                    if (folder.empty()) {
+                        (*handle)->set_status_message("Open folder cancelled");
+                        klog("main", "open folder cancelled");
+                        return;
+                    }
+                    workspace_open(**handle, folder, true);
+                });
+            }).detach();
             return;
         }
 
@@ -572,70 +1086,41 @@ int main()
                 std::filesystem::path path = pick_file_to_open(owner);
                 slint::invoke_from_event_loop([weak_copy, path]() {
                     dialog_open = false;
-                    auto ui = weak_copy.lock();
-                    if (!ui) {
+                    auto handle = weak_copy.lock();
+                    if (!handle) {
                         return;
                     }
                     if (path.empty()) {
-                        (*ui)->set_status_message("Open file cancelled");
+                        (*handle)->set_status_message("Open file cancelled");
                         klog("main", "open file cancelled");
                         return;
                     }
-                    open_path(**ui, path, true);
+                    open_path(**handle, path, true);
                 });
             }).detach();
             return;
         }
 
         if (action == "close-file") {
-            if (app_settings().confirm_close && !g_open.path.empty() && g_open.text != g_open.saved_text) {
-#ifdef _WIN32
-                int answer = MessageBoxW((*ui)->window().win32_hwnd(),
-                                         L"This tab has unsaved changes. Save before closing?",
-                                         L"Kodo", MB_YESNOCANCEL | MB_ICONWARNING);
-                if (answer == IDCANCEL) {
-                    return;
-                }
-                if (answer == IDYES) {
-                    if (!write_text_file(g_open.path, g_open.text)) {
-                        (*ui)->set_status_message("Could not save the file");
-                        return;
-                    }
-                }
-#else
-                (*ui)->set_status_message("This tab has unsaved changes");
-                return;
-#endif
+            if (g_tabs_state.active >= 0) {
+                close_tab(weak, g_tabs_state.active);
+            } else {
+                (*ui)->set_status_message("No open tab to close");
             }
-            g_open = OpenFileState();
-            (*ui)->set_current_file("");
-            (*ui)->set_current_path("");
-            (*ui)->set_status_message("Welcome to Kodo!");
-            klog("files", "closed file, back to home");
             return;
         }
 
-        if (action == "open-file" || action == "close-file") {
-            (*ui)->set_show_settings(false);
-        }
-
         if (action == "save") {
-            if (g_open.path.empty()) {
+            if (g_tabs_state.active < 0) {
                 (*ui)->set_status_message("No file to save");
                 return;
             }
-            std::string file_name = display_name(g_open.path);
-            if (write_text_file(g_open.path, g_open.text)) {
-                g_open.saved_text = g_open.text;
-                update_dirty(**ui);
-                std::string msg = "Saved " + file_name;
-                (*ui)->set_status_message(msg.c_str());
-                klog("files", "saved %s", path_to_utf8(g_open.path).c_str());
-            } else {
-                std::string msg = "Could not save " + file_name;
-                (*ui)->set_status_message(msg.c_str());
-                klog("files", "could not save %s", path_to_utf8(g_open.path).c_str());
-            }
+            save_tab(weak, g_tabs_state.active);
+            return;
+        }
+
+        if (action == "refresh-open-editors") {
+            reload_clean_tabs(**ui);
             return;
         }
 

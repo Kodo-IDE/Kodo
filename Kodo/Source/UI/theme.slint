@@ -24,6 +24,22 @@ export struct KeybindRow {
     enabled: bool,
 }
 
+export struct TabEntry {
+    name: string,
+    icon: string,
+    dirty: bool,
+}
+
+export struct FileTreeEntry {
+    name: string,
+    icon: string,
+    icon-color: color,
+    depth: int,
+    is-folder: bool,
+    expanded: bool,
+    active: bool,
+}
+
 export global SettingsState {
     in-out property <string> section: "appearance";
     in-out property <bool> keyboard-expanded: false;

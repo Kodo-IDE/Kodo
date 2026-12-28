@@ -1,6 +1,6 @@
 // Licensed under GPL-v3.0
 
-import { Palette } from "theme.slint";
+import { Palette, TabEntry } from "theme.slint";
 
 import { ScrollView } from "std-widgets.slint";
 
@@ -35,6 +35,8 @@ component TabActionButton inherits Rectangle {
 }
 
 export component EditorView inherits Rectangle {
+    in property <[TabEntry]> tabs: [];
+    in property <int> active-tab: -1;
     in property <string> current-file: "";
     in property <string> tab-icon: "TXT";
     in property <bool> dirty: false;
@@ -52,7 +54,8 @@ export component EditorView inherits Rectangle {
     in-out property <string> text: "";
 
     callback edited(string);
-    callback close-clicked();
+    callback tab-clicked(int);
+    callback tab-close(int);
     callback action(string);
     callback viewport-line(float);
 
@@ -65,94 +68,120 @@ export component EditorView inherits Rectangle {
             height: 36px;
             background: Palette.chrome-bg;
 
-            HorizontalLayout {
-                alignment: start;
-                padding-left: 6px;
-                spacing: 0px;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width - 118px;
+                height: parent.height;
+                clip: true;
 
-                Rectangle {
-                    height: 35px;
-                    width: tab-layout.preferred-width;
-                    background: transparent;
-                    border-top-left-radius: 6px;
-                    border-top-right-radius: 6px;
+                ScrollView {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    content-width: max(self.visible-width, tabs-layout.preferred-width + 10px);
+                    content-height: self.visible-height;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: always-off;
 
-                    Rectangle {
-                        x: 0px;
-                        y: parent.height - 2.5px;
-                        width: 100%;
-                        height: 2.5px;
-                        border-top-left-radius: 1.5px;
-                        border-top-right-radius: 1.5px;
-                        background: Palette.accent;
-                    }
+                    tabs-layout := HorizontalLayout {
+                        alignment: start;
+                        padding-left: 6px;
+                        spacing: 0px;
 
-                    tab-layout := HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 7px;
-                        spacing: 7px;
-                        alignment: center;
+                        for tab[idx] in root.tabs : Rectangle {
+                            height: 35px;
+                            width: tab-content.preferred-width;
+                            background: idx == root.active-tab ? Palette.window-bg : transparent;
+                            border-top-left-radius: 6px;
+                            border-top-right-radius: 6px;
 
-                        Text {
-                            text: root.tab-icon;
-                            color: Palette.muted;
-                            opacity: 0.85;
-                            font-family: "Cascadia Code";
-                            font-size: 11px;
-                            font-weight: 400;
-                            vertical-alignment: center;
-                        }
+                            tab-touch := TouchArea {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => { root.tab-clicked(idx); }
+                            }
 
-                        Text {
-                            text: root.current-file;
-                            color: Palette.text;
-                            font-size: 12px;
-                            font-weight: 500;
-                            vertical-alignment: center;
-                            max-width: 260px;
-                            overflow: elide;
-                        }
-
-                        if root.dirty : VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                border-radius: 3.5px;
+                            if idx == root.active-tab : Rectangle {
+                                x: 0px;
+                                y: parent.height - 2.5px;
+                                width: 100%;
+                                height: 2.5px;
+                                border-top-left-radius: 1.5px;
+                                border-top-right-radius: 1.5px;
                                 background: Palette.accent;
                             }
-                        }
 
-                        close-touch := TouchArea {
-                            width: 22px;
-                            height: 22px;
-
-                            VerticalLayout {
+                            tab-content := HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 7px;
                                 alignment: center;
-                                Rectangle {
-                                    width: 22px;
-                                    height: 22px;
-                                    border-radius: 12px;
-                                    background: close-touch.has-hover ? Palette.hover : transparent;
 
-                                    Image {
-                                        source: @image-url("../../Assets/Icons/x-mark.svg");
-                                        width: 10px;
-                                        height: 10px;
-                                        x: (parent.width - self.width) / 2;
-                                        y: (parent.height - self.height) / 2;
-                                        colorize: Palette.text;
+                                Text {
+                                    text: tab.icon;
+                                    color: Palette.muted;
+                                    opacity: 0.85;
+                                    font-family: "Cascadia Code";
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: tab.name;
+                                    color: idx == root.active-tab ? Palette.text : Palette.muted;
+                                    font-size: 12px;
+                                    font-weight: idx == root.active-tab ? 600 : 500;
+                                    vertical-alignment: center;
+                                    max-width: 190px;
+                                    overflow: elide;
+                                }
+
+                                if tab.dirty : VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 7px;
+                                        height: 7px;
+                                        border-radius: 3.5px;
+                                        background: Palette.accent;
                                     }
                                 }
-                            }
 
-                            clicked => {
-                                root.close-clicked();
+                                close-touch := TouchArea {
+                                    width: 20px;
+                                    height: 20px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 20px;
+                                            height: 20px;
+                                            border-radius: 10px;
+                                            background: close-touch.has-hover ? Palette.hover : transparent;
+
+                                            Image {
+                                                source: @image-url("../../Assets/Icons/x-mark.svg");
+                                                width: 9px;
+                                                height: 9px;
+                                                x: (parent.width - self.width) / 2;
+                                                y: (parent.height - self.height) / 2;
+                                                colorize: Palette.text;
+                                            }
+                                        }
+                                    }
+
+                                    clicked => {
+                                        root.tab-close(idx);
+                                    }
+                                }
                             }
                         }
                     }
                 }
-
             }
 
             Rectangle {
@@ -404,6 +433,47 @@ export component EditorView inherits Rectangle {
                     font-size: 2px;
                     wrap: no-wrap;
                     vertical-alignment: top;
+                }
+            }
+
+            if root.current-file == "" : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                background: Palette.window-bg;
+
+                VerticalLayout {
+                    width: 100%;
+                    height: 100%;
+                    alignment: center;
+                    cross-axis-alignment: center;
+                    spacing: 8px;
+
+                    Text {
+                        text: "KODO";
+                        color: Palette.accent;
+                        font-size: 12px;
+                        font-weight: 600;
+                        letter-spacing: 1px;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: root.tabs.length == 0 ? "No file open" : "";
+                        color: Palette.muted;
+                        font-size: 14px;
+                        font-weight: 500;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: "Open a file from the explorer or press Ctrl+O";
+                        color: Palette.muted;
+                        opacity: 0.65;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                    }
                 }
             }
         }

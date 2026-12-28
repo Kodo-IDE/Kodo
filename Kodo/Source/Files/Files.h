@@ -2,12 +2,11 @@
 
 #pragma once
 
+#include "Infrastructure/Paths.h"
 #include "mainwindow.h"
 
 #include <filesystem>
 #include <string>
-
-std::string path_to_utf8(const std::filesystem::path& path);
 
 struct FileStats {
     int lines = 0;
@@ -25,6 +24,8 @@ FileStats compute_file_stats(const std::string& text);
 bool write_text_file(const std::filesystem::path& path, const std::string& text);
 
 std::filesystem::path pick_file_to_open(void* owner_window);
+std::filesystem::path pick_folder_to_open(void* owner_window);
+std::filesystem::path pick_file_to_save(void* owner_window, const std::string& suggested_name);
 
 void recent_wire(MainWindow& win);
 bool recent_add(MainWindow& win, const std::filesystem::path& path);
