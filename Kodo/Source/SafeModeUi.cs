@@ -34,7 +34,7 @@ public partial class MainWindow
 
     public string SafeModeExplanation =>
         RegionalSpelling.Apply("Safe Mode starts Kodo with optional features disabled so you can recover from a crash, a broken extension, a bad update or an unreadable setting. " +
-        "Your files, settings, extensions and personalization data are not changed. These restrictions are temporary: restarting Kodo normally restores the full editor.");
+        "Your files, settings, extensions and personalization data are not changed, and restarting Kodo normally restores the full editor.");
 
     public string SafeModeLogPathText => $"Diagnostic log: {KodoDiagnostics.MainLogFilePath}";
 
@@ -254,8 +254,7 @@ public partial class MainWindow
 
             var safetyText = new TextBlock
             {
-                Text = RegionalSpelling.Apply("Your files, settings, extensions and personalization data are unchanged. Settings that Safe Mode cannot use are preserved and return at the next normal start. " +
-                       "Safe Mode does not save any of these restrictions as your preferences."),
+                Text = RegionalSpelling.Apply("Nothing in this session is saved as a Safe Mode preference."),
                 FontSize = 12,
                 Foreground = MutedTextBrush,
                 TextWrapping = TextWrapping.Wrap,

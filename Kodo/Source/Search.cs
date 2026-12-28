@@ -81,7 +81,7 @@ public partial class MainWindow
         : "Type text to search every file in the project.";
 
     public string SearchEmptyStateTips => _searchMode == SearchMode.FileByName
-        ? "Type part of a file name to match instantly.\nTurn on Regular expression to match a file name pattern."
+        ? "Turn on Regular expression to match a file name pattern."
         : "Use Include filters such as *.cs to narrow files.\nAdd Exclude filters such as test/** to skip folders.\nTurn on Regular expression for patterns.";
 
     private void RefreshSearchHistoryEntries()

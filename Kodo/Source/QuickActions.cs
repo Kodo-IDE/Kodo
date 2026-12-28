@@ -151,7 +151,7 @@ public partial class MainWindow
 
     private async void ResetQuickAccessHintHistoryButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ShowConfirmationDialogAsync("Reset Quick Access Hint History", "Kodo will forget which Quick Access Hints it showed, learned and skipped, and start again from the beginning.", "Reset", "Cancel", isDestructive: true)) return;
+        if (!await ShowConfirmationDialogAsync("Reset Quick Access Hint History", "Kodo will forget which Quick Access Hints it showed, learned and skipped.", "Reset", "Cancel", isDestructive: true)) return;
         UserInsight.ResetHintStates();
         _insightSaveTimer.Stop();
         OnPropertyChanged(nameof(HasQuickAccessHintData));

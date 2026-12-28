@@ -57,7 +57,7 @@ internal sealed class UpdateDialog : Window
         _statusText = new TextBlock
         {
             Text = isBeta
-                ? "This is an unstable beta release. It is entirely optional and will only be downloaded if you choose Download Update."
+                ? "Unstable beta release. Download only if you want to test it."
                 : stagedInstallerPath is not null && File.Exists(stagedInstallerPath)
                 ? (_manualOnly
                     ? UpdateService.ManualInstallBlurb(stagedInstallerPath)
@@ -180,9 +180,7 @@ internal sealed class UpdateDialog : Window
         _statusText = new TextBlock
         {
             Text = isBeta
-                ? manualPackage
-                    ? $"This is an optional hotfix for the unstable Kodo {hotfix.BaseVersion} beta. Download the rebuilt package only if you choose to use this beta; then install it using the instructions below."
-                    : $"This hotfix is for the unstable Kodo {hotfix.BaseVersion} beta. Beta updates are optional and will only be installed if you choose Download Hotfix."
+                ? $"Hotfix for the unstable Kodo {hotfix.BaseVersion} beta."
                 : manualPackage
                 ? BuildManualPackageStatus()
                 : stagedTxPath is not null && File.Exists(stagedTxPath)
@@ -303,7 +301,7 @@ internal sealed class UpdateDialog : Window
             }
             else
             {
-                _statusText.Text = "Download complete. Ready to install – choose Restart & Update when you're ready.";
+                _statusText.Text = "Update downloaded and ready to install. Choose Restart & Update when you're ready.";
                 _primaryButton.Content = "Restart & Update";
             }
             _primaryButton.IsEnabled = true;

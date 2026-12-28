@@ -618,7 +618,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new(
             "",
             "Welcome to Kodo!",
-            "Take a quick tour of the essentials, then make Kodo yours. It is five short steps, and you can revisit this tutorial any time from Settings.",
+            "A short tour of Kodo. You can open this tutorial again from Settings.",
             "",
             "",
             "",
@@ -628,7 +628,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new(
             "Welcome",
             "Start from Home",
-            "Open a recent project, create a file, or choose a folder. Once a project is open, the explorer and editor keep your files close at hand.",
+            "Open a recent project, create a file, or choose a folder.",
             "Ctrl+H",
             "Pick up where you left off",
             "Open a recent file or project from Home.",
@@ -637,42 +637,42 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ),
         new(
             "Editing",
-            "Make the editor yours",
-            "Open a file or create a scratch document. Work across tabs, use the file explorer to move through a project, and tune the editor to suit your workflow.",
+            "Edit files",
+            "Open a file or create a scratch document. Use tabs and the file explorer to move through a project.",
             "Ctrl+N / Ctrl+O / Ctrl+K",
-            "A focused workspace",
+            "Files and tabs",
             "Create a scratch file with Ctrl+N.",
             "Open a file with Ctrl+O or a project folder with Ctrl+K.",
             "Keep related files open in tabs as you work."
         ),
         new(
             "Marketplace",
-            "Add the tools you need",
-            "Find language support, themes, plugins, and compiler tools in the Marketplace. Install what you need for your stack and keep it updated from inside Kodo.",
+            "Install tools",
+            "Find language support, themes, plugins, and compiler tools in the Marketplace.",
             "Ctrl+E",
-            "Extend Kodo",
+            "Browse the Marketplace",
             "Browse language support and themes.",
             "Install plugins to add commands and capabilities.",
             "Manage available updates from the Marketplace."
         ),
         new(
             "Settings",
-            "Shape your workflow",
-            "Set your theme, editor font, indentation, autosave, and other preferences. Settings are grouped so you can find and adjust them quickly.",
+            "Change settings",
+            "Set your theme, editor font, indentation, autosave, and other preferences.",
             "Ctrl+,",
-            "Make Kodo feel right",
+            "Appearance and editing",
             "Choose a theme and accent colour.",
             "Adjust font size, indentation, and editor options.",
             "Set autosave and launch preferences."
         ),
         new(
             "Set up",
-            "A few final choices",
-            "Choose a theme and accent colour. Profile details are optional and can be changed later in Settings. To finish, read the Privacy Policy and choose whether to share anonymous usage data.",
+            "Finish setup",
+            "Choose a theme and accent colour, then read the Privacy Policy and choose whether to share anonymous usage data.",
             "Ctrl+,  ·  Settings",
             "Finish your setup",
             "Theme and accent colour apply throughout Kodo.",
-            "Profile details help personalize messages on Home.",
+            "Profile details personalize the welcome message on Home.",
             "Your profile is optional; the Privacy Policy and data choice must be resolved to continue."
         )
     ];
@@ -2570,7 +2570,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public string OpeningSplashSubtitleText => _openingSplashShowsReleaseNotes
         ? LatestReleaseDisplayName
-        : "One quick question before you get back to it.";
+        : "Choose whether to share anonymous usage data.";
 
     public bool IsDataTrackingEnabled
     {
@@ -2612,12 +2612,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool CanSkipTutorial => !IsTutorialSetupStep || CanFinishTutorial;
 
     public string TutorialSetupStatusText => CanFinishTutorial
-        ? "Setup complete. You’re ready to start coding."
+        ? "Setup complete."
         : "Finish is locked until you reach the end of the Privacy Policy, accept it, and choose a data-sharing option.";
 
     public string PrivacyPolicyScrollStatusText => IsPrivacyPolicyScrolledToBottom
-        ? "End reached. Accept the policy below to continue."
-        : "Keep scrolling to the bottom. Accept unlocks when you reach the end.";
+        ? "End reached. You can accept the policy below."
+        : "Scroll to the end of the Privacy Policy to enable Accept.";
 
     public bool IsPrivacyPolicyScrolledToBottom
     {
@@ -5628,7 +5628,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsAmericanEnglish => RegionalSpelling.IsAmericanEnglish;
     public string CancelledSpelling => RegionalSpelling.Cancelled;
     public string CustomizeWorkspaceText => $"{char.ToUpperInvariant(RegionalSpelling.Customize[0])}{RegionalSpelling.Customize[1..]} your workspace";
-    public string DeadCodeTooltip => $"{RegionalSpelling.Gray} out unused variables, unused functions, and unreachable code. Experimental; please double-check whether it is correct.";
+    public string DeadCodeTooltip => $"{RegionalSpelling.Gray} out unused variables, unused functions, and unreachable code.";
 
     public string LabelAccentColour => $"Accent {char.ToUpperInvariant(RegionalSpelling.Color[0])}{RegionalSpelling.Color[1..]}";
     public string LabelAccentSystem => SystemThemeHelper.AccentModeDisplayName(IsAmericanEnglish);
@@ -5681,21 +5681,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string TooltipAccentCustom => $"Choose a custom accent {RegionalSpelling.Color}";
     public string LabelPersonalization => char.ToUpperInvariant(RegionalSpelling.Personalization[0]) + RegionalSpelling.Personalization[1..];
     public string LabelPersonalizationHeader => LabelPersonalization.ToUpperInvariant();
-    public string PersonalizationExportTooltip => $"Save a formatted .txt file with all of Kodo's settings, {RegionalSpelling.Personalization}, open/recent files, and installed extensions";
-    public string LabelPersonalizationDescription => $"These settings {RegionalSpelling.Personalize} the welcome message on the Home screen. Your name is used in greetings when set. Country is auto-detected from your system if left blank. Hemisphere and time zone are also auto-detected when possible.";
+    public string PersonalizationExportTooltip => $"Save a .txt report of settings, {RegionalSpelling.Personalization}, editor state, and installed extensions";
+    public string LabelPersonalizationDescription => "Name appears in Home greetings. Country, hemisphere and time zone are detected from your system when left blank.";
     public string AtlasMapLinksDescription => RegionalSpelling.Apply("Map links use the colour of the symbol a file uses, and thicker lines mean more uses. Click a folder to fold it, a file to open it, or the dot before a file to load its symbols. Drag a node to move it, drag the background to pan, and scroll to zoom.");
     public string ThemeDescription => RegionalSpelling.Apply("Choose the colour theme Kodo uses across the whole app.");
     public string AccentColourDescription => RegionalSpelling.Apply("Sets the colour used for buttons, highlights, and selection.");
-    public string AtlasRevealActiveFileDescription => RegionalSpelling.Apply("Centre the map on the file you were editing instead of leaving it where it was.");
+    public string AtlasRevealActiveFileDescription => RegionalSpelling.Apply("Centre the map on the active file when Atlas opens.");
     public string AtlasLegendDescription => RegionalSpelling.Apply("Keep the folder, file and symbol colour key under the sidebar tips.");
     public string SemanticHighlightingDescription => RegionalSpelling.Apply("Colour symbols by meaning using language server data.");
-    public string SafeModeSettingsDescription => RegionalSpelling.Apply("Start Kodo with optional features disabled to diagnose a startup problem. Your settings, extensions and personalization data are preserved, and the next normal restart restores the full editor.");
+    public string SafeModeSettingsDescription => RegionalSpelling.Apply("Start Kodo with optional features disabled for this session.");
     public string GoToPersonalizationSectionName => RegionalSpelling.Apply("Go to Personalization and Learning section");
     public string InsightSafeModeTitle => RegionalSpelling.Apply("Personalization is paused in Safe Mode");
-    public string InsightSafeModeDescription => RegionalSpelling.Apply("Insight learning, personalization controls and learning-data changes are unavailable this session. Your stored learning data is not changed. Restart Kodo normally to use them again.");
+    public string InsightSafeModeDescription => RegionalSpelling.Apply("Insight learning and personalization are paused for this session. Stored learning data is not changed.");
     public string PersonalizedSearchHeader => RegionalSpelling.Apply("PERSONALIZED SEARCH");
     public string PersonalizationLearningHeader => RegionalSpelling.Apply("Personalization and Learning");
-    public string PersonalizationLearningDescription => RegionalSpelling.Apply("Inspect what Insight has learned and control which personalization features it uses. Everything it learns stays in a local file on this device.");
+    public string PersonalizationLearningDescription => RegionalSpelling.Apply("Inspect what Insight has learned and control which personalization features it uses.");
     public string PersonalizeQuickActionsText => RegionalSpelling.Apply("Personalize Quick Actions");
     public string PersonalizeCommandPaletteText => RegionalSpelling.Apply("Personalize Command Palette");
     public string ResetPersonalizedSearchText => RegionalSpelling.Apply("Reset Personalized Search Learning");

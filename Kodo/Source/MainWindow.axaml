@@ -2140,7 +2140,7 @@
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    LineHeight="17"
-                                                   Text="Click a node to inspect it here, double-click to open it in the editor." />
+                                                   Text="Click a node to inspect it here. Double-click to open it in the editor." />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
@@ -2365,7 +2365,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                    FontWeight="SemiBold"
                                                    Foreground="{Binding AccentBrush}"
-                                                   Text="5 STEPS  ·  ABOUT A MINUTE  ·  REVISIT ANYTIME IN SETTINGS" />
+                                                   Text="5 STEPS" />
                                     </Border>
 
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
@@ -2972,7 +2972,7 @@
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                            Foreground="{Binding MutedTextBrush}"
                                                            TextWrapping="Wrap"
-                                                           Text="All fields are optional. Changes take effect immediately." />
+                                                           Text="Changes save immediately." />
                                             </StackPanel>
 
                                         </Grid>
@@ -3057,7 +3057,7 @@
                                                            Foreground="{Binding MutedTextBrush}"
                                                            TextWrapping="Wrap"
                                                            LineHeight="20"
-                                                           Text="Kodo can send anonymous usage data - like which features get used and crash reports - to help fix bugs and prioritize what to build next. Nothing personal, and no file contents or paths, ever. You can change this anytime in Settings." />
+                                                           Text="Sends anonymous usage events and crash reports. No file contents, paths or personal information. Change this in Settings." />
                                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                                     <Button Classes="chrome"
                                                             Click="DeclineDataTrackingButton_OnClick"
@@ -4603,10 +4603,6 @@
                                     <TextBlock Foreground="{Binding MutedTextBrush}"
                                                FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                TextWrapping="Wrap"
-                                               Text="Settings for these features are kept exactly as they were and apply again after a normal restart. Nothing in this session is saved as a Safe Mode preference." />
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
-                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               TextWrapping="Wrap"
                                                Text="{Binding SafeModeLogPathText}" />
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                TextWrapping="Wrap"
@@ -5103,10 +5099,6 @@
                                                    VerticalAlignment="Center"
                                                    Text="Editor" />
                                     </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Control how text looks, wraps, and indents in the editor." />
                                     <TextBlock Classes="settingsgroupheader"
                                                Text="VIEW" />
                                     <StackPanel Spacing="2">
@@ -5399,10 +5391,6 @@
                                                    VerticalAlignment="Center"
                                                    Text="Insight" />
                                     </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Kodo's built-in code analysis, suggestions, and the controls for what it learns." />
                                     <StackPanel Spacing="2">
                                         <CheckBox IsChecked="{Binding IsInsightEnabled, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsSafeModeInactive}"
@@ -5464,7 +5452,7 @@
                                          <StackPanel Spacing="2">
                                               <CheckBox IsChecked="{Binding IsInsightErrorDetectionEnabled, Mode=TwoWay}"
                                                         Foreground="{Binding PrimaryTextBrush}"
-                                                        ToolTip.Tip="Underline unmatched brackets, unterminated strings, missing ';' or ':', and misspelled keywords. Experimental; please double-check whether it is correct."
+                                                        ToolTip.Tip="Underline unmatched brackets, unterminated strings, missing ';' or ':', and misspelled keywords."
                                                         Content="Error detection (experimental)" />
                                               <TextBlock Margin="24,0,0,0"
                                                          FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
@@ -5472,24 +5460,6 @@
                                                          TextWrapping="Wrap"
                                                          Text="Flag unmatched brackets, unterminated strings, and missing punctuation. Language server errors still appear." />
                                           </StackPanel>
-                                         <Border Background="{Binding CardBrush}"
-                                                  BorderBrush="{Binding AccentBrush}"
-                                                  BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
-                                                  CornerRadius="{x:Static kodo:KodoDesignTokens.CompactRadius}"
-                                                  Padding="10,8"
-                                                  IsVisible="{Binding IsInsightEnabled}">
-                                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                 <TextBlock Text="⚠"
-                                                             FontSize="{x:Static kodo:KodoDesignTokens.BodyLargeFontSize}"
-                                                             Foreground="{Binding AccentBrush}"
-                                                             VerticalAlignment="Center" />
-                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                             Foreground="{Binding PrimaryTextBrush}"
-                                                             TextWrapping="Wrap"
-                                                             VerticalAlignment="Center"
-                                                             Text="Error detection and dead code are experimental - always double-check their results." />
-                                             </StackPanel>
-                                         </Border>
                                      </StackPanel>
                                     <TextBlock Classes="settingsgroupheader"
                                                Text="EXCLUDED FILES" />
@@ -5559,11 +5529,6 @@
                                                    VerticalAlignment="Center"
                                                    Text="Atlas" />
                                     </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Control what the project map draws, how much it opens, and what its sidebar shows." />
-
                                     <TextBlock Classes="settingsgroupheader"
                                                Text="MAP" />
                                     <StackPanel Spacing="2">
@@ -5902,11 +5867,6 @@
                                                    VerticalAlignment="Center"
                                                    Text="Workspace" />
                                     </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Control autosave, tab restore, and status bar details." />
-
                                     <TextBlock Classes="settingsgroupheader"
                                                Text="AUTOSAVE" />
                                     <StackPanel Spacing="2">
@@ -5944,11 +5904,6 @@
                                         <CheckBox IsChecked="{Binding IsConfirmBeforeClosingUnsavedTabsEnabled, Mode=TwoWay}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Confirm before closing unsaved tabs" />
-                                        <TextBlock Margin="24,0,0,0"
-                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Ask before closing a tab that has unsaved changes." />
                                     </StackPanel>
 
                                     <TextBlock Classes="settingsgroupheader"
@@ -5997,10 +5952,6 @@
                                                    VerticalAlignment="Center"
                                                    Text="Terminal" />
                                     </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Choose the shell new terminals start in and how much history to keep." />
                                     <TextBlock Classes="settingsgroupheader"
                                                Text="SHELL" />
                                     <StackPanel Orientation="Horizontal" Spacing="12"
@@ -6153,10 +6104,6 @@
                                                    VerticalAlignment="Center"
                                                    Text="Updates" />
                                     </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Keep Kodo and your installed extensions up to date." />
                                     <TextBlock Classes="settingsgroupheader"
                                                Text="APPLICATION" />
                                     <StackPanel Spacing="2">
@@ -6198,11 +6145,6 @@
                                                   IsEnabled="{Binding IsSafeModeInactive}"
                                                   Foreground="{Binding PrimaryTextBrush}"
                                                   Content="Update extensions automatically" />
-                                        <TextBlock Margin="24,0,0,0"
-                                                   FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Keep installed extensions up to date." />
                                     </StackPanel>
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
                                           IsVisible="{Binding IsAutoUpdateExtensionsEnabled}">
@@ -6408,12 +6350,8 @@
                                                    FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Sends anonymous usage events such as feature use and crash reports. No file contents, paths, or personal information is included." />
+                                                   Text="Sends anonymous usage events and crash reports. No file contents, paths or personal information. Change this in Settings." />
                                     </StackPanel>
-                                    <TextBlock Foreground="{Binding MutedTextBrush}"
-                                               FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               TextWrapping="Wrap"
-                                               Text="Kodo can send anonymous usage events - like which features are used and crash reports - to help prioritize fixes and improvements. No file contents, file paths, or personal information are ever included. You can change this at any time." />
                                     <Button Classes="chrome"
                                             Click="OpenPrivacyPolicyButton_OnClick"
                                             HorizontalAlignment="Left"
@@ -6639,10 +6577,6 @@
                                                     AutomationProperties.Name="Delete kodo.log and crash.log from disk"
                                                     Content="Clear Logs" />
                                         </StackPanel>
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Copy version, system, and log details, or delete both log files." />
 
                                         <TextBlock Classes="settingsgroupheader"
                                                    Margin="0,8,0,0"
@@ -6656,16 +6590,12 @@
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        TextWrapping="Wrap"
-                                                       Text="Skips the Analysis Period so Insight shows results immediately. Results will still take a few days of usage to feel correct." />
+                                                       Text="Shows Insight results before the Analysis Period ends." />
                                         </StackPanel>
 
                                         <TextBlock Classes="settingsgroupheader"
                                                    Margin="0,8,0,0"
                                                    Text="FOLDERS" />
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Open folders Kodo uses on this machine for logs, settings, and extensions." />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Button Classes="chrome"
                                                     Click="OpenCrashLogFolderButton_OnClick"
@@ -6699,10 +6629,6 @@
                                         <TextBlock Classes="settingsgroupheader"
                                                    Margin="0,8,0,0"
                                                    Text="SETTINGS DATA" />
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Back up or restore your settings, or show the first-launch prompts again." />
                                         <StackPanel Spacing="2">
                                             <CheckBox IsChecked="{Binding IsBackupSettingsDataOnCloseEnabled, Mode=TwoWay}"
                                                       Foreground="{Binding PrimaryTextBrush}"
@@ -6711,7 +6637,7 @@
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        TextWrapping="Wrap"
-                                                       Text="Update kodosettings.json.bak each time Kodo closes. If the backup fails, Kodo asks whether to keep the app open or close anyway." />
+                                                       Text="Update kodosettings.json.bak each time Kodo closes." />
                                         </StackPanel>
                                         <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
                                             <Button Classes="chrome"
@@ -6751,10 +6677,6 @@
                                         <TextBlock Classes="settingsgroupheader"
                                                    Margin="0,8,0,0"
                                                    Text="MAINTENANCE" />
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Clear caches, export your data, or reset Kodo to defaults." />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Button Classes="chrome"
                                                     Click="ClearCacheButton_OnClick"
@@ -6825,10 +6747,6 @@
                                                 VerticalAlignment="Center"
                                                 Text="Help" />
                                     </StackPanel>
-                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                               Foreground="{Binding MutedTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Text="Open the tutorial, join the community, or visit the website." />
 
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button Classes="chrome"
@@ -7338,10 +7256,6 @@
                                                        VerticalAlignment="Center"
                                                        Text="Overview" />
                                         </StackPanel>
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="A snapshot of what Insight is doing on this device." />
                                     </StackPanel>
 
                                     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12">
@@ -7488,7 +7402,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="New preferences established today and existing preferences updated today on this device." />
+                                                   Text="Learned today on this device." />
                                     </StackPanel>
 
                                     <Border Background="{Binding ButtonBrush}"
@@ -7702,7 +7616,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="A local view of days when you actively used Kodo. These records never affect Insight learning. A streak save protects your streak after a missed day, and you earn one every 14 days." />
+                                                   Text="Days you used Kodo. A streak save protects one missed day and is earned every 14 days. Streaks do not affect Insight." />
                                     </StackPanel>
 
                                     <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
@@ -7933,7 +7847,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Streaks activity is stored separately from Insight learning data. Resetting Insight learning keeps these days, and Insight backups cover learning data only. Reset Activity History removes these days without changing learned preferences." />
+                                                   Text="Reset Activity History removes active days. Learned preferences and Insight backups are unchanged." />
                                         <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsSafeModeInactive}">
                                             <Button Classes="chrome red"
                                                     HorizontalAlignment="Left"
@@ -8279,10 +8193,6 @@
                                                        VerticalAlignment="Center"
                                                        Text="Learning Data Management" />
                                         </StackPanel>
-                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                   Foreground="{Binding MutedTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Text="Reset Insight learning or keep a local backup in the Kodo settings folder." />
                                     </StackPanel>
 
                                     <StackPanel Spacing="8">
@@ -8309,7 +8219,7 @@
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Save a copy of what Insight has learned so you can restore it later. Restoring overwrites your current learning data and relaunches Kodo. Clearing a backup permanently deletes it. Backups do not include Streaks activity history." />
+                                                   Text="Restoring overwrites current learning data and relaunches Kodo. Backups do not include Streaks activity history." />
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                    Foreground="{Binding PrimaryTextBrush}"
                                                    TextWrapping="Wrap"
@@ -8322,7 +8232,7 @@
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        Foreground="{Binding MutedTextBrush}"
                                                        TextWrapping="Wrap"
-                                                       Text="Update quick-actions-learning.json.bak each time Kodo closes. If the backup fails, Kodo asks whether to keep the app open or close anyway." />
+                                                       Text="Update quick-actions-learning.json.bak each time Kodo closes." />
                                         </StackPanel>
                                         <WrapPanel Orientation="Horizontal" IsEnabled="{Binding IsSafeModeInactive}">
                                             <Button Classes="chrome"
@@ -13508,7 +13418,7 @@ ToolTip.Tip="{Binding Path}">
                                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
-                                                   Text="Please scroll to the end to enable Accept." />
+                                                   Text="Scroll to the end of the Privacy Policy to enable Accept." />
                                         <Border Background="{Binding WindowBackgroundBrush}"
                                                 BorderBrush="{Binding SurfaceBorderBrush}"
                                                 BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
@@ -13549,7 +13459,7 @@ ToolTip.Tip="{Binding Path}">
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    LineHeight="18"
-                                                   Text="Kodo can send anonymous usage data - like which features get used and crash reports - to help fix bugs and prioritize what to build next. Nothing personal, and no file contents or paths, ever. You can change this anytime in Settings." />
+                                                   Text="Sends anonymous usage events and crash reports. No file contents, paths or personal information. Change this in Settings." />
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <Button Classes="chrome"
                                                     Click="DeclineDataTrackingButton_OnClick"
