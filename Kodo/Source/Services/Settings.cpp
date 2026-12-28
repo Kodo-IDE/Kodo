@@ -1,7 +1,7 @@
 // Licensed under GPL-v3.0
 // ---
 //
-// TO DO:
+// TO DO (Hook Up Buttons):
 // Insight
 // Atlas
 // LSP's
@@ -14,7 +14,7 @@
 // Maintenance buttons
 // Help
 // About
-// Finsih Shortcuts
+// Finish Shortcuts
 //
 // ---
 #include "Infrastructure/Log.h"
