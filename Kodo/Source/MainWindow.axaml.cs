@@ -1101,6 +1101,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isMinimapVisible = settings.MinimapVisible;
         _isQuickAccessHintsEnabled = settings.CommandPaletteHintsEnabled;
         _isQuickActionsEnabled = settings.QuickActionsEnabled;
+        var personalizationEnabled = SafeModeSession.Policy.AllowPersonalization;
+        _isQuickActionsLearningEnabled = personalizationEnabled && settings.QuickActionsLearningEnabled;
+        _isPaletteLearningEnabled = personalizationEnabled && settings.PaletteLearningEnabled;
+        _isInsightLearningEnabled = personalizationEnabled && settings.InsightLearningEnabled;
         _isInsightSkipAnalysisPeriod = settings.InsightSkipAnalysisPeriod;
         _isStickyScrollEnabled = settings.StickyScrollEnabled;
         _stickyScrollMaxLines = Math.Clamp(settings.StickyScrollMaxLines, 1, 5);
@@ -1255,8 +1259,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             installInBackground: () => IsAutoUpdateAppInBackgroundEnabled);
         _marketplaceRefreshTimer.Tick += MarketplaceRefreshTimer_OnTick;
 
-        InitializeInsightLearning(settings);
-        StartupTrace.Mark("insight learning initialized");
         ApplyThemeBrushes(_requestedThemeName);
         RefreshExtensionTheme();
         StartupTrace.Mark("theme brushes applied");
@@ -7727,6 +7729,27 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void InitializeDeferredStartupWork()
     {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(250).ConfigureAwait(false);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    try
+                    {
+                        InitializeInsightLearning();
+                        StartupTrace.Mark("insight learning initialized");
+                    }
+                    catch (Exception ex)
+                    {
+                        KodoDiagnostics.LogWarning("Deferred insight learning initialization failed", ex, operation: "Insight learning");
+                    }
+                }, DispatcherPriority.Background);
+            }
+            catch { }
+        });
+
         _initialExtensionScanTask = Task.Run(async () =>
         {
             try
@@ -12364,9 +12387,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         StopGitHubStatusMonitor();
         BookmarkService.Flush();
         _insightSaveTimer.Stop();
-        if (!SafeModeSession.IsActive)
+        if (!SafeModeSession.IsActive && _userInsight is not null)
         {
-            try { UserInsight.Save(); }
+            try { _userInsight.Save(); }
             catch (Exception ex) { KodoDiagnostics.LogWarning("Insight learning data could not be saved on close.", ex); }
         }
         SaveSettings(immediate: true, synchronous: true);
