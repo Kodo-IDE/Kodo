@@ -1199,7 +1199,7 @@ public partial class MainWindow
         _fileTreeRefreshTimer.Stop();
         if (!IsActive) { _fileTreeRefreshTimer.Start(); return; }
         _searchFileCache = null;
-        if (_newFileInlineRenameItem?.IsRenaming == true)
+        if (_newEntryInlineRenameItem?.IsRenaming == true)
         {
             RestartFileTreeRefreshTimer();
             return;
@@ -2153,15 +2153,20 @@ public partial class MainWindow
 
             if (isFile) await File.WriteAllTextAsync(path, string.Empty); else Directory.CreateDirectory(path);
             await RefreshExplorerTreeAsync();
-            if (isFile)
+            var newItem = FileTreeItems.FirstOrDefault(item => FileSystemPaths.Equals(item.FullPath, path));
+            if (newItem is null && !FileSystemPaths.Equals(directory, _currentFolderPath))
             {
-                var newItem = FileTreeItems.FirstOrDefault(item =>
-                    FileSystemPaths.Equals(item.FullPath, path));
-                if (newItem is not null)
+                var parentItem = FileTreeItems.FirstOrDefault(item => item.IsDirectory && FileSystemPaths.Equals(item.FullPath, directory));
+                if (parentItem is { IsExpanded: false })
                 {
-                    _newFileInlineRenameItem = newItem;
-                    BeginInlineRename(newItem);
+                    await ToggleDirectoryExpansionAsync(parentItem);
+                    newItem = FileTreeItems.FirstOrDefault(item => FileSystemPaths.Equals(item.FullPath, path));
                 }
+            }
+            if (newItem is not null)
+            {
+                _newEntryInlineRenameItem = newItem;
+                BeginInlineRename(newItem);
             }
         }
         catch (Exception ex)
@@ -2333,10 +2338,16 @@ public partial class MainWindow
 
     private async void PasteFileMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (_clipboardItemPath is null) return;
         if (TryGetTaggedData<FileTreeItem>(sender) is not { } target) return;
 
-        var destDir = target.IsDirectory ? target.FullPath : Path.GetDirectoryName(target.FullPath)!;
+        var destDir = target.IsDirectory ? target.FullPath : Path.GetDirectoryName(target.FullPath);
+        if (string.IsNullOrWhiteSpace(destDir)) return;
+        await PasteExplorerClipboardIntoAsync(destDir);
+    }
+
+    private async Task PasteExplorerClipboardIntoAsync(string destDir)
+    {
+        if (_clipboardItemPath is null) return;
         var itemName = Path.GetFileName(_clipboardItemPath.TrimEnd(Path.DirectorySeparatorChar));
         var destPath = CreateUniqueSiblingPath(Path.Combine(destDir, itemName), _clipboardItemIsDirectory);
 
@@ -2395,6 +2406,83 @@ public partial class MainWindow
             ExtensionsStatusText = $"Paste failed: {ex.Message}";
             await ShowWarningDialogAsync("Paste file", ex);
         }
+    }
+
+    private void ExplorerItemContextMenu_OnOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is ContextMenu menu) UpdateExplorerPasteMenuState(menu);
+    }
+
+    private void ExplorerEmptyContextMenu_OnOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is ContextMenu menu) UpdateExplorerPasteMenuState(menu);
+    }
+
+    private void UpdateExplorerPasteMenuState(ContextMenu menu)
+    {
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            if (string.Equals(item.Header?.ToString(), "Paste", StringComparison.Ordinal))
+                item.IsEnabled = _clipboardItemPath is not null;
+        }
+    }
+
+    private async void ExplorerEmptyNewFileMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "new-file", ".txt", true);
+    }
+
+    private async void ExplorerEmptyNewFolderMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "New Folder", null, false);
+    }
+
+    private async void ExplorerEmptyPasteMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen || _clipboardItemPath is null) return;
+        await PasteExplorerClipboardIntoAsync(GetExplorerRootDirectory());
+    }
+
+    private async void ExplorerEmptyRefreshMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        RecordPassiveAction("cmd.refresh-file-explorer");
+        await RefreshExplorerTreeAsync();
+    }
+
+    private async void ExplorerEmptyCollapseAllMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        _isFileTreeExpanded = false;
+        await PopulateFileTreeAsync(GetExplorerRootDirectory());
+    }
+
+    private void ExplorerEmptyOpenInTerminalMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        var directory = GetExplorerRootDirectory();
+        if (!Directory.Exists(directory)) return;
+        if (CreateTerminalSession(workingDirectoryOverride: directory))
+            RecordObservedAction("cmd.open-active-file-folder-in-terminal");
+        else
+            ShowStatusBarMessage("The integrated terminal is not available.");
+    }
+
+    private async void ExplorerEmptyRevealInFileManagerMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
+        await OpenPathInSystemExplorer(GetExplorerRootDirectory(), selectItem: false);
+    }
+
+    private void ExplorerEmptyCopyFolderPathMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        var path = GetExplorerRootDirectory();
+        TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(path);
+        ShowStatusBarMessage($"Copied path: {path}");
     }
 
     private async void ClearRecentFilesButton_OnClick(object? sender, RoutedEventArgs e)
