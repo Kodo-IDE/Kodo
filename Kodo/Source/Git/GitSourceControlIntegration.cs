@@ -71,6 +71,7 @@ internal sealed partial class GitSourceControlIntegration
     private string? _lastOid;
 
     internal GitStatusSnapshot? CurrentStatusSnapshot => _snapshot;
+    internal bool AmendActive => _amend;
     private string? _cachedCandidate;
     private bool _forceFullRefresh = true;
     private DateTime _lastFullRefreshUtc = DateTime.MinValue;
@@ -1709,7 +1710,14 @@ internal sealed partial class GitSourceControlIntegration
 
     internal Task ToggleAmendFromHostAsync() => ToggleAmendAsync();
 
-    internal Task CommitFromHostAsync() => CommitAsync();
+    internal async Task CommitFromHostAsync() => await CommitAsync();
+
+    internal async Task<string?> CommitFromPaletteAsync(string message)
+    {
+        if (_operationRunning) return "Another Git operation is still running.";
+        if (_repository is null) return "No Git repository is open.";
+        return await CommitAsync(message);
+    }
 
     internal Task StageAllFromHostAsync() =>
         _changes.Count > 0 ? RunGitOperationAsync(GitCommands.StageAll(), "All changes staged.") : Task.CompletedTask;
@@ -1860,34 +1868,55 @@ internal sealed partial class GitSourceControlIntegration
         ApplyControlStates();
     }
 
-    private async Task CommitAsync()
+    private async Task<string?> CommitAsync(string? messageOverride = null)
     {
-        if (_operationRunning || _repository is null) return;
+        if (_operationRunning)
+        {
+            const string busy = "Another Git operation is still running.";
+            SetStatus(busy);
+            return busy;
+        }
+        if (_repository is null)
+        {
+            const string unavailable = "No Git repository is open.";
+            SetStatus(unavailable);
+            return unavailable;
+        }
         _lastOperationSucceeded = false;
+        _lastOperationError = string.Empty;
         if (_changes.Any(c => c.IsConflicted))
         {
-            SetStatus("Resolve the merge conflicts (and stage the resolved files) before committing.");
-            return;
+            const string conflicts = "Resolve the merge conflicts (and stage the resolved files) before committing.";
+            SetStatus(conflicts);
+            return conflicts;
         }
-        var message = _commitMessage?.Text ?? string.Empty;
+        var message = messageOverride ?? _commitMessage?.Text ?? string.Empty;
+        if (messageOverride is not null)
+        {
+            _commitMessageDraft = messageOverride;
+            if (_commitMessage is not null) _commitMessage.Text = messageOverride;
+        }
         var amend = _amend;
         var amendMessageOnly = amend && _amendMessageOnly;
         var allowEmpty = _allowEmptyCommit;
         if (!amend && string.IsNullOrWhiteSpace(message))
         {
-            SetStatus("Enter a commit message first.");
+            const string missingMessage = "Enter a commit message first.";
+            SetStatus(missingMessage);
             _commitMessage?.Focus();
-            return;
+            return missingMessage;
         }
         if (!amendMessageOnly && !_changes.Any(c => c.IsStaged) && !(allowEmpty && !amend))
         {
-            SetStatus("Stage some changes first.");
-            return;
+            const string nothingStaged = "Stage some changes first.";
+            SetStatus(nothingStaged);
+            return nothingStaged;
         }
         if (amend && !_hasHead)
         {
-            SetStatus("There is no commit to amend yet.");
-            return;
+            const string nothingToAmend = "There is no commit to amend yet.";
+            SetStatus(nothingToAmend);
+            return nothingToAmend;
         }
         _window?.RecordPassiveAction("cmd.git-commit");
         var options = new GitCommitOptions(amend, amendMessageOnly, allowEmpty, _signCommit);
@@ -1904,7 +1933,9 @@ internal sealed partial class GitSourceControlIntegration
                 _lastSignature = string.Empty;
                 ApplyControlStates();
             }
+            return null;
         }
+        return _lastOperationError.Length > 0 ? _lastOperationError : "Commit failed.";
     }
 
     private async Task DiscardChangeAsync(GitChange change)

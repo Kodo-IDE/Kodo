@@ -30,7 +30,7 @@ namespace Kodo;
 
 public partial class MainWindow
 {
-    private enum PaletteMode { Files, Commands, Symbols, Line }
+    private enum PaletteMode { Files, Commands, Symbols, Line, Commit }
 
     private sealed record PaletteCommand(
         string Title,
@@ -57,6 +57,7 @@ public partial class MainWindow
     private const int PaletteMaxResults = 80;
     private const int PaletteMaxFuzzyGap = 20;
     private const int PaletteMaxRecentCommands = 5;
+    private const string PaletteCommitPrefix = "> Commit:";
     private const double RarePreviewSeconds = 15;
     internal const string DefaultQuickAccessPlaceholder = "Search files (> commands, : line, @ symbol)";
     private const double QuickAccessWelcomeSeconds = 7;
@@ -363,10 +364,16 @@ public partial class MainWindow
     private List<GitBranch>? _paletteGitBranches;
     private bool _paletteGitBranchesLoading;
     private int _paletteGitBranchesVersion;
+    private bool _paletteCommitRunning;
 
     private static PaletteMode GetPaletteMode(string? rawText, out string query)
     {
         var raw = (rawText ?? string.Empty).TrimStart();
+        if (raw.StartsWith(PaletteCommitPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            query = raw[PaletteCommitPrefix.Length..].Trim();
+            return PaletteMode.Commit;
+        }
         if (raw.StartsWith('>')) { query = raw[1..].Trim(); return PaletteMode.Commands; }
         if (raw.StartsWith('@')) { query = raw[1..].Trim(); return PaletteMode.Symbols; }
         if (raw.StartsWith(':')) { query = raw[1..].Trim(); return PaletteMode.Line; }
@@ -725,6 +732,7 @@ public partial class MainWindow
         PaletteMode.Commands => "Show and Run Commands",
         PaletteMode.Symbols => "Go to Symbol in File",
         PaletteMode.Line => "Go to Line",
+        PaletteMode.Commit => "Commit message (Enter to commit, Esc to cancel)",
         _ => "Search files by name (: line, @ symbol, > commands)",
     };
 
@@ -2919,9 +2927,40 @@ public partial class MainWindow
             new("Git: Stage All Changes", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.StageAllFromHostAsync(); }, GitAvailable, "add index", Id: "cmd.git-stage-all"),
             new("Git: Unstage All Changes", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.UnstageAllFromHostAsync(); }, GitAvailable, "remove index", Id: "cmd.git-unstage-all"),
             new("Git: Discard All Changes", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.DiscardAllFromHostAsync(); }, GitAvailable, "revert working tree", Id: "cmd.git-discard-all"),
-            new("Git: Commit Staged Changes", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.CommitFromHostAsync(); }, GitAvailable, "message index", Id: "cmd.git-commit"),
+            new("Git: Commit Staged Changes", "Git", "", () => { SetPaletteText(PaletteCommitPrefix + " "); return Task.CompletedTask; }, GitAvailable, "message index", KeepOpen: true, Id: "cmd.git-commit"),
             new("Git: Toggle Amend Commit", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.ToggleAmendFromHostAsync(); }, GitAvailable, "change last commit", Id: "cmd.git-amend"),
         ];
+    }
+
+    private List<PaletteCommand> BuildCommitModeEntries(string message, out string? status, out int totalMatches, out int shownMatches)
+    {
+        var integration = _gitSourceControlIntegration;
+        var snapshot = integration?.CurrentStatusSnapshot;
+        var staged = snapshot?.Changes.Count(change => change.IsStaged) ?? 0;
+        var unstaged = snapshot?.Changes.Count(change => change.IsUnstaged && !change.IsConflicted) ?? 0;
+        var conflicts = snapshot?.Changes.Count(change => change.IsConflicted) ?? 0;
+        var branch = snapshot?.Branch ?? string.Empty;
+        var amend = integration?.AmendActive == true;
+        var trimmed = message.Trim();
+
+        status = conflicts > 0
+            ? "Resolve the merge conflicts before committing."
+            : staged == 0
+                ? unstaged > 0 ? "No staged changes. Stage changes before committing." : "No changes are staged."
+                : amend ? "Press Enter to amend the last commit." : "Press Enter to commit the staged changes.";
+
+        var countText = staged == 1 ? "1 staged change" : $"{staged} staged changes";
+        var detail = staged > 0
+            ? branch.Length > 0 ? $"{countText} on {branch}" : countText
+            : unstaged > 0 ? $"{unstaged} unstaged" : "Nothing staged";
+        if (amend) detail += " (amend)";
+        var title = trimmed.Length > 0
+            ? $"Commit: {trimmed}"
+            : amend ? "Amend last commit" : "Commit staged changes";
+
+        totalMatches = 1;
+        shownMatches = 1;
+        return [new PaletteCommand(title, "Git", "", () => Task.CompletedTask, Detail: detail, Id: "cmd.git-commit")];
     }
 
     private List<PaletteCommand> BuildGitBranchCommands()
@@ -3277,6 +3316,9 @@ public partial class MainWindow
                 case PaletteMode.Line:
                     entries = BuildLineCommands(query, out message);
                     break;
+                case PaletteMode.Commit:
+                    entries = BuildCommitModeEntries(query, out message, out totalMatches, out shownMatches);
+                    break;
                 default:
                     entries = BuildQuickAccessFileCommands(query, out totalMatches, out shownMatches);
                     break;
@@ -3299,6 +3341,7 @@ public partial class MainWindow
             var text = message ?? mode switch
             {
                 PaletteMode.Commands => "No matching commands",
+                PaletteMode.Commit => "Commit staged changes",
                 PaletteMode.Files when !IsFolderOpen && _quickAccessOpenEntries.Count == 0 && _quickAccessRecentEntries.Count == 0
                     => "No matching files. Open a folder to search its files.",
                 PaletteMode.Files => _quickAccessIndexing ? "Indexing files…" : "No matching files",
@@ -3313,7 +3356,9 @@ public partial class MainWindow
             _commandPaletteScroll.Offset = new Vector(0, 0);
 
         string? statusText = null;
-        if (mode == PaletteMode.Files && _quickAccessIndexing)
+        if (mode == PaletteMode.Commit)
+            statusText = message;
+        else if (mode == PaletteMode.Files && _quickAccessIndexing)
             statusText = "Indexing workspace files…";
         else if (query.Length > 0 && totalMatches > shownMatches)
             statusText = $"Showing the first {shownMatches:N0} of {totalMatches:N0} results.";
@@ -3362,6 +3407,7 @@ public partial class MainWindow
             PaletteMode.Commands => "COMMAND PALETTE",
             PaletteMode.Symbols => "GO TO SYMBOL",
             PaletteMode.Line => "GO TO LINE",
+            PaletteMode.Commit => "GIT COMMIT",
             _ => "QUICK OPEN",
         };
     }
@@ -3643,6 +3689,11 @@ public partial class MainWindow
             return;
         }
         var mode = GetPaletteMode(_commandPaletteSearchBox?.Text, out var paletteQuery);
+        if (mode == PaletteMode.Commit)
+        {
+            await ExecutePaletteCommitAsync(paletteQuery ?? string.Empty);
+            return;
+        }
         var learnableId = command.Id.Length > 0 ? command.Id : null;
         try
         {
@@ -3693,6 +3744,55 @@ public partial class MainWindow
         {
             KodoDiagnostics.LogDebug($"Command palette entry '{command.Title}' failed.", ex);
         }
+    }
+
+    private async Task ExecutePaletteCommitAsync(string message)
+    {
+        if (_paletteCommitRunning) return;
+        var integration = _gitSourceControlIntegration;
+        if (integration is null || !IsGitSourceControlEnabled)
+        {
+            ShowPaletteStatus("Git is not available for this workspace.");
+            return;
+        }
+
+        var trimmed = message.Trim();
+        var amend = integration.AmendActive;
+        if (trimmed.Length == 0 && !amend)
+        {
+            ShowPaletteStatus("Enter a commit message first.");
+            return;
+        }
+
+        _paletteCommitRunning = true;
+        ShowPaletteStatus("Committing…");
+        try
+        {
+            var error = await integration.CommitFromPaletteAsync(trimmed);
+            if (error is not null)
+            {
+                ShowPaletteStatus(error);
+                _commandPaletteSearchBox?.Focus();
+                return;
+            }
+
+            if (_commandPaletteOverlay is { IsVisible: true })
+                DismissCommandPalette(restoreFocus: false);
+            ReleasePaletteFocus();
+            RecordPaletteCommandSelection(amend ? "cmd.git-amend" : "cmd.git-commit");
+            ShowStatusBarMessage(amend ? "Commit amended." : "Commit created.");
+        }
+        finally
+        {
+            _paletteCommitRunning = false;
+        }
+    }
+
+    private void ShowPaletteStatus(string message)
+    {
+        if (_commandPaletteStatus is null) return;
+        _commandPaletteStatus.Text = message;
+        _commandPaletteStatus.IsVisible = message.Length > 0;
     }
 
     private void RecordPaletteCommandActivated(PaletteCommand command, PaletteMode mode, string? paletteQuery, string? learnableId)
@@ -3901,9 +4001,9 @@ public partial class MainWindow
     {
         get
         {
-            var id = _commandPaletteSearchBox?.Text?.TrimStart().StartsWith('>') == true
-                ? "CommandPalette"
-                : "QuickAccess";
+            var mode = GetPaletteMode(_commandPaletteSearchBox?.Text, out _);
+            if (mode == PaletteMode.Commit) return EnterKeyLabel;
+            var id = mode == PaletteMode.Commands ? "CommandPalette" : "QuickAccess";
             return IsKeybindEnabled(id) ? ShortcutText(id) : string.Empty;
         }
     }
