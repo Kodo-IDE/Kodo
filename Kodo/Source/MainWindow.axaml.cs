@@ -302,7 +302,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isFileTreeExpanded;
     private bool _isStatusBarFilePathVisible = true;
     private bool _isWordWrapEnabled;
-    private Styles? _themeStyles;
     private bool _isMinimapVisible = true;
     private bool _isQuickAccessHintsEnabled = true;
     private bool _isInsightEnabled = true;
@@ -1060,7 +1059,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeKeybinds(settings);
         InitializeDisabledExtensions(settings);
         StartupTrace.Mark("keybinds initialized");
-        ApplyThemeStyles();
         try
         {
             EnsureExtensionsFolder();
@@ -3801,13 +3799,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 SecondaryEditorMinimapView?.SetDocument(null);
             }
         }
-    }
-
-    private void ApplyThemeStyles()
-    {
-        _themeStyles ??= (Styles)AvaloniaXamlLoader.Load(new Uri("avares://Kodo/ThemeStyles.axaml"));
-        if (!Styles.Contains(_themeStyles))
-            Styles.Add(_themeStyles);
     }
 
     private static void InstallEditorWatermarkFixup(TextEditor editor)
