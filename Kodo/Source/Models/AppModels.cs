@@ -65,6 +65,8 @@ internal sealed class AppSettings
     public string EditorFontFamily { get; set; } = "";
     public bool ConfirmBeforeClosingUnsavedTabsEnabled { get; set; } = true;
     public bool RestoreOpenTabsOnLaunchEnabled { get; set; }
+    public bool BackupSettingsDataOnCloseEnabled { get; set; }
+    public bool BackupInsightDataOnCloseEnabled { get; set; }
     public bool AutoUpdateExtensionsEnabled { get; set; }
     public bool AutoUpdateExtensionsInBackgroundEnabled { get; set; }
     public bool AutoUpdateAppEnabled { get; set; } = true;

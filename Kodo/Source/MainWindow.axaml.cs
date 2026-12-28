@@ -320,6 +320,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _suppressExplorerWidthRefresh;
     private bool _isConfirmBeforeClosingUnsavedTabsEnabled = true;
     private bool _isRestoreOpenTabsOnLaunchEnabled;
+    private bool _backupSettingsDataOnCloseEnabled;
+    private bool _backupInsightDataOnCloseEnabled;
     private string _selectedExtensionsTab = ExtensionsTabModes.Installed;
     private bool _suppressDirtyTracking;
     private bool _suppressSettingsSave;
@@ -1118,6 +1120,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _dismissedDiagnosticsRevision++;
         _isConfirmBeforeClosingUnsavedTabsEnabled = settings.ConfirmBeforeClosingUnsavedTabsEnabled;
         _isRestoreOpenTabsOnLaunchEnabled = settings.RestoreOpenTabsOnLaunchEnabled && SafeModeSession.Policy.AllowSessionRestore;
+        _backupSettingsDataOnCloseEnabled = settings.BackupSettingsDataOnCloseEnabled;
+        _backupInsightDataOnCloseEnabled = settings.BackupInsightDataOnCloseEnabled;
         _isAutoUpdateExtensionsEnabled = settings.AutoUpdateExtensionsEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
         _isAutoUpdateExtensionsInBackgroundEnabled = settings.AutoUpdateExtensionsInBackgroundEnabled && SafeModeSession.Policy.AllowExtensionAutoUpdates;
         _isAutoUpdateAppEnabled = settings.AutoUpdateAppEnabled && SafeModeSession.Policy.AllowAutomaticAppUpdates;
@@ -5442,6 +5446,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    public bool IsBackupSettingsDataOnCloseEnabled
+    {
+        get => _backupSettingsDataOnCloseEnabled;
+        set
+        {
+            if (_backupSettingsDataOnCloseEnabled == value) return;
+            _backupSettingsDataOnCloseEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public bool IsBackupInsightDataOnCloseEnabled
+    {
+        get => _backupInsightDataOnCloseEnabled;
+        set
+        {
+            if (value && !SafeModeSession.Policy.AllowPersonalization)
+            {
+                ShowStatusBarMessage(RegionalSpelling.Apply("Personalization is paused in Safe Mode. Restart Kodo normally to use it."));
+                return;
+            }
+            if (_backupInsightDataOnCloseEnabled == value) return;
+            _backupInsightDataOnCloseEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
     public bool IsRestoreOpenTabsOnLaunchEnabled
     {
         get => _isRestoreOpenTabsOnLaunchEnabled;
@@ -7080,6 +7113,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             TerminalScrollbackLines = TerminalScrollbackLines,
             ConfirmBeforeClosingUnsavedTabsEnabled = IsConfirmBeforeClosingUnsavedTabsEnabled,
             RestoreOpenTabsOnLaunchEnabled = IsRestoreOpenTabsOnLaunchEnabled,
+            BackupSettingsDataOnCloseEnabled = IsBackupSettingsDataOnCloseEnabled,
+            BackupInsightDataOnCloseEnabled = IsBackupInsightDataOnCloseEnabled,
             AutoUpdateExtensionsEnabled = IsAutoUpdateExtensionsEnabled,
             AutoUpdateExtensionsInBackgroundEnabled = IsAutoUpdateExtensionsInBackgroundEnabled,
             AutoUpdateAppEnabled = IsAutoUpdateAppEnabled,
@@ -12286,37 +12321,95 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     private bool _isConfirmedClose;
+    private bool _isCloseInProgress;
+
+    private List<(string Label, Action Run)> BuildAutoBackupOperationsOnClose()
+    {
+        var operations = new List<(string Label, Action Run)>();
+        if (IsBackupSettingsDataOnCloseEnabled)
+            operations.Add(("settings data", BackupSettingsDataOnClose));
+        var insight = _userInsight;
+        if (IsBackupInsightDataOnCloseEnabled && !SafeModeSession.IsActive && insight is not null)
+            operations.Add(("Insight data", insight.CreateBackup));
+        return operations;
+    }
+
+    private void BackupSettingsDataOnClose() => SettingsStore.CreateBackup();
 
     private async void MainWindow_OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (_isConfirmedClose) return;
 
-        SaveSettings(immediate: true);
+        SaveSettings(immediate: true, synchronous: IsBackupSettingsDataOnCloseEnabled);
 
         var dirtyTabs = OpenTabs.Where(t => t.IsDirty).ToList();
-        if (dirtyTabs.Count == 0 || !IsConfirmBeforeClosingUnsavedTabsEnabled) return;
+        var confirmDirtyTabs = dirtyTabs.Count > 0 && IsConfirmBeforeClosingUnsavedTabsEnabled;
+        var autoBackups = BuildAutoBackupOperationsOnClose();
+        if (!confirmDirtyTabs && autoBackups.Count == 0) return;
 
         e.Cancel = true;
-
-        foreach (var tab in dirtyTabs)
+        if (_isCloseInProgress) return;
+        _isCloseInProgress = true;
+        try
         {
-            var action = await ShowUnsavedTabDialogAsync(tab);
-            switch (action)
+            if (confirmDirtyTabs)
             {
-                case UnsavedTabAction.Cancel:
-                    return;
+                foreach (var tab in dirtyTabs)
+                {
+                    var action = await ShowUnsavedTabDialogAsync(tab);
+                    switch (action)
+                    {
+                        case UnsavedTabAction.Cancel:
+                            return;
 
-                case UnsavedTabAction.Save:
-                    ActivateTab(tab, focusEditor: false);
-                    if (!await SaveAsync(allowPromptForPath: true, forcePromptForPath: false))
-                        return;
-                    break;
-
+                        case UnsavedTabAction.Save:
+                            ActivateTab(tab, focusEditor: false);
+                            if (!await SaveAsync(allowPromptForPath: true, forcePromptForPath: false))
+                                return;
+                            break;
+                    }
+                }
             }
-        }
 
-        _isConfirmedClose = true;
-        Close();
+            var failures = new List<(string Label, string Error)>();
+            foreach (var (label, run) in autoBackups)
+            {
+                try { run(); }
+                catch (Exception ex)
+                {
+                    failures.Add((label, ex.Message));
+                    KodoDiagnostics.LogWarning("MainWindow.AutoBackupOnClose", ex, operation: $"Automatic {label} backup failed on close");
+                }
+            }
+
+            if (autoBackups.Count > 0)
+            {
+                RefreshSettingsBackupState();
+                RefreshInsightBackupState();
+            }
+
+            if (failures.Count > 0)
+            {
+                var details = string.Join("\n", failures.Select(failure => $"{failure.Label}: {failure.Error}"));
+                var body =
+                    $"Kodo could not back up your data automatically on close.\n\n{details}\n\n" +
+                    "Keep Kodo open to fix the problem, or close anyway without the automatic backup.";
+                var closeAnyway = await ShowConfirmationDialogAsync(
+                    "Automatic backup failed",
+                    body,
+                    confirmLabel: "Close Anyway",
+                    cancelLabel: "Keep Kodo Open",
+                    isDestructive: true);
+                if (!closeAnyway) return;
+            }
+
+            _isConfirmedClose = true;
+            Close();
+        }
+        finally
+        {
+            _isCloseInProgress = false;
+        }
     }
 
     private void MainWindow_OnClosed(object? sender, EventArgs e)
