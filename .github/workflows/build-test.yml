@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   windows:
-    name: Windows test executable
+    name: Windows test installer
     runs-on: windows-latest
     steps:
       - name: Checkout selected Kodo ref
@@ -37,6 +37,9 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Install Inno Setup 6
+        run: choco install innosetup --yes --no-progress
+
       - name: Read Kodo version
         shell: pwsh
         run: |
@@ -47,25 +50,25 @@ jobs:
           $version = $match.Groups[1].Value.Trim() -replace '-DEV$', ''
           "KODO_VERSION=$version" >> $env:GITHUB_ENV
 
-      - name: Build Windows test executable
+      - name: Build Windows test installer
         shell: pwsh
         run: |
-          $publish = Join-Path $env:RUNNER_TEMP 'kodo-test-publish'
-          $staged = Join-Path $env:RUNNER_TEMP 'kodo-test'
+          $output = Join-Path $env:RUNNER_TEMP 'kodo-test'
+          ./dev/Release-Scripts/Build-WindowsRelease.ps1 -KodoRoot "$env:GITHUB_WORKSPACE/Kodo" -OutputDirectory $output
+          if ($LASTEXITCODE -ne 0) { throw "Build-WindowsRelease.ps1 failed ($LASTEXITCODE)." }
+          $installer = Join-Path $output "Kodo-v$($env:KODO_VERSION)-Windows-x64-Installer.exe"
+          if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "Expected installer was not produced: $installer" }
+          $staged = Join-Path $env:RUNNER_TEMP 'kodo-test-installer'
           if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $staged | Out-Null
-          dotnet publish Kodo/Kodo/Source/Kodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $publish
-          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)." }
-          $exe = Join-Path $publish 'Kodo.exe'
-          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Published Kodo.exe was not found: $exe" }
-          $artifact = Join-Path $staged "Kodo-v$($env:KODO_VERSION)-Windows-x64-TEST.exe"
-          Copy-Item -LiteralPath $exe -Destination $artifact -Force
+          $artifact = Join-Path $staged "Kodo-v$($env:KODO_VERSION)-Windows-x64-Installer-TEST.exe"
+          Copy-Item -LiteralPath $installer -Destination $artifact -Force
           Write-Output "Created $artifact"
 
-      - name: Upload Windows test executable
+      - name: Upload Windows test installer
         uses: actions/upload-artifact@v7
         with:
-          name: Kodo-Windows-x64-TEST
-          path: ${{ runner.temp }}/kodo-test/
+          name: Kodo-Windows-x64-Installer-TEST
+          path: ${{ runner.temp }}/kodo-test-installer/
           if-no-files-found: error
           retention-days: 30
