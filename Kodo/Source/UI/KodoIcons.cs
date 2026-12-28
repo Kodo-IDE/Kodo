@@ -165,6 +165,7 @@ internal static class KodoIcons
     public static string PreviousTab { get; } = Load("previous-tab");
     public static string QuickAccessCommands { get; } = Load("quick-access-commands");
     public static string QuickActionRun { get; } = Load("quick-action-run");
+    public static string QuickActionGeneral { get; } = Load("quick-action-general");
     public static string Replace { get; } = Load("replace");
     public static string ReplaceAll { get; } = Load("replace-all");
     public static string SaveAll { get; } = Load("save-all");
