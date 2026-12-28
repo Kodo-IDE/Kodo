@@ -1306,6 +1306,21 @@
             <Setter Property="BorderThickness" Value="1" />
         </Style>
 
+        <Style Selector="TextBox.fileitemrename">
+            <Setter Property="Background" Value="{Binding CardBrush}" />
+            <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="{Binding AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{x:Static kodo:KodoDesignTokens.CompactRadius}" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="FontSize" Value="{x:Static kodo:KodoDesignTokens.BodyFontSize}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
         <Style Selector="TextBox.editor">
             <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
@@ -9982,10 +9997,34 @@
 
                 <ScrollViewer Grid.Row="2"
                               IsVisible="{Binding IsFolderOpen}"
+                              Background="Transparent"
                               ClipToBounds="True"
                               AllowAutoHide="True"
                               HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer.ContextMenu>
+                        <ContextMenu Opening="ExplorerEmptyContextMenu_OnOpening">
+                            <MenuItem Header="New File"
+                                      Click="ExplorerEmptyNewFileMenuItem_OnClick" />
+                            <MenuItem Header="New Folder"
+                                      Click="ExplorerEmptyNewFolderMenuItem_OnClick" />
+                            <Separator />
+                            <MenuItem Header="Paste"
+                                      Click="ExplorerEmptyPasteMenuItem_OnClick" />
+                            <Separator />
+                            <MenuItem Header="Refresh"
+                                      Click="ExplorerEmptyRefreshMenuItem_OnClick" />
+                            <MenuItem Header="Collapse All Folders"
+                                      Click="ExplorerEmptyCollapseAllMenuItem_OnClick" />
+                            <Separator />
+                            <MenuItem Header="Open in Integrated Terminal"
+                                      Click="ExplorerEmptyOpenInTerminalMenuItem_OnClick" />
+                            <MenuItem Header="{Binding #RootWindow.RevealInFileManagerText}"
+                                      Click="ExplorerEmptyRevealInFileManagerMenuItem_OnClick" />
+                            <MenuItem Header="Copy Folder Path"
+                                      Click="ExplorerEmptyCopyFolderPathMenuItem_OnClick" />
+                        </ContextMenu>
+                    </ScrollViewer.ContextMenu>
                     <ItemsControl ItemsSource="{Binding FileTreeItems}" Margin="4,4,4,8">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -10012,7 +10051,7 @@
                                         </StackPanel>
                                     </ToolTip.Tip>
                                     <Button.ContextMenu>
-                                        <ContextMenu>
+                                        <ContextMenu Opening="ExplorerItemContextMenu_OnOpening">
                                             <MenuItem Header="New File"
                                                       Tag="{Binding}"
                                                       Click="NewFileInExplorerMenuItem_OnClick" />
@@ -10153,15 +10192,13 @@
                                                            Text="{Binding Icon}"
                                                            Foreground="{Binding #RootWindow.MutedTextBrush}" />
                                             </Viewbox>
-                                            <TextBox FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                            <TextBox Classes="fileitemrename"
                                                      IsVisible="{Binding IsRenaming}"
                                                      Text="{Binding RenameText, Mode=TwoWay}"
                                                      TextChanged="FileNameTextBox_OnTextChanged"
                                                      KeyDown="InlineRenameTextBox_OnKeyDown"
                                                      LostFocus="InlineRenameTextBox_OnLostFocus"
-                                                     MinWidth="0"
-                                                     Padding="4,1"
-                                                     VerticalContentAlignment="Center">
+                                                     VerticalAlignment="Center">
                                                 <TextBox.Width>
                                                     <MultiBinding Converter="{x:Static kodoModels:ExplorerItemNameMaxWidthConverter.Instance}">
                                                         <Binding ElementName="RootWindow" Path="ExplorerPanelWidth" />

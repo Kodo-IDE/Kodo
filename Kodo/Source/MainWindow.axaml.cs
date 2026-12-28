@@ -11393,7 +11393,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     private FileTreeItem? _inlineRenameFocusPending;
-    private FileTreeItem? _newFileInlineRenameItem;
+    private FileTreeItem? _newEntryInlineRenameItem;
 
     private void BeginInlineRename(FileTreeItem item)
     {
@@ -11418,8 +11418,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (e.Key == Key.Escape && sender is TextBox textBox && textBox.DataContext is FileTreeItem item)
         {
             item.IsRenaming = false;
-            if (ReferenceEquals(_newFileInlineRenameItem, item))
-                _newFileInlineRenameItem = null;
+            item.RenameText = item.Name;
+            if (ReferenceEquals(_newEntryInlineRenameItem, item))
+                _newEntryInlineRenameItem = null;
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && sender is TextBox enterTextBox && enterTextBox.DataContext is FileTreeItem enterItem)
@@ -11429,8 +11430,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void InlineRenameTextBox_OnLostFocus(object? sender, RoutedEventArgs e)
+    private async void InlineRenameTextBox_OnLostFocus(object? sender, RoutedEventArgs e)
     {
+        if (sender is TextBox textBox && textBox.DataContext is FileTreeItem item && item.IsRenaming)
+            await CompleteInlineRenameAsync(item);
     }
 
     private static readonly HashSet<string> ReservedFileNames = new(StringComparer.OrdinalIgnoreCase)
@@ -11527,15 +11530,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!item.IsRenaming) return;
         item.IsRenaming = false;
-        if (ReferenceEquals(_newFileInlineRenameItem, item))
-            _newFileInlineRenameItem = null;
+        if (ReferenceEquals(_newEntryInlineRenameItem, item))
+            _newEntryInlineRenameItem = null;
 
         var newName = item.RenameText.Trim();
-        if (string.IsNullOrWhiteSpace(newName) || string.Equals(newName, item.Name, StringComparison.Ordinal)) return;
+        if (string.IsNullOrWhiteSpace(newName) || string.Equals(newName, item.Name, StringComparison.Ordinal))
+        {
+            item.RenameText = item.Name;
+            return;
+        }
 
         var invalidReason = ValidateFileName(newName);
         if (invalidReason is not null)
         {
+            item.RenameText = item.Name;
             ExtensionsStatusText = $"Rename failed: {invalidReason}";
             return;
         }
@@ -11546,6 +11554,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var isCaseOnlyRename = FileSystemPaths.Comparer.Equals(item.FullPath, newPath) && !string.Equals(item.FullPath, newPath, StringComparison.Ordinal);
         if (!isCaseOnlyRename && (item.IsDirectory ? Directory.Exists(newPath) : File.Exists(newPath)))
         {
+            item.RenameText = item.Name;
             ExtensionsStatusText = $"Rename failed: '{newName}' already exists.";
             return;
         }
@@ -11574,9 +11583,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             RetargetTabPaths(item.FullPath, newPath, item.IsDirectory);
             await RefreshExplorerTreeAsync();
+            ExtensionsStatusText = $"Renamed to '{newName}'.";
         }
         catch (Exception ex)
         {
+            item.RenameText = item.Name;
             ExtensionsStatusText = $"Rename failed: {ex.Message}";
             await ShowWarningDialogAsync("Rename file", ex);
         }
