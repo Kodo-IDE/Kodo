@@ -1,22 +1,4 @@
 // Licensed under GPL-v3.0
-// ---
-//
-// TO DO (Hook Up Buttons):
-// Insight
-// Atlas
-// LSP's
-// Terminal
-// Integrations (DRPC / Git)
-// Updates / Auto Updates
-// Accessibility
-// Privacy / Data Tracking
-// Dev Options
-// Maintenance buttons
-// Help
-// About
-// Finish Shortcuts
-//
-// ---
 #include "Infrastructure/Log.h"
 #include "Settings.h"
 

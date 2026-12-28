@@ -33,11 +33,13 @@ component NavButton inherits Rectangle {
     height: 33px;
     border-radius: 8px;
     background: root.active ? Palette.accent : (touch.has-hover ? Palette.hover : transparent);
+    animate background { duration: 160ms; easing: ease-out; }
 
     HorizontalLayout {
         alignment: start;
-        padding-left: 12px;
+        padding-left: touch.has-hover && !root.active ? 15px : 12px;
         padding-right: 12px;
+        animate padding-left { duration: 160ms; easing: ease-out; }
 
         Text {
             text: root.label;
@@ -91,7 +93,7 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> release-open: false;
     property <bool> searching: SettingsState.search-active;
 
-    background: Palette.window-bg;
+    background: Palette.editor-bg;
 
     function card-shown(id: string) -> bool {
         if (id == "theme") { return SettingsState.show-theme; }
@@ -137,38 +139,39 @@ export component SettingsView inherits Rectangle {
         return false;
     }
 
-    function top-shown(id: string) -> bool {
-        return SettingsState.search-active && root.card-shown(id);
-    }
-
     function main-shown(id: string) -> bool {
-        return !SettingsState.search-active;
+        if (SettingsState.search-active) {
+            return root.card-shown(id);
+        }
+        return true;
     }
 
     function sync-section(top: length) {
         if (SettingsState.search-active) {
             return;
         }
-        if (top + 40px >= helpabout-row.y) { SettingsState.section = "helpabout"; return; }
-        if (top + 40px >= devoptions-row.y) { SettingsState.section = "devoptions"; return; }
-        if (top + 40px >= personalization-row.y) { SettingsState.section = "personalization"; return; }
-        if (top + 40px >= privacy-row.y) { SettingsState.section = "privacy"; return; }
-        if (top + 40px >= accessibility-row.y) { SettingsState.section = "accessibility"; return; }
-        if (top + 40px >= performance-row.y) { SettingsState.section = "performance"; return; }
-        if (top + 40px >= updates-row.y) { SettingsState.section = "updates"; return; }
-        if (top + 40px >= integrations-row.y) { SettingsState.section = "integrations"; return; }
-        if (top + 40px >= terminal-row.y) { SettingsState.section = "terminal"; return; }
-        if (top + 40px >= general-row.y) { SettingsState.section = "general"; return; }
-        if (top + 40px >= lsp-row.y) { SettingsState.section = "lsp"; return; }
-        if (top + 40px >= atlas-row.y) { SettingsState.section = "atlas"; return; }
-        if (top + 40px >= insight-row.y) { SettingsState.section = "insight"; return; }
-        if (top + 40px >= keyboard-row.y) { SettingsState.section = "keyboard"; return; }
-        if (top + 40px >= editor-row.y) { SettingsState.section = "editor"; return; }
+        if (top + settings-scroll.visible-height + 4px >= original-layout.height + 64px) { SettingsState.section = "helpabout"; return; }
+        if (top + 160px >= helpabout-row.y) { SettingsState.section = "helpabout"; return; }
+        if (top + 160px >= devoptions-row.y) { SettingsState.section = "devoptions"; return; }
+        if (top + 160px >= personalization-row.y) { SettingsState.section = "personalization"; return; }
+        if (top + 160px >= privacy-row.y) { SettingsState.section = "privacy"; return; }
+        if (top + 160px >= accessibility-row.y) { SettingsState.section = "accessibility"; return; }
+        if (top + 160px >= performance-row.y) { SettingsState.section = "performance"; return; }
+        if (top + 160px >= updates-row.y) { SettingsState.section = "updates"; return; }
+        if (top + 160px >= integrations-row.y) { SettingsState.section = "integrations"; return; }
+        if (top + 160px >= terminal-row.y) { SettingsState.section = "terminal"; return; }
+        if (top + 160px >= general-row.y) { SettingsState.section = "general"; return; }
+        if (top + 160px >= lsp-row.y) { SettingsState.section = "lsp"; return; }
+        if (top + 160px >= atlas-row.y) { SettingsState.section = "atlas"; return; }
+        if (top + 160px >= insight-row.y) { SettingsState.section = "insight"; return; }
+        if (top + 160px >= keyboard-row.y) { SettingsState.section = "keyboard"; return; }
+        if (top + 160px >= editor-row.y) { SettingsState.section = "editor"; return; }
         SettingsState.section = "appearance";
     }
 
     function go(tag: string) {
         SettingsState.section = tag;
+        if (tag == "keyboard") { SettingsState.keyboard-expanded = true; }
         SettingsState.search-input = "";
         SettingsState.search("");
         if (tag == "appearance") { settings-scroll.content-y = -(appearance-row.y + 12px); }
@@ -224,7 +227,7 @@ export component SettingsView inherits Rectangle {
                     padding-bottom: 20px;
 
                     HorizontalLayout {
-                        height: 40px;
+                        height: 42px;
                         spacing: 10px;
                         alignment: start;
 
@@ -232,15 +235,15 @@ export component SettingsView inherits Rectangle {
                             alignment: center;
 
                             Rectangle {
-                                width: 36px;
-                                height: 36px;
-                                border-radius: 10px;
+                                width: 42px;
+                                height: 42px;
+                                border-radius: 12px;
                                 background: Palette.accent;
 
                                 Image {
                                     source: @image-url("../../Assets/Icons/gear.svg");
-                                    width: 20px;
-                                    height: 20px;
+                                    width: 22px;
+                                    height: 22px;
                                     x: (parent.width - self.width) / 2;
                                     y: (parent.height - self.height) / 2;
                                     colorize: Palette.accent-foreground;
@@ -251,7 +254,7 @@ export component SettingsView inherits Rectangle {
                         Text {
                             text: "Settings";
                             color: Palette.text;
-                            font-size: 18px;
+                            font-size: 20px;
                             font-weight: 600;
                             vertical-alignment: center;
                         }
@@ -310,67 +313,6 @@ export component SettingsView inherits Rectangle {
                     width: 100%;
                     height: 1px;
                     background: Palette.border;
-                }
-
-                Rectangle {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    width: 520px;
-                    height: 36px;
-                    border-radius: 8px;
-                    background: Palette.surface;
-                    border-width: 1px;
-                    border-color: Palette.accent;
-
-                    HorizontalLayout {
-                        width: 100%;
-                        height: 100%;
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        spacing: 8px;
-
-                        VerticalLayout {
-                            alignment: center;
-
-                            Image {
-                                source: @image-url("../../Assets/Icons/magnifier.svg");
-                                width: 14px;
-                                height: 14px;
-                                colorize: Palette.muted;
-                            }
-                        }
-
-                        Text {
-                            text: "Search files (> commands, : line, @ symbol)";
-                            color: Palette.muted;
-                            font-size: 12px;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            min-width: 0px;
-                            overflow: elide;
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-
-                            Rectangle {
-                                width: 44px;
-                                height: 20px;
-                                border-radius: 6px;
-                                background: Palette.surface;
-                                border-width: 1px;
-                                border-color: Palette.border;
-
-                                Text {
-                                    text: "Ctrl+P";
-                                    color: Palette.muted;
-                                    font-size: 10px;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                    }
                 }
 
                 Rectangle {
@@ -446,60 +388,33 @@ export component SettingsView inherits Rectangle {
                                 width: min(920px, settings-scroll.visible-width - 72px);
                                 spacing: 16px;
 
-                                if SettingsState.search-active : VerticalLayout {
-                                    spacing: 16px;
+                                if SettingsState.search-active && SettingsState.search-empty : Rectangle {
+                                    background: Palette.card;
+                                    border-radius: 16px;
+                                    border-width: 1px;
+                                    border-color: Palette.border;
+                                    height: self.preferred-height;
 
-                                    if SettingsState.search-empty : VerticalLayout {
-                                        spacing: 4px;
-                                        padding-top: 8px;
-                                        padding-left: 4px;
+                                    VerticalLayout {
+                                        padding: 24px;
+                                        spacing: 6px;
 
                                         Text {
                                             text: "No settings match your search.";
                                             color: Palette.text;
-                                            font-size: 14px;
+                                            font-size: 18px;
                                             font-weight: 600;
+                                            horizontal-alignment: center;
                                         }
 
                                         Text {
                                             text: "Try a different word, or clear the search box above.";
                                             color: Palette.muted;
-                                            font-size: 12px;
+                                            font-size: 11px;
+                                            horizontal-alignment: center;
                                         }
                                     }
-
-                                    if root.top-shown("theme") : ThemeSettingsCard { }
-                                    if root.top-shown("accent") : AccentSettingsCard { }
-                                    if root.top-shown("editor") : EditorSettingsCard { }
-                                    if root.top-shown("keyboard") : KeyboardSettingsCard { }
-                                    if root.top-shown("insight") : InsightSettingsCard { }
-                                    if root.top-shown("atlas") : AtlasSettingsCard { }
-                                    if root.top-shown("lsp") : LspSettingsCard { }
-                                    if root.top-shown("workspace") : WorkspaceSettingsCard { }
-                                    if root.top-shown("terminal") : TerminalSettingsCard { }
-                                    if root.top-shown("discord") : DiscordSettingsCard { }
-                                    if root.top-shown("git") : GitSettingsCard { }
-                                    if root.top-shown("updates") : UpdatesSettingsCard { }
-                                    if root.top-shown("performance") : PerformanceSettingsCard { }
-                                    if root.top-shown("accessibility") : AccessibilitySettingsCard { }
-                                    if root.top-shown("privacy") : PrivacySettingsCard { }
-                                    if root.top-shown("personalization") : PersonalizationSettingsCard { }
-                                    if root.top-shown("devoptions") : DeveloperOptionsSettingsCard { }
-                                    if root.top-shown("help") : HelpSettingsCard { }
-                                    if root.top-shown("about") : AboutSettingsCard { about-version: root.about-version; }
-                                    if root.top-shown("whatsnew") : WhatsNewSettingsCard {
-                                        release-title: root.release-title;
-                                        release-tag: root.release-tag;
-                                        release-status: root.release-status;
-                                        release-notes: root.release-notes;
-                                    }
                                 }
-
-                                original-list := Rectangle {
-                                    width: 100%;
-                                    height: SettingsState.search-active ? 0px : original-layout.height;
-                                    clip: true;
-                                    visible: !SettingsState.search-active;
 
                                 original-layout := VerticalLayout {
                                     width: 100%;
@@ -507,7 +422,7 @@ export component SettingsView inherits Rectangle {
                                     spacing: 16px;
 
                                 appearance-row := HorizontalLayout {
-                                    visible: root.section-shown("appearance") && !SettingsState.search-active;
+                                    visible: root.section-shown("appearance");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -527,7 +442,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 editor-row := HorizontalLayout {
-                                    visible: root.section-shown("editor") && !SettingsState.search-active;
+                                    visible: root.section-shown("editor");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -543,7 +458,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 keyboard-row := HorizontalLayout {
-                                    visible: root.section-shown("keyboard") && !SettingsState.search-active;
+                                    visible: root.section-shown("keyboard");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -559,7 +474,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 insight-row := HorizontalLayout {
-                                    visible: root.section-shown("insight") && !SettingsState.search-active;
+                                    visible: root.section-shown("insight");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -575,7 +490,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 atlas-row := HorizontalLayout {
-                                    visible: root.section-shown("atlas") && !SettingsState.search-active;
+                                    visible: root.section-shown("atlas");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -591,7 +506,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 lsp-row := HorizontalLayout {
-                                    visible: root.section-shown("lsp") && !SettingsState.search-active;
+                                    visible: root.section-shown("lsp");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -607,7 +522,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 general-row := HorizontalLayout {
-                                    visible: root.section-shown("general") && !SettingsState.search-active;
+                                    visible: root.section-shown("general");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -623,7 +538,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 terminal-row := HorizontalLayout {
-                                    visible: root.section-shown("terminal") && !SettingsState.search-active;
+                                    visible: root.section-shown("terminal");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -639,7 +554,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 integrations-row := HorizontalLayout {
-                                    visible: root.section-shown("integrations") && !SettingsState.search-active;
+                                    visible: root.section-shown("integrations");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -659,7 +574,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 updates-row := HorizontalLayout {
-                                    visible: root.section-shown("updates") && !SettingsState.search-active;
+                                    visible: root.section-shown("updates");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -675,7 +590,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 performance-row := HorizontalLayout {
-                                    visible: root.section-shown("performance") && !SettingsState.search-active;
+                                    visible: root.section-shown("performance");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -691,7 +606,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 accessibility-row := HorizontalLayout {
-                                    visible: root.section-shown("accessibility") && !SettingsState.search-active;
+                                    visible: root.section-shown("accessibility");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -707,7 +622,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 privacy-row := HorizontalLayout {
-                                    visible: root.section-shown("privacy") && !SettingsState.search-active;
+                                    visible: root.section-shown("privacy");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -723,7 +638,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 personalization-row := HorizontalLayout {
-                                    visible: root.section-shown("personalization") && !SettingsState.search-active;
+                                    visible: root.section-shown("personalization");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -739,7 +654,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 devoptions-row := HorizontalLayout {
-                                    visible: root.section-shown("devoptions") && !SettingsState.search-active;
+                                    visible: root.section-shown("devoptions");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -755,7 +670,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 helpabout-row := HorizontalLayout {
-                                    visible: root.section-shown("helpabout") && !SettingsState.search-active;
+                                    visible: root.section-shown("helpabout");
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     padding-top: 10px;
@@ -781,7 +696,6 @@ export component SettingsView inherits Rectangle {
                                     release-tag: root.release-tag;
                                     release-status: root.release-status;
                                     release-notes: root.release-notes;
-                                }
                                 }
                                 }
 

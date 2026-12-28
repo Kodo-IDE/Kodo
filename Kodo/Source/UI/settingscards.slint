@@ -10,10 +10,10 @@ component CardTitle inherits HorizontalLayout {
     alignment: start;
 
     Rectangle {
-        width: 3px;
-        height: 22px;
-        border-radius: 1px;
-        background: Palette.accent;
+                            width: 3px;
+                    height: 22px;
+                    border-radius: 2px;
+                    background: Palette.accent;
     }
 
     Text {
@@ -57,61 +57,45 @@ component TextButton inherits Rectangle {
     in property <string> label;
     in property <bool> danger: false;
     in property <bool> compact: false;
+    in property <bool> show-icon: false;
+    in property <image> icon;
+    in property <length> min-w: 0px;
     callback clicked();
 
     height: root.compact ? 30px : 34px;
+    min-width: root.min-w;
     horizontal-stretch: 0;
     border-radius: 8px;
-    background: touch.has-hover ? Palette.hover : Palette.surface;
+    background: root.danger
+        ? (touch.pressed ? #d63c41 : (touch.has-hover ? #eb5a5f : #e5484d))
+        : (touch.pressed ? Palette.hover : (touch.has-hover ? Palette.hover : Palette.surface));
     border-width: 1px;
-    border-color: Palette.border;
+    border-color: root.danger ? #e5484d : Palette.border;
+    animate background { duration: 140ms; easing: ease-out; }
 
     HorizontalLayout {
         alignment: center;
         padding-left: root.compact ? 8px : 12px;
         padding-right: root.compact ? 8px : 12px;
+        spacing: 6px;
 
-        Text {
-            text: root.label;
-            color: root.danger ? #e5484d : Palette.text;
-            font-size: 12px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
-
-component LinkButton inherits Rectangle {
-    in property <string> label;
-    callback clicked();
-
-    height: 24px;
-    horizontal-stretch: 0;
-    background: transparent;
-
-    VerticalLayout {
-        alignment: center;
-        spacing: 3px;
-
-        HorizontalLayout {
+        if root.show-icon : VerticalLayout {
             alignment: center;
 
-            Text {
-                text: root.label;
-                color: touch.has-hover ? Palette.accent : Palette.text;
-                font-size: 12px;
-                font-weight: 500;
+            Image {
+                source: root.icon;
+                width: 14px;
+                height: 14px;
+                colorize: root.danger ? #ffffff : Palette.text;
             }
         }
 
-        Rectangle {
-            height: 1px;
-            background: touch.has-hover ? Palette.accent : Palette.muted;
-            opacity: 0.7;
+        Text {
+            text: root.label;
+            color: root.danger ? #ffffff : Palette.text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
         }
     }
 
@@ -147,12 +131,13 @@ component SettingCheck inherits Rectangle {
                     border-radius: 4px;
                     background: root.checked ? Palette.accent : Palette.window-bg;
                     border-width: 1px;
-                    border-color: root.checked ? Palette.accent : Palette.check-border;
+                    border-color: Palette.accent;
+                    opacity: touch.has-hover && !root.checked ? 0.8 : 1.0;
 
                     Image {
                         source: @image-url("../../Assets/Icons/check.svg");
-                        width: 11px;
-                        height: 11px;
+                        width: 10px;
+                        height: 10px;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                         colorize: Palette.accent-foreground;
@@ -198,10 +183,11 @@ component SettingCombo inherits Rectangle {
     height: 30px;
     width: root.field-width;
     horizontal-stretch: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
     border-color: popup.is-open ? Palette.accent : Palette.border;
+    animate background { duration: 140ms; easing: ease-out; }
 
     HorizontalLayout {
         alignment: start;
@@ -242,8 +228,8 @@ component SettingCombo inherits Rectangle {
     }
 
     popup := PopupWindow {
-        x: 0px;
-        y: root.height + 4px;
+        x: root.absolute-position.x;
+        y: root.absolute-position.y + root.height + 4px;
         width: max(root.width, 160px);
         height: root.options.length * 28px + 8px;
         close-policy: close-on-click-outside;
@@ -291,6 +277,8 @@ component SettingInput inherits Rectangle {
     in-out property <string> value: "";
     in property <string> placeholder: "";
     in property <length> field-width: 220px;
+    in property <bool> live: true;
+    in property <bool> centered: false;
 
     height: 34px;
     width: root.field-width;
@@ -308,22 +296,39 @@ component SettingInput inherits Rectangle {
         single-line: true;
         color: Palette.text;
         font-size: 12px;
+        horizontal-alignment: root.centered ? center : left;
         vertical-alignment: center;
 
         edited => {
             root.value = self.text;
-            SettingsState.change(root.key, self.text);
+            if (root.live) {
+                SettingsState.change(root.key, self.text);
+            }
+        }
+
+        accepted => {
+            root.value = self.text;
+            if (!root.live) {
+                SettingsState.change(root.key, self.text);
+            }
+        }
+
+        changed has-focus => {
+            if (!root.live && !self.has-focus) {
+                SettingsState.change(root.key, self.text);
+            }
         }
     }
 
     if root.value == "" : Text {
-        x: 11px;
-        width: parent.width - 22px;
+        x: root.centered ? 0px : 11px;
+        width: root.centered ? parent.width : parent.width - 22px;
         height: parent.height;
         text: root.placeholder;
         color: Palette.muted;
         opacity: 0.75;
         font-size: 12px;
+        horizontal-alignment: root.centered ? center : left;
         vertical-alignment: center;
         overflow: elide;
     }
@@ -394,6 +399,7 @@ component SwatchButton inherits Rectangle {
     background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
     border-color: Palette.border;
+    animate background { duration: 140ms; easing: ease-out; }
 
     VerticalLayout {
         padding: 12px;
@@ -402,7 +408,7 @@ component SwatchButton inherits Rectangle {
         if root.gradient : Rectangle {
             height: 28px;
             border-radius: 8px;
-            background: @linear-gradient(90deg, #ff3b30 0%, #ff9500 18%, #ffcc00 34%, #34c759 50%, #00c7be 66%, #007aff 82%, #af52de 100%);
+            background: @linear-gradient(90deg, #ff0000 0%, #ffff00 33%, #00ff00 50%, #0000ff 67%, #ff00ff 100%);
         }
 
         if !root.gradient : Rectangle {
@@ -451,6 +457,7 @@ component ThemeCardButton inherits Rectangle {
     background: touch.has-hover ? Palette.hover : Palette.surface;
     border-width: 1px;
     border-color: Palette.border;
+    animate background { duration: 140ms; easing: ease-out; }
 
     VerticalLayout {
         padding: 12px;
@@ -545,45 +552,15 @@ export component ThemeSettingsCard inherits Rectangle {
                 ThemeCardButton {
                     label: "System Default";
                     active: SettingsState.theme == "System";
-                    preview-bg: #1e1e1e;
-                    preview-border: #2b2b2b;
+                    preview-bg: SettingsState.system-light ? #ffffff : #1e1e1e;
+                    preview-border: SettingsState.system-light ? #d7dce5 : #2b2b2b;
                     clicked => { SettingsState.action("theme:System"); }
                 }
             }
 
-            GroupHeader { label: "INSTALLED THEME EXTENSIONS"; }
-
-            HorizontalLayout {
-                height: 24px;
-                alignment: start;
-                spacing: 10px;
-
-                Text {
-                    text: "High Contrast Themes";
-                    color: Palette.text;
-                    font-size: 12px;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: "2 themes";
-                    color: Palette.muted;
-                    font-size: 11px;
-                    vertical-alignment: center;
-                }
-
-                Rectangle { horizontal-stretch: 1; }
-
-                Text {
-                    text: "›";
-                    color: Palette.muted;
-                    font-size: 14px;
-                    vertical-alignment: center;
-                }
+            SmallNote {
+                label: SettingsState.theme == "System" ? "Current theme: System Default (" + (SettingsState.system-light ? "Light" : "Dark") + ")" : "Current theme: " + SettingsState.theme;
             }
-
-            SmallNote { label: "Current theme: \{SettingsState.theme}"; }
         }
     }
 
@@ -614,7 +591,7 @@ export component AccentSettingsCard inherits Rectangle {
                 SwatchButton {
                     label: "Windows";
                     active: SettingsState.accent-mode == "windows";
-                    swatch: #0078d4;
+                    swatch: SettingsState.windows-accent;
                     clicked => { SettingsState.action("accent:windows"); }
                 }
 
@@ -813,7 +790,7 @@ export component EditorSettingsCard inherits Rectangle {
     }
 
 export component KeyboardSettingsCard inherits Rectangle {
-    property <bool> expanded: false;
+    in-out property <bool> expanded <=> SettingsState.keyboard-expanded;
     background: Palette.card;
     border-radius: 16px;
     border-width: 1px;
@@ -870,7 +847,8 @@ export component KeyboardSettingsCard inherits Rectangle {
 
                 TextButton {
                     label: root.expanded ? "Hide shortcuts" : "Show shortcuts";
-                    compact: true;
+                    show-icon: true;
+                    icon: root.expanded ? @image-url("../../Assets/Icons/chevron-up.svg") : @image-url("../../Assets/Icons/chevron-down.svg");
                     clicked => { root.expanded = !root.expanded; }
                 }
             }
@@ -887,11 +865,11 @@ export component KeyboardSettingsCard inherits Rectangle {
                 padding-left: 4px;
                 padding-right: 4px;
 
-                Text { width: 164px; text: "SHORTCUT"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
-                Text { horizontal-stretch: 1; text: "ACTION"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
-                Text { width: 72px; text: "EDIT"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; horizontal-alignment: center; vertical-alignment: center; }
-                Text { width: 72px; text: "RESET"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; horizontal-alignment: center; vertical-alignment: center; }
-                Text { width: 88px; text: "STATE"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; horizontal-alignment: center; vertical-alignment: center; }
+                Text { width: 164px; text: "SHORTCUT"; color: Palette.muted; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; opacity: 0.8; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: "ACTION"; color: Palette.muted; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; opacity: 0.8; vertical-alignment: center; }
+                Text { width: 72px; text: "EDIT"; color: Palette.muted; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; opacity: 0.8; horizontal-alignment: center; vertical-alignment: center; }
+                Text { width: 72px; text: "RESET"; color: Palette.muted; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; opacity: 0.8; horizontal-alignment: center; vertical-alignment: center; }
+                Text { width: 88px; text: "STATE"; color: Palette.muted; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; opacity: 0.8; horizontal-alignment: center; vertical-alignment: center; }
             }
 
             Rectangle { height: 1px; background: Palette.border; }
@@ -987,8 +965,8 @@ export component KeyboardSettingsCard inherits Rectangle {
                 padding-left: 4px;
                 padding-right: 4px;
 
-                Text { width: 164px; text: "SHORTCUT"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
-                Text { horizontal-stretch: 1; text: "ACTION"; color: Palette.muted; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
+                Text { width: 164px; text: "SHORTCUT"; color: Palette.muted; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; opacity: 0.8; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: "ACTION"; color: Palette.muted; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; opacity: 0.8; vertical-alignment: center; }
             }
 
             HorizontalLayout {
@@ -1481,6 +1459,8 @@ export component TerminalSettingsCard inherits Rectangle {
                     value <=> SettingsState.terminal-scrollback-text;
                     placeholder: "5000";
                     field-width: 120px;
+                    live: false;
+                    centered: true;
                 }
             }
 
@@ -1841,7 +1821,8 @@ export component DeveloperOptionsSettingsCard inherits Rectangle {
                             key: "slow-stage";
                             value <=> SettingsState.slow-stage;
                             placeholder: "0";
-                            field-width: 100px;
+                            field-width: 120px;
+                            centered: true;
                         }
                     }
 
@@ -1960,12 +1941,12 @@ export component HelpSettingsCard inherits Rectangle {
             CardDesc { label: "Open the tutorial, join the community, or visit the website."; }
 
             HorizontalLayout {
-                spacing: 14px;
+                spacing: 8px;
                 alignment: start;
 
-                LinkButton { label: "Open Tutorial"; clicked => { SettingsState.action("open-tutorial"); } }
-                LinkButton { label: "Join the Discord Server"; clicked => { SettingsState.action("open-discord"); } }
-                LinkButton { label: "Visit Website"; clicked => { SettingsState.action("open-website"); } }
+                TextButton { label: "Open Tutorial"; clicked => { SettingsState.action("open-tutorial"); } }
+                TextButton { label: "Join the Discord Server"; clicked => { SettingsState.action("open-discord"); } }
+                TextButton { label: "Visit Website"; clicked => { SettingsState.action("open-website"); } }
             }
         }
     }
@@ -1984,22 +1965,28 @@ export component AboutSettingsCard inherits Rectangle {
             CardTitle { label: "About"; }
 
             HorizontalLayout {
-                spacing: 12px;
-                alignment: start;
+                spacing: 14px;
+
+                Rectangle {
+                    width: 3px;
+                    height: 48px;
+                    border-radius: 2px;
+                    background: Palette.accent;
+                }
 
                 VerticalLayout {
                     alignment: center;
 
                     Rectangle {
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 8px;
+                        width: 48px;
+                        height: 48px;
+                        border-radius: 12px;
                         clip: true;
 
                         Image {
                             source: @image-url("../../Assets/kodo-logo.png");
-                            width: 36px;
-                            height: 36px;
+                            width: 48px;
+                            height: 48px;
                             image-fit: cover;
                         }
                     }
@@ -2013,7 +2000,7 @@ export component AboutSettingsCard inherits Rectangle {
                     Text {
                         text: "Kodo for Windows";
                         color: Palette.text;
-                        font-size: 14px;
+                        font-size: 16px;
                         font-weight: 600;
                     }
 
@@ -2078,27 +2065,23 @@ export component WhatsNewSettingsCard inherits Rectangle {
             spacing: 14px;
 
             HorizontalLayout {
-                spacing: 12px;
+                spacing: 14px;
                 alignment: start;
 
                 VerticalLayout {
                     alignment: center;
 
                     Rectangle {
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 8px;
-                        background: Palette.surface;
-                        border-width: 1px;
-                        border-color: Palette.border;
+                        width: 42px;
+                        height: 42px;
+                        border-radius: 12px;
+                        clip: true;
 
                         Image {
-                            source: @image-url("../../Assets/Icons/news-file.svg");
-                            width: 16px;
-                            height: 16px;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            colorize: Palette.accent;
+                            source: @image-url("../../Assets/kodo-logo.png");
+                            width: 42px;
+                            height: 42px;
+                            image-fit: cover;
                         }
                     }
                 }
@@ -2128,79 +2111,110 @@ export component WhatsNewSettingsCard inherits Rectangle {
 
                     TextButton {
                         label: root.release-open ? "Hide details" : "Show details";
-                        compact: true;
+                        show-icon: true;
+                        icon: root.release-open ? @image-url("../../Assets/Icons/chevron-up.svg") : @image-url("../../Assets/Icons/chevron-down.svg");
+                        min-w: 164px;
                         clicked => { root.release-open = !root.release-open; }
                     }
                 }
             }
 
-            if SettingsState.perf-mode && SettingsState.whats-new-disabled : VerticalLayout {
-                spacing: 6px;
-
-                Rectangle {
-                    width: 82px;
-                    height: 20px;
-                    border-radius: 10px;
-                    background: Palette.surface;
-                    border-width: 1px;
-                    border-color: Palette.border;
-
-                    Text {
-                        text: "DISABLED";
-                        color: Palette.muted;
-                        font-size: 10px;
-                        letter-spacing: 0.6px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-
-                SmallNote { label: "What's New is turned off by Performance mode."; }
+            SmallNote {
+                label: root.release-status != "" ? root.release-status : "Open the details to read the latest release notes.";
             }
 
-            if !(SettingsState.perf-mode && SettingsState.whats-new-disabled) : VerticalLayout {
-                spacing: 10px;
+            if SettingsState.perf-mode && SettingsState.whats-new-disabled : VerticalLayout {
+                spacing: 8px;
+                padding-top: 4px;
 
-                if !root.release-open : Text {
-                    text: root.release-status != "" ? root.release-status : "Open the details to read the latest release notes.";
-                    color: Palette.muted;
+                Text {
+                    text: "DISABLED";
+                    color: Palette.accent;
                     font-size: 11px;
-                    wrap: word-wrap;
+                    font-weight: 600;
+                    letter-spacing: 1px;
+                    horizontal-alignment: center;
                 }
 
-                if root.release-open : VerticalLayout {
-                    spacing: 6px;
+                Text {
+                    text: "What's New is turned off by Performance mode.";
+                    color: Palette.muted;
+                    opacity: 0.6;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+            }
 
-                    Text {
-                        text: root.release-title;
-                        color: Palette.text;
-                        font-size: 14px;
-                        font-weight: 600;
-                        wrap: word-wrap;
-                    }
+            if !(SettingsState.perf-mode && SettingsState.whats-new-disabled) && root.release-open : Rectangle {
+                background: Palette.window-bg;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Palette.border;
+                height: self.preferred-height;
 
-                    Text {
-                        text: root.release-tag;
-                        color: Palette.muted;
-                        font-size: 11px;
-                    }
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
 
                     HorizontalLayout {
-                        spacing: 8px;
+                        spacing: 16px;
                         alignment: start;
 
-                        TextButton {
-                            label: "Refresh";
-                            compact: true;
-                            clicked => { SettingsState.action("refresh-release"); }
+                        VerticalLayout {
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                alignment: start;
+
+                                Rectangle {
+                                    width: 3px;
+                                    height: 22px;
+                                    border-radius: 2px;
+                                    background: Palette.accent;
+                                }
+
+                                Text {
+                                    text: root.release-title;
+                                    color: Palette.text;
+                                    font-size: 16px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+
+                            Text {
+                                text: root.release-tag;
+                                color: Palette.muted;
+                                font-size: 11px;
+                            }
                         }
 
-                        TextButton {
-                            label: "View on GitHub";
-                            compact: true;
-                            clicked => { SettingsState.action("view-release"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            TextButton {
+                                label: "Refresh";
+                                clicked => { SettingsState.action("refresh-release"); }
+                            }
+
+                            TextButton {
+                                label: "View on GitHub";
+                                clicked => { SettingsState.action("view-release"); }
+                            }
                         }
+                    }
+
+                    Text {
+                        text: "Release Notes";
+                        color: Palette.text;
+                        font-size: 16px;
+                        font-weight: 600;
                     }
 
                     Rectangle { height: 1px; background: Palette.border; }

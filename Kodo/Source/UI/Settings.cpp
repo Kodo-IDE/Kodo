@@ -316,15 +316,6 @@ unsigned system_accent_rgb()
 
 unsigned effective_accent_rgb(const AppSettings& s)
 {
-    if (s.theme == "Light" || (s.theme == "System" && system_uses_light_theme())) {
-        if (s.accent_mode == "custom") {
-            unsigned rgb = 0;
-            if (settings_parse_hex("#" + strip_hex(s.custom_accent), rgb)) {
-                return rgb;
-            }
-        }
-        return 0x8C00FF;
-    }
     if (s.accent_mode == "windows") {
         return system_accent_rgb();
     }
@@ -374,6 +365,7 @@ void apply_palette(MainWindow& win)
 
     if (light) {
         palette.set_window_bg(slint::Color::from_argb_encoded(0xFFF3F3F3u));
+        palette.set_editor_bg(slint::Color::from_argb_encoded(0xFFFFFFFFu));
         palette.set_chrome_bg(slint::Color::from_argb_encoded(0xFFFFFFFFu));
         palette.set_surface(slint::Color::from_argb_encoded(0xFFE3E8F1u));
         palette.set_card(slint::Color::from_argb_encoded(0xFFF7F9FCu));
@@ -381,18 +373,17 @@ void apply_palette(MainWindow& win)
         palette.set_border(slint::Color::from_argb_encoded(0xFFD7DCE5u));
         palette.set_text(slint::Color::from_argb_encoded(0xFF202124u));
         palette.set_muted(slint::Color::from_argb_encoded(0xFF5F6B7Au));
-        palette.set_check_border(slint::Color::from_argb_encoded(0xFF8A8A8Au));
         palette.set_selection(slint::Color::from_argb_encoded(0xFFBBD7FFu));
     } else {
         palette.set_window_bg(slint::Color::from_argb_encoded(0xFF1E1E1Eu));
+        palette.set_editor_bg(slint::Color::from_argb_encoded(0xFF1E1E1Eu));
         palette.set_chrome_bg(slint::Color::from_argb_encoded(0xFF181818u));
         palette.set_surface(slint::Color::from_argb_encoded(0xFF252526u));
         palette.set_card(slint::Color::from_argb_encoded(0xFF252526u));
-        palette.set_hover(slint::Color::from_argb_encoded(0xFF343434u));
+        palette.set_hover(slint::Color::from_argb_encoded(0xFF313437u));
         palette.set_border(slint::Color::from_argb_encoded(0xFF2B2B2Bu));
         palette.set_text(slint::Color::from_argb_encoded(0xFFF4F4F4u));
         palette.set_muted(slint::Color::from_argb_encoded(0xFFA0A0A0u));
-        palette.set_check_border(slint::Color::from_argb_encoded(0xFF7A7A7Au));
         palette.set_selection(slint::Color::from_argb_encoded(0xFF264F78u));
     }
 }
@@ -523,6 +514,7 @@ void sync_state(MainWindow& win)
     g.set_atlas_confirm_rebuild(s.atlas_confirm_rebuild);
 
     g.set_windows_accent(rgb_color(system_accent_rgb()));
+    g.set_system_light(system_uses_light_theme());
     push_keybind_rows(win);
 
     std::error_code ec;

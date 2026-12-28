@@ -5,14 +5,14 @@ export global Palette {
     in-out property <color> accent-foreground: #ffffff;
     in-out property <color> accent-hover: #9b2bff;
     in-out property <color> window-bg: #1e1e1e;
+    in-out property <color> editor-bg: #1e1e1e;
     in-out property <color> chrome-bg: #181818;
     in-out property <color> surface: #252526;
     in-out property <color> card: #252526;
-    in-out property <color> hover: #343434;
+    in-out property <color> hover: #313437;
     in-out property <color> border: #2b2b2b;
     in-out property <color> text: #f4f4f4;
     in-out property <color> muted: #a0a0a0;
-    in-out property <color> check-border: #7a7a7a;
     in-out property <color> selection: #264f78;
 }
 
@@ -26,12 +26,14 @@ export struct KeybindRow {
 
 export global SettingsState {
     in-out property <string> section: "appearance";
+    in-out property <bool> keyboard-expanded: false;
     in-out property <string> search-input: "";
     in-out property <bool> search-empty: false;
     in-out property <bool> search-active: false;
     in-out property <[KeybindRow]> keybind-rows: [];
     in-out property <string> capture-id: "";
     in-out property <color> windows-accent: #0078d4;
+    in-out property <bool> system-light: false;
     in-out property <bool> show-theme: true;
     in-out property <bool> show-accent: true;
     in-out property <bool> show-editor: true;
