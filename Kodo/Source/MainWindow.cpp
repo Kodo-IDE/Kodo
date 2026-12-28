@@ -530,6 +530,10 @@ int main()
         }
 
         if (action == "refresh-news") {
+            const AppSettings& s = app_settings();
+            if ((s.perf_mode && s.news_disabled) && (s.perf_mode && s.whats_new_disabled)) {
+                return;
+            }
             (*ui)->set_status_message("Refreshing from GitHub...");
             home_refresh(weak);
             klog("main", "refreshing news from GitHub");

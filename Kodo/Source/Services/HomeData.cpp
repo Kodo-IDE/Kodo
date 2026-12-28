@@ -598,6 +598,10 @@ void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak)
     const AppSettings& s = app_settings();
     const bool fetch_news = !(s.perf_mode && s.news_disabled);
     const bool fetch_release = !(s.perf_mode && s.whats_new_disabled);
+    if (!fetch_news && !fetch_release) {
+        return;
+    }
+    klog("home", "loading news and release notes from GitHub");
 
     if (auto ui = weak.lock()) {
         if (fetch_news) {
@@ -619,6 +623,5 @@ void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak)
 
 void home_wire(const slint::ComponentWeakHandle<MainWindow>& weak)
 {
-    klog("home", "loading news and release notes from GitHub");
     home_refresh(weak);
 }

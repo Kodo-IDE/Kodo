@@ -1123,6 +1123,9 @@ void settings_wire(const slint::ComponentWeakHandle<MainWindow>& weak)
         if (action == "open-tutorial") { set_status("The tutorial is not available in this build yet"); return; }
         if (action == "check-updates") { set_status("Update checks are not available in this build yet"); return; }
         if (action == "refresh-release") {
+            if (s.perf_mode && s.whats_new_disabled) {
+                return;
+            }
             set_status("Refreshing release notes...");
             home_refresh(weak);
             return;
