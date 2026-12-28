@@ -44,6 +44,12 @@ internal sealed partial class GitSourceControlIntegration
     private readonly List<IDisposable> _dynamicThemeSyncs = [];
     private readonly List<IDisposable> _fixedThemeSyncs = [];
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer _decorationTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private bool _decorationRefreshing;
+    private bool _decorationRefreshRequested;
+    private string _decorationSignature = string.Empty;
+    private string? _decorationCandidate;
+    private string? _decorationRoot;
     private CancellationTokenSource? _lifetime;
     private bool _refreshing;
     private bool _refreshRequested;
@@ -118,14 +124,18 @@ internal sealed partial class GitSourceControlIntegration
         window.AddHandler(InputElement.KeyDownEvent, Window_OnKeyDown, RoutingStrategies.Tunnel);
         _refreshTimer.Tick += RefreshTimer_OnTick;
         _refreshTimer.Start();
+        _decorationTimer.Tick += DecorationTimer_OnTick;
         _themeTimer.Tick += ThemeTimer_OnTick;
         CleanupStalePreviewFiles();
+        _ = RefreshFileDecorationsAsync();
     }
 
     public void OnUnload()
     {
         _refreshTimer.Stop();
         _refreshTimer.Tick -= RefreshTimer_OnTick;
+        _decorationTimer.Stop();
+        _decorationTimer.Tick -= DecorationTimer_OnTick;
         _themeTimer.Stop();
         _themeTimer.Tick -= ThemeTimer_OnTick;
         if (_window is not null)
@@ -144,6 +154,7 @@ internal sealed partial class GitSourceControlIntegration
         DisposeThemeSyncs(_fixedThemeSyncs);
         RestoreEditorAfterDiff();
         _window?.SetDiffPreviewState(false, null);
+        _window?.ApplyGitFileDecorations(null, []);
         _window = null;
     }
 
@@ -211,7 +222,15 @@ internal sealed partial class GitSourceControlIntegration
         {
             if (e.PropertyName == nameof(MainWindow.ActiveEditorTab))
                 Dispatcher.UIThread.Post(UpdateDiffEditorState, DispatcherPriority.Background);
+            if (e.PropertyName is nameof(MainWindow.WorkspaceFolderPath) or nameof(MainWindow.IsFolderOpen))
+            {
+                _decorationCandidate = null;
+                _decorationRoot = null;
+            }
             if (_panelOpen) _ = RefreshRepositoryAsync();
+            else if (e.PropertyName is nameof(MainWindow.WorkspaceFolderPath) or nameof(MainWindow.IsFolderOpen) ||
+                     (e.PropertyName == nameof(MainWindow.ActiveEditorTab) && !_window!.IsFolderOpen))
+                _ = RefreshFileDecorationsAsync();
         }
         else if (e.PropertyName is nameof(MainWindow.IsHomePageVisible) or nameof(MainWindow.IsEditorPageVisible)
                  or nameof(MainWindow.IsSettingsPageVisible) or nameof(MainWindow.IsMarketplacePageVisible)
@@ -258,6 +277,7 @@ internal sealed partial class GitSourceControlIntegration
             }
             if (removedPreview) Dispatcher.UIThread.Post(UpdateDiffEditorState, DispatcherPriority.Background);
         }
+        _window?.RefreshGitDecorationsForTabs();
         if (_panelOpen) _ = RefreshRepositoryAsync();
     }
 
@@ -280,9 +300,33 @@ internal sealed partial class GitSourceControlIntegration
 
     private void RefreshTimer_OnTick(object? sender, EventArgs e)
     {
-        if (!_panelOpen || !_sidebarViewAvailable) return;
-        if (!HostIsActive()) return;
-        _ = RefreshRepositoryAsync(fromPoll: true);
+        if (_window is null || !HostIsActive()) return;
+        if (_panelOpen && _sidebarViewAvailable)
+        {
+            _ = RefreshRepositoryAsync(fromPoll: true);
+            return;
+        }
+        _ = RefreshFileDecorationsAsync();
+    }
+
+    private void DecorationTimer_OnTick(object? sender, EventArgs e)
+    {
+        _decorationTimer.Stop();
+        if (_window is null || !HostIsActive()) return;
+        if (_panelOpen && _sidebarViewAvailable) _ = RefreshRepositoryAsync();
+        else _ = RefreshFileDecorationsAsync();
+    }
+
+    internal void RequestDecorationRefresh()
+    {
+        if (_window is null) return;
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RequestDecorationRefresh);
+            return;
+        }
+        _decorationTimer.Stop();
+        _decorationTimer.Start();
     }
 
     private void ThemeTimer_OnTick(object? sender, EventArgs e)
@@ -1360,7 +1404,101 @@ internal sealed partial class GitSourceControlIntegration
         _gitDirectory = null;
         _operationState = GitOperationState.Idle;
         ResetViewData();
+        ApplyFileDecorations(null, []);
         _window?.RefreshQuickAccessHintsAfterContextChange();
+    }
+
+    private static string DecorationSignature(string? repositoryRoot, IReadOnlyList<GitChange> changes)
+    {
+        if (string.IsNullOrEmpty(repositoryRoot)) return string.Empty;
+        var builder = new StringBuilder(repositoryRoot);
+        foreach (var change in changes)
+            builder.Append('|').Append(change.Path).Append(':').Append(change.IndexStatus).Append(change.WorktreeStatus).Append(':').Append(change.OriginalPath);
+        return builder.ToString();
+    }
+
+    private void ApplyFileDecorations(string? repositoryRoot, IReadOnlyList<GitChange> changes)
+    {
+        var signature = DecorationSignature(repositoryRoot, changes);
+        if (string.Equals(signature, _decorationSignature, StringComparison.Ordinal))
+        {
+            _window?.RefreshGitDecorationsForTabs();
+            return;
+        }
+        _decorationSignature = signature;
+        _window?.ApplyGitFileDecorations(repositoryRoot, changes);
+    }
+
+    private async Task RefreshFileDecorationsAsync()
+    {
+        if (_window is null) return;
+        if (_decorationRefreshing)
+        {
+            _decorationRefreshRequested = true;
+            return;
+        }
+        _decorationRefreshing = true;
+        var token = _lifetime?.Token ?? CancellationToken.None;
+        try
+        {
+            do
+            {
+                _decorationRefreshRequested = false;
+                await RefreshFileDecorationsCoreAsync(token);
+            }
+            while (_decorationRefreshRequested && _lifetime?.IsCancellationRequested != true);
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+        finally
+        {
+            _decorationRefreshing = false;
+        }
+    }
+
+    private async Task RefreshFileDecorationsCoreAsync(CancellationToken token)
+    {
+        if (_window is null) return;
+        var candidate = GetWorkspaceCandidate();
+        if (candidate is null)
+        {
+            _decorationCandidate = null;
+            _decorationRoot = null;
+            ApplyFileDecorations(null, []);
+            return;
+        }
+
+        string root;
+        if (!string.IsNullOrEmpty(_decorationRoot) && !string.IsNullOrEmpty(_decorationCandidate) &&
+            string.Equals(_decorationCandidate, candidate, StringComparison.OrdinalIgnoreCase) &&
+            Directory.Exists(_decorationRoot))
+        {
+            root = _decorationRoot;
+        }
+        else
+        {
+            var rootResult = await GitProcess.RunAsync(candidate, ["rev-parse", "--show-toplevel"], TimeSpan.FromSeconds(10), token);
+            if (!rootResult.Success)
+            {
+                _decorationCandidate = candidate;
+                _decorationRoot = null;
+                ApplyFileDecorations(null, []);
+                return;
+            }
+            var discovered = rootResult.Output.Trim();
+            if (discovered.Length == 0) discovered = candidate;
+            try { discovered = Path.GetFullPath(discovered); }
+            catch { }
+            _decorationCandidate = candidate;
+            _decorationRoot = discovered;
+            root = discovered;
+        }
+
+        var status = await GitProcess.RunAsync(root, GitCommands.StatusArgs, TimeSpan.FromSeconds(30), token);
+        if (!status.Success || status.Output.Contains("[Output truncated]", StringComparison.Ordinal))
+            return;
+        var snapshot = GitStatusParser.Parse(status.Output);
+        ApplyFileDecorations(root, snapshot.Changes);
     }
 
     private static string ContextSignature(GitStatusSnapshot? snapshot) =>
@@ -1437,6 +1575,7 @@ internal sealed partial class GitSourceControlIntegration
                 _hasRemote = false;
                 _hasHead = false;
                 _lastOid = null;
+                ApplyFileDecorations(null, []);
                 UpdatePanel();
                 SetStatus(status.Success ? "Too many changes to display." : FormatGitError(status), fromPoll);
                 _window?.RefreshQuickAccessHintsAfterContextChange();
@@ -1478,6 +1617,7 @@ internal sealed partial class GitSourceControlIntegration
             _branchName = snapshot.Branch;
             _upstreamStatus = snapshot.UpstreamSummary;
             _changes = snapshot.Changes.ToList();
+            ApplyFileDecorations(repository, _changes);
             _hasHead = snapshot.HasCommits;
             if (!string.Equals(previousContextSignature, ContextSignature(snapshot), StringComparison.Ordinal))
                 _window?.RefreshQuickAccessHintsAfterContextChange();

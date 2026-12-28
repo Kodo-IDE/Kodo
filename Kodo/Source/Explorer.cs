@@ -9,6 +9,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
+using GitSourceControl;
 using Kodo.Editor;
 using Kodo.Insight;
 using Kodo.Models;
@@ -36,6 +37,8 @@ public partial class MainWindow
     private bool _projectFolderChangesNeedFullRecheck;
     private int _fileTreeLoadGeneration;
     private Dictionary<string, string>? _fileTreeExtensionIcons;
+    private Dictionary<string, GitFileDecoration> _gitFileDecorations = new(FileSystemPaths.Comparer);
+    private string? _gitDecorationRoot;
 
     private void InvalidateFileTreeExtensionIcons() => _fileTreeExtensionIcons = null;
 
@@ -1058,6 +1061,7 @@ public partial class MainWindow
 
         NotifyAtlasPathChanged(e.FullPath, e.ChangeType, (e as RenamedEventArgs)?.OldFullPath);
         QueueOpenDocumentWatcherEvent(e.FullPath, e.ChangeType, (e as RenamedEventArgs)?.OldFullPath);
+        _gitSourceControlIntegration?.RequestDecorationRefresh();
 
         lock (_projectFolderChangeLock)
         {
@@ -1255,6 +1259,7 @@ public partial class MainWindow
             OnPropertyChanged(nameof(ExplorerPanelWidth));
         }
         UpdateFileTreeErrorCountsForOpenTabs();
+        UpdateFileTreeGitDecorations();
     }
 
     private void MergeFileTreeItems(IReadOnlyList<FileTreeItem> items)
@@ -1338,6 +1343,122 @@ public partial class MainWindow
         }
     }
 
+    internal void ApplyGitFileDecorations(string? repositoryRoot, IReadOnlyList<GitChange> changes)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            var rootCopy = repositoryRoot;
+            var changesCopy = changes.ToArray();
+            Dispatcher.UIThread.Post(() => ApplyGitFileDecorations(rootCopy, changesCopy));
+            return;
+        }
+
+        var map = new Dictionary<string, GitFileDecoration>(FileSystemPaths.Comparer);
+        string? normalizedRoot = null;
+        if (!string.IsNullOrWhiteSpace(repositoryRoot))
+        {
+            normalizedRoot = NormalizeGitDecorationPath(repositoryRoot) ?? repositoryRoot;
+            foreach (var change in changes)
+            {
+                if (string.IsNullOrWhiteSpace(change.Path)) continue;
+                var relative = change.Path.Replace('/', Path.DirectorySeparatorChar);
+                var fullPath = NormalizeGitDecorationPath(Path.Combine(normalizedRoot, relative));
+                if (fullPath is null) continue;
+                map[fullPath] = GitFileDecorations.ForChange(change);
+            }
+        }
+
+        _gitDecorationRoot = normalizedRoot;
+        _gitFileDecorations = map;
+        UpdateFileTreeGitDecorations();
+        RefreshGitDecorationsForTabs();
+    }
+
+    internal void RefreshGitDecorationsForTabs()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RefreshGitDecorationsForTabs);
+            return;
+        }
+
+        foreach (var tab in OpenTabs)
+        {
+            var decoration = tab.IsUntitled ? null : FindGitDecoration(tab.Path);
+            if (decoration is not null)
+                tab.UpdateGitStatus(decoration.Badge.ToString(), decoration.Description, decoration.Brush);
+            else
+                tab.UpdateGitStatus(null, null, null);
+        }
+    }
+
+    private GitFileDecoration? FindGitDecoration(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (_gitFileDecorations.TryGetValue(path, out var decoration)) return decoration;
+        var normalized = NormalizeGitDecorationPath(path);
+        return normalized is not null && _gitFileDecorations.TryGetValue(normalized, out decoration) ? decoration : null;
+    }
+
+    private static string? NormalizeGitDecorationPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return Path.GetFullPath(path); }
+        catch { return null; }
+    }
+
+    private void UpdateFileTreeGitDecorations()
+    {
+        var directorySummary = new Dictionary<string, (GitFileDecoration Decoration, int Count)>(FileSystemPaths.Comparer);
+        var root = _gitDecorationRoot;
+        if (_gitFileDecorations.Count > 0 && root is not null)
+        {
+            foreach (var pair in _gitFileDecorations)
+            {
+                var directory = Path.GetDirectoryName(pair.Key);
+                for (var depth = 0; !string.IsNullOrEmpty(directory) && depth < 128; depth++)
+                {
+                    if (!FileSystemPaths.IsPrefixOf(directory, root)) break;
+                    if (directorySummary.TryGetValue(directory, out var existing))
+                    {
+                        var best = pair.Value.Priority > existing.Decoration.Priority ? pair.Value : existing.Decoration;
+                        directorySummary[directory] = (best, existing.Count + 1);
+                    }
+                    else
+                    {
+                        directorySummary[directory] = (pair.Value, 1);
+                    }
+                    var parent = Path.GetDirectoryName(directory);
+                    if (string.Equals(parent, directory, StringComparison.Ordinal)) break;
+                    directory = parent;
+                }
+            }
+        }
+
+        foreach (var item in FileTreeItems)
+        {
+            if (item.IsDirectory)
+            {
+                if (directorySummary.TryGetValue(item.FullPath, out var summary))
+                {
+                    var tooltip = summary.Count == 1 ? "1 change" : $"{summary.Count} changes";
+                    item.UpdateGitStatus(null, tooltip, summary.Decoration.Brush, directoryChanges: true);
+                }
+                else
+                {
+                    item.UpdateGitStatus(null, null, null);
+                }
+                continue;
+            }
+
+            var decoration = FindGitDecoration(item.FullPath);
+            if (decoration is not null)
+                item.UpdateGitStatus(decoration.Badge.ToString(), decoration.Description, decoration.Brush);
+            else
+                item.UpdateGitStatus(null, null, null);
+        }
+    }
+
     private Task<List<FileTreeItem>> CreateFileTreeItemsAsync(string dirPath, int depth)
     {
         var workspaceRoot = _currentFolderPath ?? dirPath;
@@ -1407,6 +1528,7 @@ public partial class MainWindow
             for (var i = 0; i < items.Count; i++)
                 FileTreeItems.Insert(index + 1 + i, items[i]);
         });
+        UpdateFileTreeGitDecorations();
     }
 
     private void MutateFileTreeItems(Action mutation)
