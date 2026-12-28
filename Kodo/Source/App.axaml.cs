@@ -70,7 +70,7 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var launchParse = LaunchRequestParser.Parse(desktop.Args, Environment.CurrentDirectory);
+            var launchParse = Program.PreresolvedLaunch ?? LaunchRequestParser.Parse(desktop.Args, Environment.CurrentDirectory);
             var resetRequested = launchParse.Success && launchParse.Options.ResetKodo;
             if (resetRequested)
                 DeleteKodoDataBeforeStartup();

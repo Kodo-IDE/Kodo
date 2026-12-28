@@ -12,6 +12,8 @@ class Program
     [DllImport("kernel32.dll")]
     private static extern bool AttachConsole(uint dwProcessId);
 
+    internal static LaunchParseResult? PreresolvedLaunch { get; private set; }
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -25,6 +27,7 @@ class Program
             return InsightWorker.Run(args);
 
         var parsed = LaunchRequestParser.Parse(args, Environment.CurrentDirectory);
+        PreresolvedLaunch = parsed;
         if (!parsed.Success || parsed.Request is null)
         {
             ReportLaunchFailure(parsed.ErrorCode ?? "invalid-request", parsed.ErrorMessage ?? "The launch arguments are invalid.");
