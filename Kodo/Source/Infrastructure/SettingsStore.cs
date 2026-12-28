@@ -14,7 +14,6 @@ internal static class SettingsStore
 {
     public const string FileName = "kodosettings.json";
 
-    private static readonly JsonSerializerOptions ReadOptions = new() { MaxDepth = 32 };
     private static readonly object Gate = new();
     private static AppSettings? CurrentSettings;
     private static readonly UnixFileMode PrivateDirectoryMode =
@@ -61,9 +60,9 @@ internal static class SettingsStore
 
         var payload = File.Exists(writePath)
             ? File.ReadAllText(writePath)
-            : JsonSerializer.Serialize(Current);
+            : JsonSerializer.Serialize(Current, AppSettingsJsonContext.Default.AppSettings);
         if (string.IsNullOrWhiteSpace(payload))
-            payload = JsonSerializer.Serialize(new AppSettings());
+            payload = JsonSerializer.Serialize(new AppSettings(), AppSettingsJsonContext.Default.AppSettings);
 
         try { JsonNode.Parse(payload); }
         catch (Exception ex) when (ex is JsonException)
@@ -160,7 +159,7 @@ internal static class SettingsStore
         }
         try
         {
-            AtomicWrite(WritePath, JsonSerializer.Serialize(snapshot));
+            AtomicWrite(WritePath, JsonSerializer.Serialize(snapshot, AppSettingsJsonContext.Default.AppSettings));
 
             lock (Gate)
             {
@@ -190,7 +189,7 @@ internal static class SettingsStore
             var json = File.ReadAllText(path);
             if (string.IsNullOrWhiteSpace(json)) return new AppSettings();
 
-            return JsonSerializer.Deserialize<AppSettings>(MigrateLegacySettingsJson(json), ReadOptions) ?? new AppSettings();
+            return JsonSerializer.Deserialize(MigrateLegacySettingsJson(json), AppSettingsJsonContext.Default.AppSettings) ?? new AppSettings();
         }
         catch (Exception ex)
         {
@@ -220,7 +219,7 @@ internal static class SettingsStore
             var json = File.ReadAllText(backupPath);
             if (string.IsNullOrWhiteSpace(json)) return null;
 
-            return JsonSerializer.Deserialize<AppSettings>(json, ReadOptions);
+            return JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings);
         }
         catch (Exception ex)
         {

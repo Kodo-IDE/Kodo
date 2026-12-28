@@ -3,8 +3,15 @@ using Avalonia.Input;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace Kodo.Models;
+
+[JsonSourceGenerationOptions(MaxDepth = 32)]
+[JsonSerializable(typeof(AppSettings))]
+internal sealed partial class AppSettingsJsonContext : JsonSerializerContext
+{
+}
 
 internal sealed class AppSettings
 {
