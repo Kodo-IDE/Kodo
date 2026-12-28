@@ -47,21 +47,44 @@ jobs:
           $versionText = [IO.File]::ReadAllText($project)
           $match = [regex]::Match($versionText, '<Version>\s*([^<]+)\s*</Version>')
           if (-not $match.Success) { throw "Could not read <Version> from $project" }
-          $version = $match.Groups[1].Value.Trim() -replace '-DEV$', ''
-          "KODO_VERSION=$version" >> $env:GITHUB_ENV
+          $baseVersion = $match.Groups[1].Value.Trim() -replace '-DEV$', ''
+          "KODO_BASE_VERSION=$baseVersion" >> $env:GITHUB_ENV
+          "KODO_VERSION=$($baseVersion)-TEST" >> $env:GITHUB_ENV
 
       - name: Build Windows test installer
         shell: pwsh
         run: |
-          $output = Join-Path $env:RUNNER_TEMP 'kodo-test'
-          ./dev/Release-Scripts/Build-WindowsRelease.ps1 -KodoRoot "$env:GITHUB_WORKSPACE/Kodo" -OutputDirectory $output
-          if ($LASTEXITCODE -ne 0) { throw "Build-WindowsRelease.ps1 failed ($LASTEXITCODE)." }
-          $installer = Join-Path $output "Kodo-v$($env:KODO_VERSION)-Windows-x64-Installer.exe"
+          $stage = Join-Path $env:RUNNER_TEMP 'kodo-test'
+          $publish = Join-Path $stage 'app'
+          $updater = Join-Path $stage 'updater'
+          $output = Join-Path $stage 'output'
+          foreach ($dir in @($stage, $publish, $updater, $output)) {
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          }
+          $version = $env:KODO_VERSION
+          $baseVersion = $env:KODO_BASE_VERSION
+          dotnet publish Kodo/Kodo/Source/Kodo.csproj -c Release -r win-x64 --self-contained true -o $publish "-p:Version=$version" "-p:InformationalVersion=v$version" "-p:HotfixStampBaseVersion=$baseVersion" --nologo
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)." }
+          dotnet publish Kodo/Kodo/Source/KodoUpdater/KodoUpdater.csproj -c Release -r win-x64 --self-contained true -o $updater --nologo
+          if ($LASTEXITCODE -ne 0) { throw "KodoUpdater publish failed ($LASTEXITCODE)." }
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            $known = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+            if (Test-Path -LiteralPath $known) { $iscc = $known }
+          }
+          if (-not $iscc) { throw 'Inno Setup 6 compiler (ISCC.exe) is required.' }
+          $env:KODO_VERSION = $version
+          $env:KODO_PUBLISH_DIR = $publish
+          $env:KODO_UPDATER_PATH = Join-Path $updater 'KodoUpdater.exe'
+          & $iscc "/O$output" ./dev/KodoInstaller.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)." }
+          $installer = Join-Path $output "Kodo-v$version-Windows-x64-Installer.exe"
           if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "Expected installer was not produced: $installer" }
           $staged = Join-Path $env:RUNNER_TEMP 'kodo-test-installer'
           if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $staged | Out-Null
-          $artifact = Join-Path $staged "Kodo-v$($env:KODO_VERSION)-Windows-x64-Installer-TEST.exe"
+          $artifact = Join-Path $staged "Kodo-v$baseVersion-Windows-x64-Installer-TEST.exe"
           Copy-Item -LiteralPath $installer -Destination $artifact -Force
           Write-Output "Created $artifact"
 
