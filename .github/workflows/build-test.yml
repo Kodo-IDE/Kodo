@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   windows:
-    name: Windows test executable
+    name: Windows test installer
     runs-on: windows-2022
     steps:
       - name: Checkout selected Kodo ref
@@ -43,32 +43,40 @@ jobs:
           $process = Start-Process -FilePath $installer -ArgumentList '/S','/D=C:\slint' -PassThru -Wait
           if ($process.ExitCode -ne 0) { throw "Slint installer failed ($($process.ExitCode))." }
 
-      - name: Configure
-        run: cmake -S Kodo/Source -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/slint
+      - name: Install Inno Setup 6
+        run: choco install innosetup --yes --no-progress
 
-      - name: Build
-        run: cmake --build build --config Release --target kodo
-
-      - name: Stage Windows test executable
+      - name: Build Windows test installer
         shell: pwsh
         run: |
           . ./dev/scripts/KodoBuild.ps1
-          $version = Get-KodoVersion -KodoRoot (Join-Path $env:GITHUB_WORKSPACE 'Kodo')
-          $built = Join-Path $env:GITHUB_WORKSPACE 'build/Release'
-          $staged = Join-Path $env:RUNNER_TEMP 'kodo-test'
+          $kodoRoot = Join-Path $env:GITHUB_WORKSPACE 'Kodo'
+          $version = Get-KodoVersion -KodoRoot $kodoRoot
+          $published = @(Invoke-KodoPublish -KodoRoot $kodoRoot -RuntimeId 'win-x64' -Configuration 'Release' -SlintDir 'C:\slint')[-1]
+          if (-not (Test-Path -LiteralPath $published -PathType Container)) { throw "Published Kodo directory was not found: $published" }
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            $known = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+            if (Test-Path -LiteralPath $known) { $iscc = $known }
+          }
+          if (-not $iscc) { throw 'Inno Setup 6 compiler (ISCC.exe) is required.' }
+          $staged = Join-Path $env:RUNNER_TEMP 'kodo-test-installer'
           if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $staged | Out-Null
-          Copy-Item -Path (Join-Path $built '*') -Destination $staged -Recurse -Force
-          $exe = Join-Path $staged 'kodo.exe'
-          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Built kodo.exe was not found: $exe" }
-          $artifact = Join-Path $staged "Kodo-v$version-Windows-x64-TEST.exe"
-          Move-Item -LiteralPath $exe -Destination $artifact -Force
+          $env:KODO_VERSION = $version
+          $env:KODO_PUBLISH_DIR = $published
+          & $iscc "/O$staged" ./dev/KodoInstaller.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)." }
+          $installer = Join-Path $staged "Kodo-v$version-Windows-x64-Installer.exe"
+          if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "Expected installer was not produced: $installer" }
+          $artifact = Join-Path $staged "Kodo-v$version-Windows-x64-Installer-TEST.exe"
+          Rename-Item -LiteralPath $installer -NewName (Split-Path -Leaf $artifact)
           Write-Output "Created $artifact"
 
-      - name: Upload Windows test executable
+      - name: Upload Windows test installer
         uses: actions/upload-artifact@v7
         with:
-          name: Kodo-Windows-x64-TEST
-          path: ${{ runner.temp }}/kodo-test/
+          name: Kodo-Windows-x64-Installer-TEST
+          path: ${{ runner.temp }}/kodo-test-installer/
           if-no-files-found: error
           retention-days: 30
