@@ -6710,6 +6710,16 @@
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="Back up or restore your settings, or show the first-launch prompts again." />
+                                        <StackPanel Spacing="2">
+                                            <CheckBox IsChecked="{Binding IsBackupSettingsDataOnCloseEnabled, Mode=TwoWay}"
+                                                      Foreground="{Binding PrimaryTextBrush}"
+                                                      Content="Back up settings automatically when Kodo closes" />
+                                            <TextBlock Margin="24,0,0,0"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Update kodosettings.json.bak each time Kodo closes. If the backup fails, Kodo asks whether to keep the app open or close anyway." />
+                                        </StackPanel>
                                         <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
                                             <Button Classes="chrome"
                                                     Click="BackupSettingsDataButton_OnClick"
@@ -8332,6 +8342,16 @@
                                                    Foreground="{Binding PrimaryTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="{Binding InsightBackupStatusText}" />
+                                        <StackPanel Spacing="2" IsEnabled="{Binding IsSafeModeInactive}">
+                                            <CheckBox IsChecked="{Binding IsBackupInsightDataOnCloseEnabled, Mode=TwoWay}"
+                                                      Foreground="{Binding PrimaryTextBrush}"
+                                                      Content="Back up Insight data automatically when Kodo closes" />
+                                            <TextBlock Margin="24,0,0,0"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       Foreground="{Binding MutedTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Update quick-actions-learning.json.bak each time Kodo closes. If the backup fails, Kodo asks whether to keep the app open or close anyway." />
+                                        </StackPanel>
                                         <WrapPanel Orientation="Horizontal" IsEnabled="{Binding IsSafeModeInactive}">
                                             <Button Classes="chrome"
                                                     Margin="0,0,8,6"
