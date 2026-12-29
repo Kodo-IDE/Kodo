@@ -89,6 +89,7 @@ public static class KodoDesignTokens
     public const double IconWellMediumSize = 42.0;
     public const double IconWellLargeSize = 52.0;
     public const double EmptyStateIconSize = 32.0;
+    public const double EmptyStateIconLargeSize = 40.0;
     public const double ToolBarHeight = 40.0;
     public const double TitleBarHeight = 32.0;
     public const double ActivityIconSize = 18.0;

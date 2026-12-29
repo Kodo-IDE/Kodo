@@ -13090,8 +13090,8 @@ ToolTip.Tip="{Binding Path}">
                     <StackPanel HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 Spacing="8">
-                        <Viewbox Width="{x:Static kodo:KodoDesignTokens.EmptyStateIconSize}"
-                                 Height="{x:Static kodo:KodoDesignTokens.EmptyStateIconSize}"
+                        <Viewbox Width="{x:Static kodo:KodoDesignTokens.EmptyStateIconLargeSize}"
+                                 Height="{x:Static kodo:KodoDesignTokens.EmptyStateIconLargeSize}"
                                  HorizontalAlignment="Center">
                             <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}"
                                     Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
@@ -13108,7 +13108,7 @@ ToolTip.Tip="{Binding Path}">
                         <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                    Foreground="{Binding MutedTextBrush}"
                                    HorizontalAlignment="Center"
-                                   Text="Open a file from the explorer or press Ctrl+O" />
+                                   Text="{Binding EditorEmptyStateDetailText}" />
                     </StackPanel>
                 </Border>
 
