@@ -11084,10 +11084,19 @@
                                 <Border x:Name="QuickAccessPlaceholderClip"
                                         Grid.Column="1"
                                         Margin="2,0"
+                                        Padding="8,0"
                                         VerticalAlignment="Center"
                                         ClipToBounds="True"
                                         IsHitTestVisible="False"
                                         IsVisible="False">
+                                    <Border.OpacityMask>
+                                        <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+                                            <GradientStop Color="#00000000" Offset="0" />
+                                            <GradientStop Color="#FF000000" Offset="0.012" />
+                                            <GradientStop Color="#FF000000" Offset="0.988" />
+                                            <GradientStop Color="#00000000" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.OpacityMask>
                                     <TextBlock x:Name="QuickAccessPlaceholderText"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Center"
