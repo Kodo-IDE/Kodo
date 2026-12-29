@@ -97,6 +97,8 @@ public partial class MainWindow
     private DateTime _quickAccessScrollStartedAtUtc;
     private double _quickAccessPageScrollDistance;
     private int _quickAccessIdlePageVersion;
+    private int _quickAccessWelcomeVersion;
+    private bool _quickAccessSuppressPagePulse;
     private Border? _quickAccessPlaceholderClip;
     private TextBlock? _quickAccessPlaceholderText;
     private readonly Dictionary<TextBox, int> _quickAccessPlaceholderVersions = [];
@@ -438,7 +440,7 @@ public partial class MainWindow
     private void ShowCommandPalette(bool commandsOnly = false, string? prefix = null)
     {
         NoteQuickAccessHintIgnored();
-        HideQuickAccessWelcome();
+        DismissQuickAccessWelcome();
         HideQuickAccessPlaceholderOverlay();
         StopQuickAccessPageTimer();
         _paletteTraceWatch = StartupTrace.IsUiTraceEnabled ? System.Diagnostics.Stopwatch.StartNew() : null;
@@ -1035,6 +1037,8 @@ public partial class MainWindow
         ClearQuickAccessHint();
         _quickAccessActiveHintCommandId = string.Empty;
         NoteQuickAccessCommandUsed(command.Id, inefficient: false, acceptedHintId: acceptedHintId);
+        if (_quickAccessSearchBox is { } box)
+            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
         if (command.Id.Length > 0) RecordPaletteCommandSelection(command.Id);
         _ = RunQuickAccessHintCommandAsync(command);
         return true;
@@ -1107,7 +1111,6 @@ public partial class MainWindow
         _quickAccessActiveHintText = string.Empty;
         StopQuickAccessHintTimer();
         StopQuickAccessPageTimer();
-        HideQuickAccessPlaceholderOverlay();
         _quickAccessPages = [];
         _quickAccessPageIndex = 0;
         if (_quickAccessSearchBox is { } box)
@@ -1124,9 +1127,10 @@ public partial class MainWindow
         _quickAccessActiveHintText = string.Empty;
         StopQuickAccessHintTimer();
         StopQuickAccessPageTimer();
-        HideQuickAccessPlaceholderOverlay();
         _quickAccessPages = [];
         _quickAccessPageIndex = 0;
+        if (_quickAccessSearchBox is { } box)
+            SetQuickAccessIdlePlaceholder(box, DefaultQuickAccessPlaceholder);
     }
 
     private readonly record struct QuickAccessCaretState(
@@ -1240,6 +1244,7 @@ public partial class MainWindow
         _quickAccessHintsReady = false;
         MatchQuickAccessPlaceholderStyle(welcome, box);
         welcome.IsVisible = true;
+        AnimationKit.FadeInFrom(welcome);
         StopQuickAccessPageTimer();
         HideQuickAccessPlaceholderOverlay();
         NextQuickAccessPlaceholderVersion(box);
@@ -1284,6 +1289,7 @@ public partial class MainWindow
 
     private void DismissQuickAccessWelcome()
     {
+        _quickAccessWelcomeVersion++;
         _quickAccessHintsReady = true;
         _quickAccessWelcomeTimer?.Stop();
         _quickAccessWelcomeTimer = null;
@@ -1293,16 +1299,30 @@ public partial class MainWindow
 
     private void HideQuickAccessWelcome()
     {
-        if (_quickAccessWelcomeText is not { IsVisible: true }) return;
-        DismissQuickAccessWelcome();
-        RefreshQuickAccessIdlePlaceholder();
+        if (_quickAccessWelcomeText is not { IsVisible: true } welcome) return;
+        var version = ++_quickAccessWelcomeVersion;
+        AnimationKit.PulseSwap(welcome, () =>
+        {
+            if (version != _quickAccessWelcomeVersion) return;
+            DismissQuickAccessWelcome();
+            _quickAccessSuppressPagePulse = true;
+            try
+            {
+                RefreshQuickAccessIdlePlaceholder();
+            }
+            finally
+            {
+                _quickAccessSuppressPagePulse = false;
+            }
+            if (_quickAccessPlaceholderClip is { IsVisible: true } && _quickAccessPlaceholderText is { } overlay)
+                AnimationKit.FadeInFrom(overlay);
+        });
     }
 
     private void ClearQuickAccessHint()
     {
         StopQuickAccessHintTimer();
         StopQuickAccessPageTimer();
-        HideQuickAccessPlaceholderOverlay();
         _quickAccessPages = [];
         _quickAccessPageIndex = 0;
         QuickAccessHintEngine.ClearActive();
@@ -1497,13 +1517,13 @@ public partial class MainWindow
             return;
         }
         var version = ++_quickAccessIdlePageVersion;
-        if (clip.IsVisible && !string.Equals(overlay.Text, page.Text, StringComparison.Ordinal))
+        if (!_quickAccessSuppressPagePulse && (!clip.IsVisible || !string.Equals(overlay.Text, page.Text, StringComparison.Ordinal)))
         {
             StopQuickAccessScrollTimer();
             MatchQuickAccessPlaceholderStyle(overlay, box);
             AnimationKit.PulseSwap(overlay, () =>
             {
-                if (version != _quickAccessIdlePageVersion || !clip.IsVisible) return;
+                if (version != _quickAccessIdlePageVersion) return;
                 ApplyQuickAccessIdlePage(box, overlay, clip, page);
             });
             return;
@@ -1834,7 +1854,7 @@ public partial class MainWindow
             HideQuickAccessPlaceholderOverlay();
             StopQuickAccessPageTimer();
         }
-        HideQuickAccessWelcome();
+        DismissQuickAccessWelcome();
         UpdatePaletteShortcutText();
         if (_commandPaletteOverlay is { IsVisible: true })
             RefreshCommandPaletteResults();
@@ -1845,7 +1865,7 @@ public partial class MainWindow
     private void QuickAccessSearchBox_OnGotFocus(object? sender, RoutedEventArgs e)
     {
         IsQuickAccessSearchFocused = true;
-        HideQuickAccessWelcome();
+        DismissQuickAccessWelcome();
         ShowCommandPalette();
     }
 
