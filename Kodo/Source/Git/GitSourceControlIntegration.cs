@@ -109,8 +109,8 @@ internal sealed partial class GitSourceControlIntegration
     private TextBox? _commitMessage;
     private Button? _commitButton;
     private Window? _fallbackWindow;
-    private TextEditor? _editorText;
-    private GitDiffLineColorizer? _editorDiffColorizer;
+    private readonly Dictionary<TextEditor, GitDiffLineColorizer> _diffColorizers = new();
+    private readonly Dictionary<TextEditor, bool> _readOnlyBeforeDiff = new();
     private readonly Dictionary<string, string> _diffPreviewPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _diffPreviewSources = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _diffPreviewNames = new(StringComparer.OrdinalIgnoreCase);
@@ -220,10 +220,10 @@ internal sealed partial class GitSourceControlIntegration
 
     private void Window_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainWindow.ActiveEditorTab) or nameof(MainWindow.IsSplitScreenVisible))
+            Dispatcher.UIThread.Post(UpdateDiffEditorState, DispatcherPriority.Background);
         if (e.PropertyName is nameof(MainWindow.ActiveEditorTab) or nameof(MainWindow.WorkspaceFolderPath) or nameof(MainWindow.IsFolderOpen))
         {
-            if (e.PropertyName == nameof(MainWindow.ActiveEditorTab))
-                Dispatcher.UIThread.Post(UpdateDiffEditorState, DispatcherPriority.Background);
             if (e.PropertyName is nameof(MainWindow.WorkspaceFolderPath) or nameof(MainWindow.IsFolderOpen))
             {
                 _decorationCandidate = null;
@@ -2285,17 +2285,20 @@ internal sealed partial class GitSourceControlIntegration
         var existingTab = _window.OpenTabs.FirstOrDefault(tab => string.Equals(tab.Path, path, StringComparison.OrdinalIgnoreCase));
         if (existingTab is not null)
         {
+            var isDisplayedInActiveEditor = ReferenceEquals(_window.ActiveEditorTab, existingTab) &&
+                existingTab.Document is not null &&
+                ReferenceEquals(_window.EditorTextBox?.Document, existingTab.Document);
             existingTab.Content = freshContent;
             existingTab.Document = null;
             existingTab.IsDirty = false;
-            if (ReferenceEquals(_window.ActiveEditorTab, existingTab))
+            if (isDisplayedInActiveEditor)
             {
                 _window.SetEditorContent(freshContent);
                 _window.UpdateCurrentDocumentPresentation();
             }
             else
             {
-                _window.ActivateTab(existingTab);
+                _window.ActivateTab(existingTab, preserveOtherPaneMembership: true);
             }
         }
         else
@@ -2308,70 +2311,72 @@ internal sealed partial class GitSourceControlIntegration
         _window.ShowEditorPage();
     }
 
-    private bool? _editorTextBeforeDiffReadOnly;
-
     private void UpdateDiffEditorState()
     {
         if (_window is null) return;
-        var editor = _window.EditorTextBox;
-        if (editor is null) return;
-        if (!ReferenceEquals(editor, _editorText))
-        {
-            RestoreEditorAfterDiff();
-            _editorText = editor;
-        }
+        UpdateDiffEditorStateForEditor(_window.PrimaryPaneEditor, visible: true);
+        UpdateDiffEditorStateForEditor(_window.SecondaryPaneEditor, visible: _window.IsSplitScreenVisible);
         var activePath = _window.ActiveEditorTab?.Path;
-        var isDiff = activePath is not null && _diffPreviewPaths.Values.Contains(activePath, StringComparer.OrdinalIgnoreCase);
+        if (activePath is not null && _diffPreviewPaths.Values.Contains(activePath, StringComparer.OrdinalIgnoreCase))
+        {
+            var sourceFile = _diffPreviewSources.TryGetValue(activePath, out var source) && File.Exists(source) ? source : null;
+            _window.SetDiffPreviewState(true, sourceFile);
+        }
+        else
+        {
+            _window.SetDiffPreviewState(false, null);
+        }
+    }
+
+    private void UpdateDiffEditorStateForEditor(TextEditor? editor, bool visible)
+    {
+        if (editor is null || _window is null) return;
+        var tab = _window.GetActiveTabForPaneEditor(editor);
+        var path = tab?.Path;
+        var isDiff = visible && path is not null && tab?.Document is not null &&
+            ReferenceEquals(editor.Document, tab.Document) &&
+            _diffPreviewPaths.Values.Contains(path, StringComparer.OrdinalIgnoreCase);
         if (isDiff)
         {
-            _editorTextBeforeDiffReadOnly ??= editor.IsReadOnly;
+            if (!_readOnlyBeforeDiff.ContainsKey(editor))
+                _readOnlyBeforeDiff[editor] = editor.IsReadOnly;
             editor.IsReadOnly = true;
-            AttachDiffColorizer();
-            editor.SyntaxHighlighting = _window.GetSyntaxHighlightingForPath(activePath!);
+            if (!_diffColorizers.TryGetValue(editor, out var colorizer))
+            {
+                colorizer = new GitDiffLineColorizer();
+                editor.TextArea.TextView.LineTransformers.Add(colorizer);
+                _diffColorizers[editor] = colorizer;
+            }
+            editor.SyntaxHighlighting = _window.GetSyntaxHighlightingForPath(path!);
             if (editor.TextArea?.TextView is { } view)
             {
                 view.InvalidateLayer(KnownLayer.Text);
                 view.Redraw();
             }
-            var sourceFile = _diffPreviewSources.TryGetValue(activePath!, out var source) && File.Exists(source) ? source : null;
-            _window.SetDiffPreviewState(true, sourceFile);
+            return;
         }
-        else
-        {
-            DetachDiffColorizer();
-            if (_editorTextBeforeDiffReadOnly is { } wasReadOnly)
-            {
-                editor.IsReadOnly = wasReadOnly;
-                _editorTextBeforeDiffReadOnly = null;
-            }
-            _window.SetDiffPreviewState(false, null);
-        }
+        DetachDiffColorizer(editor);
+        if (_readOnlyBeforeDiff.Remove(editor, out var wasReadOnly))
+            editor.IsReadOnly = wasReadOnly;
     }
 
-    private void AttachDiffColorizer()
+    private void DetachDiffColorizer(TextEditor editor)
     {
-        if (_editorText is null || _editorDiffColorizer is not null) return;
-        _editorDiffColorizer = new GitDiffLineColorizer();
-        _editorText.TextArea.TextView.LineTransformers.Add(_editorDiffColorizer);
-    }
-
-    private void DetachDiffColorizer()
-    {
-        if (_editorText is null || _editorDiffColorizer is null) return;
-        _editorText.TextArea.TextView.LineTransformers.Remove(_editorDiffColorizer);
-        _editorDiffColorizer = null;
+        if (!_diffColorizers.Remove(editor, out var colorizer)) return;
+        editor.TextArea.TextView.LineTransformers.Remove(colorizer);
+        editor.TextArea?.TextView?.InvalidateLayer(KnownLayer.Text);
     }
 
     private void RestoreEditorAfterDiff()
     {
-        if (_editorText is null) return;
-        DetachDiffColorizer();
-        if (_editorTextBeforeDiffReadOnly is { } wasReadOnly)
+        foreach (var editor in _diffColorizers.Keys.ToList())
+            DetachDiffColorizer(editor);
+        foreach (var pair in _readOnlyBeforeDiff.ToList())
         {
-            _editorText.IsReadOnly = wasReadOnly;
-            _editorTextBeforeDiffReadOnly = null;
+            pair.Key.IsReadOnly = pair.Value;
+            pair.Key.TextArea?.TextView?.InvalidateLayer(KnownLayer.Text);
         }
-        _editorText = null;
+        _readOnlyBeforeDiff.Clear();
     }
 
     private Button CreateSmallButton(string glyph, string tip, Func<Task> action, List<IDisposable>? themeSyncs = null, string foregroundBrush = "MutedTextBrush")

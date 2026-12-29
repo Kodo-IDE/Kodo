@@ -4453,6 +4453,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private readonly HashSet<string> _diffPreviewFiles = new(FileSystemPaths.Comparer);
 
+    internal TextEditor? PrimaryPaneEditor => PrimaryEditorTextBox;
+
+    internal TextEditor? SecondaryPaneEditor => SecondaryEditorTextBox;
+
+    internal EditorTab? GetActiveTabForPaneEditor(TextEditor editor) =>
+        ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane.ActiveTab : _editorPane.ActiveTab;
+
     internal void RegisterDiffPreviewFile(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath)) return;
