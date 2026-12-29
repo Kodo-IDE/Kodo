@@ -140,7 +140,7 @@ export component EditorView inherits Rectangle {
                         for tab[idx] in root.tabs : Rectangle {
                             height: 35px;
                             width: tab-content.preferred-width;
-                            background: idx == root.active-tab ? Palette.window-bg : transparent;
+                            background: idx == root.active-tab ? Palette.window-bg : (tab-touch.has-hover ? Palette.hover : transparent);
                             border-top-left-radius: 6px;
                             border-top-right-radius: 6px;
 
@@ -166,26 +166,19 @@ export component EditorView inherits Rectangle {
                                 padding-left: 10px;
                                 padding-right: 6px;
                                 spacing: 7px;
-                                alignment: center;
 
-                                Text {
-                                    text: tab.icon;
-                                    color: Palette.muted;
-                                    opacity: 0.85;
-                                    font-family: "Cascadia Code";
-                                    font-size: 10px;
-                                    font-weight: 600;
-                                    vertical-alignment: center;
-                                }
+                                VerticalLayout {
+                                    alignment: center;
 
-                                Text {
-                                    text: tab.name;
-                                    color: idx == root.active-tab ? Palette.text : Palette.muted;
-                                    font-size: 12px;
-                                    font-weight: idx == root.active-tab ? 600 : 500;
-                                    vertical-alignment: center;
-                                    max-width: 190px;
-                                    overflow: elide;
+                                    Text {
+                                        text: tab.name;
+                                        color: idx == root.active-tab ? Palette.text : Palette.muted;
+                                        font-size: 12px;
+                                        font-weight: idx == root.active-tab ? 600 : 500;
+                                        vertical-alignment: center;
+                                        max-width: 190px;
+                                        overflow: elide;
+                                    }
                                 }
 
                                 if tab.dirty : VerticalLayout {
@@ -198,31 +191,31 @@ export component EditorView inherits Rectangle {
                                     }
                                 }
 
-                                close-touch := TouchArea {
-                                    width: 20px;
-                                    height: 20px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    close-touch := TouchArea {
+                                        width: 20px;
+                                        height: 20px;
 
-                                    VerticalLayout {
-                                        alignment: center;
                                         Rectangle {
                                             width: 20px;
                                             height: 20px;
-                                            border-radius: 10px;
+                                            border-radius: 4px;
                                             background: close-touch.has-hover ? Palette.hover : transparent;
 
                                             Image {
                                                 source: @image-url("../../Assets/Icons/x-mark.svg");
-                                                width: 9px;
-                                                height: 9px;
+                                                width: 10px;
+                                                height: 10px;
                                                 x: (parent.width - self.width) / 2;
                                                 y: (parent.height - self.height) / 2;
-                                                colorize: Palette.text;
+                                                colorize: close-touch.has-hover ? Palette.text : Palette.muted;
                                             }
                                         }
-                                    }
 
-                                    clicked => {
-                                        root.tab-close(idx);
+                                        clicked => {
+                                            root.tab-close(idx);
+                                        }
                                     }
                                 }
                             }

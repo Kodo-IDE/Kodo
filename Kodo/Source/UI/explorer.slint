@@ -94,29 +94,9 @@ component OpenTabRow inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 7px;
+        padding-left: 10px;
         padding-right: 3px;
         spacing: 0px;
-
-        Rectangle {
-            width: 32px;
-            height: 100%;
-
-            Text {
-                x: 0px;
-                y: 0px;
-                width: 100%;
-                height: 100%;
-                text: root.icon;
-                color: Palette.muted;
-                font-family: "Cascadia Code";
-                font-size: 10px;
-                font-weight: 600;
-                vertical-alignment: center;
-                horizontal-alignment: center;
-                overflow: elide;
-            }
-        }
 
         Text {
             text: root.name;
