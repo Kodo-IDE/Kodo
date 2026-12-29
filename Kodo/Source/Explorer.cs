@@ -445,17 +445,6 @@ public partial class MainWindow
     private void CloseTabCore(EditorTab tab)
     {
         CancelInactiveTabDiagnosticScan(tab);
-        var tabIsInHiddenSecondaryPane = !IsSplitScreenVisible &&
-            !ReferenceEquals(ActiveEditorTab, tab) &&
-            ReferenceEquals(_secondaryEditorPane.ActiveTab, tab);
-        if (!ReferenceEquals(ActiveEditorTab, tab) && !tabIsInHiddenSecondaryPane)
-        {
-            if (ReferenceEquals(_secondaryEditorPane.ActiveTab, tab))
-                ActivateEditorPane(_secondaryEditorPane, focusEditor: false);
-            else if (ReferenceEquals(_editorPane.ActiveTab, tab))
-                ActivateEditorPane(_editorPane, focusEditor: false);
-        }
-
         var closingActiveTab = ReferenceEquals(tab, ActiveEditorTab);
         var index = OpenTabs.IndexOf(tab);
         if (index < 0)
@@ -2218,10 +2207,6 @@ public partial class MainWindow
             : placementTarget.GetVisualAncestors().OfType<Control>().Prepend(placementTarget);
         var isSecondaryPaneContext = contextControls.Any(control => ReferenceEquals(control, SecondaryEditorPane));
         var isPrimaryPaneContext = contextControls.Any(control => ReferenceEquals(control, PrimaryEditorPane));
-        if (isSecondaryPaneContext)
-            ActivateEditorPane(_secondaryEditorPane, focusEditor: false);
-        else if (isPrimaryPaneContext)
-            ActivateEditorPane(_editorPane, focusEditor: false);
 
         var paneContext = IsSplitScreenVisible && (isPrimaryPaneContext || isSecondaryPaneContext);
         var contextTabs = paneContext
