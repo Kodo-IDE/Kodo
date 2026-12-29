@@ -58,7 +58,10 @@ public partial class MainWindow
     internal const string DefaultQuickAccessPlaceholder = "Search files (> commands, : line, @ symbol)";
     private const double QuickAccessWelcomeSeconds = 7;
     private const double QuickAccessPageSeconds = 3;
-    private const double QuickAccessTextSlack = 10;
+    private const double QuickAccessScrollHoldSeconds = 0.45;
+    private const double QuickAccessScrollPixelsPerSecond = 90;
+    private const double QuickAccessScrollMaxExtraSeconds = 2.5;
+    private const double QuickAccessTextSlack = 16;
     private static readonly bool RarePreviewEnabledThisSession = Random.Shared.Next(1_000_000) == 0;
     private static readonly TimeSpan QuickAccessIndexLifetime = TimeSpan.FromSeconds(15);
     private static readonly Regex PaletteFileLineSuffix = new(@"^(?<query>.*?):(?<line>\d+)(?::(?<column>\d+))?$", RegexOptions.CultureInvariant);
@@ -1328,7 +1331,8 @@ public partial class MainWindow
         var count = Math.Max(1, _quickAccessPages.Count);
         if (_quickAccessActiveHintId is not null)
             return Math.Max(0.1, QuickAccessHintEngine.HintDisplayLifetime.TotalSeconds / count);
-        return QuickAccessPageSeconds;
+        var overflow = CurrentQuickAccessPage()?.Overflow ?? 0;
+        return QuickAccessPageSeconds + Math.Min(QuickAccessScrollMaxExtraSeconds, overflow / QuickAccessScrollPixelsPerSecond);
     }
 
     private void StartQuickAccessPageTimer()
@@ -1341,6 +1345,7 @@ public partial class MainWindow
         _quickAccessPageTimer = new DispatcherTimer { Interval = interval };
         _quickAccessPageTimer.Tick += (_, _) =>
         {
+            StopQuickAccessPageTimer();
             if (_quickAccessSearchBox is { } box)
                 AdvanceQuickAccessPage(box);
         };
@@ -1364,6 +1369,7 @@ public partial class MainWindow
                 return;
             }
             ShowQuickAccessIdlePage(box, forceReset: true);
+            StartQuickAccessPageTimer();
             return;
         }
         if (_quickAccessActiveHintId is not null && _quickAccessPageIndex >= _quickAccessPages.Count - 1)
@@ -1373,6 +1379,8 @@ public partial class MainWindow
         }
         _quickAccessPageIndex = (_quickAccessPageIndex + 1) % _quickAccessPages.Count;
         ShowQuickAccessIdlePage(box, forceReset: true);
+        if (_quickAccessActiveHintId is null || _quickAccessPageIndex < _quickAccessPages.Count - 1)
+            StartQuickAccessPageTimer();
     }
 
     private void StopQuickAccessPageTimer()
@@ -1468,10 +1476,27 @@ public partial class MainWindow
     {
         var duration = QuickAccessPageDurationSeconds();
         var elapsed = Math.Max(0, (DateTime.UtcNow - _quickAccessScrollStartedAtUtc).TotalSeconds);
-        var progress = duration <= 0 ? 1 : Math.Clamp(elapsed / duration, 0, 1);
+        var progress = QuickAccessScrollProgress(elapsed, duration);
         ApplyQuickAccessPlaceholderOffset(-_quickAccessPageScrollDistance * progress);
         if (progress >= 1)
             StopQuickAccessScrollTimer();
+    }
+
+    private static double QuickAccessScrollProgress(double elapsed, double duration)
+    {
+        if (duration <= 0) return 1;
+        var hold = Math.Min(QuickAccessScrollHoldSeconds, duration * 0.12);
+        var motion = Math.Max(0.1, duration - hold * 2);
+        var t = Math.Clamp((elapsed - hold) / motion, 0, 1);
+        const double ramp = 0.15;
+        var speed = 1 / (1 - ramp);
+        if (t < ramp) return speed * t * t / (2 * ramp);
+        if (t > 1 - ramp)
+        {
+            var remaining = 1 - t;
+            return 1 - speed * remaining * remaining / (2 * ramp);
+        }
+        return speed * (t - ramp / 2);
     }
 
     private void QuickAccessSearchBox_OnSizeChanged(object? sender, SizeChangedEventArgs e)
