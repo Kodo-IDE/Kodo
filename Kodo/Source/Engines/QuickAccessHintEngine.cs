@@ -814,7 +814,7 @@ public static class QuickAccessHintCatalog
         if (!context.HasHintHistory)
             Add(new QuickAccessHintCandidate(
                 "hint-intro", "hint-intro", QuickAccessHintKind.Insight,
-                55, 95, 90, string.Empty, Inputs: new QuickAccessHintInputs("intro")));
+                55, 95, 90, "Quick Access Hints appear here as you work."));
 
         void Add(QuickAccessHintCandidate? candidate)
         {
