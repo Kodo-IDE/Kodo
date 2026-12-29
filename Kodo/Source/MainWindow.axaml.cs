@@ -2419,6 +2419,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive),
         nameof(IsTerminalPanelVisible),
         nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible),
+        nameof(IsEditorEmptyStateVisible), nameof(IsHomeEmptyStateVisible),
         nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor),
         nameof(IsPrimaryPaneImagePreviewVisible), nameof(IsSecondaryPaneImagePreviewVisible),
         nameof(IsPrimaryPaneCorruptedFileViewVisible), nameof(IsSecondaryPaneCorruptedFileViewVisible),
@@ -2518,7 +2519,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isHomePageVisible == value) return;
             _isHomePageVisible = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(FileSummaryText), nameof(FilePathText), nameof(LanguageDisplayText), nameof(CanShowSaveActions), nameof(CanUseClipboardActions),
+            RaiseMany(nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsEditorEmptyStateVisible), nameof(IsHomeEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(FileSummaryText), nameof(FilePathText), nameof(LanguageDisplayText), nameof(CanShowSaveActions), nameof(CanUseClipboardActions),
                       nameof(IsProjectFileContext),
                       nameof(IsCompilerIconVisible), nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled));
         }
@@ -2838,6 +2839,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         IsPathInsideDirectory(_currentFilePath, _currentFolderPath!);
 
     public bool IsEmptyStateVisible => IsHomePageVisible || (IsEditorPageVisible && !HasDocumentOpen);
+
+    public bool IsEditorEmptyStateVisible => IsEditorPageVisible && IsFolderOpen && !HasDocumentOpen;
+
+    public bool IsHomeEmptyStateVisible => IsEmptyStateVisible && !IsEditorEmptyStateVisible;
 
     public bool HasRecentFiles => RecentFiles.Count > 0;
 
@@ -6232,7 +6237,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         RefreshPaneTabSelection();
         RefreshOpenDocumentMonitoring();
-        RaiseMany(nameof(HasOpenEditors), nameof(HasMultipleOpenEditors), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(IsHomeOrEditorPageVisible), nameof(HasDocumentOpen), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor));
+        RaiseMany(nameof(HasOpenEditors), nameof(HasMultipleOpenEditors), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsEmptyStateVisible), nameof(IsEditorEmptyStateVisible), nameof(IsHomeEmptyStateVisible), nameof(IsDocumentViewVisible), nameof(IsHomeOrEditorPageVisible), nameof(HasDocumentOpen), nameof(IsTextEditorVisible), nameof(CanToggleSplitEditor));
         RefreshQuickAccessIdlePlaceholder();
         Dispatcher.UIThread.Post(() =>
         {
@@ -6745,7 +6750,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(IsWordCountVisible), nameof(HasFileOpen), nameof(IsFolderOpen), nameof(IsProjectFileContext),
         nameof(IsCompilerIconVisible), nameof(IsRunButtonEnabled), nameof(IsBuildButtonEnabled),
         nameof(IsNormalEditorToolbarVisible), nameof(IsDiffPreviewToolbarVisible), nameof(IsDiffPreviewSourceVisible),
-        nameof(HomeQuickSearchPlaceholderText), nameof(WorkspaceFolderPath), nameof(IsEmptyStateVisible), nameof(HasRecentFiles), nameof(FileSummaryText),
+        nameof(HomeQuickSearchPlaceholderText), nameof(WorkspaceFolderPath), nameof(IsEmptyStateVisible), nameof(IsEditorEmptyStateVisible), nameof(IsHomeEmptyStateVisible), nameof(HasRecentFiles), nameof(FileSummaryText),
         nameof(FilePathText), nameof(StatusBarFileIconText), nameof(StatusBarFilePathTooltip), nameof(IsDocumentDirty),
         nameof(StatusBarCaretText), nameof(StatusBarSelectionText), nameof(StatusBarDocumentText), nameof(HasSelection),
         nameof(StatusBarDiagnosticsText), nameof(StatusBarDiagnosticsTooltip), nameof(HasDiagnostics), nameof(ExplorerHeaderText),
@@ -9044,7 +9049,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (shownPage is not null && this.FindControl<Control>(shownPage) is { } pagePreset)
             AnimationKit.PresetFade(pagePreset, 10);
 
-        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsInsightPageVisible), nameof(IsMarketplacePageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
+        RaiseMany(nameof(IsHomePageVisible), nameof(IsSettingsPageVisible), nameof(IsInsightPageVisible), nameof(IsMarketplacePageVisible), nameof(IsTutorialPageVisible), nameof(AreSidebarButtonsEnabled), nameof(IsWhatsNewPageVisible), nameof(IsAtlasPageVisible), nameof(IsTerminalPanelVisible), nameof(IsEditorPageVisible), nameof(IsHomeOrEditorPageVisible), nameof(IsKodoTopBarVisible), nameof(IsSearchPanelActive), nameof(IsEditorTabsVisible), nameof(IsSharedEditorTabsVisible), nameof(IsDocumentViewVisible), nameof(IsEmptyStateVisible), nameof(IsEditorEmptyStateVisible), nameof(IsHomeEmptyStateVisible), nameof(CanShowSaveActions), nameof(CanUseClipboardActions), nameof(FileSummaryText), nameof(FilePathText));
         RefreshState(fullRefresh: true);
         RefreshQuickAccessIdlePlaceholder();
 
