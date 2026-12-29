@@ -1,0 +1,2359 @@
+{
+  "format": "kodo-kale-lm",
+  "formatVersion": 1,
+  "modelVersion": "kale-lm-1.0.0",
+  "architecture": "gru-bpe",
+  "tokenizer": {
+    "type": "bpe",
+    "vocabSize": 512,
+    "tokens": [
+      "<unk>",
+      " ",
+      "!",
+      "\"",
+      "#",
+      "$",
+      "%",
+      "&",
+      "'",
+      "(",
+      ")",
+      "*",
+      "+",
+      ",",
+      "-",
+      ".",
+      "/",
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      ":",
+      ";",
+      "<",
+      "=",
+      ">",
+      "?",
+      "@",
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K",
+      "L",
+      "M",
+      "N",
+      "O",
+      "P",
+      "Q",
+      "R",
+      "S",
+      "T",
+      "U",
+      "V",
+      "W",
+      "X",
+      "Y",
+      "Z",
+      "[",
+      "\\",
+      "]",
+      "^",
+      "_",
+      "`",
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+      "g",
+      "h",
+      "i",
+      "j",
+      "k",
+      "l",
+      "m",
+      "n",
+      "o",
+      "p",
+      "q",
+      "r",
+      "s",
+      "t",
+      "u",
+      "v",
+      "w",
+      "x",
+      "y",
+      "z",
+      "{",
+      "|",
+      "}",
+      "~",
+      "\n",
+      " <",
+      " <ACTI",
+      " <ACTION>",
+      " A",
+      " Alic",
+      " P",
+      " a",
+      " afternoon",
+      " and",
+      " ar",
+      " b",
+      " build",
+      " c",
+      " calm] ",
+      " ch",
+      " chang",
+      " cl",
+      " cod",
+      " code. ",
+      " coding",
+      " coding session",
+      " coding session. ",
+      " cou",
+      " d",
+      " day",
+      " e",
+      " energy",
+      " ex",
+      " f",
+      " focus ",
+      " for",
+      " g",
+      " good",
+      " great",
+      " h",
+      " h0 e",
+      " h0 e0 n",
+      " h0 e0 n0] ",
+      " h0 e0 n1] ",
+      " h1 e",
+      " her",
+      " in",
+      " is ",
+      " is a",
+      " is a good",
+      " is a good time to",
+      " it",
+      " l",
+      " m",
+      " morning",
+      " n",
+      " n0] ",
+      " n1] ",
+      " new",
+      " o",
+      " of",
+      " on",
+      " p",
+      " re",
+      " s",
+      " s0 h",
+      " s0 h0 e0 n",
+      " s1",
+      " s2",
+      " s3",
+      " session",
+      " sh",
+      " she ",
+      " ship",
+      " som",
+      " something",
+      " st",
+      " start",
+      " stay",
+      " t",
+      " th",
+      " the ",
+      " the l",
+      " the week",
+      " tim",
+      " time to",
+      " to",
+      " to build",
+      " today",
+      " u",
+      " updat",
+      " urgent] ",
+      " w",
+      " wh",
+      " when",
+      " when you",
+      " with",
+      " wor",
+      " work",
+      " you",
+      "! ",
+      "\" ",
+      "\" s",
+      "\" said",
+      "'s ",
+      ", ",
+      ", <NAME>",
+      ", <NAME>! ",
+      ", and",
+      ". ",
+      "0 ",
+      "0 e",
+      "0 e0 n",
+      "0 h",
+      "0 n",
+      "0] ",
+      "1 e",
+      "1] ",
+      "<COUNT>",
+      "<HOLIDAY",
+      "<HOLIDAY> ",
+      "<N",
+      "<NAME>",
+      "> ",
+      "? ",
+      "A good",
+      "ACTI",
+      "AL",
+      "AME>",
+      "COUNT>",
+      "CTI",
+      "Cozy",
+      "DA",
+      "DAY",
+      "E>",
+      "Fr",
+      "Friday",
+      "Good",
+      "HO",
+      "HOLIDAY",
+      "Happy",
+      "Hop",
+      "In",
+      "Ins",
+      "Insight",
+      "LI",
+      "LIDAY",
+      "Let",
+      "Let'",
+      "Let's",
+      "Let's make it count.",
+      "Let's ship",
+      "Let's ship something",
+      "Let's ship something great",
+      "Let's ship something great.",
+      "Long",
+      "ME>",
+      "ON",
+      "ON>",
+      "OUNT>",
+      "Qu",
+      "Ready",
+      "Ready to build",
+      "Ready to build?",
+      "Ready when you",
+      "Ready when you a",
+      "Ready when you are.",
+      "S>",
+      "SHO",
+      "SHOR",
+      "SHORTCUT>",
+      "St",
+      "Still",
+      "T>",
+      "TC",
+      "TCUT>",
+      "TI",
+      "The ",
+      "UN",
+      "UNT>",
+      "UT>",
+      "What are we building today?",
+      "Your",
+      "Your work",
+      "Your workspace is ready.",
+      "[D",
+      "[H",
+      "[W",
+      "[W t",
+      "[W t0 ",
+      "[W t0 d",
+      "[W t1",
+      "[W t1 d",
+      "[W t2",
+      "[W t2 d",
+      "[W t3",
+      "[W t3 d",
+      "] ",
+      "``",
+      "ac",
+      "act",
+      "ag",
+      "aged",
+      "aid",
+      "ain",
+      "ake ",
+      "al",
+      "alett",
+      "all",
+      "alm",
+      "alm] ",
+      "am",
+      "an",
+      "and",
+      "ang",
+      "app",
+      "appy",
+      "ar",
+      "are ",
+      "ark",
+      "art",
+      "as",
+      "as ",
+      "at",
+      "ation",
+      "av",
+      "ay",
+      "bl",
+      "building",
+      "ch",
+      "ct",
+      "dat",
+      "day",
+      "dy",
+      "e ",
+      "e c",
+      "e is ",
+      "e p",
+      "e s",
+      "e t",
+      "e the ",
+      "e to",
+      "e w",
+      "e we ",
+      "e you",
+      "e, ",
+      "e-",
+      "e.",
+      "e. ",
+      "ea",
+      "eady",
+      "ear",
+      "ec",
+      "ect",
+      "ed",
+      "ee",
+      "eek",
+      "eekend",
+      "el",
+      "ell",
+      "em",
+      "en",
+      "enc",
+      "end",
+      "ener",
+      "energy",
+      "ension",
+      "ent",
+      "er",
+      "es",
+      "es ",
+      "ession",
+      "et",
+      "ething",
+      "ett",
+      "ew",
+      "ext",
+      "ey",
+      "fer",
+      "ferenc",
+      "for",
+      "fresh",
+      "fter",
+      "fternoon",
+      "gent",
+      "gent] ",
+      "gh",
+      "ght",
+      "good for",
+      "gy",
+      "hat",
+      "hat ar",
+      "hat are we ",
+      "hat are we building",
+      "hat are we building today",
+      "hat are we building today?",
+      "he ",
+      "her",
+      "here. ",
+      "hing",
+      "ic",
+      "id",
+      "iday",
+      "if",
+      "ight",
+      "il",
+      "ill",
+      "im",
+      "in",
+      "ind",
+      "ing",
+      "inish",
+      "inter",
+      "ion",
+      "ip",
+      "ir",
+      "is",
+      "is ",
+      "ish",
+      "ist",
+      "it",
+      "it cou",
+      "ith",
+      "iv",
+      "ject",
+      "ke ",
+      "lic",
+      "ll",
+      "ly",
+      "mer",
+      "nd",
+      "ning",
+      "no",
+      "noon",
+      "nt",
+      "nt.",
+      "oc",
+      "ocu",
+      "ocus ",
+      "od",
+      "oday",
+      "oing",
+      "om",
+      "omm",
+      "ommit",
+      "omp",
+      "on",
+      "ong",
+      "ood",
+      "ood for",
+      "op",
+      "or",
+      "orning",
+      "ort",
+      "ot",
+      "ou",
+      "our",
+      "out",
+      "ow",
+      "own",
+      "ozy",
+      "pac",
+      "pace is ",
+      "pdat",
+      "pl",
+      "pp",
+      "pring",
+      "qu",
+      "re",
+      "re.",
+      "rea",
+      "ready",
+      "ready.",
+      "reat",
+      "res",
+      "resh",
+      "rgent] ",
+      "ring",
+      "ro",
+      "rom",
+      "rong",
+      "s ",
+      "s <",
+      "s are ",
+      "s m",
+      "s make ",
+      "s make it cou",
+      "s make it count.",
+      "s.",
+      "s. ",
+      "sh",
+      "sion",
+      "son",
+      "space is ",
+      "space is ready.",
+      "st",
+      "ter",
+      "th",
+      "tl",
+      "uil",
+      "uild",
+      "uilding",
+      "ul",
+      "um",
+      "ummer",
+      "un",
+      "updat",
+      "ur",
+      "ust",
+      "ut",
+      "utum",
+      "utumn",
+      "ven",
+      "vening",
+      "ver",
+      "week",
+      "xt",
+      "xtension",
+      "you",
+      "zy"
+    ],
+    "unkToken": "<unk>",
+    "unkId": 0,
+    "newlineId": 96,
+    "merges": [
+      [
+        "e",
+        " "
+      ],
+      [
+        " ",
+        "t"
+      ],
+      [
+        " ",
+        "s"
+      ],
+      [
+        "i",
+        "n"
+      ],
+      [
+        "s",
+        " "
+      ],
+      [
+        "o",
+        "n"
+      ],
+      [
+        "in",
+        "g"
+      ],
+      [
+        "e",
+        "r"
+      ],
+      [
+        "0",
+        " "
+      ],
+      [
+        " ",
+        "a"
+      ],
+      [
+        "o",
+        "d"
+      ],
+      [
+        ".",
+        " "
+      ],
+      [
+        "e",
+        "n"
+      ],
+      [
+        "h",
+        "e "
+      ],
+      [
+        " ",
+        "c"
+      ],
+      [
+        "r",
+        "e"
+      ],
+      [
+        "]",
+        " "
+      ],
+      [
+        "o",
+        "r"
+      ],
+      [
+        " ",
+        "d"
+      ],
+      [
+        "a",
+        "y"
+      ],
+      [
+        "a",
+        "t"
+      ],
+      [
+        "i",
+        "t"
+      ],
+      [
+        "o",
+        "u"
+      ],
+      [
+        " t",
+        "he "
+      ],
+      [
+        "a",
+        "r"
+      ],
+      [
+        " ",
+        "h"
+      ],
+      [
+        "i",
+        "s "
+      ],
+      [
+        " ",
+        "w"
+      ],
+      [
+        "i",
+        "l"
+      ],
+      [
+        "e",
+        "t"
+      ],
+      [
+        "[",
+        "W"
+      ],
+      [
+        "[W",
+        " t"
+      ],
+      [
+        "o",
+        "m"
+      ],
+      [
+        ",",
+        " "
+      ],
+      [
+        "i",
+        "on"
+      ],
+      [
+        "e",
+        "d"
+      ],
+      [
+        " ",
+        "g"
+      ],
+      [
+        " t",
+        "o"
+      ],
+      [
+        "e",
+        "s"
+      ],
+      [
+        "n",
+        "d"
+      ],
+      [
+        "a",
+        "l"
+      ],
+      [
+        " ",
+        "b"
+      ],
+      [
+        " ",
+        "f"
+      ],
+      [
+        "0 ",
+        "e"
+      ],
+      [
+        "o",
+        "od"
+      ],
+      [
+        " ",
+        "n"
+      ],
+      [
+        " c",
+        "od"
+      ],
+      [
+        " ",
+        "is "
+      ],
+      [
+        "0 ",
+        "n"
+      ],
+      [
+        "!",
+        " "
+      ],
+      [
+        "e",
+        "a"
+      ],
+      [
+        "s",
+        "t"
+      ],
+      [
+        "0 e",
+        "0 n"
+      ],
+      [
+        "s",
+        "h"
+      ],
+      [
+        "i",
+        "d"
+      ],
+      [
+        "1",
+        "] "
+      ],
+      [
+        "s",
+        "ion"
+      ],
+      [
+        "a",
+        "c"
+      ],
+      [
+        "t",
+        "er"
+      ],
+      [
+        "0",
+        "] "
+      ],
+      [
+        "en",
+        "t"
+      ],
+      [
+        " ",
+        "e"
+      ],
+      [
+        " ",
+        "u"
+      ],
+      [
+        " ",
+        "m"
+      ],
+      [
+        "E",
+        ">"
+      ],
+      [
+        "u",
+        "il"
+      ],
+      [
+        " s",
+        "t"
+      ],
+      [
+        "uil",
+        "d"
+      ],
+      [
+        "a",
+        "n"
+      ],
+      [
+        "e",
+        ". "
+      ],
+      [
+        "d",
+        "y"
+      ],
+      [
+        "e ",
+        "t"
+      ],
+      [
+        "y",
+        "ou"
+      ],
+      [
+        "<",
+        "N"
+      ],
+      [
+        "M",
+        "E>"
+      ],
+      [
+        "A",
+        "ME>"
+      ],
+      [
+        "<N",
+        "AME>"
+      ],
+      [
+        "i",
+        "c"
+      ],
+      [
+        "e",
+        "e"
+      ],
+      [
+        " t",
+        "h"
+      ],
+      [
+        " h",
+        "0 e0 n"
+      ],
+      [
+        " a",
+        "nd"
+      ],
+      [
+        " d",
+        "ay"
+      ],
+      [
+        "u",
+        "m"
+      ],
+      [
+        "[",
+        "H"
+      ],
+      [
+        ", ",
+        "<NAME>"
+      ],
+      [
+        " ",
+        "l"
+      ],
+      [
+        "u",
+        "t"
+      ],
+      [
+        "es",
+        "sion"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        " g",
+        "ood"
+      ],
+      [
+        " ",
+        "in"
+      ],
+      [
+        "n",
+        "o"
+      ],
+      [
+        " ",
+        "p"
+      ],
+      [
+        "h",
+        "er"
+      ],
+      [
+        "i",
+        "m"
+      ],
+      [
+        " cod",
+        "ing"
+      ],
+      [
+        "h",
+        "ing"
+      ],
+      [
+        "e",
+        "."
+      ],
+      [
+        " ",
+        "o"
+      ],
+      [
+        "on",
+        "g"
+      ],
+      [
+        " b",
+        "uild"
+      ],
+      [
+        "e",
+        "ar"
+      ],
+      [
+        "e",
+        "s "
+      ],
+      [
+        " s",
+        "om"
+      ],
+      [
+        " ",
+        "<"
+      ],
+      [
+        "r",
+        "o"
+      ],
+      [
+        "gh",
+        "t"
+      ],
+      [
+        " s",
+        "ession"
+      ],
+      [
+        "ee",
+        "k"
+      ],
+      [
+        "x",
+        "t"
+      ],
+      [
+        "e",
+        "w"
+      ],
+      [
+        "c",
+        "t"
+      ],
+      [
+        "u",
+        "r"
+      ],
+      [
+        " ",
+        "you"
+      ],
+      [
+        " is ",
+        "a"
+      ],
+      [
+        "l",
+        "l"
+      ],
+      [
+        " s",
+        "h"
+      ],
+      [
+        "H",
+        "O"
+      ],
+      [
+        "et",
+        "hing"
+      ],
+      [
+        " som",
+        "ething"
+      ],
+      [
+        "i",
+        "ght"
+      ],
+      [
+        "e",
+        "-"
+      ],
+      [
+        "ar",
+        "e "
+      ],
+      [
+        " f",
+        "or"
+      ],
+      [
+        "n",
+        "ing"
+      ],
+      [
+        " is a",
+        " good"
+      ],
+      [
+        "d",
+        "at"
+      ],
+      [
+        "ea",
+        "dy"
+      ],
+      [
+        "p",
+        "dat"
+      ],
+      [
+        "D",
+        "A"
+      ],
+      [
+        "r",
+        "ing"
+      ],
+      [
+        "R",
+        "eady"
+      ],
+      [
+        "T",
+        ">"
+      ],
+      [
+        "a",
+        "nd"
+      ],
+      [
+        " ",
+        "it"
+      ],
+      [
+        ", <NAME>",
+        "! "
+      ],
+      [
+        "i",
+        "p"
+      ],
+      [
+        "e ",
+        "w"
+      ],
+      [
+        "s",
+        ". "
+      ],
+      [
+        "L",
+        "et"
+      ],
+      [
+        "c",
+        "h"
+      ],
+      [
+        " coding",
+        " session"
+      ],
+      [
+        "Let",
+        "'"
+      ],
+      [
+        "f",
+        "ter"
+      ],
+      [
+        "[W t",
+        "0 "
+      ],
+      [
+        "[W t0 ",
+        "d"
+      ],
+      [
+        "d",
+        "ay"
+      ],
+      [
+        " w",
+        "h"
+      ],
+      [
+        "DA",
+        "Y"
+      ],
+      [
+        " coding session",
+        ". "
+      ],
+      [
+        " s",
+        "2"
+      ],
+      [
+        "re",
+        "at"
+      ],
+      [
+        "re",
+        "a"
+      ],
+      [
+        "l",
+        "y"
+      ],
+      [
+        "[W t",
+        "1"
+      ],
+      [
+        "[W t1",
+        " d"
+      ],
+      [
+        "0 ",
+        "h"
+      ],
+      [
+        " to",
+        " build"
+      ],
+      [
+        " s",
+        "3"
+      ],
+      [
+        " s",
+        "0 h"
+      ],
+      [
+        " t",
+        "im"
+      ],
+      [
+        " s",
+        "1"
+      ],
+      [
+        "om",
+        "m"
+      ],
+      [
+        "[W t",
+        "3"
+      ],
+      [
+        "[W t3",
+        " d"
+      ],
+      [
+        "[W t",
+        "2"
+      ],
+      [
+        "[W t2",
+        " d"
+      ],
+      [
+        " o",
+        "f"
+      ],
+      [
+        "e t",
+        "o"
+      ],
+      [
+        "al",
+        "m"
+      ],
+      [
+        "o",
+        "c"
+      ],
+      [
+        " ",
+        "A"
+      ],
+      [
+        " sh",
+        "ip"
+      ],
+      [
+        " cod",
+        "e. "
+      ],
+      [
+        "e ",
+        "is "
+      ],
+      [
+        "ou",
+        "r"
+      ],
+      [
+        "a",
+        "m"
+      ],
+      [
+        "or",
+        "ning"
+      ],
+      [
+        "od",
+        "ay"
+      ],
+      [
+        "a",
+        "v"
+      ],
+      [
+        "a",
+        "g"
+      ],
+      [
+        " h0 e0 n",
+        "1] "
+      ],
+      [
+        " h0 e0 n",
+        "0] "
+      ],
+      [
+        "G",
+        "ood"
+      ],
+      [
+        "it",
+        "h"
+      ],
+      [
+        "g",
+        "ent"
+      ],
+      [
+        "gent",
+        "] "
+      ],
+      [
+        "alm",
+        "] "
+      ],
+      [
+        "no",
+        "on"
+      ],
+      [
+        "k",
+        "e "
+      ],
+      [
+        "fter",
+        "noon"
+      ],
+      [
+        " t",
+        "oday"
+      ],
+      [
+        "e",
+        "m"
+      ],
+      [
+        "o",
+        "w"
+      ],
+      [
+        "re",
+        "sh"
+      ],
+      [
+        "e",
+        "xt"
+      ],
+      [
+        "`",
+        "`"
+      ],
+      [
+        "i",
+        "sh"
+      ],
+      [
+        " ",
+        "re"
+      ],
+      [
+        "m",
+        "er"
+      ],
+      [
+        "a",
+        "s"
+      ],
+      [
+        "a",
+        "id"
+      ],
+      [
+        "v",
+        "en"
+      ],
+      [
+        "l",
+        "ic"
+      ],
+      [
+        "rea",
+        "dy"
+      ],
+      [
+        "p",
+        "p"
+      ],
+      [
+        " c",
+        "h"
+      ],
+      [
+        "e ",
+        "c"
+      ],
+      [
+        "s ",
+        "are "
+      ],
+      [
+        "her",
+        "e. "
+      ],
+      [
+        "a",
+        "ke "
+      ],
+      [
+        ">",
+        " "
+      ],
+      [
+        "o",
+        "p"
+      ],
+      [
+        "w",
+        "eek"
+      ],
+      [
+        "v",
+        "er"
+      ],
+      [
+        "?",
+        " "
+      ],
+      [
+        "in",
+        "ter"
+      ],
+      [
+        "o",
+        "t"
+      ],
+      [
+        "p",
+        "ac"
+      ],
+      [
+        "il",
+        "l"
+      ],
+      [
+        "et",
+        "t"
+      ],
+      [
+        "T",
+        "I"
+      ],
+      [
+        "C",
+        "TI"
+      ],
+      [
+        "A",
+        "CTI"
+      ],
+      [
+        "L",
+        "I"
+      ],
+      [
+        "LI",
+        "DAY"
+      ],
+      [
+        "HO",
+        "LIDAY"
+      ],
+      [
+        "<",
+        "HOLIDAY"
+      ],
+      [
+        "1",
+        " e"
+      ],
+      [
+        "ac",
+        "t"
+      ],
+      [
+        "z",
+        "y"
+      ],
+      [
+        "o",
+        "ing"
+      ],
+      [
+        "ar",
+        "t"
+      ],
+      [
+        "um",
+        "mer"
+      ],
+      [
+        "o",
+        "zy"
+      ],
+      [
+        "a",
+        "s "
+      ],
+      [
+        "C",
+        "ozy"
+      ],
+      [
+        " g",
+        "reat"
+      ],
+      [
+        "ut",
+        "um"
+      ],
+      [
+        "utum",
+        "n"
+      ],
+      [
+        " wh",
+        "en"
+      ],
+      [
+        "p",
+        "ring"
+      ],
+      [
+        "u",
+        "n"
+      ],
+      [
+        "f",
+        "or"
+      ],
+      [
+        "\"",
+        " s"
+      ],
+      [
+        " a",
+        "r"
+      ],
+      [
+        "q",
+        "u"
+      ],
+      [
+        "e",
+        "ct"
+      ],
+      [
+        "b",
+        "l"
+      ],
+      [
+        ",",
+        " and"
+      ],
+      [
+        "<HOLIDAY",
+        "> "
+      ],
+      [
+        " w",
+        "or"
+      ],
+      [
+        "s",
+        "."
+      ],
+      [
+        "en",
+        "er"
+      ],
+      [
+        "e",
+        "l"
+      ],
+      [
+        "Y",
+        "our"
+      ],
+      [
+        "i",
+        "st"
+      ],
+      [
+        "I",
+        "n"
+      ],
+      [
+        "en",
+        "c"
+      ],
+      [
+        "e ",
+        "s"
+      ],
+      [
+        "al",
+        "l"
+      ],
+      [
+        "[",
+        "D"
+      ],
+      [
+        "U",
+        "N"
+      ],
+      [
+        "UN",
+        "T>"
+      ],
+      [
+        "O",
+        "UNT>"
+      ],
+      [
+        "C",
+        "OUNT>"
+      ],
+      [
+        "p",
+        "l"
+      ],
+      [
+        "ready",
+        "."
+      ],
+      [
+        "an",
+        "g"
+      ],
+      [
+        " wor",
+        "k"
+      ],
+      [
+        "uild",
+        "ing"
+      ],
+      [
+        "b",
+        "uilding"
+      ],
+      [
+        " u",
+        "pdat"
+      ],
+      [
+        "r",
+        "gent] "
+      ],
+      [
+        " w",
+        "ith"
+      ],
+      [
+        " u",
+        "rgent] "
+      ],
+      [
+        " c",
+        "alm] "
+      ],
+      [
+        "en",
+        "d"
+      ],
+      [
+        "T",
+        "he "
+      ],
+      [
+        "S",
+        "t"
+      ],
+      [
+        " st",
+        "art"
+      ],
+      [
+        " s0 h",
+        "0 e0 n"
+      ],
+      [
+        "ven",
+        "ing"
+      ],
+      [
+        "re",
+        "."
+      ],
+      [
+        "i",
+        "s"
+      ],
+      [
+        "h",
+        "at"
+      ],
+      [
+        "Let'",
+        "s"
+      ],
+      [
+        " m",
+        "orning"
+      ],
+      [
+        "omm",
+        "it"
+      ],
+      [
+        "O",
+        "N"
+      ],
+      [
+        "ON",
+        ">"
+      ],
+      [
+        "Let's",
+        " ship"
+      ],
+      [
+        "Let's ship",
+        " something"
+      ],
+      [
+        "Let's ship something",
+        " great"
+      ],
+      [
+        "Let's ship something great",
+        "."
+      ],
+      [
+        "'",
+        "s "
+      ],
+      [
+        " h",
+        "0 e"
+      ],
+      [
+        " the ",
+        "week"
+      ],
+      [
+        " <",
+        "ACTI"
+      ],
+      [
+        " when",
+        " you"
+      ],
+      [
+        " a",
+        "fternoon"
+      ],
+      [
+        "\" s",
+        "aid"
+      ],
+      [
+        " A",
+        "lic"
+      ],
+      [
+        "Ready",
+        " to build"
+      ],
+      [
+        "Ready",
+        " when you"
+      ],
+      [
+        "Ready when you",
+        " a"
+      ],
+      [
+        "Ready when you a",
+        "re."
+      ],
+      [
+        "pac",
+        "e is "
+      ],
+      [
+        " h",
+        "er"
+      ],
+      [
+        "t",
+        "h"
+      ],
+      [
+        "s",
+        "pace is "
+      ],
+      [
+        "space is ",
+        "ready."
+      ],
+      [
+        "s",
+        "on"
+      ],
+      [
+        "Your",
+        " work"
+      ],
+      [
+        "Your work",
+        "space is ready."
+      ],
+      [
+        " ",
+        "P"
+      ],
+      [
+        "oc",
+        "u"
+      ],
+      [
+        " n",
+        "ew"
+      ],
+      [
+        "re",
+        "s"
+      ],
+      [
+        "a",
+        "pp"
+      ],
+      [
+        "\"",
+        " "
+      ],
+      [
+        " ch",
+        "ang"
+      ],
+      [
+        "in",
+        "d"
+      ],
+      [
+        "<",
+        "COUNT>"
+      ],
+      [
+        "s ",
+        "<"
+      ],
+      [
+        "or",
+        "t"
+      ],
+      [
+        "Ready to build",
+        "?"
+      ],
+      [
+        " tim",
+        "e to"
+      ],
+      [
+        " n",
+        "1] "
+      ],
+      [
+        " n",
+        "0] "
+      ],
+      [
+        " h",
+        "1 e"
+      ],
+      [
+        "i",
+        "r"
+      ],
+      [
+        " s",
+        "he "
+      ],
+      [
+        " ",
+        "on"
+      ],
+      [
+        "ocu",
+        "s "
+      ],
+      [
+        " f",
+        "ocus "
+      ],
+      [
+        " <ACTI",
+        "ON>"
+      ],
+      [
+        "g",
+        "y"
+      ],
+      [
+        "e",
+        "ll"
+      ],
+      [
+        "ener",
+        "gy"
+      ],
+      [
+        "Q",
+        "u"
+      ],
+      [
+        " ",
+        "energy"
+      ],
+      [
+        "ood",
+        " for"
+      ],
+      [
+        "g",
+        "ood for"
+      ],
+      [
+        "f",
+        "er"
+      ],
+      [
+        "e t",
+        "he "
+      ],
+      [
+        "e",
+        "c"
+      ],
+      [
+        "n",
+        "t"
+      ],
+      [
+        "f",
+        "resh"
+      ],
+      [
+        "In",
+        "s"
+      ],
+      [
+        "t",
+        "l"
+      ],
+      [
+        "U",
+        "T>"
+      ],
+      [
+        "T",
+        "C"
+      ],
+      [
+        "TC",
+        "UT>"
+      ],
+      [
+        "S",
+        "HO"
+      ],
+      [
+        "SHO",
+        "R"
+      ],
+      [
+        "SHOR",
+        "TCUT>"
+      ],
+      [
+        "Ins",
+        "ight"
+      ],
+      [
+        " is a good",
+        " time to"
+      ],
+      [
+        "u",
+        "l"
+      ],
+      [
+        "r",
+        "om"
+      ],
+      [
+        "in",
+        "ish"
+      ],
+      [
+        "u",
+        "st"
+      ],
+      [
+        "at",
+        "ion"
+      ],
+      [
+        "s ",
+        "m"
+      ],
+      [
+        "i",
+        "v"
+      ],
+      [
+        "e w",
+        "e "
+      ],
+      [
+        "S",
+        ">"
+      ],
+      [
+        "hat",
+        " ar"
+      ],
+      [
+        "hat ar",
+        "e we "
+      ],
+      [
+        "hat are we ",
+        "building"
+      ],
+      [
+        "hat are we building",
+        " today"
+      ],
+      [
+        "hat are we building today",
+        "?"
+      ],
+      [
+        "e",
+        ", "
+      ],
+      [
+        "W",
+        "hat are we building today?"
+      ],
+      [
+        "F",
+        "r"
+      ],
+      [
+        " c",
+        "ou"
+      ],
+      [
+        "id",
+        "ay"
+      ],
+      [
+        "e ",
+        "you"
+      ],
+      [
+        "e ",
+        "p"
+      ],
+      [
+        "Fr",
+        "iday"
+      ],
+      [
+        "A",
+        " good"
+      ],
+      [
+        "ou",
+        "t"
+      ],
+      [
+        "en",
+        "sion"
+      ],
+      [
+        "ar",
+        "k"
+      ],
+      [
+        "ag",
+        "ed"
+      ],
+      [
+        "u",
+        "pdat"
+      ],
+      [
+        "om",
+        "p"
+      ],
+      [
+        " the ",
+        "l"
+      ],
+      [
+        "e",
+        "y"
+      ],
+      [
+        "app",
+        "y"
+      ],
+      [
+        "A",
+        "L"
+      ],
+      [
+        "ow",
+        "n"
+      ],
+      [
+        "i",
+        "f"
+      ],
+      [
+        "H",
+        "appy"
+      ],
+      [
+        "St",
+        "ill"
+      ],
+      [
+        "H",
+        "op"
+      ],
+      [
+        "nt",
+        "."
+      ],
+      [
+        "it",
+        " cou"
+      ],
+      [
+        "L",
+        "ong"
+      ],
+      [
+        "s m",
+        "ake "
+      ],
+      [
+        "s make ",
+        "it cou"
+      ],
+      [
+        "s make it cou",
+        "nt."
+      ],
+      [
+        "Let'",
+        "s make it count."
+      ],
+      [
+        " st",
+        "ay"
+      ],
+      [
+        " e",
+        "x"
+      ],
+      [
+        "fer",
+        "enc"
+      ],
+      [
+        "eek",
+        "end"
+      ],
+      [
+        "al",
+        "ett"
+      ],
+      [
+        " c",
+        "l"
+      ],
+      [
+        "r",
+        "ong"
+      ],
+      [
+        "a",
+        "in"
+      ],
+      [
+        "xt",
+        "ension"
+      ],
+      [
+        "j",
+        "ect"
+      ]
+    ]
+  },
+  "dimensions": {
+    "embedding": 32,
+    "hidden": 96,
+    "vocabulary": 512,
+    "parameters": 130848
+  },
+  "weightsFile": "kale-lm.weights.bin",
+  "weightsSha256": "25d4134f64c781d29ec9fd96053111bb90f63c9ed59b2903131c809bd0586270",
+  "weightsBytes": 523408,
+  "parametersOrder": [
+    "E",
+    "Wx",
+    "Wh",
+    "Wc",
+    "bh",
+    "Wo",
+    "bo"
+  ],
+  "training": {
+    "optimizer": "Adam",
+    "learningRate": 0.005,
+    "epochs": 26,
+    "batchSize": 32,
+    "gradientClip": 5.0,
+    "loss": "next-token cross-entropy",
+    "history": [
+      {
+        "epoch": 1,
+        "trainLoss": 5.535391834453203,
+        "validationLoss": 5.064422151104046
+      },
+      {
+        "epoch": 2,
+        "trainLoss": 4.291285956793992,
+        "validationLoss": 3.5059441946340657
+      },
+      {
+        "epoch": 3,
+        "trainLoss": 2.7618675601583007,
+        "validationLoss": 2.4358469658683104
+      },
+      {
+        "epoch": 4,
+        "trainLoss": 1.9727916078906205,
+        "validationLoss": 1.9177424848842084
+      },
+      {
+        "epoch": 5,
+        "trainLoss": 1.5830557056985224,
+        "validationLoss": 1.6453078200444249
+      },
+      {
+        "epoch": 6,
+        "trainLoss": 1.3625333840141436,
+        "validationLoss": 1.4708238248685708
+      },
+      {
+        "epoch": 7,
+        "trainLoss": 1.214837458394646,
+        "validationLoss": 1.3603864641313432
+      },
+      {
+        "epoch": 8,
+        "trainLoss": 1.1073893011223437,
+        "validationLoss": 1.2794362136669948
+      },
+      {
+        "epoch": 9,
+        "trainLoss": 1.0261156334022785,
+        "validationLoss": 1.196552088231347
+      },
+      {
+        "epoch": 10,
+        "trainLoss": 0.9625166312478645,
+        "validationLoss": 1.1601813734615303
+      },
+      {
+        "epoch": 11,
+        "trainLoss": 0.9142697103397199,
+        "validationLoss": 1.1199450400879554
+      },
+      {
+        "epoch": 12,
+        "trainLoss": 0.8740215597939954,
+        "validationLoss": 1.0819129476221032
+      },
+      {
+        "epoch": 13,
+        "trainLoss": 0.8372330570356648,
+        "validationLoss": 1.0512866446957696
+      },
+      {
+        "epoch": 14,
+        "trainLoss": 0.8041980624087713,
+        "validationLoss": 1.0218301434451136
+      },
+      {
+        "epoch": 15,
+        "trainLoss": 0.7780106080338024,
+        "validationLoss": 1.0061662591605776
+      },
+      {
+        "epoch": 16,
+        "trainLoss": 0.753405614230231,
+        "validationLoss": 0.9843158792122266
+      },
+      {
+        "epoch": 17,
+        "trainLoss": 0.7379184309958682,
+        "validationLoss": 0.9807418662289019
+      },
+      {
+        "epoch": 18,
+        "trainLoss": 0.7148699598634403,
+        "validationLoss": 0.9648753178514768
+      },
+      {
+        "epoch": 19,
+        "trainLoss": 0.7026303210464236,
+        "validationLoss": 0.9591347048315928
+      },
+      {
+        "epoch": 20,
+        "trainLoss": 0.6844794408719469,
+        "validationLoss": 0.9332523787837473
+      },
+      {
+        "epoch": 21,
+        "trainLoss": 0.6716634789417977,
+        "validationLoss": 0.9390072692889335
+      },
+      {
+        "epoch": 22,
+        "trainLoss": 0.6637647331936407,
+        "validationLoss": 0.9220802887593808
+      },
+      {
+        "epoch": 23,
+        "trainLoss": 0.6474461234976874,
+        "validationLoss": 0.9249028315899781
+      },
+      {
+        "epoch": 24,
+        "trainLoss": 0.6359451259694051,
+        "validationLoss": 0.9085617339240573
+      },
+      {
+        "epoch": 25,
+        "trainLoss": 0.6217231632498945,
+        "validationLoss": 0.9030337902363896
+      },
+      {
+        "epoch": 26,
+        "trainLoss": 0.6159564655158573,
+        "validationLoss": 0.9082957159814904
+      }
+    ]
+  },
+  "validation": {
+    "validationLoss": 0.9082957159814904,
+    "bestValidationLoss": 0.9030337902363896,
+    "trainLoss": 0.6159564655158573,
+    "perplexity": 2.480092148107315,
+    "validationLines": 205,
+    "trainingLines": 1845,
+    "trainingTokens": 66166,
+    "validationTokens": 7325,
+    "trainingSeconds": 323.55753620003816,
+    "seed": 2606
+  }
+}
