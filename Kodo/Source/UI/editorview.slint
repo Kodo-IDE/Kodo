@@ -295,17 +295,17 @@ export component EditorView inherits Rectangle {
             background: Palette.window-bg;
             clip: true;
 
-            Rectangle {
+            gutter := Rectangle {
                 x: 0px;
                 y: 0px;
-                width: 24px;
+                width: numbers-text.preferred-width + 8px;
                 height: 100%;
                 background: Palette.window-bg;
 
-                Text {
-                    x: 0px;
-                    y: 10px - scroll-view.content-y;
-                    width: parent.width - 6px;
+                numbers-text := Text {
+                    x: 4px;
+                    y: 10px + scroll-view.content-y;
+                    width: parent.width - 8px;
                     text: root.line-numbers;
                     color: #6e6e6e;
                     font-family: root.editor-font-family;
@@ -324,9 +324,9 @@ export component EditorView inherits Rectangle {
             }
 
             ContextMenuArea {
-                x: 46px;
+                x: gutter.width + 22px;
                 y: 0px;
-                width: parent.width - 46px - (root.minimap-visible() ? 72px : 0px);
+                width: parent.width - gutter.width - 22px - (root.minimap-visible() ? 72px : 0px);
                 height: 100%;
                 enabled: text-input.enabled;
 
@@ -432,9 +432,9 @@ export component EditorView inherits Rectangle {
             }
 
             if root.sticky-scroll && root.sticky-text != "" : Rectangle {
-                x: 24px;
+                x: gutter.width;
                 y: 0px;
-                width: parent.width - 24px - (root.minimap-visible() ? 72px : 0px);
+                width: parent.width - gutter.width - (root.minimap-visible() ? 72px : 0px);
                 height: 24px;
                 background: Palette.window-bg;
                 clip: true;
