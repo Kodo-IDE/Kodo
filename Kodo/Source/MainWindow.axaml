@@ -11046,7 +11046,6 @@
                                            IsHitTestVisible="False"
                                            IsVisible="{Binding IsCommandPaletteRarePreviewVisible}"
                                            Foreground="{Binding PrimaryTextBrush}"
-                                           Opacity="0.6"
                                            FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}">
                                     <TextBlock.Inlines><Run Text="Code fast, stay"/><Run Text=" "/><Run Text="light" Foreground="{Binding AccentBrush}"/><Run Text="."/></TextBlock.Inlines>
                                 </TextBlock>
