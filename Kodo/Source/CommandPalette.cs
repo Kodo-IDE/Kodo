@@ -94,6 +94,8 @@ public partial class MainWindow
     private int _quickAccessIdlePageVersion;
     private int _quickAccessWelcomeVersion;
     private bool _quickAccessSuppressPagePulse;
+    private bool _quickAccessWelcomeActive;
+    private Grid? _quickAccessHintHost;
     private Border? _quickAccessPlaceholderClip;
     private TextBlock? _quickAccessPlaceholderText;
     private readonly Dictionary<TextBox, int> _quickAccessPlaceholderVersions = [];
@@ -346,10 +348,11 @@ public partial class MainWindow
             searchBox.SizeChanged -= QuickAccessSearchBox_OnSizeChanged;
             searchBox.SizeChanged += QuickAccessSearchBox_OnSizeChanged;
         }
+        _quickAccessHintHost = this.FindControl<Grid>("QuickAccessHintHost");
         _quickAccessRarePreviewText = this.FindControl<TextBlock>("QuickAccessRarePreviewText");
         _quickAccessPlaceholderClip = this.FindControl<Border>("QuickAccessPlaceholderClip");
         _quickAccessPlaceholderText = this.FindControl<TextBlock>("QuickAccessPlaceholderText");
-        _quickAccessWelcomeText ??= this.FindControl<TextBlock>("QuickAccessWelcomeText");
+        _quickAccessWelcomeText = this.FindControl<TextBlock>("QuickAccessWelcomeText");
         if (_quickAccessPlaceholderText is not null && _quickAccessSearchBox is { } box)
         {
             _quickAccessPlaceholderText.FontFamily = box.FontFamily;
@@ -833,7 +836,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_quickAccessWelcomeText is { IsVisible: true })
+        if (_quickAccessWelcomeActive)
         {
             SetQuickAccessIdlePlaceholder(box, string.Empty);
             return;
@@ -1190,7 +1193,7 @@ public partial class MainWindow
     {
         if (_quickAccessWelcomeShown || IsRarePreviewAvailable)
         {
-            if (_quickAccessWelcomeText is not { IsVisible: true }) _quickAccessHintsReady = true;
+            if (!_quickAccessWelcomeActive) _quickAccessHintsReady = true;
             return;
         }
         if (_commandPaletteOverlay is { IsVisible: true })
@@ -1199,7 +1202,7 @@ public partial class MainWindow
             return;
         }
         _quickAccessWelcomeShown = true;
-        _quickAccessWelcomeText ??= this.FindControl<TextBlock>("QuickAccessWelcomeText");
+        _quickAccessWelcomeText = this.FindControl<TextBlock>("QuickAccessWelcomeText");
         if (_quickAccessWelcomeText is not { } welcome || _quickAccessSearchBox is not { } box)
         {
             _quickAccessHintsReady = true;
@@ -1212,20 +1215,27 @@ public partial class MainWindow
         }
         ClearQuickAccessHint();
         _quickAccessHintsReady = false;
-        MatchQuickAccessPlaceholderStyle(welcome, box);
-        welcome.IsVisible = true;
-        AnimationKit.FadeInFrom(welcome);
+        _quickAccessWelcomeActive = true;
+        var version = ++_quickAccessWelcomeVersion;
+        _quickAccessIdlePageVersion++;
         StopQuickAccessPageTimer();
-        HideQuickAccessPlaceholderOverlay();
-        NextQuickAccessPlaceholderVersion(box);
-        _quickAccessIdleText = string.Empty;
-        _quickAccessPages = [];
-        _quickAccessPageIndex = 0;
-        box.Opacity = 1d;
-        box.PlaceholderText = string.Empty;
-        _quickAccessWelcomeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessWelcomeSeconds) };
-        _quickAccessWelcomeTimer.Tick += (_, _) => HideQuickAccessWelcome();
-        _quickAccessWelcomeTimer.Start();
+        StopQuickAccessScrollTimer();
+        MatchQuickAccessPlaceholderStyle(welcome, box);
+        AnimationKit.PulseSwap(_quickAccessHintHost ?? (Visual)welcome, () =>
+        {
+            if (version != _quickAccessWelcomeVersion) return;
+            welcome.IsVisible = true;
+            HideQuickAccessPlaceholderOverlay();
+            NextQuickAccessPlaceholderVersion(box);
+            _quickAccessIdleText = string.Empty;
+            _quickAccessPages = [];
+            _quickAccessPageIndex = 0;
+            box.Opacity = 1d;
+            box.PlaceholderText = string.Empty;
+            _quickAccessWelcomeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessWelcomeSeconds) };
+            _quickAccessWelcomeTimer.Tick += (_, _) => HideQuickAccessWelcome();
+            _quickAccessWelcomeTimer.Start();
+        });
     }
 
     private void MatchQuickAccessIdleTextStyles()
@@ -1260,6 +1270,7 @@ public partial class MainWindow
     private void DismissQuickAccessWelcome()
     {
         _quickAccessWelcomeVersion++;
+        _quickAccessWelcomeActive = false;
         _quickAccessHintsReady = true;
         _quickAccessWelcomeTimer?.Stop();
         _quickAccessWelcomeTimer = null;
@@ -1269,9 +1280,11 @@ public partial class MainWindow
 
     private void HideQuickAccessWelcome()
     {
-        if (_quickAccessWelcomeText is not { IsVisible: true } welcome) return;
+        if (!_quickAccessWelcomeActive || _quickAccessWelcomeText is not { IsVisible: true } welcome) return;
         var version = ++_quickAccessWelcomeVersion;
-        AnimationKit.PulseSwap(welcome, () =>
+        _quickAccessIdlePageVersion++;
+        StopQuickAccessScrollTimer();
+        AnimationKit.PulseSwap(_quickAccessHintHost ?? (Visual)welcome, () =>
         {
             if (version != _quickAccessWelcomeVersion) return;
             DismissQuickAccessWelcome();
@@ -1284,8 +1297,6 @@ public partial class MainWindow
             {
                 _quickAccessSuppressPagePulse = false;
             }
-            if (_quickAccessPlaceholderClip is { IsVisible: true } && _quickAccessPlaceholderText is { } overlay)
-                AnimationKit.FadeInFrom(overlay);
         });
     }
 
@@ -1395,7 +1406,7 @@ public partial class MainWindow
             StopQuickAccessPageTimer();
             return;
         }
-        if (_quickAccessWelcomeText is { IsVisible: true }) return;
+        if (_quickAccessWelcomeActive) return;
         if (_commandPaletteOverlay is { IsVisible: true }) return;
         if (_quickAccessPages.Count == 1)
         {
@@ -1457,7 +1468,7 @@ public partial class MainWindow
     private bool CanShowQuickAccessIdleOverlay(TextBox box) =>
         ReferenceEquals(box, _quickAccessSearchBox) &&
         string.IsNullOrEmpty(box.Text) &&
-        _quickAccessWelcomeText is not { IsVisible: true } &&
+        !_quickAccessWelcomeActive &&
         !IsRarePreviewAvailable &&
         _commandPaletteOverlay is not { IsVisible: true };
 
@@ -1491,7 +1502,7 @@ public partial class MainWindow
         {
             StopQuickAccessScrollTimer();
             MatchQuickAccessPlaceholderStyle(overlay, box);
-            AnimationKit.PulseSwap(overlay, () =>
+            AnimationKit.PulseSwap(_quickAccessHintHost ?? (Visual)overlay, () =>
             {
                 if (version != _quickAccessIdlePageVersion) return;
                 ApplyQuickAccessIdlePage(box, overlay, clip, page);
@@ -1559,7 +1570,7 @@ public partial class MainWindow
     {
         if (sender is not TextBox box) return;
         if (_quickAccessIdleText.Length == 0) return;
-        if (_quickAccessWelcomeText is { IsVisible: true }) return;
+        if (_quickAccessWelcomeActive) return;
         if (_commandPaletteOverlay is { IsVisible: true }) return;
         StopQuickAccessPageTimer();
         _quickAccessPages = BuildQuickAccessPages(box, _quickAccessIdleText);
@@ -2598,8 +2609,8 @@ public partial class MainWindow
             new("Quick Fix…", "Editor", "", () => RunMenuHandler(EditorQuickFixMenuItem_OnClick), () => HasDocument() && hasCodeActions, "code action", Id: "cmd.quick-fix"),
             new("Format Document", "Editor", "", () => RunMenuHandler(EditorFormatDocumentMenuItem_OnClick), () => HasDocument() && hasFormatter, "prettify indent", Id: "cmd.format-document"),
             new("Change All Occurrences", "Editor", "ChangeAllOccurrences", () => RunMenuHandler(EditorChangeAllOccurrencesMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "multi cursor replace", Id: "cmd.change-all-occurrences"),
-            new("Undo", "Editor", "", () => WithEditor((doc, _) => { if (doc.UndoStack.CanUndo) doc.UndoStack.Undo(); }), HasDocument, "edit revert", Id: "cmd.undo"),
-            new("Redo", "Editor", "", () => WithEditor((doc, _) => { if (doc.UndoStack.CanRedo) doc.UndoStack.Redo(); }), HasDocument, "edit repeat", Id: "cmd.redo"),
+            new("Undo", "Editor", "Undo", () => WithEditor((doc, _) => { if (doc.UndoStack.CanUndo) doc.UndoStack.Undo(); }), HasDocument, "edit revert", Id: "cmd.undo"),
+            new("Redo", "Editor", "Redo", () => WithEditor((doc, _) => { if (doc.UndoStack.CanRedo) doc.UndoStack.Redo(); }), HasDocument, "edit repeat", Id: "cmd.redo"),
             new("Select All Text", "Editor", "", () => { EditorTextBox?.SelectAll(); return Task.CompletedTask; }, HasDocument, "highlight document contents", Id: "cmd.select-all-text"),
             new("Cut", "Editor", "Cut", () => RunMenuHandler(EditorCutMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "clipboard remove", Id: "cmd.cut"),
             new("Copy", "Editor", "Copy", () => RunMenuHandler(EditorCopyMenuItem_OnClick), () => HasDocument() && EditorTextBox?.TextArea?.Selection is { IsEmpty: false }, "clipboard", Id: "cmd.copy"),
@@ -3747,12 +3758,14 @@ public partial class MainWindow
     private void CommandPaletteSearch_OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (_commandPaletteOverlay is not { IsVisible: true }) return;
+        if (MatchesKeybind(e, "CloseOverlay"))
+        {
+            DismissCommandPalette();
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
-            case Key.Escape:
-                DismissCommandPalette();
-                e.Handled = true;
-                break;
             case Key.Down:
                 MovePaletteSelection(1);
                 e.Handled = true;
@@ -3917,7 +3930,17 @@ public partial class MainWindow
 
     internal void RefreshQuickAccessHintsAfterSettingsChange()
     {
-        OnPropertyChanged(nameof(EditorEmptyStateDetailText));
+        RaiseMany(
+            nameof(EditorEmptyStateDetailText), nameof(NewFileTooltip), nameof(OpenFileTooltip), nameof(OpenFolderTooltip),
+            nameof(CloseFolderTooltip), nameof(ToggleExplorerTooltip), nameof(OpenExtensionsTooltip), nameof(SaveTooltip),
+            nameof(ToggleTerminalTooltip), nameof(NewTerminalTooltip), nameof(FindInFileTooltip), nameof(FindInProjectTooltip),
+            nameof(SettingsTooltip), nameof(AtlasTooltip), nameof(HomeTooltip), nameof(EditorTooltip), nameof(ToggleBookmarkTooltip),
+            nameof(BookmarksPanelTooltip), nameof(ZoomOutTooltip), nameof(ZoomResetTooltip), nameof(ZoomInTooltip),
+            nameof(SourceControlTooltip), nameof(UndoTooltip), nameof(RedoTooltip), nameof(CloseOverlayTooltip),
+            nameof(BookmarkEmptyStateHintText), nameof(ClipboardPrimaryTooltip), nameof(QuickAccessShortcutText),
+            nameof(TutorialShortcutText), nameof(TutorialHighlightOne), nameof(TutorialHighlightTwo));
+        _refreshFixedShortcutLabels?.Invoke();
+        _gitSourceControlIntegration?.RefreshKeybindDisplay();
         _quickAccessInsightSnapshot = null;
         _quickAccessShortcutMapCache = null;
         ClearQuickAccessHint();
@@ -3971,31 +3994,48 @@ public partial class MainWindow
     private string ShortcutText(string id) =>
         _keybinds.TryGetValue(id, out var gesture) ? FormatGesture(gesture) : string.Empty;
 
-    public string NewFileTooltip => $"New file ({ShortcutText("NewFile")})";
-    public string OpenFileTooltip => $"Open file ({ShortcutText("OpenFile")})";
+    internal string ShortcutDisplayText(string id) =>
+        IsKeybindEnabled(id) && ShortcutText(id) is { Length: > 0 } shortcut ? shortcut : string.Empty;
+
+    private string ShortcutTooltip(string label, string id) =>
+        ShortcutDisplayText(id) is { Length: > 0 } shortcut ? $"{label} ({shortcut})" : label;
+
+    private string CloseOverlayShortcutLabel() =>
+        ShortcutDisplayText("CloseOverlay") is { Length: > 0 } shortcut ? shortcut : "Disabled";
+
+    public string NewFileTooltip => ShortcutTooltip("New file", "NewFile");
+    public string OpenFileTooltip => ShortcutTooltip("Open file", "OpenFile");
     public string EditorEmptyStateDetailText =>
-        IsKeybindEnabled("OpenFile") && ShortcutText("OpenFile") is { Length: > 0 } shortcut
+        ShortcutDisplayText("OpenFile") is { Length: > 0 } shortcut
             ? $"Open a file from the explorer or press {shortcut}."
             : "Open a file from the explorer.";
-    public string OpenFolderTooltip => $"Open folder ({ShortcutText("OpenFolder")})";
-    public string CloseFolderTooltip => $"Close folder ({ShortcutText("CloseFolder")})";
-    public string ToggleExplorerTooltip => $"Toggle Explorer ({ShortcutText("ToggleFileExplorer")})";
-    public string OpenExtensionsTooltip => $"Marketplace ({ShortcutText("OpenExtensions")})";
-    public string SaveTooltip => $"Save ({ShortcutText("Save")})";
-    public string ToggleTerminalTooltip => $"Toggle terminal ({ShortcutText("ToggleTerminal")})";
-    public string NewTerminalTooltip => $"New terminal ({ShortcutText("NewTerminalSession")})";
-    public string FindInFileTooltip => $"Find in file ({ShortcutText("FindInFile")})";
-    public string FindInProjectTooltip => $"Find in project ({ShortcutText("FindInProject")})";
-    public string SettingsTooltip => $"Settings ({ShortcutText("OpenSettings")})";
+    public string OpenFolderTooltip => ShortcutTooltip("Open folder", "OpenFolder");
+    public string CloseFolderTooltip => ShortcutTooltip("Close folder", "CloseFolder");
+    public string ToggleExplorerTooltip => ShortcutTooltip("Toggle Explorer", "ToggleFileExplorer");
+    public string OpenExtensionsTooltip => ShortcutTooltip("Marketplace", "OpenExtensions");
+    public string SaveTooltip => ShortcutTooltip("Save", "Save");
+    public string ToggleTerminalTooltip => ShortcutTooltip("Toggle terminal", "ToggleTerminal");
+    public string NewTerminalTooltip => ShortcutTooltip("New terminal", "NewTerminalSession");
+    public string FindInFileTooltip => ShortcutTooltip("Find in file", "FindInFile");
+    public string FindInProjectTooltip => ShortcutTooltip("Find in project", "FindInProject");
+    public string SettingsTooltip => ShortcutTooltip("Settings", "OpenSettings");
     public string InsightTooltip => "Insight Dashboard";
-    public string AtlasTooltip => $"Atlas (Experimental) ({ShortcutText("OpenAtlas")})";
-    public string HomeTooltip => $"Home ({ShortcutText("GoHome")})";
-    public string EditorTooltip => $"Editor ({ShortcutText("GoEditor")})";
-    public string ToggleBookmarkTooltip => $"Bookmark current line ({ShortcutText("ToggleBookmark")})";
-    public string BookmarksPanelTooltip => $"Bookmarks ({ShortcutText("ShowBookmarksPanel")})";
-    public string ZoomOutTooltip => $"Zoom out ({ShortcutText("ZoomOut")})";
-    public string ZoomResetTooltip => $"Reset zoom ({ShortcutText("ZoomReset")})";
-    public string ZoomInTooltip => $"Zoom in ({ShortcutText("ZoomIn")})";
+    public string AtlasTooltip => ShortcutTooltip("Atlas (Experimental)", "OpenAtlas");
+    public string HomeTooltip => ShortcutTooltip("Home", "GoHome");
+    public string EditorTooltip => ShortcutTooltip("Editor", "GoEditor");
+    public string ToggleBookmarkTooltip => ShortcutTooltip("Bookmark current line", "ToggleBookmark");
+    public string BookmarksPanelTooltip => ShortcutTooltip("Bookmarks", "ShowBookmarksPanel");
+    public string ZoomOutTooltip => ShortcutTooltip("Zoom out", "ZoomOut");
+    public string ZoomResetTooltip => ShortcutTooltip("Reset zoom", "ZoomReset");
+    public string ZoomInTooltip => ShortcutTooltip("Zoom in", "ZoomIn");
+    public string SourceControlTooltip => ShortcutTooltip("Source Control", "GitSourceControl");
+    public string UndoTooltip => ShortcutTooltip("Undo", "Undo");
+    public string RedoTooltip => ShortcutTooltip("Redo", "Redo");
+    public string CloseOverlayTooltip => ShortcutTooltip("Close", "CloseOverlay");
+    public string BookmarkEmptyStateHintText =>
+        ShortcutDisplayText("ToggleBookmark") is { Length: > 0 } shortcut
+            ? $"Click a line number, or press {shortcut}, to bookmark a line."
+            : "Click a line number to bookmark a line.";
     public string QuickAccessShortcutText
     {
         get

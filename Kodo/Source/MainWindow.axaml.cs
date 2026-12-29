@@ -629,7 +629,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             "Welcome",
             "Start from Home",
             "Open a recent project, create a file, or choose a folder.",
-            "Ctrl+H",
+            "",
             "Pick up where you left off",
             "Open a recent file or project from Home.",
             "Use New File for a quick scratch document.",
@@ -639,17 +639,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             "Editing",
             "Edit files",
             "Open a file or create a scratch document. Use tabs and the file explorer to move through a project.",
-            "Ctrl+N / Ctrl+O / Ctrl+K",
+            "",
             "Files and tabs",
-            "Create a scratch file with Ctrl+N.",
-            "Open a file with Ctrl+O or a project folder with Ctrl+K.",
+            "Create a scratch file.",
+            "Open a file or a project folder.",
             "Keep related files open in tabs as you work."
         ),
         new(
             "Marketplace",
             "Install tools",
             "Find language support, themes, plugins, and compiler tools in the Marketplace.",
-            "Ctrl+E",
+            "",
             "Browse the Marketplace",
             "Browse language support and themes.",
             "Install plugins to add commands and capabilities.",
@@ -659,7 +659,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             "Settings",
             "Change settings",
             "Set your theme, editor font, indentation, autosave, and other preferences.",
-            "Ctrl+,",
+            "",
             "Appearance and editing",
             "Choose a theme and accent colour.",
             "Adjust font size, indentation, and editor options.",
@@ -669,7 +669,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             "Set up",
             "Finish setup",
             "Choose a theme and accent colour, then read the Privacy Policy and choose whether to share anonymous usage data.",
-            "Ctrl+,  ·  Settings",
+            "",
             "Finish your setup",
             "Theme and accent colour apply throughout Kodo.",
             "Profile details personalize the welcome message on Home.",
@@ -3453,13 +3453,46 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public string TutorialBody => RegionalSpelling.ApplyTutorial(CurrentTutorialStep.Body);
 
-    public string TutorialShortcutText => CurrentTutorialStep.Shortcut;
+    public string TutorialShortcutText => TutorialStepIndex switch
+    {
+        1 => ShortcutDisplayText("GoHome"),
+        2 => TutorialShortcutJoin(" / ", "NewFile", "OpenFile", "OpenFolder") is { Length: > 0 } combined ? combined : "Files and tabs",
+        3 => ShortcutDisplayText("OpenExtensions"),
+        4 => ShortcutDisplayText("OpenSettings") is { Length: > 0 } settingsShortcut ? settingsShortcut : "Settings",
+        5 => ShortcutDisplayText("OpenSettings") is { Length: > 0 } setupShortcut ? $"{setupShortcut}  ·  Settings" : "Settings",
+        _ => string.Empty,
+    };
+
+    private string TutorialShortcutJoin(string separator, params string[] ids)
+    {
+        var labels = ids.Select(ShortcutDisplayText).Where(label => label.Length > 0).ToArray();
+        return labels.Length > 0 ? string.Join(separator, labels) : string.Empty;
+    }
+
+    private string TutorialOpenFileHighlight()
+    {
+        var openFile = ShortcutDisplayText("OpenFile");
+        var openFolder = ShortcutDisplayText("OpenFolder");
+        if (openFile.Length > 0 && openFolder.Length > 0)
+            return $"Open a file with {openFile} or a project folder with {openFolder}.";
+        if (openFile.Length > 0)
+            return $"Open a file with {openFile}.";
+        if (openFolder.Length > 0)
+            return $"Open a project folder with {openFolder}.";
+        return "Open a file or a project folder from the explorer.";
+    }
 
     public string TutorialSpotlightTitle => CurrentTutorialStep.SpotlightTitle;
 
-    public string TutorialHighlightOne => RegionalSpelling.ApplyTutorial(CurrentTutorialStep.HighlightOne);
+    public string TutorialHighlightOne => TutorialStepIndex == 2
+        ? (ShortcutDisplayText("NewFile") is { Length: > 0 } newFileShortcut
+            ? $"Create a scratch file with {newFileShortcut}."
+            : "Create a scratch file.")
+        : RegionalSpelling.ApplyTutorial(CurrentTutorialStep.HighlightOne);
 
-    public string TutorialHighlightTwo => RegionalSpelling.ApplyTutorial(CurrentTutorialStep.HighlightTwo);
+    public string TutorialHighlightTwo => TutorialStepIndex == 2
+        ? TutorialOpenFileHighlight()
+        : RegionalSpelling.ApplyTutorial(CurrentTutorialStep.HighlightTwo);
 
     public string TutorialHighlightThree => RegionalSpelling.ApplyTutorial(CurrentTutorialStep.HighlightThree);
 
@@ -6047,7 +6080,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public string ClipboardPrimaryActionName => HasClipboardSelection ? "Cut" : "Paste";
 
-    public string ClipboardPrimaryTooltip => HasClipboardSelection ? "Cut (Ctrl+X)" : "Paste (Ctrl+V)";
+    public string ClipboardPrimaryTooltip => HasClipboardSelection
+        ? ShortcutTooltip("Cut", "Cut")
+        : ShortcutTooltip("Paste", "Paste");
 
     public string StatusBarDiagnosticsText
     {
@@ -6893,6 +6928,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new("CloseTab",           "Close tab",               new KeyGesture(Key.W, KeyModifiers.Control),                        "Files & Tabs"),
         new("FindInFile",         "Find in file",            new KeyGesture(Key.F, KeyModifiers.Control),                        "Editor"),
         new("FindInProject",      "Find in project",         new KeyGesture(Key.F, KeyModifiers.Control | KeyModifiers.Shift),  "Editor"),
+        new("Undo",               "Undo",                    new KeyGesture(Key.Z, KeyModifiers.Control),                        "Editor"),
+        new("Redo",               "Redo",                    new KeyGesture(Key.Y, KeyModifiers.Control),                        "Editor"),
         new("ToggleFileExplorer", "Toggle file explorer",    new KeyGesture(Key.B, KeyModifiers.Control),                        "Editor"),
         new("QuickActions",       "Run Top Quick Action",     new KeyGesture(Key.OemPeriod, KeyModifiers.Control),               "Editor"),
         new("ToggleSplitEditor",  "Split editor / close split", new KeyGesture(Key.OemPipe, KeyModifiers.Control),               "Editor"),
@@ -6930,6 +6967,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         new("TerminalCopy",       "Copy selection (in terminal)", new KeyGesture(Key.C, KeyModifiers.Control | KeyModifiers.Shift), "Terminal", IsContextLocal: true),
         new("TerminalPaste",      "Paste (in terminal)",    new KeyGesture(Key.V, KeyModifiers.Control),                        "Terminal", IsContextLocal: true),
         new("TerminalSearch",     "Search terminal output",  new KeyGesture(Key.F, KeyModifiers.Control),                        "Terminal", IsContextLocal: true),
+        new("GitSourceControl",   "Toggle Source Control panel", new KeyGesture(Key.G, KeyModifiers.Control | KeyModifiers.Shift), "Git"),
+        new("GitCommit",          "Commit staged changes (in message box)", new KeyGesture(Key.Enter, KeyModifiers.Control), "Git", IsContextLocal: true),
         new("ZoomIn",             "Zoom in (image viewer)",  new KeyGesture(Key.OemPlus, KeyModifiers.Control),                  "Image viewer"),
         new("ZoomOut",            "Zoom out (image viewer)", new KeyGesture(Key.OemMinus, KeyModifiers.Control),                 "Image viewer"),
         new("ZoomReset",          "Reset zoom (image viewer)", new KeyGesture(Key.D0, KeyModifiers.Control),                     "Image viewer"),
@@ -6976,8 +7015,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void InitializeKeybinds(AppSettings settings)
     {
         _keybinds = new Dictionary<string, KeyGesture>(StringComparer.OrdinalIgnoreCase);
-        if (_terminalHostControl is not null)
-            _terminalHostControl.Keybinds = _keybinds;
         _disabledKeybinds = settings.DisabledKeybinds is null
             ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(settings.DisabledKeybinds, StringComparer.OrdinalIgnoreCase);
@@ -6995,7 +7032,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         if (_terminalHostControl is not null)
+        {
             _terminalHostControl.Keybinds = _keybinds;
+            _terminalHostControl.DisabledKeybinds = _disabledKeybinds;
+        }
     }
 
     private Dictionary<string, string> BuildCustomKeybindsSnapshot()
@@ -7017,7 +7057,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool IsKeybindEnabled(string id) => !_disabledKeybinds.Contains(id);
 
-    private bool MatchesKeybind(KeyEventArgs e, string id, bool record = true)
+    internal bool MatchesKeybind(KeyEventArgs e, string id, bool record = true)
     {
         if (_disabledKeybinds.Contains(id) ||
             !_keybinds.TryGetValue(id, out var gesture) ||
@@ -7461,6 +7501,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             terminal.MaxScrollbackLines = _terminalScrollbackLines;
             terminal.TextScale = _terminalZoom;
             terminal.Keybinds = _keybinds;
+            terminal.DisabledKeybinds = _disabledKeybinds;
             terminal.WorkingDirectoryChanged += TerminalHostControl_OnWorkingDirectoryChanged;
             terminal.TextScaleChanged += TerminalHostControl_OnTextScaleChanged;
             terminal.SearchRequested += TerminalHostControl_OnSearchRequested;
@@ -9303,17 +9344,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void TerminalFindTextBox_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        switch (e.Key)
+        if (MatchesKeybind(e, "CloseOverlay"))
         {
-            case Key.Enter:
-                RecordPassiveAction(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "cmd.terminal-find-previous" : "cmd.terminal-find-next");
-                TerminalHostControl.SearchNext(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-                e.Handled = true;
-                break;
-            case Key.Escape:
-                CloseTerminalFind();
-                e.Handled = true;
-                break;
+            CloseTerminalFind();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Enter)
+        {
+            RecordPassiveAction(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "cmd.terminal-find-previous" : "cmd.terminal-find-next");
+            TerminalHostControl.SearchNext(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            e.Handled = true;
         }
     }
 
@@ -9974,6 +10015,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     private bool _keyboardShortcutsUiBuilt;
+    private Action? _refreshFixedShortcutLabels;
 
     private void InitializeKeyboardShortcuts()
     {
@@ -9992,11 +10034,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ($"{EnterKeyLabel} / F3",         "Next search match (in terminal)"),
             ($"Shift+{EnterKeyLabel} / Shift+F3", "Previous search match (in terminal)"),
             ("↑ / ↓; PgUp / PgDn", "Move through command palette results"),
-            ($"{EnterKeyLabel} / Esc",        "Run the selected command / close the command palette"),
+            ($"{EnterKeyLabel} / {CloseOverlayShortcutLabel()}", "Run the selected command / close the command palette"),
             ($"{EnterKeyLabel} / Esc",        "Apply the selected quick fix / dismiss quick fixes"),
-            ($"{EnterKeyLabel} / ↑ / ↓ / Esc", "Open search results, move through them, or close search"),
+            ($"{EnterKeyLabel} / ↑ / ↓ / {CloseOverlayShortcutLabel()}", "Open search results, move through them, or close search"),
             ("Ctrl+Numpad + / - / 0", "Zoom in, out, or reset in the image viewer (numpad keys)"),
         };
+        var closeOverlayFixedBlocks = new List<(TextBlock Block, bool Palette)>();
 
         string? capturingId = null;
         var gestureTextBlocks = new Dictionary<string, TextBlock>(StringComparer.OrdinalIgnoreCase);
@@ -10168,6 +10211,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             var (gesture, description) = fixedShortcuts[i];
 
+            var fixedGestureText = new TextBlock
+            {
+                Text = gesture,
+                FontSize = 12,
+                FontFamily = KodoFonts.MonoFamily,
+                Foreground = PrimaryTextBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            if (description.StartsWith("Run the selected command", StringComparison.Ordinal))
+                closeOverlayFixedBlocks.Add((fixedGestureText, true));
+            else if (description.StartsWith("Open search results", StringComparison.Ordinal))
+                closeOverlayFixedBlocks.Add((fixedGestureText, false));
             var gestureBorder = new Border
             {
                 Background = ButtonBrush,
@@ -10177,15 +10233,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 Padding = new Thickness(9, 5),
                 Margin = new Thickness(0, 0, 8, 4),
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock
-                {
-                    Text = gesture,
-                    FontSize = 12,
-                    FontFamily = KodoFonts.MonoFamily,
-                    Foreground = PrimaryTextBrush,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
+                Child = fixedGestureText,
             };
 
             var descText = new TextBlock
@@ -10205,6 +10253,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             row.Children.Add(descText);
             otherHost.Children.Add(row);
         }
+
+        _refreshFixedShortcutLabels = () =>
+        {
+            var closeOverlayLabel = CloseOverlayShortcutLabel();
+            foreach (var (block, palette) in closeOverlayFixedBlocks)
+                block.Text = palette ? $"{EnterKeyLabel} / {closeOverlayLabel}" : $"{EnterKeyLabel} / ↑ / ↓ / {closeOverlayLabel}";
+        };
 
         card.AddHandler(InputElement.KeyDownEvent, (_, keyArgs) =>
         {
@@ -10248,12 +10303,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var id = capturingId;
             _keybinds[id] = newGesture;
             RefreshQuickAccessHintsAfterKeybindChange();
-            RaiseMany(nameof(NewFileTooltip), nameof(OpenFileTooltip), nameof(OpenFolderTooltip), nameof(CloseFolderTooltip),
-                nameof(ToggleExplorerTooltip), nameof(OpenExtensionsTooltip), nameof(SaveTooltip),
-                nameof(ToggleTerminalTooltip), nameof(NewTerminalTooltip), nameof(FindInFileTooltip), nameof(FindInProjectTooltip),
-                nameof(SettingsTooltip), nameof(HomeTooltip), nameof(EditorTooltip), nameof(AtlasTooltip),
-                nameof(ToggleBookmarkTooltip), nameof(BookmarksPanelTooltip), nameof(ZoomOutTooltip),
-                nameof(ZoomResetTooltip), nameof(ZoomInTooltip), nameof(QuickAccessShortcutText));
             RefreshRow(id);
             SaveSettings(immediate: true);
 
@@ -11573,11 +11622,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 item.IsEnabled = hasSelection;
 
             if (name.EndsWith("CutMenuItem", StringComparison.Ordinal))
-                item.InputGesture = _keybinds.TryGetValue("Cut", out var cutGesture) ? cutGesture : null;
+                item.InputGesture = IsKeybindEnabled("Cut") && _keybinds.TryGetValue("Cut", out var cutGesture) ? cutGesture : null;
             if (name.EndsWith("CopyMenuItem", StringComparison.Ordinal))
-                item.InputGesture = _keybinds.TryGetValue("Copy", out var copyGesture) ? copyGesture : null;
+                item.InputGesture = IsKeybindEnabled("Copy") && _keybinds.TryGetValue("Copy", out var copyGesture) ? copyGesture : null;
             if (name.EndsWith("PasteMenuItem", StringComparison.Ordinal))
-                item.InputGesture = _keybinds.TryGetValue("Paste", out var pasteGesture) ? pasteGesture : null;
+                item.InputGesture = IsKeybindEnabled("Paste") && _keybinds.TryGetValue("Paste", out var pasteGesture) ? pasteGesture : null;
 
             if (name.EndsWith("DismissDiagnosticMenuItem", StringComparison.Ordinal))
                 item.IsEnabled = GetDiagnosticAtCaret() is not null;
@@ -11588,7 +11637,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     (CurrentLanguageExtension?.LangRules is { HasDefinitionProvider: true } || SupportsLsp("textDocument/definition"));
                 item.IsEnabled = isAvailable;
                 item.IsVisible = isAvailable;
-                item.InputGesture = _keybinds.TryGetValue("GoToDefinition", out var definitionGesture) ? definitionGesture : null;
+                item.InputGesture = IsKeybindEnabled("GoToDefinition") && _keybinds.TryGetValue("GoToDefinition", out var definitionGesture) ? definitionGesture : null;
             }
             if (name.EndsWith("FindReferencesMenuItem", StringComparison.Ordinal))
                 item.IsEnabled = GetLanguageWordAtCaret() is not null &&
@@ -12531,7 +12580,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_commandPaletteOverlay is { IsVisible: true })
         {
-            if (e.Key == Key.Escape)
+            if (MatchesKeybind(e, "CloseOverlay"))
             {
                 DismissCommandPalette();
                 e.Handled = true;
@@ -12591,7 +12640,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                  focused.GetSelfAndVisualAncestors().Any(v => ReferenceEquals(v, terminalHost))))
             {
                 _ = KeybindDefinitions
-                    .FirstOrDefault(definition => definition.IsContextLocal && MatchesKeybind(e, definition.Id));
+                    .FirstOrDefault(definition => definition.IsContextLocal && definition.Id.StartsWith("Terminal", StringComparison.Ordinal) && MatchesKeybind(e, definition.Id));
                 return;
             }
         }

@@ -767,9 +767,12 @@ public partial class MainWindow
         }
 
         var matchWord = matches.Count == 1 ? "match" : "matches";
+        var undoHint = ShortcutDisplayText("Undo") is { Length: > 0 } undoShortcut
+            ? $" This action can be undone with {undoShortcut}."
+            : string.Empty;
         var confirmed = await ShowConfirmationDialogAsync(
             "Replace All?",
-            $"This will replace {matches.Count} {matchWord} in the current file. This action can be undone with Ctrl+Z.",
+            $"This will replace {matches.Count} {matchWord} in the current file.{undoHint}",
             confirmLabel: "Replace All");
         if (!confirmed || !ReferenceEquals(_activeEditorPane, requestPane) || !ReferenceEquals(EditorTextBox, requestEditor) ||
             !ReferenceEquals(requestPane.ActiveTab, requestTab) || !ReferenceEquals(requestEditor.Document, document) ||
@@ -833,7 +836,7 @@ public partial class MainWindow
                 OpenSelectedSearchResult();
             e.Handled = true;
         }
-        else if (e.Key == Key.Escape)
+        else if (MatchesKeybind(e, "CloseOverlay"))
         {
             IsSearchPanelVisible = false;
             FocusEditor();
@@ -1074,7 +1077,7 @@ public partial class MainWindow
 
     private void SearchTextBox_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (MatchesKeybind(e, "CloseOverlay"))
         {
             IsSearchPanelVisible = false;
             FocusEditor();

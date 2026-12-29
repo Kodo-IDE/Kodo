@@ -182,6 +182,8 @@ public sealed class ConsoleTerminal : Control
 
     public IReadOnlyDictionary<string, KeyGesture>? Keybinds { get; set; }
 
+    public IReadOnlySet<string>? DisabledKeybinds { get; set; }
+
     public void ApplyKodoTheme(Color background, Color foreground, Color accent, Color muted)
     {
         lock (_lock)
@@ -301,12 +303,18 @@ public sealed class ConsoleTerminal : Control
     private ContextMenu CreateTerminalContextMenu()
     {
         var menu = new ContextMenu();
-        var copy = new MenuItem { Header = "Copy", InputGesture = DefaultCopy };
+        var copy = new MenuItem { Header = "Copy" };
         copy.Click += async (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-copy-selection"); await CopySelectionToClipboardAsync(); };
-        var paste = new MenuItem { Header = "Paste", InputGesture = DefaultPaste };
+        var paste = new MenuItem { Header = "Paste" };
         paste.Click += async (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-paste-selection"); await PasteFromClipboardAsync(); };
-        var find = new MenuItem { Header = "Find", InputGesture = DefaultSearch };
+        var find = new MenuItem { Header = "Find" };
         find.Click += (_, _) => SearchRequested?.Invoke(this, EventArgs.Empty);
+        menu.Opening += (_, _) =>
+        {
+            copy.InputGesture = ResolveTerminalGesture("TerminalCopy", DefaultCopy);
+            paste.InputGesture = ResolveTerminalGesture("TerminalPaste", DefaultPaste);
+            find.InputGesture = ResolveTerminalGesture("TerminalSearch", DefaultSearch);
+        };
         var selectAll = new MenuItem { Header = "Select All" };
         selectAll.Click += (_, _) => { LearningRequested?.Invoke(this, "cmd.terminal-select-all"); SelectAllOutput(); };
         var clearScrollback = new MenuItem { Header = "Clear Scrollback" };
@@ -1220,18 +1228,25 @@ public sealed class ConsoleTerminal : Control
         base.OnKeyDown(e);
     }
 
-    private bool MatchesTerminalKeybind(KeyEventArgs e, string id, KeyGesture fallback)
+    private KeyGesture? ResolveTerminalGesture(string id, KeyGesture fallback)
     {
+        if (DisabledKeybinds?.Contains(id) == true)
+            return null;
         var gesture = fallback;
         if (Keybinds is not null && Keybinds.TryGetValue(id, out var custom))
             gesture = custom;
-
         if (gesture.KeyModifiers == KeyModifiers.None &&
             (gesture.Key < Key.F1 || gesture.Key > Key.F24))
         {
-            return false;
+            return null;
         }
+        return gesture;
+    }
 
+    private bool MatchesTerminalKeybind(KeyEventArgs e, string id, KeyGesture fallback)
+    {
+        if (ResolveTerminalGesture(id, fallback) is not { } gesture)
+            return false;
         return e.Key == gesture.Key && e.KeyModifiers == gesture.KeyModifiers;
     }
 
