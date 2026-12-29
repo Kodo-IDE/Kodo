@@ -12225,7 +12225,7 @@
                 </Grid>
                 <Border Grid.Row="2"
                         Background="{Binding EditorBackgroundBrush}"
-                        IsVisible="{Binding IsEmptyStateVisible}">
+                        IsVisible="{Binding IsHomeEmptyStateVisible}">
                     <Grid RowDefinitions="Auto,*">
 
                         <Border Grid.Row="0"
@@ -13082,6 +13082,34 @@ ToolTip.Tip="{Binding Path}">
                         </ScrollViewer>
 
                     </Grid>
+                </Border>
+
+                <Border Grid.Row="2"
+                        Background="{Binding EditorBackgroundBrush}"
+                        IsVisible="{Binding IsEditorEmptyStateVisible}">
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="8">
+                        <Viewbox Width="{x:Static kodo:KodoDesignTokens.EmptyStateIconSize}"
+                                 Height="{x:Static kodo:KodoDesignTokens.EmptyStateIconSize}"
+                                 HorizontalAlignment="Center">
+                            <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}"
+                                    Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                <svg:Svg Width="24" Height="24"
+                                         CurrentColor="{Binding AccentBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                         Source="{x:Static kodo:KodoIcons.DocumentText}" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{Binding PrimaryTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   Text="No file open" />
+                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   Text="Open a file from the explorer or press Ctrl+O" />
+                    </StackPanel>
                 </Border>
 
                 <Border Grid.Row="3"
