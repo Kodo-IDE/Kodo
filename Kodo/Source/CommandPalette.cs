@@ -351,6 +351,7 @@ public partial class MainWindow
         _quickAccessRarePreviewText = this.FindControl<TextBlock>("QuickAccessRarePreviewText");
         _quickAccessPlaceholderClip = this.FindControl<Border>("QuickAccessPlaceholderClip");
         _quickAccessPlaceholderText = this.FindControl<TextBlock>("QuickAccessPlaceholderText");
+        _quickAccessWelcomeText ??= this.FindControl<TextBlock>("QuickAccessWelcomeText");
         if (_quickAccessPlaceholderText is not null && _quickAccessSearchBox is { } box)
         {
             _quickAccessPlaceholderText.FontFamily = box.FontFamily;
@@ -359,7 +360,11 @@ public partial class MainWindow
             _quickAccessPlaceholderText.FontSize = box.FontSize;
         }
         RefreshQuickAccessIdlePlaceholder();
-        Dispatcher.UIThread.Post(ShowQuickAccessWelcome, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() =>
+        {
+            MatchQuickAccessIdleTextStyles();
+            ShowQuickAccessWelcome();
+        }, DispatcherPriority.Loaded);
 
         OnPropertyChanged(nameof(IsCommandPaletteRarePreviewVisible));
         StartRarePreviewTimerWhenVisible();
@@ -734,8 +739,7 @@ public partial class MainWindow
         {
             FontSize = 13,
             Margin = new Thickness(2, 0),
-            Foreground = PrimaryTextBrush,
-            Opacity = 0.6,
+            Foreground = _quickAccessSearchBox?.PlaceholderForeground ?? PrimaryTextBrush,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
             IsVisible = IsCommandPaletteRarePreviewVisible,
@@ -1248,20 +1252,31 @@ public partial class MainWindow
         _quickAccessWelcomeTimer.Start();
     }
 
-    private static void MatchQuickAccessPlaceholderStyle(TextBlock welcome, TextBox box)
+    private void MatchQuickAccessIdleTextStyles()
+    {
+        if (_quickAccessSearchBox is not { } box) return;
+        if (_quickAccessPlaceholderText is { } placeholder)
+            MatchQuickAccessPlaceholderStyle(placeholder, box);
+        if (_quickAccessWelcomeText is { } welcome)
+            MatchQuickAccessPlaceholderStyle(welcome, box);
+        if (_quickAccessRarePreviewText is { } rarePreview)
+            MatchQuickAccessPlaceholderStyle(rarePreview, box);
+    }
+
+    private static void MatchQuickAccessPlaceholderStyle(TextBlock target, TextBox box)
     {
         if (box.PlaceholderForeground is { } brush)
         {
-            welcome.Foreground = brush;
-            welcome.Opacity = 1d;
+            target.Foreground = brush;
+            target.Opacity = 1d;
             return;
         }
 
         foreach (var child in box.GetVisualDescendants())
         {
-            if (child is not TextBlock { Name: "PART_Watermark" } watermark) continue;
-            if (watermark.Foreground is { } watermarkBrush) welcome.Foreground = watermarkBrush;
-            welcome.Opacity = watermark.Opacity;
+            if (child is not TextBlock watermark || watermark.Name is not ("PART_Watermark" or "PART_Placeholder")) continue;
+            if (watermark.Foreground is { } watermarkBrush) target.Foreground = watermarkBrush;
+            target.Opacity = watermark.Opacity;
             return;
         }
     }
@@ -3463,7 +3478,11 @@ public partial class MainWindow
         var showRarePreview = IsRarePreviewAvailable && string.IsNullOrEmpty(_commandPaletteSearchBox.Text);
         IsCommandPaletteRarePreviewVisible = showRarePreview;
         if (_commandPalettePreviewText is not null)
+        {
             _commandPalettePreviewText.IsVisible = showRarePreview;
+            if (showRarePreview)
+                MatchQuickAccessPlaceholderStyle(_commandPalettePreviewText, _commandPaletteSearchBox);
+        }
         if (showRarePreview)
             StartRarePreviewTimer();
         var palettePlaceholder = showRarePreview ? string.Empty : PlaceholderForMode(mode);
