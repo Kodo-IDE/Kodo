@@ -7,7 +7,7 @@
 
 struct FileIcon {
     std::string text;
-    unsigned rgb = 0xa0a0a0;
+    unsigned rgb = 0x9da5b4;
 };
 
 FileIcon file_icon_for(const std::filesystem::path& path, bool is_directory, bool expanded);

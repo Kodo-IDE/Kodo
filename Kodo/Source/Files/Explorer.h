@@ -9,7 +9,7 @@
 struct ExplorerEntry {
     std::string name;
     std::string icon;
-    unsigned color = 0xa0a0a0;
+    unsigned color = 0x9da5b4;
     int depth = 0;
     bool is_directory = false;
     bool expanded = false;
