@@ -263,7 +263,7 @@ component FileTreeRow inherits Rectangle {
                 source: root.expanded ? @image-url("../../Assets/Icons/folder-open.svg") : @image-url("../../Assets/Icons/folder.svg");
                 width: 14px;
                 height: 14px;
-                colorize: Palette.muted;
+                colorize: root.expanded ? Palette.accent : Palette.muted;
             }
         }
 
