@@ -2107,12 +2107,12 @@ public partial class MainWindow
         var otherEditor = ReferenceEquals(EditorTextBox, SecondaryEditorTextBox)
             ? PrimaryEditorTextBox
             : SecondaryEditorTextBox;
-        if (otherEditor is not null && EditorTextBox?.Document is { } document && ReferenceEquals(otherEditor.Document, document))
+        if (otherEditor is not null)
         {
             (ReferenceEquals(otherEditor, SecondaryEditorTextBox)
                 ? _secondaryFindHighlightRenderer
                 : _primaryFindHighlightRenderer).Clear();
-            otherEditor?.TextArea?.TextView?.InvalidateLayer(KnownLayer.Background);
+            otherEditor.TextArea?.TextView?.InvalidateLayer(KnownLayer.Background);
         }
     }
 
@@ -2195,13 +2195,21 @@ public partial class MainWindow
             var otherEditor = ReferenceEquals(requestEditor, SecondaryEditorTextBox)
                 ? PrimaryEditorTextBox
                 : SecondaryEditorTextBox;
-            if (otherEditor is not null && ReferenceEquals(otherEditor.Document, document))
+            if (otherEditor is not null)
             {
                 var otherRenderer = ReferenceEquals(otherEditor, SecondaryEditorTextBox)
                     ? _secondaryFindHighlightRenderer
                     : _primaryFindHighlightRenderer;
-                otherRenderer.SetMatches(result.Matches);
-                otherEditor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+                if (ReferenceEquals(otherEditor.Document, document))
+                {
+                    otherRenderer.SetMatches(result.Matches);
+                    otherEditor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+                }
+                else
+                {
+                    otherRenderer.Clear();
+                    otherEditor.TextArea?.TextView?.InvalidateLayer(KnownLayer.Background);
+                }
             }
             _findHighlightCancellation = null;
         });
