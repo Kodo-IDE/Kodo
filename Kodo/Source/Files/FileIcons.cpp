@@ -59,7 +59,7 @@ bool named_icon(const std::string& name, std::string& text, unsigned& rgb)
 
 void extension_icon(const std::string& ext, std::string& text, unsigned& rgb)
 {
-    // Wire extensions in
+    // Wire logos that come from extensions in later
     static const struct {
         const char* ext;
         const char* text;
@@ -166,7 +166,6 @@ void extension_icon(const std::string& ext, std::string& text, unsigned& rgb)
         { ".env", "ENV", 0xe5d559 },
         { ".ai", "AI", 0xff9a00 },
         { ".nova", "NOVA", 0x8300ff },
-
         { ".props", "PROP", 0x9b4f96 }, { ".targets", "PROP", 0x9b4f96 },
         { ".resx", "RESX", 0x512bd4 },
         { ".plist", "PLST", 0x5ac8fa },
