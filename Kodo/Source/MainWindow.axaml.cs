@@ -124,6 +124,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _settingsSearchPending;
 
     private string? _currentFilePath;
+    internal string? ActiveFilePath => _currentFilePath;
     private System.Text.Encoding _currentFileEncoding = Kodo.Models.EditorTab.DefaultEncoding;
     private Kodo.Models.LineEnding _currentLineEnding = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
     private string? _currentFolderPath;

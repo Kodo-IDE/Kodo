@@ -30,7 +30,7 @@ namespace Kodo;
 
 public partial class MainWindow
 {
-    private enum PaletteMode { Files, Commands, Symbols, Line, Commit }
+    private enum PaletteMode { Files, Commands, Symbols, Line, Commit, NewBranch, Stash }
 
     private sealed record PaletteCommand(
         string Title,
@@ -59,6 +59,8 @@ public partial class MainWindow
     private const int PaletteMaxFuzzyGap = 20;
     private const int PaletteMaxRecentCommands = 5;
     private const string PaletteCommitPrefix = "> Commit:";
+    private const string PaletteNewBranchPrefix = "> New Branch:";
+    private const string PaletteStashPrefix = "> Stash:";
     private const double RarePreviewSeconds = 15;
     internal const string DefaultQuickAccessPlaceholder = "Search files (> commands, : line, @ symbol)";
     private const double QuickAccessWelcomeSeconds = 7;
@@ -400,6 +402,16 @@ public partial class MainWindow
         {
             query = raw[PaletteCommitPrefix.Length..].Trim();
             return PaletteMode.Commit;
+        }
+        if (raw.StartsWith(PaletteNewBranchPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            query = raw[PaletteNewBranchPrefix.Length..].Trim();
+            return PaletteMode.NewBranch;
+        }
+        if (raw.StartsWith(PaletteStashPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            query = raw[PaletteStashPrefix.Length..].Trim();
+            return PaletteMode.Stash;
         }
         if (raw.StartsWith('>')) { query = raw[1..].Trim(); return PaletteMode.Commands; }
         if (raw.StartsWith('@')) { query = raw[1..].Trim(); return PaletteMode.Symbols; }
@@ -761,6 +773,8 @@ public partial class MainWindow
         PaletteMode.Symbols => "Go to Symbol in File",
         PaletteMode.Line => "Go to Line",
         PaletteMode.Commit => "Commit message (Enter to commit, Esc to cancel)",
+        PaletteMode.NewBranch => "Branch name (Enter to create, Esc to cancel)",
+        PaletteMode.Stash => "Stash message, optional (Enter to stash, Esc to cancel)",
         _ => "Search files by name (: line, @ symbol, > commands)",
     };
 
@@ -3170,6 +3184,13 @@ public partial class MainWindow
             new("Git: Stage All Changes", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.StageAllFromHostAsync(); }, GitAvailable, "add index", Id: "cmd.git-stage-all"),
             new("Git: Unstage All Changes", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.UnstageAllFromHostAsync(); }, GitAvailable, "remove index", Id: "cmd.git-unstage-all"),
             new("Git: Discard All Changes", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.DiscardAllFromHostAsync(); }, GitAvailable, "revert working tree", Id: "cmd.git-discard-all"),
+            new("Git: Stage Current File", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.StageCurrentFileFromHostAsync(); }, () => GitAvailable() && _gitSourceControlIntegration!.CanStageFile(_currentFilePath), "add index active", Id: "cmd.git-stage-file"),
+            new("Git: Unstage Current File", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.UnstageCurrentFileFromHostAsync(); }, () => GitAvailable() && _gitSourceControlIntegration!.CanUnstageFile(_currentFilePath), "remove index active", Id: "cmd.git-unstage-file"),
+            new("Git: Create Branch", "Git", "", () => { SetPaletteText(PaletteNewBranchPrefix + " "); return Task.CompletedTask; }, GitAvailable, "new checkout", KeepOpen: true, Id: "cmd.git-create-branch"),
+            new("Git: Stash with Message", "Git", "", () => { SetPaletteText(PaletteStashPrefix + " "); return Task.CompletedTask; }, GitAvailable, "save work away named", KeepOpen: true, Id: "cmd.git-stash-message"),
+            new("Git: Continue Operation", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.ContinueOperationFromHostAsync(); }, () => GitAvailable() && _gitSourceControlIntegration!.CanOperationContinue, "merge rebase cherry-pick revert resume resolve", Id: "cmd.git-operation-continue"),
+            new("Git: Skip Operation", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.SkipOperationFromHostAsync(); }, () => GitAvailable() && _gitSourceControlIntegration!.CanOperationSkip, "merge rebase cherry-pick revert commit", Id: "cmd.git-operation-skip"),
+            new("Git: Abort Operation", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.AbortOperationFromHostAsync(); }, () => GitAvailable() && _gitSourceControlIntegration!.CanOperationAbort, "merge rebase cherry-pick revert cancel", Id: "cmd.git-operation-abort"),
             new("Git: Commit Staged Changes", "Git", "", () => { SetPaletteText(PaletteCommitPrefix + " "); return Task.CompletedTask; }, GitAvailable, "message index", KeepOpen: true, Id: "cmd.git-commit"),
             new("Git: Toggle Amend Commit", "Git", "", async () => { if (_gitSourceControlIntegration is not null) await _gitSourceControlIntegration.ToggleAmendFromHostAsync(); }, GitAvailable, "change last commit", Id: "cmd.git-amend"),
         ];
@@ -3204,6 +3225,62 @@ public partial class MainWindow
         totalMatches = 1;
         shownMatches = 1;
         return [new PaletteCommand(title, "Git", "", () => Task.CompletedTask, Detail: detail, Id: "cmd.git-commit")];
+    }
+
+    private static List<PaletteCommand> BuildGitInputEntries(PaletteMode mode, string input, out string? status)
+    {
+        var branch = mode == PaletteMode.NewBranch;
+        var title = branch
+            ? input.Length > 0 ? $"Create branch: {input}" : "Create branch"
+            : input.Length > 0 ? $"Stash: {input}" : "Stash changes";
+        var detail = branch ? "Starts at HEAD and switches to it" : "Includes untracked files";
+        status = branch ? "Press Enter to create the branch." : "Press Enter to stash your changes.";
+        var id = branch ? "cmd.git-create-branch" : "cmd.git-stash-message";
+        return [new PaletteCommand(title, "Git", "", () => Task.CompletedTask, Detail: detail, Id: id)];
+    }
+
+    private async Task ExecutePaletteGitInputAsync(PaletteMode mode, string input)
+    {
+        if (_paletteCommitRunning) return;
+        var integration = _gitSourceControlIntegration;
+        if (integration is null || !IsGitSourceControlEnabled)
+        {
+            ShowPaletteStatus("Git is not available for this workspace.");
+            return;
+        }
+
+        var branch = mode == PaletteMode.NewBranch;
+        var trimmed = input.Trim();
+        if (branch && trimmed.Length == 0)
+        {
+            ShowPaletteStatus("Enter a branch name first.");
+            return;
+        }
+
+        _paletteCommitRunning = true;
+        ShowPaletteStatus(branch ? "Creating branch…" : "Stashing…");
+        try
+        {
+            var error = branch
+                ? await integration.CreateBranchFromPaletteAsync(trimmed)
+                : await integration.StashFromPaletteAsync(trimmed);
+            if (error is not null)
+            {
+                ShowPaletteStatus(error);
+                _commandPaletteSearchBox?.Focus();
+                return;
+            }
+
+            if (_commandPaletteOverlay is { IsVisible: true })
+                DismissCommandPalette(restoreFocus: false);
+            ReleasePaletteFocus();
+            RecordPaletteCommandSelection(branch ? "cmd.git-create-branch" : "cmd.git-stash-message");
+            ShowStatusBarMessage(branch ? $"Created branch {trimmed}." : "Changes stashed.");
+        }
+        finally
+        {
+            _paletteCommitRunning = false;
+        }
     }
 
     private List<PaletteCommand> BuildGitBranchCommands()
@@ -3563,6 +3640,11 @@ public partial class MainWindow
                 case PaletteMode.Line:
                     entries = BuildLineCommands(query, out message);
                     break;
+                case PaletteMode.NewBranch:
+                case PaletteMode.Stash:
+                    entries = BuildGitInputEntries(mode, query, out message);
+                    totalMatches = shownMatches = 1;
+                    break;
                 case PaletteMode.Commit:
                     entries = BuildCommitModeEntries(query, out message, out totalMatches, out shownMatches);
                     break;
@@ -3603,7 +3685,7 @@ public partial class MainWindow
             _commandPaletteScroll.Offset = new Vector(0, 0);
 
         string? statusText = null;
-        if (mode == PaletteMode.Commit)
+        if (mode is PaletteMode.Commit or PaletteMode.NewBranch or PaletteMode.Stash)
             statusText = message;
         else if (mode == PaletteMode.Files && _quickAccessIndexing)
             statusText = "Indexing workspace files…";
@@ -3655,6 +3737,8 @@ public partial class MainWindow
             PaletteMode.Symbols => "GO TO SYMBOL",
             PaletteMode.Line => "GO TO LINE",
             PaletteMode.Commit => "GIT COMMIT",
+            PaletteMode.NewBranch => "NEW BRANCH",
+            PaletteMode.Stash => "GIT STASH",
             _ => "QUICK OPEN",
         };
     }
@@ -3941,6 +4025,11 @@ public partial class MainWindow
         if (mode == PaletteMode.Commit)
         {
             await ExecutePaletteCommitAsync(paletteQuery ?? string.Empty);
+            return;
+        }
+        if (mode is PaletteMode.NewBranch or PaletteMode.Stash)
+        {
+            await ExecutePaletteGitInputAsync(mode, paletteQuery ?? string.Empty);
             return;
         }
         var learnableId = command.Id.Length > 0 ? command.Id : null;
@@ -4283,7 +4372,7 @@ public partial class MainWindow
         get
         {
             var mode = GetPaletteMode(_commandPaletteSearchBox?.Text, out _);
-            if (mode == PaletteMode.Commit) return EnterKeyLabel;
+            if (mode is PaletteMode.Commit or PaletteMode.NewBranch or PaletteMode.Stash) return EnterKeyLabel;
             var id = mode == PaletteMode.Commands ? "CommandPalette" : "QuickAccess";
             return IsKeybindEnabled(id) ? ShortcutText(id) : string.Empty;
         }

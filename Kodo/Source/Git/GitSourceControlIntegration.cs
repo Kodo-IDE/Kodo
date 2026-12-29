@@ -1720,6 +1720,56 @@ internal sealed partial class GitSourceControlIntegration
         return await CommitAsync(message);
     }
 
+    private GitChange? FindChange(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || _repositoryRoot is null) return null;
+        return _changes.FirstOrDefault(change =>
+            FileSystemPaths.Equals(Path.GetFullPath(Path.Combine(_repositoryRoot, change.Path)), filePath));
+    }
+
+    internal bool CanStageFile(string? filePath) => FindChange(filePath) is { IsUnstaged: true };
+
+    internal bool CanUnstageFile(string? filePath) => FindChange(filePath) is { IsStaged: true };
+
+    internal Task StageCurrentFileFromHostAsync() =>
+        FindChange(_window?.ActiveFilePath) is { IsUnstaged: true } change ? StageChangeFromViewAsync(change, true) : Task.CompletedTask;
+
+    internal Task UnstageCurrentFileFromHostAsync() =>
+        FindChange(_window?.ActiveFilePath) is { IsStaged: true } change ? StageChangeFromViewAsync(change, false) : Task.CompletedTask;
+
+    internal bool CanOperationContinue => _operationState is { IsActive: true, CanContinue: true };
+
+    internal bool CanOperationSkip => _operationState is { IsActive: true, CanSkip: true };
+
+    internal bool CanOperationAbort => _operationState is { IsActive: true, CanAbort: true };
+
+    internal Task ContinueOperationFromHostAsync() =>
+        CanOperationContinue ? ContinueOperationFromViewAsync(_operationState.Kind) : Task.CompletedTask;
+
+    internal Task SkipOperationFromHostAsync() =>
+        CanOperationSkip ? SkipOperationFromViewAsync(_operationState.Kind) : Task.CompletedTask;
+
+    internal Task AbortOperationFromHostAsync() =>
+        CanOperationAbort ? AbortOperationFromViewAsync(_operationState.Kind, confirm: true) : Task.CompletedTask;
+
+    internal async Task<string?> CreateBranchFromPaletteAsync(string name)
+    {
+        if (_operationRunning) return "Another Git operation is still running.";
+        if (_repository is null) return "No Git repository is open.";
+        var created = await RunRepositoryOperationAsync(ct => _repository!.BranchCreateAsync(name, null, true, ct), $"Created branch {name}.", "Create Branch Error");
+        return created ? null : _lastOperationError.Length > 0 ? _lastOperationError : "The branch was not created.";
+    }
+
+    internal async Task<string?> StashFromPaletteAsync(string message)
+    {
+        if (_operationRunning) return "Another Git operation is still running.";
+        if (_repository is null) return "No Git repository is open.";
+        if (_changes.Count == 0) return "There are no changes to stash.";
+        var options = new GitStashOptions(Message: message, IncludeUntracked: true);
+        var stashed = await RunRepositoryOperationAsync(ct => _repository!.StashPushAsync(options, ct), "Changes stashed.", "Stash Error");
+        return stashed ? null : _lastOperationError.Length > 0 ? _lastOperationError : "The changes were not stashed.";
+    }
+
     internal Task StageAllFromHostAsync() =>
         _changes.Count > 0 ? RunGitOperationAsync(GitCommands.StageAll(), "All changes staged.") : Task.CompletedTask;
 
