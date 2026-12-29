@@ -21,112 +21,54 @@ internal enum InsightKaleHintSlot
 
 internal static class InsightKaleHintText
 {
-    private const string StartKey = "start";
     private const string EndKey = "end";
     private const string CalmTone = "calm";
     private const string UrgentTone = "urgent";
-    private const int MaximumTokens = 32;
-    private const int MaximumTrainingEpochs = 3;
     private static readonly Lazy<ModelData> Data = new(BuildData);
-    private static readonly Lazy<InsightKaleModel> FallbackModel = new(() => new InsightKaleModel());
 
     internal static string ToneFor(QuickAccessHintCandidate candidate) =>
         candidate.Urgent || candidate.Immediate || candidate.Kind == QuickAccessHintKind.Diagnostic
             ? UrgentTone
             : CalmTone;
 
-    internal static string GenerateFallback(QuickAccessHintInputs inputs, string tone = CalmTone) =>
-        FallbackModel.Value.GenerateHintText(inputs, DateTime.UtcNow, tone);
-
-    internal static string Generate(InsightKaleModel model, QuickAccessHintInputs inputs, DateTime utcNow, string tone = CalmTone)
+    internal static string GenerateFallback(QuickAccessHintInputs inputs, string tone = CalmTone)
     {
         if (string.IsNullOrWhiteSpace(inputs.Intent)) return string.Empty;
         var data = Data.Value;
         var normalizedTone = NormalizeTone(tone);
-        var generated = GenerateForTone(model, inputs, data, normalizedTone, utcNow);
-        if (generated.Length == 0 && !string.Equals(normalizedTone, CalmTone, StringComparison.Ordinal))
-            generated = GenerateForTone(model, inputs, data, CalmTone, utcNow);
-        return generated;
+        var result = GenerateFromSeeds(inputs, data, normalizedTone);
+        if (result.Length == 0 && !string.Equals(normalizedTone, CalmTone, StringComparison.Ordinal))
+            result = GenerateFromSeeds(inputs, data, CalmTone);
+        return result;
     }
 
-    internal static void TrainSeed(InsightKaleModel model, DateTime utcNow)
+    private static string GenerateFromSeeds(QuickAccessHintInputs inputs, ModelData data, string tone)
     {
-        var data = Data.Value;
-        for (var epoch = 0; epoch < MaximumTrainingEpochs; epoch++)
+        foreach (var sequence in data.Sequences)
         {
-            foreach (var sequence in data.Sequences)
+            if (!string.Equals(sequence.Intent, inputs.Intent, StringComparison.Ordinal) ||
+                !string.Equals(sequence.Tone, tone, StringComparison.Ordinal))
+                continue;
+            var emitted = new List<string>(sequence.Keys.Count);
+            var valid = true;
+            foreach (var key in sequence.Keys)
             {
-                for (var position = 0; position < sequence.Keys.Count; position++)
+                if (string.Equals(key, EndKey, StringComparison.Ordinal)) continue;
+                var value = Resolve(key, inputs, data);
+                if (value.Length == 0)
                 {
-                    var chosen = sequence.Keys[position];
-                    var chosenFeatures = Features(sequence.Intent, sequence.Tone, chosen);
-                    var alternatives = new List<IEnumerable<string>> { new string[] { "alt" } };
-                    if (!string.Equals(chosen, EndKey, StringComparison.Ordinal))
-                        alternatives.Add(Features(sequence.Intent, sequence.Tone, EndKey));
-                    model.TrainChoice(InsightKaleTasks.HintText, chosenFeatures, alternatives, utcNow);
+                    valid = false;
+                    break;
                 }
+                emitted.Add(value);
             }
+            if (valid && emitted.Count > 0) return JoinTokens(emitted);
         }
+        return string.Empty;
     }
-
-    internal static IReadOnlyList<string> RequiredFeatureKeys()
-    {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var sequence in Data.Value.Sequences)
-        {
-            if (sequence.Keys.Count == 0) continue;
-            keys.Add(Features(sequence.Intent, sequence.Tone, sequence.Keys[0])[0].ToLowerInvariant());
-        }
-        return keys.OrderBy(key => key, StringComparer.Ordinal).ToList();
-    }
-
-    private static string GenerateForTone(
-        InsightKaleModel model,
-        QuickAccessHintInputs inputs,
-        ModelData data,
-        string tone,
-        DateTime utcNow)
-    {
-        if (!data.Transitions.TryGetValue(KeyOf(inputs.Intent, tone), out var transitions) &&
-            !data.Transitions.TryGetValue(KeyOf(inputs.Intent, CalmTone), out transitions))
-            return string.Empty;
-        var emitted = new List<string>(16);
-        var prefix = StartKey;
-        for (var position = 0; position < MaximumTokens; position++)
-        {
-            if (!transitions.TryGetValue(prefix, out var next)) break;
-            var bestKey = string.Empty;
-            var bestScore = double.NegativeInfinity;
-            foreach (var tokenKey in next)
-            {
-                if (!string.Equals(tokenKey, EndKey, StringComparison.Ordinal) &&
-                    Resolve(tokenKey, inputs, data).Length == 0) continue;
-                var score = model.TextLogit(
-                    InsightKaleTasks.HintText,
-                    Features(inputs.Intent, tone, tokenKey),
-                    utcNow);
-                if (!double.IsFinite(score) || score <= bestScore) continue;
-                bestScore = score;
-                bestKey = tokenKey;
-            }
-            if (bestKey.Length == 0 || string.Equals(bestKey, EndKey, StringComparison.Ordinal)) break;
-            var value = Resolve(bestKey, inputs, data);
-            if (value.Length == 0) break;
-            emitted.Add(value);
-            prefix = NextPrefix(prefix, bestKey);
-        }
-        return JoinTokens(emitted);
-    }
-
-    private static string NextPrefix(string prefix, string tokenKey) => $"{prefix}|{tokenKey}";
 
     private static string NormalizeTone(string? tone) =>
         string.Equals(tone, UrgentTone, StringComparison.Ordinal) ? UrgentTone : CalmTone;
-
-    private static string KeyOf(string intent, string tone) => $"{intent}|{tone}";
-
-    private static string[] Features(string intent, string tone, string tokenKey) =>
-        [$"tx:{intent}|{tone}|{tokenKey}"];
 
     private static string Resolve(string key, QuickAccessHintInputs inputs, ModelData data)
     {
@@ -200,7 +142,6 @@ internal static class InsightKaleHintText
         }
 
         var sequences = new List<SeedSequence>(seeds.Count);
-        var transitionBuilders = new Dictionary<string, Dictionary<string, HashSet<string>>>(StringComparer.Ordinal);
         foreach (var seed in seeds)
         {
             var keys = seed.Parts
@@ -208,28 +149,8 @@ internal static class InsightKaleHintText
                 .Append(EndKey)
                 .ToList();
             sequences.Add(new SeedSequence(seed.Intent, seed.Tone, keys));
-            var key = KeyOf(seed.Intent, seed.Tone);
-            if (!transitionBuilders.TryGetValue(key, out var transitions))
-                transitionBuilders[key] = transitions = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            var prefix = StartKey;
-            foreach (var tokenKey in keys)
-            {
-                if (!transitions.TryGetValue(prefix, out var next))
-                    transitions[prefix] = next = new HashSet<string>(StringComparer.Ordinal);
-                next.Add(tokenKey);
-                prefix = NextPrefix(prefix, tokenKey);
-            }
         }
-
-        var allowedTransitions = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>(StringComparer.Ordinal);
-        foreach (var pair in transitionBuilders)
-        {
-            var map = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-            foreach (var transition in pair.Value)
-                map[transition.Key] = transition.Value.OrderBy(token => token, StringComparer.Ordinal).ToList();
-            allowedTransitions[pair.Key] = map;
-        }
-        return new ModelData(literalByKey, sequences, allowedTransitions);
+        return new ModelData(literalByKey, sequences);
     }
 
     private static string SlotKey(InsightKaleHintSlot slot) => $"r{(int)slot}";
@@ -393,6 +314,5 @@ internal static class InsightKaleHintText
 
     private sealed record ModelData(
         IReadOnlyDictionary<string, string> LiteralByKey,
-        IReadOnlyList<SeedSequence> Sequences,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> Transitions);
+        IReadOnlyList<SeedSequence> Sequences);
 }

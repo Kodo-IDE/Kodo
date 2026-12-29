@@ -1,4 +1,5 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo.Kale;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -118,7 +119,6 @@ internal sealed class InsightKaleModel
     private const int MinimumRampUpdates = 3;
     private static readonly int[] HiddenLayerSizes = [FirstHiddenSize, 12, 8, OutputSize];
     private static readonly int DenseParameterCount = ComputeDenseParameterCount();
-    private static readonly Lazy<Dictionary<string, KaleDomainState>> HintTextSeed = new(CreateHintTextSeed);
     private readonly Dictionary<string, KaleDomainState> _domains = new(StringComparer.Ordinal);
 
     internal Dictionary<string, KaleDomainState> Export() => _domains;
@@ -197,8 +197,8 @@ internal sealed class InsightKaleModel
 
     internal string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow, string tone = "calm")
     {
-        EnsureHintTextSeed();
-        return InsightKaleHintText.Generate(this, inputs, utcNow, tone);
+        var generated = KaleHintTextGenerator.Generate(inputs, tone, KaleLanguageModelAssets.TryGetModel());
+        return generated.Length > 0 ? generated : InsightKaleHintText.GenerateFallback(inputs, tone);
     }
 
     internal double TextLogit(string task, IEnumerable<string> features, DateTime utcNow)
@@ -341,30 +341,6 @@ internal sealed class InsightKaleModel
             dismissals,
             decisions > 0 ? Math.Clamp(correct / (double)decisions, 0, 1) : 0,
             taskUpdates);
-    }
-
-    private void EnsureHintTextSeed()
-    {
-        if (_domains.TryGetValue(InsightKaleTasks.HintText, out var existing) && existing.Weights.Count > 0 && CoversHintTextSeeds(existing)) return;
-        if (!_domains.ContainsKey(InsightKaleTasks.HintText) && _domains.Count >= MaximumDomains) return;
-        var seeded = new InsightKaleModel();
-        seeded.Load(HintTextSeed.Value);
-        if (seeded._domains.TryGetValue(InsightKaleTasks.HintText, out var state))
-            _domains[InsightKaleTasks.HintText] = state;
-    }
-
-    private static bool CoversHintTextSeeds(KaleDomainState state)
-    {
-        foreach (var feature in InsightKaleHintText.RequiredFeatureKeys())
-            if (!state.Weights.ContainsKey(feature)) return false;
-        return true;
-    }
-
-    private static Dictionary<string, KaleDomainState> CreateHintTextSeed()
-    {
-        var model = new InsightKaleModel();
-        InsightKaleHintText.TrainSeed(model, DateTime.UtcNow);
-        return model.Export();
     }
 
     private KaleDomainState? GetOrCreate(string task)
