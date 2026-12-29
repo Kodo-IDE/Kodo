@@ -345,7 +345,9 @@ static bool save_tab(const slint::ComponentWeakHandle<MainWindow>& weak, int ind
         }
         tab.path = picked;
         tab.name = display_name(picked);
-        recent_add(**ui, picked);
+        if (!explorer_has_root()) {
+            recent_add(**ui, picked);
+        }
     }
 
     if (!write_text_file(tab.path, tab.text)) {
@@ -534,7 +536,7 @@ static bool open_path(MainWindow& win, const std::filesystem::path& path, bool r
     std::string name = display_name(path);
     std::string msg = "Opened " + name;
     win.set_status_message(slint::SharedString(msg.c_str()));
-    if (remember) {
+    if (remember && !explorer_has_root()) {
         recent_add(win, path);
         settings_save();
     }
@@ -1180,7 +1182,13 @@ int main()
         }
 
         if (action == "close-folder") {
+            const std::filesystem::path folder = explorer_root();
+            const bool had_folder = explorer_has_root();
             workspace_close(**ui);
+            if (had_folder && !folder.empty()) {
+                recent_add(**ui, folder);
+                settings_save();
+            }
             return;
         }
 
