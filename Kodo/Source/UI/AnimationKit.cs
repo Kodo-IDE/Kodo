@@ -7,6 +7,7 @@ using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Kodo;
 
@@ -43,20 +44,6 @@ internal static class AnimationKit
         target.Opacity = 1d;
         if (lift <= 0) return;
         SlideUp(target, lift, durationMs + 40);
-    }
-
-    public static void FadeInFrom(Visual target, int durationMs = 170, double from = 0.15)
-    {
-        if (target is null) return;
-        if (ReduceMotion)
-        {
-            target.Opacity = 1d;
-            return;
-        }
-        RemoveOpacityTransition(target);
-        target.Opacity = from;
-        EnsureOpacityTransition(target, TimeSpan.FromMilliseconds(durationMs));
-        target.Opacity = 1d;
     }
 
     public static void SlideUp(Visual target, double distance = 12, double durationMs = 220)
@@ -109,6 +96,8 @@ internal static class AnimationKit
     public static void Pulse(Visual target, double dip = 0.5, int durationMs = 240)
         => PulseCore(target, dip, durationMs);
 
+    private static readonly ConditionalWeakTable<Visual, DispatcherTimer> PulseSwapTimers = new();
+
     public static void PulseSwap(Visual target, Action swap, double dip = 0.15, int durationMs = 280)
     {
         if (target is null) return;
@@ -117,14 +106,22 @@ internal static class AnimationKit
             swap();
             return;
         }
+        if (PulseSwapTimers.TryGetValue(target, out var previousTimer))
+        {
+            previousTimer.Stop();
+            PulseSwapTimers.Remove(target);
+        }
         EnsureOpacityTransition(target, TimeSpan.FromMilliseconds(130));
         target.Opacity = dip;
         var swapTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(durationMs / 2) };
+        PulseSwapTimers.AddOrUpdate(target, swapTimer);
         swapTimer.Tick += (_, _) =>
         {
             swapTimer.Stop();
-            swap();
+            if (PulseSwapTimers.TryGetValue(target, out var current) && ReferenceEquals(current, swapTimer))
+                PulseSwapTimers.Remove(target);
             target.Opacity = 1d;
+            swap();
         };
         swapTimer.Start();
     }
@@ -180,19 +177,6 @@ internal static class AnimationKit
             Duration = duration,
             Easing = new CubicEaseOut(),
         });
-        target.Transitions = collection;
-    }
-
-    private static void RemoveOpacityTransition(Visual target)
-    {
-        if (target.Transitions is not { } transitions) return;
-        var kept = transitions
-            .Where(t => t is not DoubleTransition x || x.Property != Visual.OpacityProperty)
-            .ToArray();
-        if (kept.Length == transitions.Count) return;
-        var collection = new Transitions();
-        foreach (var transition in kept)
-            collection.Add(transition);
         target.Transitions = collection;
     }
 

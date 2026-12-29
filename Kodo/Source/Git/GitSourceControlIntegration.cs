@@ -286,8 +286,7 @@ internal sealed partial class GitSourceControlIntegration
 
     private void Window_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Handled || _window is null ||
-            e.Key != Key.G || e.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Shift))
+        if (e.Handled || _window is null || !_window.MatchesKeybind(e, "GitSourceControl", record: false))
             return;
 
         var focused = TopLevel.GetTopLevel(_window)?.FocusManager?.GetFocusedElement();
@@ -672,7 +671,7 @@ internal sealed partial class GitSourceControlIntegration
         commitPanel.Children.Add(commitHeadingRow);
         _commitMessage = new TextBox
         {
-            PlaceholderText = $"Message (Ctrl+{MainWindow.EnterKeyLabel} to commit)",
+            PlaceholderText = BuildCommitMessagePlaceholder(),
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 72,
@@ -2003,9 +2002,21 @@ internal sealed partial class GitSourceControlIntegration
         return result is not null;
     }
 
+    private string BuildCommitMessagePlaceholder()
+    {
+        var shortcut = _window?.ShortcutDisplayText("GitCommit") ?? string.Empty;
+        return shortcut.Length > 0 ? $"Message ({shortcut} to commit)" : "Message";
+    }
+
+    internal void RefreshKeybindDisplay()
+    {
+        if (_commitMessage is not null)
+            _commitMessage.PlaceholderText = BuildCommitMessagePlaceholder();
+    }
+
     private void CommitMessage_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (_window?.MatchesKeybind(e, "GitCommit", record: false) == true)
         {
             _ = CommitAsync();
             e.Handled = true;

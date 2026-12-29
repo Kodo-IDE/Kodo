@@ -3282,6 +3282,7 @@ public partial class MainWindow
             GetTerminalThemeColor(MutedTextBrush, Color.Parse("#9691A5")))
         {
             TerminalKeybinds = _keybinds,
+            TerminalDisabledKeybinds = _disabledKeybinds,
         };
 
         if (isBuild) _buildWindow = window; else _runWindow = window;

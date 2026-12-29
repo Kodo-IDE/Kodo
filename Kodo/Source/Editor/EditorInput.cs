@@ -189,6 +189,9 @@ public partial class MainWindow
                 return;
         }
 
+        if (TryHandleUndoRedoKey(e, doc))
+            return;
+
         if (TryHandleEditorLineAndNavigationKeys(e))
             return;
 
@@ -197,6 +200,56 @@ public partial class MainWindow
             ToggleLineCommentForActiveEditor(targetEditor);
             e.Handled = true;
         }
+    }
+
+    private bool TryHandleUndoRedoKey(KeyEventArgs e, AvaloniaEdit.Document.TextDocument doc)
+    {
+        if (MatchesConfiguredUndoRedoGesture(e, "Undo", out var undoEnabled))
+        {
+            if (undoEnabled && MatchesKeybind(e, "Undo") && doc.UndoStack.CanUndo)
+                doc.UndoStack.Undo();
+            e.Handled = true;
+            return true;
+        }
+        if (MatchesConfiguredUndoRedoGesture(e, "Redo", out var redoEnabled))
+        {
+            if (redoEnabled && MatchesKeybind(e, "Redo") && doc.UndoStack.CanRedo)
+                doc.UndoStack.Redo();
+            e.Handled = true;
+            return true;
+        }
+        if (IsLegacyUndoRedoGesture(e) && !IsAnyEnabledKeybindGesture(e))
+        {
+            e.Handled = true;
+            return true;
+        }
+        return false;
+    }
+
+    private bool MatchesConfiguredUndoRedoGesture(KeyEventArgs e, string id, out bool enabled)
+    {
+        enabled = false;
+        if (!_keybinds.TryGetValue(id, out var gesture) ||
+            e.Key != gesture.Key || e.KeyModifiers != gesture.KeyModifiers)
+            return false;
+        enabled = IsKeybindEnabled(id);
+        return true;
+    }
+
+    private static bool IsLegacyUndoRedoGesture(KeyEventArgs e) =>
+        (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.Z or Key.Y) ||
+        (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.Z);
+
+    private bool IsAnyEnabledKeybindGesture(KeyEventArgs e)
+    {
+        foreach (var definition in KeybindDefinitions)
+        {
+            if (!IsKeybindEnabled(definition.Id)) continue;
+            if (!_keybinds.TryGetValue(definition.Id, out var gesture)) continue;
+            if (e.Key == gesture.Key && e.KeyModifiers == gesture.KeyModifiers)
+                return true;
+        }
+        return false;
     }
 
     private bool TryHandleEditorLineAndNavigationKeys(KeyEventArgs e)
