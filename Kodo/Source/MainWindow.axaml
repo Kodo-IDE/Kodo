@@ -11063,6 +11063,21 @@
                                          GotFocus="QuickAccessSearchBox_OnGotFocus"
                                          LostFocus="QuickAccessSearchBox_OnLostFocus"
                                          KeyDown="CommandPaletteSearch_OnKeyDown" />
+                                <Border x:Name="QuickAccessPlaceholderClip"
+                                        Grid.Column="1"
+                                        Margin="2,0"
+                                        VerticalAlignment="Center"
+                                        ClipToBounds="True"
+                                        IsHitTestVisible="False"
+                                        IsVisible="False">
+                                    <TextBlock x:Name="QuickAccessPlaceholderText"
+                                               HorizontalAlignment="Left"
+                                               VerticalAlignment="Center"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               FontSize="{x:Static kodo:KodoDesignTokens.BodyFontSize}"
+                                               IsHitTestVisible="False"
+                                               TextWrapping="NoWrap" />
+                                </Border>
                                 <TextBlock x:Name="QuickAccessWelcomeText"
                                            Grid.Column="1"
                                            Margin="2,0"

@@ -53,6 +53,7 @@ public partial class MainWindow
         int SymbolLine = 0);
 
     private sealed record QuickAccessFile(string Path, string FileName, string Relative, string Directory);
+    private sealed record QuickAccessPage(string Text, double TextWidth, double Overflow);
 
     private const int PaletteMaxResults = 80;
     private const int PaletteMaxFuzzyGap = 20;
@@ -86,17 +87,20 @@ public partial class MainWindow
     private DispatcherTimer? _rarePreviewTimer;
     private bool _rarePreviewExpired;
     private string _quickAccessIdleText = string.Empty;
-    private List<string> _quickAccessPages = [];
+    private List<QuickAccessPage> _quickAccessPages = [];
     private int _quickAccessPageIndex;
     private DispatcherTimer? _quickAccessPageTimer;
+    private DispatcherTimer? _quickAccessScrollTimer;
+    private DateTime _quickAccessScrollStartedAtUtc;
+    private double _quickAccessPageScrollDistance;
+    private Border? _quickAccessPlaceholderClip;
+    private TextBlock? _quickAccessPlaceholderText;
     private readonly Dictionary<TextBox, int> _quickAccessPlaceholderVersions = [];
     private string? _quickAccessActiveHintId;
     private string _quickAccessActiveHintText = string.Empty;
     private string _quickAccessActiveHintCommandId = string.Empty;
     private Dictionary<string, string>? _quickAccessShortcutMapCache;
     private DispatcherTimer? _quickAccessHintTimer;
-    private DateTime _quickAccessHintShownAtUtc;
-    private DateTime _quickAccessHintExpiresAtUtc;
     private QuickAccessHintEngine? _quickAccessHintEngine;
     private InsightLearningSnapshot? _quickAccessInsightSnapshot;
     private TextBlock? _quickAccessWelcomeText;
@@ -342,6 +346,15 @@ public partial class MainWindow
             searchBox.SizeChanged += QuickAccessSearchBox_OnSizeChanged;
         }
         _quickAccessRarePreviewText = this.FindControl<TextBlock>("QuickAccessRarePreviewText");
+        _quickAccessPlaceholderClip = this.FindControl<Border>("QuickAccessPlaceholderClip");
+        _quickAccessPlaceholderText = this.FindControl<TextBlock>("QuickAccessPlaceholderText");
+        if (_quickAccessPlaceholderText is not null && _quickAccessSearchBox is { } box)
+        {
+            _quickAccessPlaceholderText.FontFamily = box.FontFamily;
+            _quickAccessPlaceholderText.FontStyle = box.FontStyle;
+            _quickAccessPlaceholderText.FontWeight = box.FontWeight;
+            _quickAccessPlaceholderText.FontSize = box.FontSize;
+        }
         RefreshQuickAccessIdlePlaceholder();
         Dispatcher.UIThread.Post(ShowQuickAccessWelcome, DispatcherPriority.Loaded);
 
@@ -417,6 +430,8 @@ public partial class MainWindow
     {
         NoteQuickAccessHintIgnored();
         HideQuickAccessWelcome();
+        HideQuickAccessPlaceholderOverlay();
+        StopQuickAccessPageTimer();
         _paletteTraceWatch = StartupTrace.IsUiTraceEnabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         PaletteTrace("begin");
         _quickAccessSearchBox ??= this.FindControl<TextBox>("QuickAccessSearchBox");
@@ -815,7 +830,10 @@ public partial class MainWindow
             return;
         }
         if (_commandPaletteOverlay is { IsVisible: true })
+        {
+            HideQuickAccessPlaceholderOverlay();
             return;
+        }
 
         if (_quickAccessWelcomeText is { IsVisible: true })
         {
@@ -1045,6 +1063,7 @@ public partial class MainWindow
         _quickAccessActiveHintCommandId = string.Empty;
         StopQuickAccessHintTimer();
         StopQuickAccessPageTimer();
+        HideQuickAccessPlaceholderOverlay();
         _quickAccessPages = [];
         _quickAccessPageIndex = 0;
     }
@@ -1052,9 +1071,7 @@ public partial class MainWindow
     private void StartQuickAccessHintTimer()
     {
         StopQuickAccessHintTimer();
-        _quickAccessHintShownAtUtc = DateTime.UtcNow;
-        var lifetime = QuickAccessHintLifetime();
-        _quickAccessHintExpiresAtUtc = _quickAccessHintShownAtUtc + lifetime;
+        var lifetime = QuickAccessHintEngine.HintDisplayLifetime;
         _quickAccessHintTimer = new DispatcherTimer { Interval = lifetime };
         _quickAccessHintTimer.Tick += (_, _) =>
         {
@@ -1082,6 +1099,7 @@ public partial class MainWindow
         _quickAccessActiveHintText = string.Empty;
         StopQuickAccessHintTimer();
         StopQuickAccessPageTimer();
+        HideQuickAccessPlaceholderOverlay();
         _quickAccessPages = [];
         _quickAccessPageIndex = 0;
         if (_quickAccessSearchBox is { } box)
@@ -1098,6 +1116,7 @@ public partial class MainWindow
         _quickAccessActiveHintText = string.Empty;
         StopQuickAccessHintTimer();
         StopQuickAccessPageTimer();
+        HideQuickAccessPlaceholderOverlay();
         _quickAccessPages = [];
         _quickAccessPageIndex = 0;
     }
@@ -1214,6 +1233,7 @@ public partial class MainWindow
         MatchQuickAccessPlaceholderStyle(welcome, box);
         welcome.IsVisible = true;
         StopQuickAccessPageTimer();
+        HideQuickAccessPlaceholderOverlay();
         NextQuickAccessPlaceholderVersion(box);
         _quickAccessIdleText = string.Empty;
         _quickAccessPages = [];
@@ -1263,6 +1283,7 @@ public partial class MainWindow
     {
         StopQuickAccessHintTimer();
         StopQuickAccessPageTimer();
+        HideQuickAccessPlaceholderOverlay();
         _quickAccessPages = [];
         _quickAccessPageIndex = 0;
         QuickAccessHintEngine.ClearActive();
@@ -1283,18 +1304,22 @@ public partial class MainWindow
     private void SetQuickAccessIdlePlaceholder(TextBox box, string text)
     {
         var changed = !string.Equals(_quickAccessIdleText, text, StringComparison.Ordinal);
+        var overlayHidden = _quickAccessPlaceholderClip is null || !_quickAccessPlaceholderClip.IsVisible;
         _quickAccessIdleText = text;
-        if (changed || _quickAccessPages.Count == 0)
+        if (changed || _quickAccessPages.Count == 0 || overlayHidden)
         {
-            _quickAccessPages = BuildQuickAccessPages(box, text);
+            if (changed || _quickAccessPages.Count == 0)
+                _quickAccessPages = BuildQuickAccessPages(box, text);
             _quickAccessPageIndex = 0;
             StartQuickAccessPageTimer();
         }
-        ShowQuickAccessPlaceholder(box, CurrentQuickAccessPage(text));
+        ShowQuickAccessIdlePage(box, forceReset: changed || overlayHidden);
     }
 
     private void ShowQuickAccessPlaceholder(TextBox box, string text)
     {
+        if (ReferenceEquals(box, _quickAccessSearchBox))
+            HideQuickAccessPlaceholderOverlay();
         if (string.Equals(box.PlaceholderText, text, StringComparison.Ordinal))
             return;
         if (!string.IsNullOrEmpty(box.Text))
@@ -1321,53 +1346,63 @@ public partial class MainWindow
         return version;
     }
 
-    private string CurrentQuickAccessPage(string text)
+    private QuickAccessPage? CurrentQuickAccessPage()
     {
-        if (_quickAccessPages.Count == 0) return text;
+        if (_quickAccessPages.Count == 0) return null;
         _quickAccessPageIndex = Math.Clamp(_quickAccessPageIndex, 0, _quickAccessPages.Count - 1);
         return _quickAccessPages[_quickAccessPageIndex];
+    }
+
+    private double QuickAccessPageDurationSeconds()
+    {
+        var count = Math.Max(1, _quickAccessPages.Count);
+        if (_quickAccessActiveHintId is not null)
+            return Math.Max(0.1, QuickAccessHintEngine.HintDisplayLifetime.TotalSeconds / count);
+        return QuickAccessPageSeconds;
     }
 
     private void StartQuickAccessPageTimer()
     {
         StopQuickAccessPageTimer();
-        SyncQuickAccessHintLifetime();
-        if (_quickAccessPages.Count < 2 || _quickAccessSearchBox is not { } box) return;
-        _quickAccessPageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuickAccessPageSeconds) };
-        _quickAccessPageTimer.Tick += (_, _) => AdvanceQuickAccessPage(box);
+        if (_quickAccessPages.Count == 0) return;
+        if (_quickAccessActiveHintId is not null && _quickAccessPages.Count == 1) return;
+        if (_quickAccessActiveHintId is null && _quickAccessPages.Count == 1 && _quickAccessPages[0].Overflow <= 0.5) return;
+        var interval = TimeSpan.FromSeconds(QuickAccessPageDurationSeconds());
+        _quickAccessPageTimer = new DispatcherTimer { Interval = interval };
+        _quickAccessPageTimer.Tick += (_, _) =>
+        {
+            if (_quickAccessSearchBox is { } box)
+                AdvanceQuickAccessPage(box);
+        };
         _quickAccessPageTimer.Start();
-    }
-
-    private TimeSpan QuickAccessHintLifetime()
-    {
-        var pagedSeconds = _quickAccessPages.Count * QuickAccessPageSeconds + 1;
-        return TimeSpan.FromSeconds(Math.Max(QuickAccessHintEngine.HintDisplayLifetime.TotalSeconds, pagedSeconds));
-    }
-
-    private void SyncQuickAccessHintLifetime()
-    {
-        if (_quickAccessHintTimer is null) return;
-        var expiresAt = _quickAccessHintShownAtUtc + QuickAccessHintLifetime();
-        if (expiresAt <= _quickAccessHintExpiresAtUtc) return;
-        _quickAccessHintExpiresAtUtc = expiresAt;
-        var remaining = expiresAt - DateTime.UtcNow;
-        if (remaining < TimeSpan.FromSeconds(1)) remaining = TimeSpan.FromSeconds(1);
-        _quickAccessHintTimer.Stop();
-        _quickAccessHintTimer.Interval = remaining;
-        _quickAccessHintTimer.Start();
     }
 
     private void AdvanceQuickAccessPage(TextBox box)
     {
-        if (_quickAccessPages.Count < 2)
+        if (_quickAccessPages.Count == 0)
         {
             StopQuickAccessPageTimer();
             return;
         }
         if (_quickAccessWelcomeText is { IsVisible: true }) return;
         if (_commandPaletteOverlay is { IsVisible: true }) return;
+        if (_quickAccessPages.Count == 1)
+        {
+            if (_quickAccessActiveHintId is not null)
+            {
+                StopQuickAccessPageTimer();
+                return;
+            }
+            ShowQuickAccessIdlePage(box, forceReset: true);
+            return;
+        }
+        if (_quickAccessActiveHintId is not null && _quickAccessPageIndex >= _quickAccessPages.Count - 1)
+        {
+            StopQuickAccessPageTimer();
+            return;
+        }
         _quickAccessPageIndex = (_quickAccessPageIndex + 1) % _quickAccessPages.Count;
-        ShowQuickAccessPlaceholder(box, _quickAccessPages[_quickAccessPageIndex]);
+        ShowQuickAccessIdlePage(box, forceReset: true);
     }
 
     private void StopQuickAccessPageTimer()
@@ -1376,26 +1411,126 @@ public partial class MainWindow
         _quickAccessPageTimer = null;
     }
 
+    private void StopQuickAccessScrollTimer()
+    {
+        _quickAccessScrollTimer?.Stop();
+        _quickAccessScrollTimer = null;
+    }
+
+    private void HideQuickAccessPlaceholderOverlay()
+    {
+        if (_quickAccessPlaceholderClip is not null)
+            _quickAccessPlaceholderClip.IsVisible = false;
+        ApplyQuickAccessPlaceholderOffset(0);
+        _quickAccessPageScrollDistance = 0;
+        StopQuickAccessScrollTimer();
+    }
+
+    private void ApplyQuickAccessPlaceholderOffset(double offset)
+    {
+        if (_quickAccessPlaceholderText is null) return;
+        if (_quickAccessPlaceholderText.RenderTransform is not TranslateTransform transform)
+        {
+            transform = new TranslateTransform();
+            _quickAccessPlaceholderText.RenderTransform = transform;
+        }
+        transform.X = offset;
+    }
+
+    private bool CanShowQuickAccessIdleOverlay(TextBox box) =>
+        ReferenceEquals(box, _quickAccessSearchBox) &&
+        string.IsNullOrEmpty(box.Text) &&
+        _quickAccessWelcomeText is not { IsVisible: true } &&
+        !IsRarePreviewAvailable &&
+        _commandPaletteOverlay is not { IsVisible: true };
+
+    private void ShowQuickAccessIdlePage(TextBox box, bool forceReset)
+    {
+        var page = CurrentQuickAccessPage();
+        if (page is null)
+        {
+            HideQuickAccessPlaceholderOverlay();
+            if (ReferenceEquals(box, _quickAccessSearchBox) && !string.IsNullOrEmpty(box.PlaceholderText))
+                box.PlaceholderText = string.Empty;
+            return;
+        }
+        if (!CanShowQuickAccessIdleOverlay(box))
+        {
+            HideQuickAccessPlaceholderOverlay();
+            return;
+        }
+        if (_quickAccessPlaceholderText is not { } overlay || _quickAccessPlaceholderClip is not { } clip)
+        {
+            ShowQuickAccessPlaceholder(box, page.Text);
+            return;
+        }
+        if (!forceReset && clip.IsVisible && string.Equals(overlay.Text, page.Text, StringComparison.Ordinal))
+        {
+            _quickAccessPageScrollDistance = page.Overflow;
+            return;
+        }
+        MatchQuickAccessPlaceholderStyle(overlay, box);
+        overlay.Text = page.Text;
+        overlay.Width = Math.Max(1, Math.Ceiling(page.TextWidth) + 2);
+        clip.IsVisible = true;
+        if (!string.IsNullOrEmpty(box.PlaceholderText))
+            box.PlaceholderText = string.Empty;
+        _quickAccessPageScrollDistance = page.Overflow;
+        ApplyQuickAccessPlaceholderOffset(0);
+        StartQuickAccessScrollTimer();
+    }
+
+    private void StartQuickAccessScrollTimer()
+    {
+        StopQuickAccessScrollTimer();
+        if (_quickAccessPlaceholderText is null || _quickAccessPageScrollDistance <= 0.5 || AnimationKit.ReduceMotion)
+        {
+            ApplyQuickAccessPlaceholderOffset(0);
+            return;
+        }
+        _quickAccessScrollStartedAtUtc = DateTime.UtcNow;
+        _quickAccessScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _quickAccessScrollTimer.Tick += (_, _) => AdvanceQuickAccessScroll();
+        _quickAccessScrollTimer.Start();
+    }
+
+    private void AdvanceQuickAccessScroll()
+    {
+        var duration = QuickAccessPageDurationSeconds();
+        var elapsed = Math.Max(0, (DateTime.UtcNow - _quickAccessScrollStartedAtUtc).TotalSeconds);
+        var progress = duration <= 0 ? 1 : Math.Clamp(elapsed / duration, 0, 1);
+        ApplyQuickAccessPlaceholderOffset(-_quickAccessPageScrollDistance * progress);
+        if (progress >= 1)
+            StopQuickAccessScrollTimer();
+    }
+
     private void QuickAccessSearchBox_OnSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         if (sender is not TextBox box) return;
         if (_quickAccessIdleText.Length == 0) return;
         if (_quickAccessWelcomeText is { IsVisible: true }) return;
         if (_commandPaletteOverlay is { IsVisible: true }) return;
+        StopQuickAccessPageTimer();
         _quickAccessPages = BuildQuickAccessPages(box, _quickAccessIdleText);
         _quickAccessPageIndex = 0;
         StartQuickAccessPageTimer();
-        ShowQuickAccessPlaceholder(box, CurrentQuickAccessPage(_quickAccessIdleText));
+        ShowQuickAccessIdlePage(box, forceReset: true);
     }
 
-    private List<string> BuildQuickAccessPages(TextBox box, string text)
+    private List<QuickAccessPage> BuildQuickAccessPages(TextBox box, string text)
     {
-        var pages = new List<string>();
+        var pages = new List<QuickAccessPage>();
         if (text.Length == 0) return pages;
         var available = QuickAccessAvailableWidth(box);
-        if (available <= 0 || QuickAccessTextWidth(box, text) <= available)
+        if (available <= 0)
         {
-            pages.Add(text);
+            pages.Add(new QuickAccessPage(text, 0, 0));
+            return pages;
+        }
+        var totalWidth = QuickAccessTextWidth(box, text);
+        if (totalWidth <= available)
+        {
+            pages.Add(new QuickAccessPage(text, totalWidth, 0));
             return pages;
         }
 
@@ -1416,10 +1551,22 @@ public partial class MainWindow
 
         foreach (var sentence in sentences)
         {
-            if (QuickAccessTextWidth(box, sentence) <= available)
-                pages.Add(sentence);
-            else
-                pages.AddRange(SplitQuickAccessWords(box, sentence, available));
+            var width = QuickAccessTextWidth(box, sentence);
+            if (width <= available)
+            {
+                pages.Add(new QuickAccessPage(sentence, width, 0));
+                continue;
+            }
+            if (AnimationKit.ReduceMotion)
+            {
+                foreach (var part in SplitQuickAccessWords(box, sentence, available))
+                {
+                    var partWidth = QuickAccessTextWidth(box, part);
+                    pages.Add(new QuickAccessPage(part, partWidth, 0));
+                }
+                continue;
+            }
+            pages.Add(new QuickAccessPage(sentence, width, width - available));
         }
         return pages;
     }
@@ -1621,7 +1768,11 @@ public partial class MainWindow
         if (_suppressQuickAccessTextChanged)
             return;
         if (!string.IsNullOrWhiteSpace((sender as TextBox)?.Text))
+        {
             NoteQuickAccessHintIgnored();
+            HideQuickAccessPlaceholderOverlay();
+            StopQuickAccessPageTimer();
+        }
         HideQuickAccessWelcome();
         UpdatePaletteShortcutText();
         if (_commandPaletteOverlay is { IsVisible: true })

@@ -314,7 +314,7 @@ public partial class MainWindow
     public string InsightHintsStatusDetail => SafeModeSession.IsActive
         ? "Hints are off for this session. Restart Kodo normally to use them."
         : IsQuickAccessHintsEnabled
-            ? "Context hints are ranked by KALE and appear immediately. They clear after 8 seconds, or later when the text needs more pages."
+            ? "Context hints are ranked by KALE and appear immediately. They clear after 8 seconds."
             : "Turn on Quick Access Hints in Settings to see context hints.";
 
     public string InsightAnalysisEnabledStatusText => SafeModeSession.IsActive
