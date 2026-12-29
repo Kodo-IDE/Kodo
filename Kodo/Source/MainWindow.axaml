@@ -9460,6 +9460,16 @@
                                             VerticalAlignment="Center"
                                             Spacing="14"
                                             MaxWidth="320">
+                                    <Viewbox Width="{x:Static kodo:KodoDesignTokens.EmptyStateIconSize}"
+                                             Height="{x:Static kodo:KodoDesignTokens.EmptyStateIconSize}"
+                                             HorizontalAlignment="Center">
+                                        <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}"
+                                                Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
+                                            <svg:Svg Width="24" Height="24"
+                                                     CurrentColor="{Binding AccentBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}"
+                                                     Source="{x:Static kodo:KodoIcons.CommandLine}" />
+                                        </Canvas>
+                                    </Viewbox>
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.HeroFontSize}"
                                                FontWeight="Bold"
                                                Foreground="{Binding PrimaryTextBrush}"
