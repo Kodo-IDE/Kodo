@@ -587,6 +587,7 @@ public partial class MainWindow
         BuildInsightStreakMilestones(activitySnapshot);
         BuildInsightStreakChart(activitySnapshot);
 
+        RefreshInsightDashboardExplanations(snapshot, recentLearning, _insightKaleStats);
         RefreshInsightBackupState();
         OnPropertyChanged(nameof(HasQuickActionLearningData));
         OnPropertyChanged(nameof(HasPaletteLearningData));

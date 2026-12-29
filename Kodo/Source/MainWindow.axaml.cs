@@ -2451,6 +2451,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             RaiseMany(EditorPageVisibilityDependents);
             if (value) RefreshInsightDashboard();
+            else CancelInsightExplanationRequests();
         }
     }
 
@@ -12478,6 +12479,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void MainWindow_OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        CancelInsightExplanationRequests();
         if (_isConfirmedClose) return;
 
         SaveSettings(immediate: true, synchronous: IsBackupSettingsDataOnCloseEnabled);

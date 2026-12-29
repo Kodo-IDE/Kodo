@@ -7401,6 +7401,10 @@
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="{Binding InsightStorageSummary}" />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding PrimaryTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding InsightOverviewExplanationText}" />
                                     </StackPanel>
 
                                     <Border Background="{Binding ButtonBrush}"
@@ -7458,6 +7462,11 @@
                                                    TextWrapping="Wrap"
                                                    Text="{Binding InsightTodayLearningStatusText}" />
                                     </Border>
+
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Text="{Binding InsightTodayExplanationText}" />
 
                                     <ItemsControl ItemsSource="{Binding InsightTodayLearningRows}"
                                                   IsVisible="{Binding HasInsightTodayLearningRows}">
@@ -7592,6 +7601,10 @@
                                                    Foreground="{Binding MutedTextBrush}"
                                                    TextWrapping="Wrap"
                                                    Text="No learning changes were recorded in the last 7 days." />
+                                        <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                   Foreground="{Binding MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding InsightLearningHistoryExplanationText}" />
                                         <ItemsControl ItemsSource="{Binding InsightLearningHistoryRows}"
                                                       IsVisible="{Binding HasInsightLearningHistory}">
                                             <ItemsControl.ItemsPanel>
@@ -7936,6 +7949,11 @@
                                                    TextWrapping="Wrap"
                                                    Text="{Binding InsightPreferencesAvailabilityText}" />
                                     </Border>
+
+                                    <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Text="{Binding InsightPersonalizationExplanationText}" />
 
                                     <StackPanel Spacing="8">
                                         <TextBlock Classes="settingsgroupheader" Text="QUICK ACTIONS" />
