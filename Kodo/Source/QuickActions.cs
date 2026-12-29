@@ -458,17 +458,17 @@ public partial class MainWindow
                 AddQuickAction(actions, "ProjectTerminal", "Open Project Terminal", KodoIcons.ProjectTerminal, Context("project"), 65);
             AddQuickAction(actions, "ProjectSearch", "Search Across Project", KodoIcons.ProjectSearch, Context("project"), 64);
             if (ActiveEditorTab is { IsUntitled: false })
-                AddQuickAction(actions, "AtlasRevealFile", "Reveal File in Atlas", KodoIcons.AtlasReveal, Context("project"), 62);
+                AddQuickAction(actions, "AtlasRevealFile", "Reveal File in Atlas", KodoIcons.AtlasRevealActive, Context("project"), 62);
         }
 
         if (hasDocument && _currentFilePath is { Length: > 0 } atlasPath)
         {
             if (usableWord && AtlasPathHasReferenceAnalysis(atlasPath))
-                AddQuickAction(actions, "AtlasReferences", "Find References in Atlas", KodoIcons.AtlasReferences, Context("symbol"), 89);
+                AddQuickAction(actions, "AtlasReferences", "Find References in Atlas", KodoIcons.AtlasFindReferences, Context("symbol"), 89);
             if (usableWord && AtlasPathHasCallAnalysis(atlasPath) && AtlasCaretMethodMatch(atlasPath) != false)
             {
                 AddQuickAction(actions, "AtlasShowCallers", "Show Callers in Atlas", KodoIcons.ArrowUturnLeft, Context("symbol"), 88);
-                AddQuickAction(actions, "AtlasShowCalledMethods", "Show Called Methods in Atlas", KodoIcons.CalledMethods, Context("symbol"), 87);
+                AddQuickAction(actions, "AtlasShowCalledMethods", "Show Called Methods in Atlas", KodoIcons.AtlasCalledMethods, Context("symbol"), 87);
             }
             if (AtlasPathHasDependencyAnalysis(atlasPath, incoming: false))
                 AddQuickAction(actions, "AtlasExploreDependencies", "Explore Dependencies in Atlas", KodoIcons.Dependencies, Context("editor"), 68);
