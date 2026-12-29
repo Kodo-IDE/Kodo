@@ -38,6 +38,14 @@ export struct FileTreeEntry {
     is-folder: bool,
     expanded: bool,
     active: bool,
+    renaming: bool,
+    rename-text: string,
+}
+
+export struct SearchResultEntry {
+    name: string,
+    location: string,
+    preview: string,
 }
 
 export global SettingsState {

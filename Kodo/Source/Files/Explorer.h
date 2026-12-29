@@ -23,4 +23,5 @@ void explorer_close_root();
 void explorer_refresh();
 std::vector<ExplorerEntry> explorer_entries();
 bool explorer_toggle_at(size_t index);
+bool explorer_expand_path(const std::filesystem::path& dir);
 void explorer_collapse_all();

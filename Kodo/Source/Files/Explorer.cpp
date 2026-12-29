@@ -201,14 +201,19 @@ void explorer_open_root(const std::filesystem::path& root)
         g_tree.reset();
         return;
     }
-    g_root = root;
+    std::filesystem::path absolute_root = std::filesystem::absolute(root, ec);
+    if (ec) {
+        absolute_root = root;
+    }
+    absolute_root = absolute_root.lexically_normal();
+    g_root = absolute_root;
     g_tree = std::make_unique<TreeNode>();
-    g_tree->path = root;
-    g_tree->name = path_to_utf8(root.filename().empty() ? root : root.filename());
+    g_tree->path = absolute_root;
+    g_tree->name = path_to_utf8(absolute_root.filename().empty() ? absolute_root : absolute_root.filename());
     g_tree->directory = true;
     g_tree->expanded = true;
     std::set<std::string> expanded;
-    g_tree->children = load_children(root, expanded, 0);
+    g_tree->children = load_children(absolute_root, expanded, 0);
     g_tree->loaded = true;
 }
 
@@ -265,6 +270,48 @@ bool explorer_toggle_at(size_t index)
         node->children = load_children(node->path, expanded, 0);
         node->loaded = true;
     }
+    return true;
+}
+
+bool explorer_expand_path(const std::filesystem::path& dir)
+{
+    if (!g_tree || g_root.empty() || dir.empty()) {
+        return false;
+    }
+    std::error_code ec;
+    const std::filesystem::path root = g_root.lexically_normal();
+    std::filesystem::path target = std::filesystem::absolute(dir, ec).lexically_normal();
+    if (ec) {
+        target = dir.lexically_normal();
+    }
+    if (path_key(target) == path_key(root)) {
+        std::set<std::string> expanded;
+        collect_expanded(*g_tree, expanded);
+        g_tree->children = load_children(root, expanded, 0);
+        g_tree->loaded = true;
+        return true;
+    }
+    const std::filesystem::path relative = target.lexically_relative(root);
+    if (relative.empty()) {
+        return false;
+    }
+    for (const auto& part : relative) {
+        if (part == "..") {
+            return false;
+        }
+    }
+    std::set<std::string> expanded;
+    collect_expanded(*g_tree, expanded);
+    std::filesystem::path current = root;
+    for (const auto& part : relative) {
+        if (part == ".") {
+            continue;
+        }
+        current /= part;
+        expanded.insert(path_key(current));
+    }
+    g_tree->children = load_children(g_root, expanded, 0);
+    g_tree->loaded = true;
     return true;
 }
 

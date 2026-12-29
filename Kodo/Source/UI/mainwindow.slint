@@ -8,10 +8,10 @@ import { ScrollView } from "std-widgets.slint";
 import { Sidebar } from "sidebar.slint";
 import { EditorView } from "editorview.slint";
 import { StatusBar } from "statusbar.slint";
-import { Palette, SettingsState, TabEntry, FileTreeEntry } from "theme.slint";
+import { Palette, SettingsState, TabEntry, FileTreeEntry, SearchResultEntry } from "theme.slint";
 import { SettingsView } from "settings.slint";
-import { ExplorerPanel } from "explorer.slint";
-export { Palette, SettingsState, TabEntry, FileTreeEntry }
+import { ExplorerPanel, KodoContextMenu, ExplorerMenuLayout } from "explorer.slint";
+export { Palette, SettingsState, TabEntry, FileTreeEntry, SearchResultEntry }
 
 export struct BannerEntry {
     title: string,
@@ -918,6 +918,14 @@ export component MainWindow inherits Window {
     in-out property <bool> has-workspace: false;
     in-out property <string> workspace-name: "";
     in-out property <string> workspace-path: "";
+    in-out property <bool> root-renaming: false;
+    in-out property <string> root-rename-text: "";
+    in-out property <bool> can-paste: false;
+    in-out property <bool> explorer-search-active: false;
+    in-out property <string> explorer-search-scope: "";
+    in-out property <string> explorer-search-query: "";
+    in-out property <string> explorer-search-count: "";
+    in-out property <[SearchResultEntry]> explorer-search-results: [];
     in-out property <string> project-badge: "PRJ";
     in-out property <string> project-label: "No project found";
     in-out property <bool> output-visible: false;
@@ -931,6 +939,7 @@ export component MainWindow inherits Window {
     in-out property <int> selected-index: 0;
     in-out property <string> current-file: "";
     in-out property <string> editor-text: "";
+    in-out property <int> editor-goto-offset: -1;
     in-out property <string> status-message: "Welcome to Kodo!";
     in-out property <bool> whats-new-tab: false;
     in-out property <string> greeting: "Code fast. Stay ";
@@ -975,6 +984,14 @@ export component MainWindow inherits Window {
     callback tab-clicked(int);
     callback tab-close(int);
     callback tree-clicked(int);
+    callback explorer-action(string, int);
+    callback tree-rename-committed(int, string);
+    callback tree-rename-cancelled(int);
+    callback root-rename-committed(string);
+    callback root-rename-cancelled();
+    callback explorer-search-changed(string);
+    callback explorer-search-close();
+    callback explorer-search-result-clicked(int);
     callback output-close();
 
     in-out property <bool> show-settings: false;
@@ -991,6 +1008,24 @@ export component MainWindow inherits Window {
     in-out property <string> editor-tab-char: "";
     in-out property <bool> editor-use-spaces: true;
     in-out property <string> sticky-text: "";
+
+    property <bool> explorer-menu-open: false;
+    property <int> explorer-menu-index: -1;
+    property <bool> explorer-menu-folder: false;
+    property <bool> explorer-menu-root: false;
+    property <length> explorer-menu-x: 0px;
+    property <length> explorer-menu-y: 0px;
+    property <string> explorer-pending-action: "";
+    property <int> explorer-pending-index: -1;
+
+    function open-explorer-menu(index: int, is-folder: bool, is-root: bool, px: length, py: length) {
+        root.explorer-menu-index = index;
+        root.explorer-menu-folder = is-folder;
+        root.explorer-menu-root = is-root;
+        root.explorer-menu-x = max(ExplorerMenuLayout.margin, min(px, root.width - ExplorerMenuLayout.width - ExplorerMenuLayout.margin));
+        root.explorer-menu-y = max(ExplorerMenuLayout.margin, min(py, root.height - ExplorerMenuLayout.height - ExplorerMenuLayout.margin));
+        root.explorer-menu-open = true;
+    }
 
     property <bool> show-editor: root.editor-page;
     property <bool> show-explorer: !root.show-settings && root.show-editor && (root.has-workspace || root.tabs.length > 0);
@@ -1050,10 +1085,27 @@ export component MainWindow inherits Window {
                 has-workspace: root.has-workspace;
                 workspace-name: root.workspace-name;
                 workspace-path: root.workspace-path;
+                root-renaming: root.root-renaming;
+                root-rename-text: root.root-rename-text;
+                can-paste: root.can-paste;
+                search-active: root.explorer-search-active;
+                search-scope: root.explorer-search-scope;
+                search-query: root.explorer-search-query;
+                search-count: root.explorer-search-count;
+                search-results: root.explorer-search-results;
                 tab-clicked(idx) => { root.tab-clicked(idx); }
                 tab-close(idx) => { root.tab-close(idx); }
                 tree-clicked(idx) => { root.tree-clicked(idx); }
                 nav(name) => { root.nav-clicked(name); }
+                explorer-action(name, idx) => { root.explorer-action(name, idx); }
+                tree-rename-committed(idx, name) => { root.tree-rename-committed(idx, name); }
+                tree-rename-cancelled(idx) => { root.tree-rename-cancelled(idx); }
+                root-rename-committed(name) => { root.root-rename-committed(name); }
+                root-rename-cancelled => { root.root-rename-cancelled(); }
+                search-changed(text) => { root.explorer-search-changed(text); }
+                search-close => { root.explorer-search-close(); }
+                search-result-clicked(idx) => { root.explorer-search-result-clicked(idx); }
+                menu-requested(idx, folder, is-root, x, y) => { root.open-explorer-menu(idx, folder, is-root, x, y); }
             }
 
             VerticalLayout {
@@ -1341,6 +1393,7 @@ export component MainWindow inherits Window {
                             tab-text: root.editor-tab-text;
                             tab-char: root.editor-tab-char;
                             use-spaces: root.editor-use-spaces;
+                            goto-offset: root.editor-goto-offset;
                             viewport-line(line) => { root.editor-scrolled(line); }
                             text <=> root.editor-text;
                             edited(t) => {
@@ -2069,6 +2122,74 @@ export component MainWindow inherits Window {
                 terminal-clicked => { root.nav-clicked("terminal"); }
                 find-clicked => { root.nav-clicked("find-in-file"); }
             }
+            }
+        }
+    }
+
+    explorer-action-timer := Timer {
+        interval: 1ms;
+        running: root.explorer-pending-action != "";
+        triggered => {
+            root.explorer-action(root.explorer-pending-action, root.explorer-pending-index);
+            root.explorer-pending-action = "";
+        }
+    }
+
+    if root.explorer-menu-open : FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+
+        init => {
+            self.focus();
+        }
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.explorer-menu-open = false;
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                context-menu.move-highlight(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                context-menu.move-highlight(-1);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                if (context-menu.activate-highlight()) {
+                    return accept;
+                }
+                return reject;
+            }
+            return reject;
+        }
+
+        menu-dismiss := TouchArea {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            clicked => { root.explorer-menu-open = false; }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                    root.explorer-menu-open = false;
+                }
+            }
+        }
+
+        context-menu := KodoContextMenu {
+            x: root.explorer-menu-x;
+            y: root.explorer-menu-y;
+            folder: root.explorer-menu-folder;
+            is-root: root.explorer-menu-root;
+            can-paste: root.can-paste;
+            action(name) => {
+                root.explorer-menu-open = false;
+                root.explorer-pending-index = root.explorer-menu-index;
+                root.explorer-pending-action = name;
             }
         }
     }

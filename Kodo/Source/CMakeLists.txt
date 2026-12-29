@@ -36,7 +36,10 @@ add_executable(kodo
     Files/Files.cpp
     Files/FileIcons.cpp
     Files/Explorer.cpp
+    Files/ExplorerOps.cpp
     Infrastructure/Paths.cpp
+    Infrastructure/Shell.cpp
+    Services/FileSearch.cpp
 )
 
 slint_target_sources(kodo UI/mainwindow.slint)

@@ -1,7 +1,13 @@
 // Licensed under GPL-v3.0
 
 import { ScrollView } from "std-widgets.slint";
-import { Palette, TabEntry, FileTreeEntry } from "theme.slint";
+import { Palette, TabEntry, FileTreeEntry, SearchResultEntry } from "theme.slint";
+
+export global ExplorerMenuLayout {
+    out property <length> width: 230px;
+    out property <length> height: 499px;
+    out property <length> margin: 4px;
+}
 
 component ExplorerButton inherits Rectangle {
     in property <image> icon;
@@ -227,7 +233,12 @@ component FileTreeRow inherits Rectangle {
     in property <bool> is-folder: false;
     in property <bool> expanded: false;
     in property <bool> active: false;
+    in property <bool> renaming: false;
+    in property <string> rename-text: "";
     callback clicked();
+    callback rename-committed(string);
+    callback rename-cancelled();
+    callback menu-requested(length, length);
 
     height: 24px;
     background: root.active ? Palette.hover : (touch.has-hover ? Palette.surface : transparent);
@@ -239,6 +250,11 @@ component FileTreeRow inherits Rectangle {
         height: parent.height;
         clicked => {
             root.clicked();
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
         }
     }
 
@@ -288,7 +304,58 @@ component FileTreeRow inherits Rectangle {
             }
         }
 
-        Text {
+        if root.renaming : VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+
+            Rectangle {
+                height: 20px;
+                border-radius: 3px;
+                background: Palette.window-bg;
+                border-width: 1px;
+                border-color: Palette.accent;
+
+                rename-input := TextInput {
+                    x: 4px;
+                    y: 0px;
+                    width: parent.width - 8px;
+                    height: parent.height;
+                    single-line: true;
+                    text: root.rename-text;
+                    color: Palette.text;
+                    font-family: "Cascadia Code";
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    selection-background-color: Palette.selection;
+                    selection-foreground-color: Palette.text;
+
+                    init => {
+                        self.focus();
+                        self.select-all();
+                    }
+
+                    changed has-focus => {
+                        if (self.has-focus) {
+                            self.select-all();
+                        }
+                    }
+
+                    accepted => {
+                        root.rename-committed(self.text);
+                    }
+
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) {
+                            root.rename-cancelled();
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+            }
+        }
+
+        if !root.renaming : Text {
             text: root.name;
             color: Palette.text;
             font-size: 12px;
@@ -305,6 +372,268 @@ component FileTreeRow inherits Rectangle {
     }
 }
 
+component KodoMenuItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> highlighted: false;
+    callback activated();
+
+    height: 28px;
+    border-radius: 4px;
+    background: root.enabled && (touch.has-hover || root.highlighted) ? #3a3a3a : transparent;
+
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.label;
+        color: root.enabled ? #ffffff : #808080;
+        font-family: "Inter";
+        font-size: 14px;
+        vertical-alignment: center;
+        horizontal-alignment: left;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            if (root.enabled) {
+                root.activated();
+            }
+        }
+    }
+}
+
+component KodoMenuSeparator inherits Rectangle {
+    height: 9px;
+    background: transparent;
+
+    Rectangle {
+        x: 8px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 16px;
+        height: 1px;
+        background: #808080;
+    }
+}
+
+export component KodoContextMenu inherits Rectangle {
+    in property <bool> folder: false;
+    in property <bool> is-root: false;
+    in property <bool> can-paste: false;
+    in-out property <int> active-index: -1;
+    callback action(string);
+
+    width: ExplorerMenuLayout.width;
+    height: ExplorerMenuLayout.height;
+    background: #2b2b2b;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: #1c1c1c;
+
+    pure function item-enabled(index: int) -> bool {
+        if (index == 0 || index == 1 || index == 5) {
+            return root.folder || root.is-root;
+        }
+        if (index == 2 || index == 8 || index == 9 || index == 14 || index == 15) {
+            return !root.is-root;
+        }
+        if (index == 3) {
+            return false;
+        }
+        if (index == 10) {
+            return root.can-paste;
+        }
+        return true;
+    }
+
+    pure function candidate(from: int, step: int, offset: int) -> int {
+        return Math.mod(from + step * offset + 32, 16);
+    }
+
+    pure function find-enabled(from: int, step: int) -> int {
+        if (root.item-enabled(root.candidate(from, step, 1))) { return root.candidate(from, step, 1); }
+        if (root.item-enabled(root.candidate(from, step, 2))) { return root.candidate(from, step, 2); }
+        if (root.item-enabled(root.candidate(from, step, 3))) { return root.candidate(from, step, 3); }
+        if (root.item-enabled(root.candidate(from, step, 4))) { return root.candidate(from, step, 4); }
+        if (root.item-enabled(root.candidate(from, step, 5))) { return root.candidate(from, step, 5); }
+        if (root.item-enabled(root.candidate(from, step, 6))) { return root.candidate(from, step, 6); }
+        if (root.item-enabled(root.candidate(from, step, 7))) { return root.candidate(from, step, 7); }
+        if (root.item-enabled(root.candidate(from, step, 8))) { return root.candidate(from, step, 8); }
+        if (root.item-enabled(root.candidate(from, step, 9))) { return root.candidate(from, step, 9); }
+        if (root.item-enabled(root.candidate(from, step, 10))) { return root.candidate(from, step, 10); }
+        if (root.item-enabled(root.candidate(from, step, 11))) { return root.candidate(from, step, 11); }
+        if (root.item-enabled(root.candidate(from, step, 12))) { return root.candidate(from, step, 12); }
+        if (root.item-enabled(root.candidate(from, step, 13))) { return root.candidate(from, step, 13); }
+        if (root.item-enabled(root.candidate(from, step, 14))) { return root.candidate(from, step, 14); }
+        if (root.item-enabled(root.candidate(from, step, 15))) { return root.candidate(from, step, 15); }
+        if (root.item-enabled(root.candidate(from, step, 16))) { return root.candidate(from, step, 16); }
+        return -1;
+    }
+
+    public function move-highlight(step: int) {
+        if (root.active-index < 0) {
+            root.active-index = step > 0 ? root.find-enabled(-1, 1) : root.find-enabled(16, -1);
+        } else {
+            root.active-index = root.find-enabled(root.active-index, step);
+        }
+    }
+
+    public function activate-highlight() -> bool {
+        if (root.active-index >= 0 && root.item-enabled(root.active-index)) {
+            root.trigger(root.active-index);
+            return true;
+        }
+        return false;
+    }
+
+    function trigger(index: int) {
+        if (index == 0) {
+            root.action("new-file");
+        } else if (index == 1) {
+            root.action("new-folder");
+        } else if (index == 2) {
+            root.action("open");
+        } else if (index == 3) {
+            root.action("open-side");
+        } else if (index == 4) {
+            root.action("reveal");
+        } else if (index == 5) {
+            root.action("search-folder");
+        } else if (index == 6) {
+            root.action("terminal");
+        } else if (index == 7) {
+            root.action("rename");
+        } else if (index == 8) {
+            root.action("cut");
+        } else if (index == 9) {
+            root.action("copy");
+        } else if (index == 10) {
+            root.action("paste");
+        } else if (index == 11) {
+            root.action("copy-name");
+        } else if (index == 12) {
+            root.action("copy-path");
+        } else if (index == 13) {
+            root.action("copy-relative-path");
+        } else if (index == 14) {
+            root.action("duplicate");
+        } else if (index == 15) {
+            root.action("delete");
+        }
+    }
+
+    VerticalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        spacing: 0px;
+
+        KodoMenuItem {
+            label: "New File";
+            enabled: root.item-enabled(0);
+            highlighted: root.active-index == 0;
+            activated => { root.trigger(0); }
+        }
+        KodoMenuItem {
+            label: "New Folder";
+            enabled: root.item-enabled(1);
+            highlighted: root.active-index == 1;
+            activated => { root.trigger(1); }
+        }
+        KodoMenuSeparator { }
+        KodoMenuItem {
+            label: "Open";
+            enabled: root.item-enabled(2);
+            highlighted: root.active-index == 2;
+            activated => { root.trigger(2); }
+        }
+        KodoMenuItem {
+            label: "Open to the Side";
+            enabled: root.item-enabled(3);
+            highlighted: root.active-index == 3;
+            activated => { root.trigger(3); }
+        }
+        KodoMenuItem {
+            label: "Reveal in File Explorer";
+            enabled: root.item-enabled(4);
+            highlighted: root.active-index == 4;
+            activated => { root.trigger(4); }
+        }
+        KodoMenuItem {
+            label: "Search in Folder";
+            enabled: root.item-enabled(5);
+            highlighted: root.active-index == 5;
+            activated => { root.trigger(5); }
+        }
+        KodoMenuItem {
+            label: "Open in Integrated Terminal";
+            enabled: root.item-enabled(6);
+            highlighted: root.active-index == 6;
+            activated => { root.trigger(6); }
+        }
+        KodoMenuSeparator { }
+        KodoMenuItem {
+            label: "Rename";
+            enabled: root.item-enabled(7);
+            highlighted: root.active-index == 7;
+            activated => { root.trigger(7); }
+        }
+        KodoMenuSeparator { }
+        KodoMenuItem {
+            label: "Cut";
+            enabled: root.item-enabled(8);
+            highlighted: root.active-index == 8;
+            activated => { root.trigger(8); }
+        }
+        KodoMenuItem {
+            label: "Copy";
+            enabled: root.item-enabled(9);
+            highlighted: root.active-index == 9;
+            activated => { root.trigger(9); }
+        }
+        KodoMenuItem {
+            label: "Paste";
+            enabled: root.item-enabled(10);
+            highlighted: root.active-index == 10;
+            activated => { root.trigger(10); }
+        }
+        KodoMenuSeparator { }
+        KodoMenuItem {
+            label: "Copy Name";
+            enabled: root.item-enabled(11);
+            highlighted: root.active-index == 11;
+            activated => { root.trigger(11); }
+        }
+        KodoMenuItem {
+            label: "Copy Path";
+            enabled: root.item-enabled(12);
+            highlighted: root.active-index == 12;
+            activated => { root.trigger(12); }
+        }
+        KodoMenuItem {
+            label: "Copy Relative Path";
+            enabled: root.item-enabled(13);
+            highlighted: root.active-index == 13;
+            activated => { root.trigger(13); }
+        }
+        KodoMenuSeparator { }
+        KodoMenuItem {
+            label: "Duplicate";
+            enabled: root.item-enabled(14);
+            highlighted: root.active-index == 14;
+            activated => { root.trigger(14); }
+        }
+        KodoMenuItem {
+            label: "Delete";
+            enabled: root.item-enabled(15);
+            highlighted: root.active-index == 15;
+            activated => { root.trigger(15); }
+        }
+    }
+}
+
 export component ExplorerPanel inherits Rectangle {
     in property <[TabEntry]> tabs: [];
     in property <int> active-tab: -1;
@@ -312,11 +641,28 @@ export component ExplorerPanel inherits Rectangle {
     in property <bool> has-workspace: false;
     in property <string> workspace-name: "";
     in property <string> workspace-path: "";
+    in property <bool> root-renaming: false;
+    in property <string> root-rename-text: "";
+    in property <bool> can-paste: false;
+    in property <bool> search-active: false;
+    in property <string> search-scope: "";
+    in property <string> search-query: "";
+    in property <string> search-count: "";
+    in property <[SearchResultEntry]> search-results: [];
 
     callback tab-clicked(int);
     callback tab-close(int);
     callback tree-clicked(int);
     callback nav(string);
+    callback explorer-action(string, int);
+    callback tree-rename-committed(int, string);
+    callback tree-rename-cancelled(int);
+    callback root-rename-committed(string);
+    callback root-rename-cancelled();
+    callback search-changed(string);
+    callback search-close();
+    callback search-result-clicked(int);
+    callback menu-requested(int, bool, bool, length, length);
 
     width: 260px;
     background: Palette.chrome-bg;
@@ -415,6 +761,18 @@ export component ExplorerPanel inherits Rectangle {
             height: 30px;
             background: Palette.chrome-bg;
 
+            menu-touch := TouchArea {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                        root.menu-requested(-1, false, true, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
+            }
+
             HorizontalLayout {
                 width: 100%;
                 height: 100%;
@@ -432,7 +790,54 @@ export component ExplorerPanel inherits Rectangle {
                     }
                 }
 
-                Text {
+                if root.root-renaming : Rectangle {
+                    horizontal-stretch: 1;
+                    height: 20px;
+                    border-radius: 3px;
+                    background: Palette.window-bg;
+                    border-width: 1px;
+                    border-color: Palette.accent;
+
+                    root-rename-input := TextInput {
+                        x: 4px;
+                        y: 0px;
+                        width: parent.width - 8px;
+                        height: parent.height;
+                        single-line: true;
+                        text: root.root-rename-text;
+                        color: Palette.text;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        selection-background-color: Palette.selection;
+                        selection-foreground-color: Palette.text;
+
+                        init => {
+                            self.focus();
+                            self.select-all();
+                        }
+
+                        changed has-focus => {
+                            if (self.has-focus) {
+                                self.select-all();
+                            }
+                        }
+
+                        accepted => {
+                            root.root-rename-committed(self.text);
+                        }
+
+                        key-pressed(event) => {
+                            if (event.text == Key.Escape) {
+                                root.root-rename-cancelled();
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
+                }
+
+                if !root.root-renaming : Text {
                     text: root.workspace-name;
                     color: Palette.text;
                     font-size: 12px;
@@ -449,12 +854,12 @@ export component ExplorerPanel inherits Rectangle {
             }
         }
 
-        if root.tabs.length > 0 : SectionHeading {
+        if !root.search-active && root.tabs.length > 0 : SectionHeading {
             label: "OPEN EDITORS";
             count: root.tabs.length;
         }
 
-        if root.tabs.length > 0 : Rectangle {
+        if !root.search-active && root.tabs.length > 0 : Rectangle {
             height: min(156px, root.tabs.length * 26px + 4px);
             background: transparent;
 
@@ -482,13 +887,189 @@ export component ExplorerPanel inherits Rectangle {
             }
         }
 
-        Rectangle {
+        if !root.search-active : Rectangle {
             height: 1px;
             background: Palette.border;
             visible: root.has-workspace || root.tabs.length > 0;
         }
 
-        if root.has-workspace : ScrollView {
+        if root.search-active : Rectangle {
+            vertical-stretch: 1;
+            background: Palette.chrome-bg;
+
+            VerticalLayout {
+                width: 100%;
+                height: 100%;
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 8px;
+                padding-bottom: 6px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "SEARCH";
+                            color: Palette.muted;
+                            font-size: 10px;
+                            font-weight: 600;
+                            letter-spacing: 0.8px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        ExplorerButton {
+                            icon: @image-url("../../Assets/Icons/x-mark.svg");
+                            tip: "Close Search";
+                            clicked => { root.search-close(); }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Search in " + root.search-scope;
+                    color: Palette.muted;
+                    font-size: 11px;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                }
+
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Palette.surface;
+                    border-width: 1px;
+                    border-color: search-input.has-focus ? Palette.accent : Palette.border;
+
+                    search-input := TextInput {
+                        x: 8px;
+                        y: 0px;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        single-line: true;
+                        text: root.search-query;
+                        color: Palette.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        selection-background-color: Palette.selection;
+                        selection-foreground-color: Palette.text;
+
+                        init => {
+                            self.focus();
+                        }
+
+                        edited => {
+                            root.search-changed(self.text);
+                        }
+
+                        accepted => {
+                            root.search-changed(self.text);
+                        }
+
+                        key-pressed(event) => {
+                            if (event.text == Key.Escape) {
+                                root.search-close();
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
+
+                    if search-input.text == "" : Text {
+                        x: 8px;
+                        y: 0px;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: "Search files...";
+                        color: Palette.muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: root.search-count;
+                    color: Palette.muted;
+                    font-size: 11px;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                }
+
+                if root.search-results.length > 0 : ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: as-needed;
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+
+                        for result[idx] in root.search-results : Rectangle {
+                            height: 48px;
+                            border-radius: 5px;
+                            background: result-touch.has-hover ? Palette.hover : transparent;
+
+                            result-touch := TouchArea {
+                                clicked => { root.search-result-clicked(idx); }
+                            }
+
+                            VerticalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                padding-top: 4px;
+                                padding-bottom: 4px;
+                                spacing: 1px;
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+
+                                    Text {
+                                        text: result.name;
+                                        color: Palette.text;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        overflow: elide;
+                                    }
+
+                                    Text {
+                                        text: result.location;
+                                        color: Palette.muted;
+                                        font-size: 10px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                Text {
+                                    text: result.preview;
+                                    color: Palette.muted;
+                                    font-family: "Cascadia Code";
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !root.search-active && root.has-workspace : ScrollView {
             vertical-stretch: 1;
             content-width: self.visible-width;
             horizontal-scrollbar-policy: always-off;
@@ -507,12 +1088,17 @@ export component ExplorerPanel inherits Rectangle {
                     is-folder: row.is-folder;
                     expanded: row.expanded;
                     active: row.active;
+                    renaming: row.renaming;
+                    rename-text: row.rename-text;
                     clicked => { root.tree-clicked(idx); }
+                    rename-committed(text) => { root.tree-rename-committed(idx, text); }
+                    rename-cancelled => { root.tree-rename-cancelled(idx); }
+                    menu-requested(x, y) => { root.menu-requested(idx, row.is-folder, false, x, y); }
                 }
             }
         }
 
-        if root.has-workspace && root.file-tree.length == 0 : VerticalLayout {
+        if !root.search-active && root.has-workspace && root.file-tree.length == 0 && !root.root-renaming : VerticalLayout {
             padding-top: 18px;
             padding-bottom: 18px;
             alignment: center;

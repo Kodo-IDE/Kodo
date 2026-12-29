@@ -37,6 +37,7 @@ void home_refresh(const slint::ComponentWeakHandle<MainWindow>& weak);
 void settings_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
 void explorer_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
 void explorer_sync(MainWindow& win);
+void explorer_new_file(MainWindow& win, const std::filesystem::path& dir);
 void workspace_open(MainWindow& win, const std::filesystem::path& folder, bool remember);
 void workspace_close(MainWindow& win);
 void compiler_wire(const slint::ComponentWeakHandle<MainWindow>& weak);
@@ -91,12 +92,29 @@ static std::string lower_text(const std::string& text)
     return out;
 }
 
+static std::string path_key(const std::filesystem::path& path)
+{
+    std::string key = path_to_utf8(path.lexically_normal());
+#ifdef _WIN32
+    key = lower_text(key);
+    for (char& c : key) {
+        if (c == '\\') {
+            c = '/';
+        }
+    }
+#endif
+    while (key.size() > 1 && key.back() == '/') {
+        key.pop_back();
+    }
+    return key;
+}
+
 static bool same_path(const std::filesystem::path& a, const std::filesystem::path& b)
 {
     if (a.empty() || b.empty()) {
         return false;
     }
-    return lower_text(path_to_utf8(a.lexically_normal())) == lower_text(path_to_utf8(b.lexically_normal()));
+    return path_key(a) == path_key(b);
 }
 
 struct OpenTab {
@@ -528,6 +546,135 @@ static bool open_path(MainWindow& win, const std::filesystem::path& path, bool r
 void tabs_open_file(MainWindow& win, const std::filesystem::path& path, bool remember)
 {
     open_path(win, path, remember);
+}
+
+void tabs_retarget_path(MainWindow& win, const std::filesystem::path& old_path, const std::filesystem::path& new_path)
+{
+    if (old_path.empty() || new_path.empty()) {
+        return;
+    }
+    const std::filesystem::path old_normal = old_path.lexically_normal();
+    const std::filesystem::path new_normal = new_path.lexically_normal();
+    const std::string old_key = path_key(old_normal);
+    bool changed = false;
+
+    for (OpenTab& tab : g_tabs_state.tabs) {
+        if (tab.path.empty()) {
+            continue;
+        }
+        const std::filesystem::path tab_normal = tab.path.lexically_normal();
+        const std::string key = path_key(tab_normal);
+        if (key == old_key) {
+            tab.path = new_normal;
+            tab.name = display_name(new_normal);
+            changed = true;
+            continue;
+        }
+        if (key.size() > old_key.size() && key.starts_with(old_key)) {
+            const char sep = key[old_key.size()];
+            if (sep != '/' && sep != '\\') {
+                continue;
+            }
+            const std::filesystem::path relative = tab_normal.lexically_relative(old_normal);
+            if (relative.empty()) {
+                continue;
+            }
+            bool invalid = false;
+            for (const auto& part : relative) {
+                if (part == "..") {
+                    invalid = true;
+                    break;
+                }
+            }
+            if (invalid) {
+                continue;
+            }
+            tab.path = (new_normal / relative).lexically_normal();
+            tab.name = display_name(tab.path);
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        persist_tabs();
+        settings_save();
+        push_tabs(win);
+        apply_active_tab(win);
+        explorer_sync(win);
+        compiler_refresh(win);
+    }
+}
+
+static bool path_key_is_same_or_under(const std::string& key, const std::string& target_key)
+{
+    if (key == target_key) {
+        return true;
+    }
+    if (key.size() > target_key.size() && key.starts_with(target_key)) {
+        const char sep = key[target_key.size()];
+        if (sep == '/' || sep == '\\') {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool tabs_has_dirty_under(const std::filesystem::path& path)
+{
+    if (path.empty()) {
+        return false;
+    }
+    const std::string target_key = path_key(path.lexically_normal());
+    for (const OpenTab& tab : g_tabs_state.tabs) {
+        if (tab.path.empty() || !tab_dirty(tab)) {
+            continue;
+        }
+        if (path_key_is_same_or_under(path_key(tab.path.lexically_normal()), target_key)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void tabs_close_under(MainWindow& win, const std::filesystem::path& path)
+{
+    if (path.empty()) {
+        return;
+    }
+    const std::filesystem::path target = path.lexically_normal();
+    const std::string target_key = path_key(target);
+    std::vector<OpenTab> kept;
+    int active_index = -1;
+    bool changed = false;
+    for (int i = 0; i < static_cast<int>(g_tabs_state.tabs.size()); ++i) {
+        OpenTab& tab = g_tabs_state.tabs[static_cast<size_t>(i)];
+        bool affected = false;
+        if (!tab.path.empty()) {
+            const std::string key = path_key(tab.path.lexically_normal());
+            affected = path_key_is_same_or_under(key, target_key);
+        }
+        if (affected) {
+            changed = true;
+            continue;
+        }
+        if (i == g_tabs_state.active) {
+            active_index = static_cast<int>(kept.size());
+        }
+        kept.push_back(std::move(tab));
+    }
+    if (!changed) {
+        return;
+    }
+    g_tabs_state.tabs = std::move(kept);
+    if (active_index >= 0) {
+        g_tabs_state.active = active_index;
+    } else {
+        g_tabs_state.active = std::min(g_tabs_state.active, static_cast<int>(g_tabs_state.tabs.size()) - 1);
+    }
+    persist_tabs();
+    settings_save();
+    push_tabs(win);
+    apply_active_tab(win);
 }
 
 static void schedule_autosave(const slint::ComponentWeakHandle<MainWindow>& weak)
@@ -1011,6 +1158,10 @@ int main()
         }
 
         if (action == "new-file") {
+            if (explorer_has_root()) {
+                explorer_new_file(**ui, explorer_root());
+                return;
+            }
             open_untitled(**ui);
             return;
         }

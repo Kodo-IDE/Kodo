@@ -52,6 +52,7 @@ export component EditorView inherits Rectangle {
     in property <string> tab-char: "";
     in property <bool> use-spaces: true;
     in-out property <string> text: "";
+    in-out property <int> goto-offset: -1;
 
     callback edited(string);
     callback tab-clicked(int);
@@ -60,6 +61,13 @@ export component EditorView inherits Rectangle {
     callback viewport-line(float);
 
     background: Palette.window-bg;
+
+    changed goto-offset => {
+        if (root.goto-offset >= 0) {
+            text-input.focus();
+            text-input.set-selection-offsets(root.goto-offset, root.goto-offset);
+        }
+    }
 
     VerticalLayout {
         spacing: 0px;
