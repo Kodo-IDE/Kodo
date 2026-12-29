@@ -11,18 +11,19 @@ export global ExplorerMenuLayout {
 
 component ExplorerButton inherits Rectangle {
     in property <image> icon;
+    in property <length> icon-size: 16px;
     in property <string> tip: "";
     callback clicked();
 
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
     background: touch.has-hover ? Palette.hover : transparent;
 
     Image {
         source: root.icon;
-        width: 13px;
-        height: 13px;
+        width: root.icon-size;
+        height: root.icon-size;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: touch.has-hover ? Palette.text : Palette.muted;
@@ -70,60 +71,6 @@ component ExplorerPillButton inherits Rectangle {
     }
 }
 
-component SectionHeading inherits Rectangle {
-    in property <string> label: "";
-    in property <int> count: 0;
-
-    height: 26px;
-    background: transparent;
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 10px;
-        spacing: 6px;
-        alignment: start;
-
-        VerticalLayout {
-            alignment: center;
-            Text {
-                text: root.label;
-                color: Palette.muted;
-                font-size: 10px;
-                font-weight: 600;
-                letter-spacing: 0.8px;
-                vertical-alignment: center;
-            }
-        }
-
-        Rectangle {
-            horizontal-stretch: 1;
-        }
-
-        if root.count > 0 : VerticalLayout {
-            alignment: center;
-            Rectangle {
-                height: 16px;
-                border-radius: 8px;
-                background: Palette.surface;
-
-                HorizontalLayout {
-                    alignment: center;
-                    padding-left: 6px;
-                    padding-right: 6px;
-
-                    Text {
-                        text: "\{root.count}";
-                        color: Palette.muted;
-                        font-size: 9px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-        }
-    }
-}
-
 component OpenTabRow inherits Rectangle {
     in property <string> name: "";
     in property <string> icon: "";
@@ -133,7 +80,8 @@ component OpenTabRow inherits Rectangle {
     callback close-clicked();
 
     height: 26px;
-    background: root.active ? Palette.hover : (touch.has-hover ? Palette.surface : transparent);
+    border-radius: 6px;
+    background: root.active || touch.has-hover ? Palette.hover : transparent;
 
     touch := TouchArea {
         x: 0px;
@@ -146,40 +94,33 @@ component OpenTabRow inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 4px;
-        spacing: 7px;
+        padding-left: 7px;
+        padding-right: 3px;
+        spacing: 0px;
 
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 22px;
-                height: 16px;
-                border-radius: 4px;
-                background: Palette.surface;
+        Rectangle {
+            width: 32px;
+            height: 100%;
 
-                HorizontalLayout {
-                    alignment: center;
-                    padding-left: 2px;
-                    padding-right: 2px;
-
-                    Text {
-                        text: root.icon;
-                        color: Palette.muted;
-                        font-family: "Cascadia Code";
-                        font-size: 8px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        horizontal-alignment: center;
-                        overflow: elide;
-                    }
-                }
+            Text {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                text: root.icon;
+                color: Palette.muted;
+                font-family: "Cascadia Code";
+                font-size: 10px;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                overflow: elide;
             }
         }
 
         Text {
             text: root.name;
-            color: root.active ? Palette.text : Palette.muted;
+            color: Palette.text;
             font-size: 12px;
             font-weight: root.active ? 600 : 400;
             vertical-alignment: center;
@@ -190,38 +131,59 @@ component OpenTabRow inherits Rectangle {
 
         if root.dirty : VerticalLayout {
             alignment: center;
+            padding-left: 6px;
+            padding-right: 2px;
+
             Rectangle {
-                width: 6px;
-                height: 6px;
-                border-radius: 3px;
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
                 background: Palette.accent;
             }
         }
 
         VerticalLayout {
             alignment: center;
+            padding-left: 4px;
+
             Rectangle {
-                width: 20px;
-                height: 20px;
-                border-radius: 5px;
+                width: 22px;
+                height: 22px;
+                border-radius: 6px;
                 background: close-touch.has-hover ? Palette.hover : transparent;
+                opacity: root.active || touch.has-hover ? 1 : 0;
 
                 Image {
                     source: @image-url("../../Assets/Icons/x-mark.svg");
-                    width: 9px;
-                    height: 9px;
+                    width: 11px;
+                    height: 11px;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    colorize: close-touch.has-hover ? Palette.text : Palette.muted;
+                    colorize: Palette.text;
                 }
 
                 close-touch := TouchArea {
+                    enabled: root.active || touch.has-hover;
                     clicked => {
                         root.close-clicked();
                     }
                 }
             }
         }
+    }
+}
+
+component IndentGuide inherits Rectangle {
+    width: 14px;
+    height: 100%;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 1px;
+        height: 100%;
+        background: Palette.border;
+        opacity: 0.45;
     }
 }
 
@@ -240,8 +202,9 @@ component FileTreeRow inherits Rectangle {
     callback rename-cancelled();
     callback menu-requested(length, length);
 
-    height: 24px;
-    background: root.active ? Palette.hover : (touch.has-hover ? Palette.surface : transparent);
+    height: 20px;
+    border-radius: 6px;
+    background: root.active || touch.has-hover ? Palette.hover : transparent;
 
     touch := TouchArea {
         x: 0px;
@@ -259,57 +222,80 @@ component FileTreeRow inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 8px + root.depth * 12px;
-        padding-right: 8px;
-        spacing: 4px;
+        width: 100%;
+        height: 100%;
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 0px;
 
-        if root.is-folder : VerticalLayout {
-            alignment: center;
-            Image {
-                source: root.expanded ? @image-url("../../Assets/Icons/chevron-down.svg") : @image-url("../../Assets/Icons/chevron-right.svg");
-                width: 9px;
-                height: 9px;
-                colorize: Palette.muted;
+        if root.depth > 0 : IndentGuide { }
+        if root.depth > 1 : IndentGuide { }
+        if root.depth > 2 : IndentGuide { }
+        if root.depth > 3 : IndentGuide { }
+        if root.depth > 4 : IndentGuide { }
+        if root.depth > 5 : IndentGuide { }
+        if root.depth > 6 : IndentGuide { }
+        if root.depth > 7 : IndentGuide { }
+        if root.depth > 8 : IndentGuide { }
+        if root.depth > 9 : IndentGuide { }
+
+        Rectangle {
+            width: 18px;
+            height: 100%;
+
+            if root.is-folder : Text {
+                x: 0px;
+                y: 0px;
+                width: 16px;
+                height: 100%;
+                text: root.expanded ? "↓" : "→";
+                color: Palette.muted;
+                font-size: 10px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
 
-        if root.is-folder : VerticalLayout {
-            alignment: center;
-            Image {
+        Rectangle {
+            width: 32px;
+            height: 100%;
+
+            if root.is-folder : Image {
                 source: root.expanded ? @image-url("../../Assets/Icons/folder-open.svg") : @image-url("../../Assets/Icons/folder.svg");
-                width: 14px;
-                height: 14px;
+                width: 15px;
+                height: 15px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
                 colorize: root.expanded ? Palette.accent : Palette.muted;
+                opacity: root.expanded ? 0.85 : 1;
+            }
+
+            if !root.is-folder : Text {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                text: root.icon;
+                color: root.icon-color;
+                font-family: "Cascadia Code";
+                font-size: 9px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
             }
         }
 
-        if !root.is-folder : VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 22px;
-                height: 16px;
-
-                Text {
-                    text: root.icon;
-                    color: root.icon-color;
-                    font-family: "Cascadia Code";
-                    font-size: 8px;
-                    font-weight: 700;
-                    width: 100%;
-                    height: 100%;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-            }
-        }
-
-        if root.renaming : VerticalLayout {
-            alignment: center;
+        Rectangle {
             horizontal-stretch: 1;
+            height: 100%;
+            min-width: 0px;
 
-            Rectangle {
-                height: 20px;
+            if root.renaming : Rectangle {
+                x: 6px;
+                y: 1px;
+                width: parent.width - 12px;
+                height: 18px;
                 border-radius: 3px;
                 background: Palette.window-bg;
                 border-width: 1px;
@@ -353,17 +339,20 @@ component FileTreeRow inherits Rectangle {
                     }
                 }
             }
-        }
 
-        if !root.renaming : Text {
-            text: root.name;
-            color: Palette.text;
-            font-size: 12px;
-            font-weight: root.is-folder ? 500 : 400;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            min-width: 0px;
-            overflow: elide;
+            if !root.renaming : Text {
+                x: 6px;
+                y: 0px;
+                width: parent.width - 6px;
+                height: 100%;
+                text: root.name;
+                color: Palette.text;
+                font-size: 12px;
+                font-weight: 400;
+                vertical-alignment: center;
+                horizontal-alignment: left;
+                overflow: elide;
+            }
         }
     }
 
@@ -664,7 +653,9 @@ export component ExplorerPanel inherits Rectangle {
     callback search-result-clicked(int);
     callback menu-requested(int, bool, bool, length, length);
 
-    width: 260px;
+    property <bool> tree-collapsed: false;
+
+    width: 300px;
     background: Palette.chrome-bg;
 
     Rectangle {
@@ -680,52 +671,57 @@ export component ExplorerPanel inherits Rectangle {
         height: 100%;
 
         Rectangle {
-            height: 38px;
+            height: 45px;
             background: Palette.chrome-bg;
 
             HorizontalLayout {
                 width: 100%;
-                height: 100%;
+                height: 44px;
                 padding-left: 12px;
-                padding-right: 6px;
-                spacing: 7px;
+                padding-right: 12px;
+                spacing: 0px;
                 alignment: start;
 
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 3px;
-                        height: 14px;
-                        border-radius: 2px;
-                        background: Palette.accent;
+                HorizontalLayout {
+                    height: 100%;
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 3px;
+                            height: 16px;
+                            border-radius: 2px;
+                            background: Palette.accent;
+                        }
+                    }
+
+                    Text {
+                        text: "KODO";
+                        color: Palette.muted;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
                     }
                 }
 
-                Text {
-                    text: "EXPLORER";
-                    color: Palette.muted;
-                    font-size: 11px;
-                    font-weight: 600;
-                    letter-spacing: 0.8px;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
-
-                VerticalLayout {
+                if root.has-workspace : VerticalLayout {
                     alignment: center;
                     ExplorerButton {
                         icon: @image-url("../../Assets/Icons/page-plus.svg");
-                        tip: "New File";
+                        tip: "Create a new file in this folder";
                         clicked => { root.nav("new-file"); }
                     }
                 }
 
-                VerticalLayout {
+                if root.has-workspace : VerticalLayout {
                     alignment: center;
                     ExplorerButton {
-                        icon: @image-url("../../Assets/Icons/arrow-path.svg");
-                        tip: "Refresh Explorer";
-                        clicked => { root.nav("refresh-explorer"); }
+                        icon: @image-url("../../Assets/Icons/folder-plus.svg");
+                        tip: "Create a new folder in this folder";
+                        clicked => { root.nav("new-folder"); }
                     }
                 }
 
@@ -733,7 +729,8 @@ export component ExplorerPanel inherits Rectangle {
                     alignment: center;
                     ExplorerButton {
                         icon: @image-url("../../Assets/Icons/chevron-up-down.svg");
-                        tip: "Collapse Folders";
+                        icon-size: 14px;
+                        tip: "Expand or collapse all folders";
                         clicked => { root.nav("collapse-tree"); }
                     }
                 }
@@ -757,140 +754,99 @@ export component ExplorerPanel inherits Rectangle {
             }
         }
 
-        if root.has-workspace : Rectangle {
-            height: 30px;
+        if !root.search-active : Rectangle {
+            height: 10px + 16px + 6px + (root.tabs.length == 0 ? 32px : min(160px, root.tabs.length * 28px - 2px)) + 8px + 1px;
             background: Palette.chrome-bg;
 
-            menu-touch := TouchArea {
-                x: 0px;
-                y: 0px;
+            VerticalLayout {
                 width: 100%;
-                height: 100%;
-                pointer-event(event) => {
-                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
-                        root.menu-requested(-1, false, true, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                width: 100%;
-                height: 100%;
+                height: parent.height - 1px;
                 padding-left: 12px;
-                padding-right: 10px;
+                padding-right: 12px;
+                padding-top: 10px;
+                padding-bottom: 8px;
                 spacing: 6px;
 
-                VerticalLayout {
-                    alignment: center;
-                    Image {
-                        source: @image-url("../../Assets/Icons/folder-open.svg");
-                        width: 13px;
-                        height: 13px;
-                        colorize: Palette.accent;
+                HorizontalLayout {
+                    height: 16px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 3px;
+                            height: 16px;
+                            border-radius: 2px;
+                            background: Palette.accent;
+                        }
+                    }
+
+                    Text {
+                        text: "OPEN EDITORS";
+                        color: Palette.muted;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
                     }
                 }
 
-                if root.root-renaming : Rectangle {
-                    horizontal-stretch: 1;
-                    height: 20px;
-                    border-radius: 3px;
-                    background: Palette.window-bg;
+                if root.tabs.length == 0 : Rectangle {
+                    height: 32px;
+                    border-radius: 12px;
+                    background: Palette.surface;
                     border-width: 1px;
-                    border-color: Palette.accent;
+                    border-color: Palette.border;
 
-                    root-rename-input := TextInput {
-                        x: 4px;
+                    Text {
+                        x: 10px;
                         y: 0px;
-                        width: parent.width - 8px;
-                        height: parent.height;
-                        single-line: true;
-                        text: root.root-rename-text;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        text: "No open editors";
                         color: Palette.text;
                         font-size: 12px;
                         font-weight: 600;
                         vertical-alignment: center;
-                        selection-background-color: Palette.selection;
-                        selection-foreground-color: Palette.text;
-
-                        init => {
-                            self.focus();
-                            self.select-all();
-                        }
-
-                        changed has-focus => {
-                            if (self.has-focus) {
-                                self.select-all();
-                            }
-                        }
-
-                        accepted => {
-                            root.root-rename-committed(self.text);
-                        }
-
-                        key-pressed(event) => {
-                            if (event.text == Key.Escape) {
-                                root.root-rename-cancelled();
-                                return accept;
-                            }
-                            return reject;
-                        }
                     }
                 }
 
-                if !root.root-renaming : Text {
-                    text: root.workspace-name;
-                    color: Palette.text;
-                    font-size: 12px;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    overflow: elide;
+                if root.tabs.length > 0 : Rectangle {
+                    height: min(160px, root.tabs.length * 28px - 2px);
+                    background: transparent;
+
+                    open-tabs-scroll := ScrollView {
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.visible-width;
+                        content-height: open-tabs-list.preferred-height;
+                        horizontal-scrollbar-policy: always-off;
+                        vertical-scrollbar-policy: as-needed;
+
+                        open-tabs-list := VerticalLayout {
+                            alignment: start;
+                            spacing: 2px;
+
+                            for tab[idx] in root.tabs : OpenTabRow {
+                                name: tab.name;
+                                icon: tab.icon;
+                                dirty: tab.dirty;
+                                active: idx == root.active-tab;
+                                clicked => { root.tab-clicked(idx); }
+                                close-clicked => { root.tab-close(idx); }
+                            }
+                        }
+                    }
                 }
             }
 
-            Tooltip {
-                text: @markdown("\{root.workspace-path}");
-            }
-        }
-
-        if !root.search-active && root.tabs.length > 0 : SectionHeading {
-            label: "OPEN EDITORS";
-            count: root.tabs.length;
-        }
-
-        if !root.search-active && root.tabs.length > 0 : Rectangle {
-            height: min(156px, root.tabs.length * 26px + 4px);
-            background: transparent;
-
-            open-tabs-scroll := ScrollView {
+            Rectangle {
+                x: 0px;
+                y: parent.height - 1px;
                 width: 100%;
-                height: 100%;
-                content-width: self.visible-width;
-                content-height: open-tabs-list.preferred-height;
-                horizontal-scrollbar-policy: always-off;
-                vertical-scrollbar-policy: as-needed;
-
-                open-tabs-list := VerticalLayout {
-                    alignment: start;
-                    spacing: 0px;
-
-                    for tab[idx] in root.tabs : OpenTabRow {
-                        name: tab.name;
-                        icon: tab.icon;
-                        dirty: tab.dirty;
-                        active: idx == root.active-tab;
-                        clicked => { root.tab-clicked(idx); }
-                        close-clicked => { root.tab-close(idx); }
-                    }
-                }
+                height: 1px;
+                background: Palette.border;
             }
-        }
-
-        if !root.search-active : Rectangle {
-            height: 1px;
-            background: Palette.border;
-            visible: root.has-workspace || root.tabs.length > 0;
         }
 
         if root.search-active : Rectangle {
@@ -1076,31 +1032,51 @@ export component ExplorerPanel inherits Rectangle {
             vertical-scrollbar-policy: as-needed;
 
             VerticalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
                 padding-top: 4px;
                 padding-bottom: 8px;
-                spacing: 0px;
+                spacing: 1px;
 
-                for row[idx] in root.file-tree : FileTreeRow {
-                    name: row.name;
-                    icon: row.icon;
-                    icon-color: row.icon-color;
-                    depth: row.depth;
-                    is-folder: row.is-folder;
-                    expanded: row.expanded;
-                    active: row.active;
-                    renaming: row.renaming;
-                    rename-text: row.rename-text;
-                    clicked => { root.tree-clicked(idx); }
-                    rename-committed(text) => { root.tree-rename-committed(idx, text); }
-                    rename-cancelled => { root.tree-rename-cancelled(idx); }
-                    menu-requested(x, y) => { root.menu-requested(idx, row.is-folder, false, x, y); }
+                FileTreeRow {
+                    name: root.workspace-name;
+                    depth: 0;
+                    is-folder: true;
+                    expanded: !root.tree-collapsed;
+                    active: false;
+                    renaming: root.root-renaming;
+                    rename-text: root.root-rename-text;
+                    clicked => { root.tree-collapsed = !root.tree-collapsed; }
+                    rename-committed(text) => { root.root-rename-committed(text); }
+                    rename-cancelled => { root.root-rename-cancelled(); }
+                    menu-requested(x, y) => { root.menu-requested(-1, false, true, x, y); }
+                }
+
+                if !root.tree-collapsed : VerticalLayout {
+                    spacing: 1px;
+
+                    for row[idx] in root.file-tree : FileTreeRow {
+                        name: row.name;
+                        icon: row.icon;
+                        icon-color: row.icon-color;
+                        depth: row.depth + 1;
+                        is-folder: row.is-folder;
+                        expanded: row.expanded;
+                        active: row.active;
+                        renaming: row.renaming;
+                        rename-text: row.rename-text;
+                        clicked => { root.tree-clicked(idx); }
+                        rename-committed(text) => { root.tree-rename-committed(idx, text); }
+                        rename-cancelled => { root.tree-rename-cancelled(idx); }
+                        menu-requested(x, y) => { root.menu-requested(idx, row.is-folder, false, x, y); }
+                    }
                 }
             }
         }
 
-        if !root.search-active && root.has-workspace && root.file-tree.length == 0 && !root.root-renaming : VerticalLayout {
-            padding-top: 18px;
-            padding-bottom: 18px;
+        if !root.search-active && root.has-workspace && root.file-tree.length == 0 && !root.tree-collapsed && !root.root-renaming : VerticalLayout {
+            padding-top: 10px;
+            padding-bottom: 10px;
             alignment: center;
             cross-axis-alignment: center;
 
