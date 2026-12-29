@@ -91,6 +91,7 @@ public partial class MainWindow
     private DispatcherTimer? _quickAccessScrollTimer;
     private DateTime _quickAccessScrollStartedAtUtc;
     private double _quickAccessPageScrollDistance;
+    private int _quickAccessIdlePageVersion;
     private Border? _quickAccessPlaceholderClip;
     private TextBlock? _quickAccessPlaceholderText;
     private readonly Dictionary<TextBox, int> _quickAccessPlaceholderVersions = [];
@@ -1412,6 +1413,9 @@ public partial class MainWindow
 
     private void HideQuickAccessPlaceholderOverlay()
     {
+        _quickAccessIdlePageVersion++;
+        if (_quickAccessPlaceholderText is { } overlay)
+            overlay.Opacity = 1d;
         if (_quickAccessPlaceholderClip is not null)
             _quickAccessPlaceholderClip.IsVisible = false;
         ApplyQuickAccessPlaceholderOffset(0);
@@ -1462,6 +1466,23 @@ public partial class MainWindow
             _quickAccessPageScrollDistance = page.Overflow;
             return;
         }
+        var version = ++_quickAccessIdlePageVersion;
+        if (clip.IsVisible && !string.Equals(overlay.Text, page.Text, StringComparison.Ordinal))
+        {
+            StopQuickAccessScrollTimer();
+            MatchQuickAccessPlaceholderStyle(overlay, box);
+            AnimationKit.PulseSwap(overlay, () =>
+            {
+                if (version != _quickAccessIdlePageVersion || !clip.IsVisible) return;
+                ApplyQuickAccessIdlePage(box, overlay, clip, page);
+            });
+            return;
+        }
+        ApplyQuickAccessIdlePage(box, overlay, clip, page);
+    }
+
+    private void ApplyQuickAccessIdlePage(TextBox box, TextBlock overlay, Border clip, QuickAccessPage page)
+    {
         MatchQuickAccessPlaceholderStyle(overlay, box);
         overlay.Text = page.Text;
         overlay.Width = Math.Max(1, Math.Ceiling(page.TextWidth) + 2);
