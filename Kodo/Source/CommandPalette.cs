@@ -4147,6 +4147,7 @@ public partial class MainWindow
 
     internal void RefreshQuickAccessHintsAfterSettingsChange()
     {
+        OnPropertyChanged(nameof(EditorEmptyStateDetailText));
         _quickAccessInsightSnapshot = null;
         _quickAccessShortcutMapCache = null;
         ClearQuickAccessHint();
@@ -4214,6 +4215,10 @@ public partial class MainWindow
 
     public string NewFileTooltip => $"New file ({ShortcutText("NewFile")})";
     public string OpenFileTooltip => $"Open file ({ShortcutText("OpenFile")})";
+    public string EditorEmptyStateDetailText =>
+        IsKeybindEnabled("OpenFile") && ShortcutText("OpenFile") is { Length: > 0 } shortcut
+            ? $"Open a file from the explorer or press {shortcut}."
+            : "Open a file from the explorer.";
     public string OpenFolderTooltip => $"Open folder ({ShortcutText("OpenFolder")})";
     public string CloseFolderTooltip => $"Close folder ({ShortcutText("CloseFolder")})";
     public string ToggleExplorerTooltip => $"Toggle Explorer ({ShortcutText("ToggleFileExplorer")})";
