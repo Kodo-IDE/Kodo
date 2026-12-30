@@ -108,6 +108,7 @@ public sealed record QuickAccessHintContext
     public bool PaletteOpen { get; init; }
     public bool HintsEnabled { get; init; } = true;
     public bool HasHintHistory { get; init; } = true;
+    public bool ShowIntroHint { get; init; }
     public bool TerminalVisible { get; init; }
     public bool ExplorerVisible { get; init; } = true;
     public bool CaretLineHasText { get; init; }
@@ -237,6 +238,7 @@ public sealed class QuickAccessHintEngine
     private readonly Dictionary<string, PendingHintReward> _pendingRewards = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _eventStates = new(StringComparer.Ordinal);
     private bool _eventStatesInitialized;
+    private bool _introShown;
 
     private readonly record struct PendingHintReward(
         QuickAccessHintCandidate Candidate,
@@ -266,6 +268,9 @@ public sealed class QuickAccessHintEngine
         var candidates = QuickAccessHintCatalog.Build(context)
             .Concat(extraCandidates ?? Array.Empty<QuickAccessHintCandidate>())
             .Where(candidate => candidate.Id.Length > 0 && HasResolvableText(candidate))
+            .Where(candidate => !_introShown ||
+                                !string.Equals(candidate.Id, "hint-intro", StringComparison.Ordinal) ||
+                                string.Equals(_activeId, "hint-intro", StringComparison.Ordinal))
             .GroupBy(candidate => candidate.Id, StringComparer.Ordinal)
             .Select(group => group.First())
             .ToList();
@@ -280,6 +285,11 @@ public sealed class QuickAccessHintEngine
         candidates = ApplyFreshness(candidates, context);
         UpdateLearningIndex(candidates);
         _lastContext = context;
+
+        if (context.ShowIntroHint && !_introShown && SelectBest(
+                candidates.Where(candidate => string.Equals(candidate.Id, "hint-intro", StringComparison.Ordinal)).ToList(),
+                candidates, context) is { } intro)
+            return Activate(intro.Candidate, intro.Score, context.UtcNow, context);
 
         if (_activeId is { } activeId)
         {
@@ -539,6 +549,7 @@ public sealed class QuickAccessHintEngine
         QuickAccessHintContext? context = null)
     {
         _store.RecordQuickAccessHintShown(candidate.Id, utcNow);
+        if (string.Equals(candidate.Id, "hint-intro", StringComparison.Ordinal)) _introShown = true;
         if (candidate.Kind == QuickAccessHintKind.NextTime && candidate.CommandId.Length > 0)
         {
             _inefficientCommands.Remove(candidate.CommandId);
@@ -814,7 +825,7 @@ public static class QuickAccessHintCatalog
     {
         var candidates = new List<QuickAccessHintCandidate>();
 
-        if (!context.HasHintHistory)
+        if (!context.HasHintHistory || context.ShowIntroHint)
             Add(new QuickAccessHintCandidate(
                 "hint-intro", "hint-intro", QuickAccessHintKind.Insight,
                 55, 95, 90, "Quick Access Hints appear here as you work."));
