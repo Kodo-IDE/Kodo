@@ -973,6 +973,10 @@ export component MainWindow inherits Window {
     callback recent-clicked(int);
     callback recent-action(string, int);
     callback dismiss-banner(int);
+    in property <int> view-kind: 0;
+    in property <image> preview-image;
+    in property <float> image-zoom: 1;
+    in property <string> view-notice: "";
     callback text-edited(string);
     callback nav-clicked(string);
     callback terminal-requested();
@@ -1045,6 +1049,11 @@ export component MainWindow inherits Window {
                     return accept;
                 }
                 return reject;
+            }
+            if (root.view-kind == 1 && root.show-editor && event.modifiers.control) {
+                if (event.text == "=" || event.text == "+") { root.nav-clicked("zoom-in"); return accept; }
+                if (event.text == "-") { root.nav-clicked("zoom-out"); return accept; }
+                if (event.text == "0") { root.nav-clicked("zoom-reset"); return accept; }
             }
             if (event.text != "") {
                 if (root.shortcut-pressed(
@@ -1394,6 +1403,10 @@ export component MainWindow inherits Window {
                             tab-char: root.editor-tab-char;
                             use-spaces: root.editor-use-spaces;
                             goto-offset: root.editor-goto-offset;
+                            view-kind: root.view-kind;
+                            preview-image: root.preview-image;
+                            image-zoom: root.image-zoom;
+                            view-notice: root.view-notice;
                             viewport-line(line) => { root.editor-scrolled(line); }
                             text <=> root.editor-text;
                             edited(t) => {

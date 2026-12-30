@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -117,7 +118,13 @@ static bool same_path(const std::filesystem::path& a, const std::filesystem::pat
     return path_key(a) == path_key(b);
 }
 
+enum class TabKind { Text, Image, Unsupported };
+
 struct OpenTab {
+    TabKind kind = TabKind::Text;
+    slint::Image image;
+    float zoom = 1.0f;
+    std::string notice;
     std::filesystem::path path;
     std::string name;
     std::string text;
@@ -210,13 +217,45 @@ static bool read_text_file(const std::filesystem::path& path, std::string& text,
         error = "Could not read the file";
         return false;
     }
-    if (text.find('\0') != std::string::npos) {
-        error = "Cannot open a binary file";
-        return false;
-    }
     if (text.starts_with("\xEF\xBB\xBF")) {
         text.erase(0, 3);
     }
+    return true;
+}
+
+static bool load_tab_content(const std::filesystem::path& path, OpenTab& tab, std::string& error)
+{
+    std::error_code ec;
+    const bool is_file = std::filesystem::is_regular_file(path, ec);
+    tab.kind = TabKind::Text;
+    tab.image = slint::Image();
+    tab.notice.clear();
+    tab.text.clear();
+
+    if (is_file && is_image_file(path)) {
+        tab.image = slint::Image::load_from_path(slint::SharedString(path_to_utf8(path).c_str()));
+        if (tab.image.size().width > 0) {
+            tab.kind = TabKind::Image;
+        } else {
+            tab.kind = TabKind::Unsupported;
+            tab.notice = "The image is damaged or its format cannot be displayed.";
+        }
+    } else if (is_file && is_binary_file(path)) {
+        tab.kind = TabKind::Unsupported;
+        tab.notice = "The file appears to be binary and cannot be displayed as text.";
+    } else if (is_file && has_wide_text_bom(path)) {
+        tab.kind = TabKind::Unsupported;
+        tab.notice = "UTF-16 and UTF-32 files are not supported yet.";
+    } else if (!read_text_file(path, tab.text, error)) {
+        return false;
+    } else if (tab.text.find('\0') != std::string::npos) {
+        tab.kind = TabKind::Unsupported;
+        tab.notice = "The file appears to be binary and cannot be displayed as text.";
+        tab.text.clear();
+    }
+
+    tab.saved_text = tab.text;
+    tab.line_ending = detect_line_ending(tab.text);
     return true;
 }
 
@@ -257,6 +296,10 @@ static void update_editor_stats(MainWindow& win, const std::string& text)
 static void apply_active_tab(MainWindow& win)
 {
     OpenTab* tab = active_tab();
+    win.set_view_kind(tab ? static_cast<int>(tab->kind) : 0);
+    win.set_preview_image(tab ? tab->image : slint::Image());
+    win.set_image_zoom(tab ? tab->zoom : 1.0f);
+    win.set_view_notice(tab ? slint::SharedString(tab->notice.c_str()) : slint::SharedString());
     if (!tab) {
         win.set_current_file("");
         win.set_current_path("");
@@ -308,6 +351,16 @@ static void apply_active_tab(MainWindow& win)
     win.set_sticky_text("");
     win.set_dirty(tab_dirty(*tab));
     update_editor_stats(win, tab->text);
+    if (tab->kind != TabKind::Text) {
+        win.set_file_kind(tab->kind == TabKind::Image ? "Image" : "Binary");
+        win.set_show_word_count(false);
+        win.set_encoding_text("");
+        win.set_line_ending_text("");
+        win.set_indentation_text("");
+        win.set_caret_text("");
+        win.set_line_stat_text("");
+        win.set_char_stat_text("");
+    }
 }
 
 static bool pick_save_path(const slint::ComponentWeakHandle<MainWindow>& weak, const std::string& suggested_name, std::filesystem::path& output)
@@ -334,6 +387,11 @@ static bool save_tab(const slint::ComponentWeakHandle<MainWindow>& weak, int ind
         return false;
     }
     OpenTab& tab = g_tabs_state.tabs[static_cast<size_t>(index)];
+
+    if (tab.kind != TabKind::Text) {
+        (*ui)->set_status_message("Nothing to save");
+        return true;
+    }
 
     const bool was_untitled = tab.path.empty();
     if (was_untitled) {
@@ -490,9 +548,9 @@ static void open_untitled(MainWindow& win, const std::string& preferred_name = "
 static bool open_path(MainWindow& win, const std::filesystem::path& path, bool remember)
 {
     const std::string utf8_path = path_to_utf8(path);
-    std::string text;
+    OpenTab loaded;
     std::string error;
-    if (!read_text_file(path, text, error)) {
+    if (!load_tab_content(path, loaded, error)) {
         win.set_status_message(slint::SharedString(error.c_str()));
         klog("files", "could not open %s: %s", utf8_path.c_str(), error.c_str());
         return false;
@@ -509,19 +567,16 @@ static bool open_path(MainWindow& win, const std::filesystem::path& path, bool r
     if (existing >= 0) {
         OpenTab& tab = g_tabs_state.tabs[static_cast<size_t>(existing)];
         if (!tab_dirty(tab)) {
-            tab.text = text;
-            tab.saved_text = text;
-            tab.line_ending = detect_line_ending(tab.text);
+            loaded.path = tab.path;
+            loaded.name = tab.name;
+            loaded.zoom = tab.zoom;
+            tab = std::move(loaded);
         }
         g_tabs_state.active = existing;
     } else {
-        OpenTab tab;
-        tab.path = path;
-        tab.name = display_name(path);
-        tab.text = std::move(text);
-        tab.saved_text = tab.text;
-        tab.line_ending = detect_line_ending(tab.text);
-        g_tabs_state.tabs.push_back(std::move(tab));
+        loaded.path = path;
+        loaded.name = display_name(path);
+        g_tabs_state.tabs.push_back(std::move(loaded));
         g_tabs_state.active = static_cast<int>(g_tabs_state.tabs.size()) - 1;
     }
 
@@ -598,6 +653,18 @@ void tabs_retarget_path(MainWindow& win, const std::filesystem::path& old_path, 
     }
 
     if (changed) {
+        for (OpenTab& tab : g_tabs_state.tabs) {
+            if (tab.path.empty() || tab_dirty(tab) || (tab.kind == TabKind::Image) == is_image_file(tab.path)) {
+                continue;
+            }
+            OpenTab fresh;
+            std::string error;
+            if (load_tab_content(tab.path, fresh, error)) {
+                fresh.path = tab.path;
+                fresh.name = tab.name;
+                tab = std::move(fresh);
+            }
+        }
         persist_tabs();
         settings_save();
         push_tabs(win);
@@ -735,12 +802,13 @@ static void reload_clean_tabs(MainWindow& win)
             ++skipped;
             continue;
         }
-        std::string text;
+        OpenTab fresh;
         std::string error;
-        if (read_text_file(tab.path, text, error)) {
-            tab.text = std::move(text);
-            tab.saved_text = tab.text;
-            tab.line_ending = detect_line_ending(tab.text);
+        if (load_tab_content(tab.path, fresh, error)) {
+            fresh.path = tab.path;
+            fresh.name = tab.name;
+            fresh.zoom = tab.zoom;
+            tab = std::move(fresh);
             ++reloaded;
         }
     }
@@ -1093,7 +1161,7 @@ int main()
     win->on_text_edited([weak](const slint::SharedString& text) {
         auto ui = weak.lock();
         OpenTab* tab = active_tab();
-        if (!ui || !tab) {
+        if (!ui || !tab || tab->kind != TabKind::Text) {
             return;
         }
 
@@ -1257,6 +1325,20 @@ int main()
                     open_path(**handle, path, true);
                 });
             }).detach();
+            return;
+        }
+
+        if (action == "zoom-in" || action == "zoom-out" || action == "zoom-reset") {
+            OpenTab* tab = active_tab();
+            if (tab && tab->kind == TabKind::Image) {
+                float zoom = 1.0f;
+                if (action != "zoom-reset") {
+                    zoom = tab->zoom + (action == "zoom-in" ? 0.25f : -0.25f);
+                    zoom = std::clamp(std::round(zoom / 0.25f) * 0.25f, 0.1f, 10.0f);
+                }
+                tab->zoom = zoom;
+                (*ui)->set_image_zoom(zoom);
+            }
             return;
         }
 

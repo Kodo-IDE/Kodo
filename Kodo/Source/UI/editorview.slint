@@ -3,6 +3,7 @@
 import { Palette, TabEntry } from "theme.slint";
 
 import { ScrollView } from "std-widgets.slint";
+import { ImageView, UnsupportedView } from "imageview.slint";
 
 component TabActionButton inherits Rectangle {
     in property <image> icon;
@@ -53,13 +54,17 @@ export component EditorView inherits Rectangle {
     in property <bool> use-spaces: true;
     in-out property <string> text: "";
     in-out property <int> goto-offset: -1;
+    in property <int> view-kind: 0;
+    in property <image> preview-image;
+    in property <float> image-zoom: 1;
+    in property <string> view-notice: "";
     property <length> content-y: 0px;
     property <length> viewport-h: 0px;
     property <length> content-h: 0px;
     property <bool> minimap-drag: false;
 
     pure function minimap-visible() -> bool {
-        return root.show-minimap && root.viewport-h > 0px && root.content-h > root.viewport-h + 1px;
+        return root.view-kind == 0 && root.show-minimap && root.viewport-h > 0px && root.content-h > root.viewport-h + 1px;
     }
 
     pure function minimap-area-h(track-h: length, text-h: length) -> length {
@@ -329,6 +334,7 @@ export component EditorView inherits Rectangle {
                 width: parent.width - gutter.width - 22px - (root.minimap-visible() ? 72px : 0px);
                 height: 100%;
                 enabled: text-input.enabled;
+                visible: root.view-kind == 0;
 
                 Menu {
                     MenuItem {
@@ -518,6 +524,24 @@ export component EditorView inherits Rectangle {
                     border-color: Palette.accent.with-alpha(0.85);
                     border-radius: 2px;
                 }
+            }
+
+            if root.view-kind == 1 : ImageView {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                source: root.preview-image;
+                zoom: root.image-zoom;
+                action(name) => { root.action(name); }
+            }
+
+            if root.view-kind == 2 : UnsupportedView {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                notice: root.view-notice;
             }
 
             if root.current-file == "" : Rectangle {

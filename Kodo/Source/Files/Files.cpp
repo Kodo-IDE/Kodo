@@ -268,6 +268,46 @@ bool is_plain_text_file(const std::filesystem::path& path)
     return ext == ".txt" || ext == ".text" || ext == ".log";
 }
 
+bool is_image_file(const std::filesystem::path& path)
+{
+    std::string ext = path_to_utf8(path.extension());
+    for (char& c : ext) {
+        c = (char)std::tolower((unsigned char)c);
+    }
+    for (const char* known : { ".png", ".apng", ".jpg", ".jpeg", ".jpe", ".jfif", ".bmp", ".dib", ".gif",
+                               ".webp", ".ico", ".cur", ".tif", ".tiff" }) {
+        if (ext == known) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static std::string read_head(const std::filesystem::path& path, std::size_t limit)
+{
+    std::ifstream in(path, std::ios::binary);
+    std::string head(limit, '\0');
+    in.read(head.data(), static_cast<std::streamsize>(limit));
+    head.resize(static_cast<std::size_t>(in.gcount()));
+    return head;
+}
+
+bool has_wide_text_bom(const std::filesystem::path& path)
+{
+    const std::string head = read_head(path, 4);
+    return head.starts_with("\xFF\xFE") || head.starts_with("\xFE\xFF")
+        || head.starts_with(std::string("\0\0\xFE\xFF", 4));
+}
+
+bool is_binary_file(const std::filesystem::path& path)
+{
+    const std::string head = read_head(path, 8192);
+    if (head.starts_with("\xEF\xBB\xBF") || has_wide_text_bom(path)) {
+        return false;
+    }
+    return head.find('\0') != std::string::npos;
+}
+
 std::string detect_indentation(const std::string& text)
 {
     int tabs = 0;

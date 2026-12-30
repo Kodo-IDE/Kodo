@@ -1,0 +1,123 @@
+// Licensed under GPL-v3.0
+
+import { Palette } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component ZoomButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    width: max(30px, caption.preferred-width + 16px);
+    height: 28px;
+    border-radius: 4px;
+    background: area.has-hover ? Palette.accent.with-alpha(0.17) : transparent;
+
+    caption := Text {
+        text: root.label;
+        color: Palette.text;
+        font-size: 13px;
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ImageView inherits Rectangle {
+    in property <image> source;
+    in property <float> zoom: 1;
+    callback action(string);
+
+    background: Palette.window-bg;
+
+    VerticalLayout {
+        scroller := ScrollView {
+            vertical-stretch: 1;
+            content-width: max(self.visible-width, root.source.width * 1px * root.zoom + 32px);
+            content-height: max(self.visible-height, root.source.height * 1px * root.zoom + 32px);
+
+            TouchArea {
+                width: scroller.content-width;
+                height: scroller.content-height;
+
+                scroll-event(event) => {
+                    if (!event.modifiers.control || event.delta-y == 0px) {
+                        return reject;
+                    }
+                    root.action(event.delta-y > 0px ? "zoom-in" : "zoom-out");
+                    return accept;
+                }
+
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: root.source.width * 1px * root.zoom;
+                    height: root.source.height * 1px * root.zoom;
+                    source: root.source;
+                }
+            }
+        }
+
+        Rectangle {
+            height: 36px;
+
+            Rectangle {
+                y: 0px;
+                height: 1px;
+                background: Palette.border;
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                padding: 4px;
+
+                ZoomButton {
+                    label: "−";
+                    clicked => { root.action("zoom-out"); }
+                }
+                ZoomButton {
+                    width: 56px;
+                    label: round(root.zoom * 100) + "%";
+                    clicked => { root.action("zoom-reset"); }
+                }
+                ZoomButton {
+                    label: "+";
+                    clicked => { root.action("zoom-in"); }
+                }
+            }
+        }
+    }
+}
+
+export component UnsupportedView inherits Rectangle {
+    in property <string> notice;
+
+    background: Palette.window-bg;
+
+    TouchArea { }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding: 24px;
+
+        Text {
+            text: "This file is corrupted or unsupported";
+            color: Palette.muted;
+            font-size: 16px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.notice;
+            color: Palette.muted;
+            opacity: 0.65;
+            font-size: 12px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}
