@@ -217,9 +217,13 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     {
         if (candidate.Inputs is null) return candidate.Text;
         var tone = InsightKaleHintText.ToneFor(candidate);
-        if (!HintsInfluenceActive) return InsightKaleHintText.GenerateFallback(candidate.Inputs, tone);
-        var generated = _store.GenerateHintText(candidate.Inputs, context.UtcNow, tone);
-        return generated.Length > 0 ? generated : InsightKaleHintText.GenerateFallback(candidate.Inputs, tone);
+        if (HintsInfluenceActive)
+        {
+            var generated = _store.GenerateHintText(candidate.Inputs, context.UtcNow, tone);
+            if (InsightKaleHintText.IsUsable(generated)) return generated.Trim();
+        }
+        var fallback = InsightKaleHintText.GenerateFallback(candidate.Inputs, tone);
+        return InsightKaleHintText.IsUsable(fallback) ? fallback : candidate.Text;
     }
 
     public void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
@@ -238,6 +242,8 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
         var chosenFeatures = InsightKaleFeatures.Hint(chosen, GetQuickAccessHintState(chosen.Id), context);
         var alternatives = candidates
             .Where(candidate => !string.Equals(candidate.Id, chosen.Id, StringComparison.Ordinal))
+            .Where(candidate => candidate.Text.Length > 0 || candidate.Inputs is not null)
+            .Where(candidate => QuickAccessHintScoring.SuppressionReason(candidate, GetQuickAccessHintState(candidate.Id), context.UtcNow) is null)
             .OrderByDescending(candidate => RankScore(candidate, context))
             .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
             .Take(6)

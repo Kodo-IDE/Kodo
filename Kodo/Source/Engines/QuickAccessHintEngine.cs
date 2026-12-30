@@ -265,7 +265,7 @@ public sealed class QuickAccessHintEngine
         PrunePendingRewards(context.UtcNow);
         var candidates = QuickAccessHintCatalog.Build(context)
             .Concat(extraCandidates ?? Array.Empty<QuickAccessHintCandidate>())
-            .Where(candidate => candidate.Id.Length > 0 && (candidate.Text.Length > 0 || candidate.Inputs is not null))
+            .Where(candidate => candidate.Id.Length > 0 && HasResolvableText(candidate))
             .GroupBy(candidate => candidate.Id, StringComparer.Ordinal)
             .Select(group => group.First())
             .ToList();
@@ -326,11 +326,7 @@ public sealed class QuickAccessHintEngine
     public bool NoteExpired(DateTime utcNow)
     {
         if (_activeId is not { } id) return false;
-        var candidate = _activeCandidate;
-        var context = _activeContext;
         _pendingRewards.Remove(id);
-        if (candidate is not null && context is not null && _store.SupportsKale)
-            _store.RecordHintKaleRejection(candidate, context with { UtcNow = utcNow });
         _activeId = null;
         _activeText = string.Empty;
         _activeKind = null;
@@ -566,8 +562,15 @@ public sealed class QuickAccessHintEngine
             string.Equals(_activeId, candidate.Id, StringComparison.Ordinal))
             return _activeText;
         var generated = _store.GenerateHintText(candidate, StateOf(candidate.Id), context);
-        return generated.Length > 0 ? generated : candidate.Text;
+        if (InsightKaleHintText.IsUsable(generated)) return generated.Trim();
+        var fallback = InsightKaleHintText.GenerateFallback(candidate.Inputs, InsightKaleHintText.ToneFor(candidate));
+        return InsightKaleHintText.IsUsable(fallback) ? fallback : candidate.Text;
     }
+
+    private static bool HasResolvableText(QuickAccessHintCandidate candidate) =>
+        candidate.Text.Length > 0 ||
+        (candidate.Inputs is not null && InsightKaleHintText.IsUsable(
+            InsightKaleHintText.GenerateFallback(candidate.Inputs, InsightKaleHintText.ToneFor(candidate))));
 
     private void RecordHintUse(IEnumerable<string> ids, DateTime utcNow, string acceptedId = "")
     {

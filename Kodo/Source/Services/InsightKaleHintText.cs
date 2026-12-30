@@ -1,5 +1,6 @@
 // Licensed under the GNU GPL-v3.0
 using Kodo;
+using Kodo.Kale;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -62,9 +63,35 @@ internal static class InsightKaleHintText
                 }
                 emitted.Add(value);
             }
-            if (valid && emitted.Count > 0) return JoinTokens(emitted);
+            if (!valid || emitted.Count == 0) continue;
+            var text = JoinTokens(emitted);
+            if (IsUsable(text)) return text;
         }
         return string.Empty;
+    }
+
+    internal static bool IsUsable(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var value = text.Trim();
+        if (KaleTextValidation.HasUnsafeCharacters(value, out _)) return false;
+        if (KaleTextValidation.HasLeftoverPlaceholder(value)) return false;
+        if (KaleTextValidation.ContainsUnsuitableContent(value)) return false;
+        if (KaleTextValidation.HasRunawayRepetition(value)) return false;
+        if (!KaleTextValidation.HasBalancedParenthesesAndQuotes(value)) return false;
+        return KaleTextValidation.EndsWithSentencePunctuation(value);
+    }
+
+    private static string NormalizeSlot(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        var builder = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (character is '<' or '>' || char.IsControl(character)) builder.Append(' ');
+            else builder.Append(character);
+        }
+        return KaleTextValidation.CollapseWhitespace(builder.ToString());
     }
 
     private static string NormalizeTone(string? tone) =>
@@ -78,13 +105,13 @@ internal static class InsightKaleHintText
         if (!int.TryParse(key.AsSpan(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out var slotIndex)) return string.Empty;
         return (InsightKaleHintSlot)slotIndex switch
         {
-            InsightKaleHintSlot.Shortcut => inputs.Shortcut ?? string.Empty,
-            InsightKaleHintSlot.Action => inputs.Action ?? string.Empty,
-            InsightKaleHintSlot.Query => inputs.Query ?? string.Empty,
-            InsightKaleHintSlot.Detail => inputs.Detail ?? string.Empty,
+            InsightKaleHintSlot.Shortcut => NormalizeSlot(inputs.Shortcut),
+            InsightKaleHintSlot.Action => NormalizeSlot(inputs.Action),
+            InsightKaleHintSlot.Query => NormalizeSlot(inputs.Query),
+            InsightKaleHintSlot.Detail => NormalizeSlot(inputs.Detail),
             InsightKaleHintSlot.Count => inputs.Count > 0 ? inputs.Count.ToString(CultureInfo.InvariantCulture) : string.Empty,
-            InsightKaleHintSlot.Extension => inputs.Extension ?? string.Empty,
-            InsightKaleHintSlot.Name => inputs.Name ?? string.Empty,
+            InsightKaleHintSlot.Extension => NormalizeSlot(inputs.Extension),
+            InsightKaleHintSlot.Name => NormalizeSlot(inputs.Name),
             _ => string.Empty,
         };
     }
@@ -158,55 +185,55 @@ internal static class InsightKaleHintText
     private static IReadOnlyList<HintSeed> BuildSeeds() =>
     [
         Sentence("intro", "Quick Access Hints appear here as you work."),
-        Seed("shortcut", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action),
+        Seed("shortcut", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "."),
         Seed("shortcut", "Press", InsightKaleHintSlot.Shortcut, ":", "it", InsightKaleHintSlot.Action, "."),
         Urgent("shortcut", "Press", InsightKaleHintSlot.Shortcut, ":", "it", InsightKaleHintSlot.Action, "."),
-        Urgent("shortcut", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action),
-        Seed("bookmark-open", "You", "have", "bookmarks:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action),
+        Urgent("shortcut", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "."),
+        Seed("bookmark-open", "You", "have", "bookmarks:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "."),
         Seed("bookmark-open", "Bookmarks", "are", "ready:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "."),
         Urgent("bookmark-open", "Press", InsightKaleHintSlot.Shortcut, ":", "it", InsightKaleHintSlot.Action, "."),
         Urgent("bookmark-open", "Bookmarks", "are", "waiting:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "."),
-        Sentence("atlas-filter-fallback", "Type in the filter box to narrow the map"),
-        Sentence("atlas-activate", "Double-click a file to open it, or a folder to expand it"),
-        Sentence("atlas-zoom", "Scroll to zoom the map, drag to pan"),
-        Seed("symbols-large-file", "Type", "@", "in", "the", "palette", "to", "jump", "to", "a", "symbol", "in", "this", InsightKaleHintSlot.Count, "-line", "file"),
-        Seed("symbols-large-file", "Press", "@", "and", "search", "symbols", "in", "this", InsightKaleHintSlot.Count, "-line", "file"),
-        Sentence("sticky-scroll", "Sticky scroll pins the enclosing scope while you scroll"),
-        Seed("problems", InsightKaleHintSlot.Detail, ":", InsightKaleHintSlot.Shortcut, "goes", "to", "the", "next", "problem"),
+        Sentence("atlas-filter-fallback", "Type in the filter box to narrow the map."),
+        Sentence("atlas-activate", "Double-click a file to open it, or a folder to expand it."),
+        Sentence("atlas-zoom", "Scroll to zoom the map, drag to pan."),
+        Seed("symbols-large-file", "Type", "@", "in", "the", "palette", "to", "jump", "to", "a", "symbol", "in", "this", InsightKaleHintSlot.Count, "-line", "file", "."),
+        Seed("symbols-large-file", "Press", "@", "and", "search", "symbols", "in", "this", InsightKaleHintSlot.Count, "-line", "file", "."),
+        Sentence("sticky-scroll", "Sticky scroll pins the enclosing scope while you scroll."),
+        Seed("problems", InsightKaleHintSlot.Detail, ":", InsightKaleHintSlot.Shortcut, "goes", "to", "the", "next", "problem", "."),
         Seed("problems", InsightKaleHintSlot.Detail, ".", "Press", InsightKaleHintSlot.Shortcut, "to", "go", "to", "the", "next", "problem", "."),
         Urgent("problems", InsightKaleHintSlot.Detail, ":", "press", InsightKaleHintSlot.Shortcut, "for", "the", "next", "problem", "."),
         Urgent("problems", InsightKaleHintSlot.Detail, ".", "Press", InsightKaleHintSlot.Shortcut, "to", "go", "to", "the", "next", "problem", "."),
         Sentence("quick-fix", "Quick fixes are available here. Run Quick Fix from the Command Palette."),
-        Seed("quick-fix", "Quick", "fixes", "are", "available", "here:", "run", "Quick", "Fix", "from", "the", "Command", "Palette.", "."),
+        Seed("quick-fix", "Quick", "fixes", "are", "available", "here:", "run", "Quick", "Fix", "from", "the", "Command", "Palette", "."),
         UrgentSentence("quick-fix", "Problems can be fixed here: run Quick Fix from the Command Palette."),
         UrgentSentence("quick-fix", "Quick fixes are available here. Run Quick Fix from the Command Palette."),
-        Seed("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved:", InsightKaleHintSlot.Shortcut, "then", InsightKaleHintSlot.Action),
+        Seed("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved:", InsightKaleHintSlot.Shortcut, "then", InsightKaleHintSlot.Action, "."),
         Seed("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved.", "Press", InsightKaleHintSlot.Shortcut, ",", "then", "run", InsightKaleHintSlot.Action, "."),
         Seed("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved.", "Use", InsightKaleHintSlot.Shortcut, "to", "run", InsightKaleHintSlot.Action, "."),
         Urgent("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved.", "Press", InsightKaleHintSlot.Shortcut, ",", "then", "run", InsightKaleHintSlot.Action, "."),
-        Urgent("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved:", InsightKaleHintSlot.Shortcut, "then", InsightKaleHintSlot.Action),
+        Urgent("save-all", InsightKaleHintSlot.Count, "files", "are", "unsaved:", InsightKaleHintSlot.Shortcut, "then", InsightKaleHintSlot.Action, "."),
         Seed("save-one", "1", "file", "has", "unsaved", "changes.", InsightKaleHintSlot.Shortcut, "saves", "it", "."),
         Seed("save-one", "1", "file", "has", "unsaved", "changes:", InsightKaleHintSlot.Shortcut, "saves", "it", "."),
         Urgent("save-one", "1", "file", "has", "unsaved", "changes:", "press", InsightKaleHintSlot.Shortcut, "to", "save", "it", "."),
         Urgent("save-one", "1", "file", "has", "unsaved", "changes.", "Press", InsightKaleHintSlot.Shortcut, "to", "save", "it", "."),
-        Seed("next-time-query-shortcut", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Seed("next-time-query-shortcut", "Next", "time:", "use", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Urgent("next-time-query-shortcut", "Next", "time:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Urgent("next-time-query-shortcut", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Seed("next-time-query-no-shortcut", "Next", "time:", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Seed("next-time-query-no-shortcut", "Next", "time:", "you", "can", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Urgent("next-time-query-no-shortcut", "Next", "time:", InsightKaleHintSlot.Action, ",", "no", "search", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Urgent("next-time-query-no-shortcut", "Next", "time:", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”"),
-        Seed("next-time-action-extension", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "in", InsightKaleHintSlot.Extension, "files"),
-        Seed("next-time-action-extension", "Next", "time:", "use", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "in", InsightKaleHintSlot.Extension, "files"),
+        Seed("next-time-query-shortcut", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Seed("next-time-query-shortcut", "Next", "time:", "use", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Urgent("next-time-query-shortcut", "Next", "time:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Urgent("next-time-query-shortcut", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Seed("next-time-query-no-shortcut", "Next", "time:", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Seed("next-time-query-no-shortcut", "Next", "time:", "you", "can", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Urgent("next-time-query-no-shortcut", "Next", "time:", InsightKaleHintSlot.Action, ",", "no", "search", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Urgent("next-time-query-no-shortcut", "Next", "time:", InsightKaleHintSlot.Action, "without", "searching", "for", "“", InsightKaleHintSlot.Query, "”", "."),
+        Seed("next-time-action-extension", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "in", InsightKaleHintSlot.Extension, "files", "."),
+        Seed("next-time-action-extension", "Next", "time:", "use", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "in", InsightKaleHintSlot.Extension, "files", "."),
         Urgent("next-time-action-extension", "Next", "time:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "in", InsightKaleHintSlot.Extension, "files", "."),
         Urgent("next-time-action-extension", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "in", InsightKaleHintSlot.Extension, "files", "."),
-        Seed("next-time-action-here", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "here"),
-        Seed("next-time-action-here", "Next", "time:", "use", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "here"),
+        Seed("next-time-action-here", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "here", "."),
+        Seed("next-time-action-here", "Next", "time:", "use", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "here", "."),
         Urgent("next-time-action-here", "Next", "time:", InsightKaleHintSlot.Shortcut, InsightKaleHintSlot.Action, "here", "."),
         Urgent("next-time-action-here", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "here", "."),
-        Seed("next-time-action-palette", "Next", "time:", InsightKaleHintSlot.Action, "from", "the", "Command", "Palette"),
-        Seed("next-time-action-palette", "Next", "time:", "use", "the", "Command", "Palette", "to", InsightKaleHintSlot.Action),
+        Seed("next-time-action-palette", "Next", "time:", InsightKaleHintSlot.Action, "from", "the", "Command", "Palette", "."),
+        Seed("next-time-action-palette", "Next", "time:", "use", "the", "Command", "Palette", "to", InsightKaleHintSlot.Action, "."),
         Urgent("next-time-action-palette", "Next", "time:", InsightKaleHintSlot.Action, ",", "right", "from", "the", "Command", "Palette", "."),
         Urgent("next-time-action-palette", "Next", "time:", InsightKaleHintSlot.Action, "from", "the", "Command", "Palette", "."),
         Seed("favourite-activity-bar-shortcut", "Next", "time:", "press", InsightKaleHintSlot.Shortcut, "to", InsightKaleHintSlot.Action, "instead", "of", "the", "Activity", "Bar."),
