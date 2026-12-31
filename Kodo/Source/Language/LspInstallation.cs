@@ -288,6 +288,9 @@ internal static class LspInstallationManager
         var args = versionArgs != null && versionArgs.Length > 0 ? string.Join(" ", versionArgs) : "--version";
         var cacheKey = exePath + "\0" + args;
         if (VersionProbeCache.TryGetValue(cacheKey, out var cached)) return cached;
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+        var probeToken = timeoutCts.Token;
         try
         {
             bool isCmdScript = exePath.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exePath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
@@ -315,19 +318,25 @@ internal static class LspInstallationManager
             foreach (var arg in allArgs) psi.ArgumentList.Add(arg);
             using var proc = new Process { StartInfo = psi };
             if (!proc.Start()) return (false, null, "Failed to start");
-            using var registration = ct.Register(() =>
+            using var registration = probeToken.Register(() =>
             {
                 try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
             });
-            var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
-            var stderrTask = proc.StandardError.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(probeToken);
+            var stderrTask = proc.StandardError.ReadToEndAsync(probeToken);
+            await proc.WaitForExitAsync(probeToken).ConfigureAwait(false);
             var stdout = await stdoutTask.ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
             var outText = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
             if (proc.ExitCode != 0 && string.IsNullOrWhiteSpace(outText))
                 return (false, null, $"Exit code {proc.ExitCode}: {stderr.Trim()}");
             var result = (true, outText?.Trim(), (string?)null);
+            VersionProbeCache[cacheKey] = result;
+            return result;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            var result = (ok: false, version: (string?)null, error: (string?)"Timed out probing version");
             VersionProbeCache[cacheKey] = result;
             return result;
         }
