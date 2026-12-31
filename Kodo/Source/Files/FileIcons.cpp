@@ -96,7 +96,7 @@ void extension_icon(const std::string& ext, std::string& text, unsigned& rgb)
         { ".bmp", "BMP", 0x7e8ce0 },
         { ".tif", "TIF", 0x5c9dc0 }, { ".tiff", "TIF", 0x5c9dc0 },
         { ".ttf", "FONT", 0xef5350 }, { ".otf", "FONT", 0xef5350 }, { ".woff", "FONT", 0xef5350 }, { ".woff2", "FONT", 0xef5350 },
-        { ".py", "Python", 0xffd43b }, { ".pyw", "Python", 0xffd43b }, { ".pyi", "Python", 0xffd43b },
+        { ".py", "Py", 0xffd43b }, { ".pyw", "Py", 0xffd43b }, { ".pyi", "Py", 0xffd43b },
         { ".js", "JS", 0xf7df1e }, { ".jsx", "JS", 0xf7df1e }, { ".mjs", "JS", 0xf7df1e }, { ".cjs", "JS", 0xf7df1e },
         { ".ts", "TS", 0x3178c6 }, { ".mts", "TS", 0x3178c6 }, { ".cts", "TS", 0x3178c6 },
         { ".tsx", "TS", 0x3178c6 },
