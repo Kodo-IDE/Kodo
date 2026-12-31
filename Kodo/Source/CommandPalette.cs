@@ -918,6 +918,7 @@ public partial class MainWindow
             PaletteOpen = _commandPaletteOverlay is { IsVisible: true },
             HintsEnabled = IsQuickAccessHintsEnabled,
             HasHintHistory = UserInsight.HasHintData,
+            ShowIntroHint = true,
             TerminalVisible = suggestion.TerminalVisible,
             ExplorerVisible = suggestion.ExplorerVisible,
             CaretLineHasText = caret?.LineHasText == true,
