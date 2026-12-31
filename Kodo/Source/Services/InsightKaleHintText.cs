@@ -28,7 +28,7 @@ internal static class InsightKaleHintText
     private static readonly Lazy<ModelData> Data = new(BuildData);
 
     internal static string ToneFor(QuickAccessHintCandidate candidate) =>
-        candidate.Urgent || candidate.Immediate || candidate.Kind == QuickAccessHintKind.Diagnostic
+        candidate.Urgent || candidate.Kind == QuickAccessHintKind.Diagnostic
             ? UrgentTone
             : CalmTone;
 

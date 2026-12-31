@@ -253,10 +253,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     }
 
     private double RankScore(QuickAccessHintCandidate candidate, QuickAccessHintContext context) =>
-        QuickAccessHintScoring.Score(candidate, GetQuickAccessHintState(candidate.Id), context.UtcNow) +
-        (QuickAccessHintScoring.IsActionable(candidate) ? QuickAccessHintScoring.ActionableNotificationBonus : 0) +
-        (candidate.Fresh ? QuickAccessHintScoring.FreshNotificationBonus : 0) +
-        (candidate.Urgent ? 15 : 0) + (candidate.Immediate ? QuickAccessHintScoring.ImmediatePriority : 0);
+        QuickAccessHintScoring.Score(candidate, GetQuickAccessHintState(candidate.Id), context.UtcNow);
 
     public void RecordHintKaleRejection(QuickAccessHintCandidate rejected, QuickAccessHintContext context)
     {
