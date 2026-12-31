@@ -708,7 +708,7 @@ public sealed class InsightLearningStoreTests
         var duplicate = InsightSignalPolicy.Evaluate(signals, "cmd.find-in-file", Now.AddMilliseconds(500), out _);
         var repeated = InsightSignalPolicy.Evaluate(signals, "cmd.find-in-file", Now.AddSeconds(2), out _);
         var deliberate = InsightSignalPolicy.Evaluate(signals, "cmd.save", Now, out _);
-        var passive = InsightSignalPolicy.Evaluate(signals, "cmd.save", Now, out _, passive: true);
+        var passive = InsightSignalPolicy.Evaluate(signals, "cmd.save-all", Now, out _, passive: true);
         var toggle = InsightSignalPolicy.Evaluate(signals, "ToggleBookmark", Now, out _);
         var zoom = InsightSignalPolicy.Evaluate(signals, "cmd.zoom-in", Now, out _);
         var filter = InsightSignalPolicy.Evaluate(signals, "cmd.filter-explorer", Now, out _);
@@ -761,7 +761,6 @@ public sealed class InsightLearningStoreTests
     public void PaletteSelection_TrainsPaletteKaleAndSurvivesSaveLoad()
     {
         using var temp = new TempDirectory();
-        var path = temp.Combine("signals.json");
         var store = CreateStore(temp);
         for (var i = 0; i < 4; i++)
         {
@@ -773,9 +772,13 @@ public sealed class InsightLearningStoreTests
         Assert.True(store.GetPaletteAdjustment("cmd.save", Now.AddMinutes(10)) >
                     store.GetPaletteAdjustment("cmd.zoom-in", Now.AddMinutes(10)));
 
+        var expected = store.GetPaletteAdjustment("cmd.save", Now.AddMinutes(10));
         store.Save();
-        var loaded = InsightLearningStore.Load(path);
+        var loaded = InsightLearningStore.Load(store.FilePath);
+        Assert.False(loaded.LoadFailed);
         var before = loaded.GetPaletteAdjustment("cmd.save", Now.AddMinutes(10));
+        Assert.Equal(expected, before, 4);
+        Assert.True(before > 0);
         loaded.RecordPaletteSelection("cmd.save", Now.AddMinutes(10).AddMilliseconds(100), learningEnabled: true);
         var after = loaded.GetPaletteAdjustment("cmd.save", Now.AddMinutes(10));
 
