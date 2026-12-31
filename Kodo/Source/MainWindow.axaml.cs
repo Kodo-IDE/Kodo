@@ -8099,7 +8099,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         _autoSaveTimer.Stop();
         if (_isSaving) return false;
-        if (EditorTextBox?.IsReadOnly == true || IsDiffPreviewFile(ActiveEditorTab?.Path)) return false;
+        if (EditorTextBox.IsReadOnly || IsDiffPreviewFile(ActiveEditorTab?.Path)) return false;
         var requestPane = _activeEditorPane;
         var requestEditor = EditorTextBox;
         var requestTab = requestPane.ActiveTab;
