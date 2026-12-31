@@ -1079,6 +1079,59 @@ public sealed class ConsoleTerminal : Control
         catch (Exception ex) { KodoDiagnostics.LogDebug($"SendInput failed: {ex.Message}"); }
     }
 
+    public bool HasSelection
+    {
+        get
+        {
+            lock (_lock) return HasSelectedContent();
+        }
+    }
+
+    public bool HasOutput
+    {
+        get
+        {
+            lock (_lock)
+            {
+                for (var rowIndex = _scrollback.Count - 1; rowIndex >= 0; rowIndex--)
+                {
+                    var row = _scrollback[rowIndex];
+                    for (var col = 0; col < row.Length; col++)
+                        if (HasVisibleText(row[col].Text)) return true;
+                }
+                for (var row = 0; row < _cells.GetLength(0); row++)
+                    for (var col = 0; col < _cells.GetLength(1); col++)
+                        if (HasVisibleText(_cells[row, col].Text)) return true;
+                return false;
+            }
+        }
+    }
+
+    private static bool HasVisibleText(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || string.Equals(text, WideContinuation, StringComparison.Ordinal)) return false;
+        foreach (var character in text)
+            if (!char.IsWhiteSpace(character)) return true;
+        return false;
+    }
+
+    private bool HasSelectedContent()
+    {
+        if (_selStart is null || _selEnd is null) return false;
+        var (r0, c0) = _selStart.Value;
+        var (r1, c1) = _selEnd.Value;
+        if (r0 > r1 || (r0 == r1 && c0 > c1)) (r0, c0, r1, c1) = (r1, c1, r0, c0);
+        if (r0 == r1 && c0 == c1) return false;
+        for (var row = r0; row <= r1; row++)
+        {
+            var startCol = row == r0 ? c0 : 0;
+            var endCol = row == r1 ? c1 : ColsForAbsRow(row);
+            for (var col = startCol; col < endCol; col++)
+                if (HasVisibleText(GetAbsCell(row, col).Text)) return true;
+        }
+        return false;
+    }
+
     public bool HasLiveProcess
     {
         get
