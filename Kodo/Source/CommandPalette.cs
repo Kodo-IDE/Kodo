@@ -951,6 +951,9 @@ public partial class MainWindow
             TotalBookmarkCount = BookmarkService.GetBookmarks().Count,
             ActiveFileBookmarkCount = activeFileBookmarks,
             CaretLineHasBookmark = caretLineHasBookmark,
+            BookmarksPanelVisible = IsBookmarksPanelOpen,
+            CaretOnIdentifier = caret?.OnIdentifier == true,
+            HiddenTerminalSessionCount = suggestion.TerminalVisible ? 0 : suggestion.TerminalSessionCount,
             ActiveFileName = activeFileName,
             PaletteOpen = _commandPaletteOverlay is { IsVisible: true },
             HintsEnabled = IsQuickAccessHintsEnabled,
@@ -984,6 +987,9 @@ public partial class MainWindow
             SourceControlBehind = gitStatus?.Behind ?? 0,
             TerminalSupported = suggestion.TerminalSupported,
             TerminalSessionCount = suggestion.TerminalSessionCount,
+            TerminalHasSelection = TerminalHostControl.HasSelection,
+            TerminalHasOutput = TerminalHostControl.HasOutput,
+            TerminalHasLiveProcess = TerminalHostControl.HasLiveProcess,
             LearningEnabled = snapshot.LearningEnabled,
             PaletteLearningEnabled = snapshot.CommandPaletteLearningEnabled,
             QuickActionsLearningEnabled = snapshot.QuickActionsLearningEnabled,
@@ -1168,7 +1174,8 @@ public partial class MainWindow
         bool SelectionEmpty,
         bool LineHasText,
         bool AtLineStart,
-        int IndentLevel);
+        int IndentLevel,
+        bool OnIdentifier);
 
     private bool IsQuickAccessEditorFocused()
     {
@@ -1208,7 +1215,29 @@ public partial class MainWindow
             textArea.Selection.IsEmpty,
             lineText.Trim().Length > 0,
             caret.Column <= 1,
-            IndentLevelOf(lineText));
+            IndentLevelOf(lineText),
+            IsCaretOnIdentifier(lineText, caret.Column));
+    }
+
+    internal static bool IsCaretOnIdentifier(string lineText, int column)
+    {
+        if (lineText.Length == 0) return false;
+        var index = Math.Clamp(column - 1, 0, lineText.Length);
+        if (index < lineText.Length && StartsIdentifierAt(lineText, index)) return true;
+        return index > 0 && StartsIdentifierAt(lineText, index - 1);
+    }
+
+    private static bool StartsIdentifierAt(string lineText, int index)
+    {
+        static bool IsIdentifierPart(char character) => char.IsLetterOrDigit(character) || character == '_';
+        if (index < 0 || index >= lineText.Length || !IsIdentifierPart(lineText[index])) return false;
+        var start = index;
+        while (start > 0 && IsIdentifierPart(lineText[start - 1])) start--;
+        var end = index + 1;
+        while (end < lineText.Length && IsIdentifierPart(lineText[end])) end++;
+        for (var position = start; position < end; position++)
+            if (char.IsLetter(lineText[position]) || lineText[position] == '_') return true;
+        return false;
     }
 
     private static int IndentLevelOf(string lineText)
