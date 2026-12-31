@@ -350,6 +350,7 @@ internal sealed class AtlasGraphView : Control
         {
             if (!MatchesFilter(node, query)) continue;
             _filterMatches.Add(node.Id);
+            _filterVisible.Add(node.Id);
             var current = node;
             for (var guard = 0; guard < 64 && !string.IsNullOrEmpty(current.ParentId); guard++)
             {
