@@ -349,9 +349,10 @@ public partial class MainWindow
         var dirtyCount = CountDirtyTabs();
         var selection = hasDocument && EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
         var isDiffPreview = IsDiffPreviewFile(_currentFilePath);
-        var diagnostic = hasDocument && !isDiffPreview && GetDiagnosticAtCaret() is not null;
-        var hasProblems = hasDocument && !isDiffPreview && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0);
-        var hasCodeActions = hasDocument && (rules?.HasCodeActionProvider == true || HasQuickActionLspCapability("textDocument/codeAction"));
+        var editorReadOnly = EditorTextBox?.IsReadOnly == true;
+        var diagnostic = hasDocument && !isDiffPreview && !editorReadOnly && GetDiagnosticAtCaret() is not null;
+        var hasProblems = hasDocument && !isDiffPreview && !editorReadOnly && (_errorHighlightRenderer.Spans.Count > 0 || _deadCodeHighlightRenderer.Spans.Count > 0);
+        var hasCodeActions = hasDocument && !editorReadOnly && (rules?.HasCodeActionProvider == true || HasQuickActionLspCapability("textDocument/codeAction"));
         var document = hasDocument ? EditorTextBox!.Document : null;
         string Context(string category) => QuickActionContext.Key(
             category,
@@ -412,13 +413,14 @@ public partial class MainWindow
 
         if (selection)
         {
-            AddQuickAction(actions, "ChangeOccurrences", "Change All Occurrences", KodoIcons.ChangeOccurrences, Context("selection"), 105);
+            if (!editorReadOnly)
+                AddQuickAction(actions, "ChangeOccurrences", "Change All Occurrences", KodoIcons.ChangeOccurrences, Context("selection"), 105);
             AddQuickAction(actions, "SearchSelection", "Search Selected Text", KodoIcons.SearchSelection, Context("selection"), 104);
         }
 
         if (!string.IsNullOrWhiteSpace(word))
         {
-            if (HasQuickActionLspCapability("textDocument/rename"))
+            if (!editorReadOnly && HasQuickActionLspCapability("textDocument/rename"))
                 AddQuickAction(actions, "Rename", "Rename Symbol", KodoIcons.RenameSymbol, Context("symbol"), 100);
             if (rules?.HasDefinitionProvider == true || HasQuickActionLspCapability("textDocument/definition"))
                 AddQuickAction(actions, "Definition", "Go to Definition", KodoIcons.GoToDefinition, Context("symbol"), 99);
@@ -433,7 +435,7 @@ public partial class MainWindow
         if (hasDocument && HasQuickActionLspCapability("textDocument/documentSymbol"))
             AddQuickAction(actions, "DocumentSymbols", "Show Document Symbols", KodoIcons.DocumentSymbols, Context("editor"), 79);
 
-        if (document is not null && EditorTextBox?.TextArea is { } lineArea)
+        if (document is not null && EditorTextBox?.TextArea is { } lineArea && !editorReadOnly)
         {
             var (firstLine, lastLine) = EditorGetLineOperationRange(document, lineArea);
             if (firstLine > 1)
@@ -445,12 +447,12 @@ public partial class MainWindow
                 AddQuickAction(actions, "DeleteLine", "Delete Line", KodoIcons.DeleteLine, Context("editor"), 80);
         }
 
-        if (hasDocument &&
+        if (hasDocument && !editorReadOnly &&
             (rules?.HasFormatter == true || HasQuickActionLspCapability("textDocument/formatting")))
             AddQuickAction(actions, "Format", "Format Document", KodoIcons.FormatDocument, Context("format"), 85);
         if (hasDocument)
             AddQuickAction(actions, "FindInFile", "Find in File", KodoIcons.FindInFile, Context("editor"), 75);
-        if (hasDocument && IsSmartSyntaxEnabled())
+        if (hasDocument && !editorReadOnly && IsSmartSyntaxEnabled())
             AddQuickAction(actions, "ToggleComment", "Toggle Line Comment", KodoIcons.ToggleComment, Context("editor"), 74);
         if (hasDocument && ActiveRelativePath() is not null)
             AddQuickAction(actions, "ToggleBookmark", "Toggle Bookmark", KodoIcons.ToggleBookmark, Context("editor"), 70);
@@ -1036,6 +1038,7 @@ public partial class MainWindow
     private void RunEditorLineAction(int direction, bool duplicate, bool delete, bool? insertBelow)
     {
         if (EditorTextBox?.Document is not { } document || EditorTextBox.TextArea is not { } area) return;
+        if (EditorTextBox.IsReadOnly) return;
         if (insertBelow is { } below) EditorInsertLine(document, area, below);
         else if (delete) EditorDeleteLines(document, area);
         else if (duplicate) EditorDuplicateLines(document, area, direction);

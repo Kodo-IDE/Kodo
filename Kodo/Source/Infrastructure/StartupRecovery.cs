@@ -136,7 +136,7 @@ internal static class StartupRecovery
 
     public static bool SafeModeSuggestionPending { get; private set; }
 
-    private static Task? _pendingAttemptRecord;
+    private static Task? PendingAttemptRecord;
 
     public static bool Begin(bool safeMode, bool allowPrompt)
     {
@@ -149,7 +149,7 @@ internal static class StartupRecovery
 
         if (!Store.ShouldOfferSafeMode())
         {
-            _pendingAttemptRecord = Task.Run(() =>
+            PendingAttemptRecord = Task.Run(() =>
             {
                 try
                 {
@@ -188,8 +188,8 @@ internal static class StartupRecovery
 
     public static void MarkHealthy()
     {
-        var pending = _pendingAttemptRecord;
-        _pendingAttemptRecord = null;
+        var pending = PendingAttemptRecord;
+        PendingAttemptRecord = null;
         if (pending is not null)
         {
             try { pending.Wait(TimeSpan.FromSeconds(2)); } catch { }

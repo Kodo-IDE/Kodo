@@ -1224,13 +1224,17 @@ internal sealed partial class GitSourceControlIntegration
         try
         {
             var content = await _repository!.ShowFileAtRevisionAsync(stash.Ref, file.Path, _lifetime?.Token ?? CancellationToken.None);
-            var tempDir = Path.Combine(Path.GetTempPath(), "Kodo", "GitDiffPreviews");
-            Directory.CreateDirectory(tempDir);
-            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(stash.Ref + "|" + file.Path)))[..12];
             var extension = Path.GetExtension(file.Path);
-            var previewPath = Path.Combine(tempDir, $"stash-{hash}{extension}");
-            await File.WriteAllTextAsync(previewPath, content, new UTF8Encoding(false));
-            await _window.OpenFileFromPathAsync(previewPath);
+            if (string.IsNullOrWhiteSpace(extension)) extension = ".diff";
+            var sourcePath = string.IsNullOrWhiteSpace(_repositoryRoot) ? null : Path.Combine(_repositoryRoot, file.Path);
+            await OpenDiffPreviewAsync(
+                $"stash-file|{stash.Ref}|{file.Path}",
+                extension,
+                $"stash-{stash.Index}-{Path.GetFileName(file.Path)}",
+                $"{file.Path} ({stash.Ref})",
+                content,
+                sourcePath: sourcePath,
+                workspacePath: _repositoryRoot);
             _window.ShowEditorPage();
             SetStatus($"Opened {file.Path} from {stash.Ref} in a temporary read-only copy. The working tree was not changed.");
         }

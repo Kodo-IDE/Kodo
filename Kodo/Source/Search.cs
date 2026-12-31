@@ -723,6 +723,7 @@ public partial class MainWindow
         }
         if (!IsFindInFileSearchMode || string.IsNullOrEmpty(FindText) || EditorTextBox?.Document is null)
             return;
+        if (EditorTextBox.IsReadOnly) return;
         RecordPassiveAction("cmd.replace-all");
 
         var document = EditorTextBox.Document;
@@ -759,7 +760,8 @@ public partial class MainWindow
         }
         if (!ReferenceEquals(_activeEditorPane, requestPane) || !ReferenceEquals(EditorTextBox, requestEditor) ||
             !ReferenceEquals(requestPane.ActiveTab, requestTab) || !ReferenceEquals(requestEditor.Document, document) ||
-            !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision || !string.Equals(FindText, query, StringComparison.Ordinal)) return;
+            !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision || requestEditor.IsReadOnly ||
+            !string.Equals(FindText, query, StringComparison.Ordinal)) return;
         if (matches.Count == 0)
         {
             SearchStatusText = "No matches to replace.";
@@ -776,7 +778,7 @@ public partial class MainWindow
             confirmLabel: "Replace All");
         if (!confirmed || !ReferenceEquals(_activeEditorPane, requestPane) || !ReferenceEquals(EditorTextBox, requestEditor) ||
             !ReferenceEquals(requestPane.ActiveTab, requestTab) || !ReferenceEquals(requestEditor.Document, document) ||
-            !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision ||
+            !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision || requestEditor.IsReadOnly ||
             !string.Equals(FindText, query, StringComparison.Ordinal)) return;
 
         string updated;
@@ -791,7 +793,7 @@ public partial class MainWindow
 
         if (!ReferenceEquals(_activeEditorPane, requestPane) || !ReferenceEquals(EditorTextBox, requestEditor) ||
             !ReferenceEquals(requestPane.ActiveTab, requestTab) || !ReferenceEquals(requestEditor.Document, document) ||
-            !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision) return;
+            !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision || requestEditor.IsReadOnly) return;
         try
         {
             document.Replace(0, snapshot.Source.TextLength, updated);
@@ -807,7 +809,7 @@ public partial class MainWindow
                 {
                     if (ReferenceEquals(_activeEditorPane, requestPane) && ReferenceEquals(EditorTextBox, requestEditor) &&
                         ReferenceEquals(requestPane.ActiveTab, requestTab) && ReferenceEquals(requestEditor.Document, document) &&
-                        ReferenceEquals(document.Version, documentVersion) && EditorSession.Revision == revision)
+                        ReferenceEquals(document.Version, documentVersion) && EditorSession.Revision == revision && !requestEditor.IsReadOnly)
                     {
                         document.Replace(0, snapshot.Source.TextLength, updated);
                         SearchStatusText = $"Replaced {matches.Count} match{(matches.Count == 1 ? string.Empty : "es")}.";
@@ -1868,6 +1870,7 @@ public partial class MainWindow
     {
         if (!IsFindInFileSearchMode || string.IsNullOrEmpty(FindText) || EditorTextBox?.Document is null)
             return;
+        if (EditorTextBox.IsReadOnly) return;
 
         var document = EditorTextBox.Document;
         var requestEditor = EditorTextBox;
@@ -1916,7 +1919,7 @@ public partial class MainWindow
         {
             if (!ReferenceEquals(_activeEditorPane, requestPane) || !ReferenceEquals(EditorTextBox, requestEditor) ||
                 !ReferenceEquals(requestPane.ActiveTab, requestTab) || !ReferenceEquals(requestEditor.Document, document) ||
-                !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision ||
+                !ReferenceEquals(document.Version, documentVersion) || EditorSession.Revision != revision || requestEditor.IsReadOnly ||
                 requestEditor.TextArea.Caret.Offset != caretOffset || !string.Equals(FindText, query, StringComparison.Ordinal)) return;
             try
             {
@@ -1933,7 +1936,7 @@ public partial class MainWindow
                     {
                         if (ReferenceEquals(_activeEditorPane, requestPane) && ReferenceEquals(EditorTextBox, requestEditor) &&
                             ReferenceEquals(requestPane.ActiveTab, requestTab) && ReferenceEquals(requestEditor.Document, document) &&
-                            ReferenceEquals(document.Version, documentVersion) && EditorSession.Revision == revision &&
+                            ReferenceEquals(document.Version, documentVersion) && EditorSession.Revision == revision && !requestEditor.IsReadOnly &&
                             requestEditor.TextArea.Caret.Offset == caretOffset && string.Equals(FindText, query, StringComparison.Ordinal))
                         {
                             document.Replace(match.Offset, match.Length, replacement);

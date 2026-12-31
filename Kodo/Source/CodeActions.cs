@@ -157,6 +157,7 @@ public partial class MainWindow
     private async Task<CodeActionRunOutcome> RunCodeActionsAsync(CodeActionScope scope)
     {
         if (EditorTextBox?.Document is null) return CodeActionRunOutcome.NoLspActions;
+        if (EditorTextBox.IsReadOnly) return CodeActionRunOutcome.NoLspActions;
         var filePath = _currentFilePath;
         if (string.IsNullOrWhiteSpace(filePath)) return CodeActionRunOutcome.NoLspActions;
 

@@ -87,7 +87,7 @@ public partial class MainWindow
             var firstSuggestion = _completionWindow.CompletionList.CompletionData
                 .OfType<InsightSuggestion>()
                 .FirstOrDefault();
-            if (firstSuggestion is not null && EditorTextBox?.Document is not null)
+            if (firstSuggestion is not null && EditorTextBox?.IsReadOnly != true && EditorTextBox?.Document is not null)
             {
                 var segment = new TextSegment
                 {
@@ -136,6 +136,7 @@ public partial class MainWindow
             return;
 
         var caret = textArea.Caret;
+        var isReadOnly = targetEditor.IsReadOnly;
         var smartSyntax = GetSmartSyntax(targetEditor);
         if (MatchesKeybind(e, "FindInProject", record: false))
         {
@@ -160,22 +161,22 @@ public partial class MainWindow
 
         switch (e.Key)
         {
-            case Key.Enter when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.None:
+            case Key.Enter when !isReadOnly && IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.None:
                 smartSyntax.HandleEnter();
                 e.Handled = true;
                 return;
 
-            case Key.Tab when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.Shift:
+            case Key.Tab when !isReadOnly && IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.Shift:
                 smartSyntax.HandleOutdent();
                 e.Handled = true;
                 return;
 
-            case Key.Tab when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.None:
+            case Key.Tab when !isReadOnly && IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.None:
                 smartSyntax.HandleTab();
                 e.Handled = true;
                 return;
 
-            case Key.Back when IsSmartSyntaxEnabledFor(targetEditor):
+            case Key.Back when !isReadOnly && IsSmartSyntaxEnabledFor(targetEditor):
                 if (smartSyntax.HandleBackspace())
                 {
                     e.Handled = true;
@@ -183,37 +184,38 @@ public partial class MainWindow
                 }
                 break;
 
-            case Key.V when IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.Control:
+            case Key.V when !isReadOnly && IsSmartSyntaxEnabledFor(targetEditor) && e.KeyModifiers == KeyModifiers.Control:
                 e.Handled = true;
                 _ = HandleSmartPasteAsync(smartSyntax, targetEditor, textArea);
                 return;
         }
 
-        if (TryHandleUndoRedoKey(e, doc))
+        if (TryHandleUndoRedoKey(e, doc, isReadOnly))
             return;
 
-        if (TryHandleEditorLineAndNavigationKeys(e))
+        if (TryHandleEditorLineAndNavigationKeys(e, isReadOnly))
             return;
 
         if (IsSmartSyntaxEnabledFor(targetEditor) && MatchesKeybind(e, "ToggleLineComment"))
         {
-            ToggleLineCommentForActiveEditor(targetEditor);
+            if (!isReadOnly)
+                ToggleLineCommentForActiveEditor(targetEditor);
             e.Handled = true;
         }
     }
 
-    private bool TryHandleUndoRedoKey(KeyEventArgs e, AvaloniaEdit.Document.TextDocument doc)
+    private bool TryHandleUndoRedoKey(KeyEventArgs e, AvaloniaEdit.Document.TextDocument doc, bool isReadOnly)
     {
         if (MatchesConfiguredUndoRedoGesture(e, "Undo", out var undoEnabled))
         {
-            if (undoEnabled && MatchesKeybind(e, "Undo") && doc.UndoStack.CanUndo)
+            if (!isReadOnly && undoEnabled && MatchesKeybind(e, "Undo") && doc.UndoStack.CanUndo)
                 doc.UndoStack.Undo();
             e.Handled = true;
             return true;
         }
         if (MatchesConfiguredUndoRedoGesture(e, "Redo", out var redoEnabled))
         {
-            if (redoEnabled && MatchesKeybind(e, "Redo") && doc.UndoStack.CanRedo)
+            if (!isReadOnly && redoEnabled && MatchesKeybind(e, "Redo") && doc.UndoStack.CanRedo)
                 doc.UndoStack.Redo();
             e.Handled = true;
             return true;
@@ -252,7 +254,7 @@ public partial class MainWindow
         return false;
     }
 
-    private bool TryHandleEditorLineAndNavigationKeys(KeyEventArgs e)
+    private bool TryHandleEditorLineAndNavigationKeys(KeyEventArgs e, bool isReadOnly)
     {
         var textArea = EditorTextBox?.TextArea;
         var doc = EditorTextBox?.Document;
@@ -280,16 +282,16 @@ public partial class MainWindow
             e.Handled = true;
             return true;
         }
-        if (MatchesKeybind(e, "MoveLineUp")) { EditorMoveLines(doc, textArea, -1); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "MoveLineDown")) { EditorMoveLines(doc, textArea, 1); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "DuplicateLineUp")) { EditorDuplicateLines(doc, textArea, -1); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "DuplicateLineDown")) { EditorDuplicateLines(doc, textArea, 1); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "DeleteLine")) { EditorDeleteLines(doc, textArea); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "InsertLineAbove")) { EditorInsertLine(doc, textArea, false); e.Handled = true; return true; }
-        if (MatchesKeybind(e, "InsertLineBelow")) { EditorInsertLine(doc, textArea, true); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "MoveLineUp")) { if (!isReadOnly) EditorMoveLines(doc, textArea, -1); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "MoveLineDown")) { if (!isReadOnly) EditorMoveLines(doc, textArea, 1); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "DuplicateLineUp")) { if (!isReadOnly) EditorDuplicateLines(doc, textArea, -1); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "DuplicateLineDown")) { if (!isReadOnly) EditorDuplicateLines(doc, textArea, 1); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "DeleteLine")) { if (!isReadOnly) EditorDeleteLines(doc, textArea); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "InsertLineAbove")) { if (!isReadOnly) EditorInsertLine(doc, textArea, false); e.Handled = true; return true; }
+        if (MatchesKeybind(e, "InsertLineBelow")) { if (!isReadOnly) EditorInsertLine(doc, textArea, true); e.Handled = true; return true; }
         if (MatchesKeybind(e, "ChangeAllOccurrences", record: false))
         {
-            if (EditorTextBox?.TextArea?.Selection is { IsEmpty: false })
+            if (!isReadOnly && EditorTextBox?.TextArea?.Selection is { IsEmpty: false })
             {
                 RecordShortcutAction("ChangeAllOccurrences");
                 EditorChangeAllOccurrencesMenuItem_OnClick(null, null!);
@@ -346,6 +348,7 @@ public partial class MainWindow
 
     private void EditorMoveLines(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea, int direction)
     {
+        if (EditorTextBox?.IsReadOnly == true) return;
         var (first, last) = EditorGetLineOperationRange(doc, textArea);
         if (first < 0) return;
         if (direction < 0 && first == 1) return;
@@ -408,6 +411,7 @@ public partial class MainWindow
 
     private void EditorDuplicateLines(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea, int direction)
     {
+        if (EditorTextBox?.IsReadOnly == true) return;
         var (first, last) = EditorGetLineOperationRange(doc, textArea);
         if (first < 0) return;
         var span = last - first + 1;
@@ -446,6 +450,7 @@ public partial class MainWindow
 
     private void EditorDeleteLines(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea)
     {
+        if (EditorTextBox?.IsReadOnly == true) return;
         var (first, last) = EditorGetLineOperationRange(doc, textArea);
         if (first < 0) return;
 
@@ -490,6 +495,7 @@ public partial class MainWindow
 
     private void EditorInsertLine(AvaloniaEdit.Document.TextDocument doc, AvaloniaEdit.Editing.TextArea textArea, bool below)
     {
+        if (EditorTextBox?.IsReadOnly == true) return;
         var caret = textArea.Caret;
         if (caret is null) return;
         var line = doc.GetLineByOffset(Math.Clamp(caret.Offset, 0, doc.TextLength));
@@ -613,6 +619,8 @@ public partial class MainWindow
 
     private bool ToggleLineCommentForActiveEditor(TextEditor editor)
     {
+        if (editor.IsReadOnly)
+            return false;
         if (!GetSmartSyntax(editor).ToggleLineComment())
             return false;
         RecordObservedAction("ToggleComment");
@@ -621,6 +629,7 @@ public partial class MainWindow
 
     private async Task HandleSmartPasteAsync(SmartSyntax smartSyntax, TextEditor editor, TextArea textArea)
     {
+        if (editor.IsReadOnly) return;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is null || textArea.Document is not { } document)
             return;
@@ -651,7 +660,8 @@ public partial class MainWindow
         {
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (!ReferenceEquals(editor, GetEditorForTextInput(textArea)) ||
+                if (editor.IsReadOnly ||
+                    !ReferenceEquals(editor, GetEditorForTextInput(textArea)) ||
                     !ReferenceEquals(editor, EditorTextBox) ||
                     !ReferenceEquals(_activeEditorPane, pane) ||
                     !ReferenceEquals(pane.ActiveTab, tab) ||

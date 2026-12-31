@@ -261,7 +261,7 @@ internal sealed partial class GitSourceControlIntegration
 
     private void OpenTabs_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.OldItems is not null)
+        if (e.Action == NotifyCollectionChangedAction.Remove && e.OldItems is not null)
         {
             var removedPreview = false;
             foreach (var item in e.OldItems.OfType<EditorTab>())
@@ -2317,7 +2317,7 @@ internal sealed partial class GitSourceControlIntegration
         UpdateDiffEditorStateForEditor(_window.PrimaryPaneEditor, visible: true);
         UpdateDiffEditorStateForEditor(_window.SecondaryPaneEditor, visible: _window.IsSplitScreenVisible);
         var activePath = _window.ActiveEditorTab?.Path;
-        if (activePath is not null && _diffPreviewPaths.Values.Contains(activePath, StringComparer.OrdinalIgnoreCase))
+        if (activePath is not null && _window.IsDiffPreviewFile(activePath))
         {
             var sourceFile = _diffPreviewSources.TryGetValue(activePath, out var source) && File.Exists(source) ? source : null;
             _window.SetDiffPreviewState(true, sourceFile);
@@ -2335,9 +2335,10 @@ internal sealed partial class GitSourceControlIntegration
         var path = tab?.Path;
         var isDiff = visible && path is not null && tab?.Document is not null &&
             ReferenceEquals(editor.Document, tab.Document) &&
-            _diffPreviewPaths.Values.Contains(path, StringComparer.OrdinalIgnoreCase);
+            _window.IsDiffPreviewFile(path);
         if (isDiff)
         {
+            _window.ClearDiffPreviewDiagnosticsForEditor(editor);
             if (!_readOnlyBeforeDiff.ContainsKey(editor))
                 _readOnlyBeforeDiff[editor] = editor.IsReadOnly;
             editor.IsReadOnly = true;

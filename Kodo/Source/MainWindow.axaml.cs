@@ -1204,14 +1204,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _lastSeenVersion = settings.LastSeenVersion ?? string.Empty;
         _isTerminalVisible = settings.TerminalVisible && IsTerminalSupported;
         _startupOpenTabPaths.AddRange(settings.OpenTabPaths
-            .Where(path => File.Exists(path))
+            .Where(path => File.Exists(path) && !IsDiffPreviewFile(path))
             .Distinct(FileSystemPaths.Comparer));
-        _startupActiveTabPath = settings.ActiveTabPath;
+        _startupActiveTabPath = IsDiffPreviewFile(settings.ActiveTabPath) ? null : settings.ActiveTabPath;
         _startupSplitEditorVisible = settings.SplitEditorVisible;
-        _startupPrimaryPaneTabPath = settings.PrimaryPaneTabPath;
-        _startupSecondaryPaneTabPath = settings.SecondaryPaneTabPath;
-        _startupPrimaryPaneTabPaths.AddRange(settings.PrimaryPaneTabPaths ?? []);
-        _startupSecondaryPaneTabPaths.AddRange(settings.SecondaryPaneTabPaths ?? []);
+        _startupPrimaryPaneTabPath = IsDiffPreviewFile(settings.PrimaryPaneTabPath) ? null : settings.PrimaryPaneTabPath;
+        _startupSecondaryPaneTabPath = IsDiffPreviewFile(settings.SecondaryPaneTabPath) ? null : settings.SecondaryPaneTabPath;
+        _startupPrimaryPaneTabPaths.AddRange((settings.PrimaryPaneTabPaths ?? []).Where(path => !IsDiffPreviewFile(path)));
+        _startupSecondaryPaneTabPaths.AddRange((settings.SecondaryPaneTabPaths ?? []).Where(path => !IsDiffPreviewFile(path)));
         _startupActivePaneIsSecondary = settings.ActivePaneIsSecondary;
         _startupFolderPath = !string.IsNullOrWhiteSpace(settings.LastOpenedFolderPath) &&
                               Directory.Exists(settings.LastOpenedFolderPath)
@@ -4480,9 +4480,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch { return path; }
     }
 
-    private bool IsDiffPreviewFile(string? filePath) =>
+    internal static string GitDiffPreviewDirectory => Path.Combine(Path.GetTempPath(), "Kodo", "GitDiffPreviews");
+
+    internal bool IsDiffPreviewFile(string? filePath) =>
         !string.IsNullOrWhiteSpace(filePath) &&
-        (_diffPreviewFiles.Contains(filePath) || _diffPreviewFiles.Contains(NormalizeDiffPreviewPath(filePath)));
+        (_diffPreviewFiles.Contains(filePath) || _diffPreviewFiles.Contains(NormalizeDiffPreviewPath(filePath)) ||
+         FileSystemPaths.IsPrefixOf(filePath, GitDiffPreviewDirectory));
+
+    internal void ClearDiffPreviewDiagnosticsForEditor(TextEditor? editor)
+    {
+        if (editor is null) return;
+        ClearPaneDiagnosticHighlights(editor, redraw: true);
+    }
 
     private void ClearDiffPreviewDiagnostics()
     {
@@ -6720,6 +6729,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (!IsCurrentInactiveTabDiagnosticScan(tab, cancellation) ||
+                    IsDiffPreviewFile(tab.Path) || IsDiffPreviewFile(filePath) ||
                     !OpenTabs.Contains(tab) || ReferenceEquals(tab, ActiveEditorTab) ||
                     !FileSystemPaths.Equals(tab.Path, filePath) ||
                     !FileSystemPaths.Equals(_currentFolderPath, folderPath) || !IsInsightEnabled ||
@@ -7182,7 +7192,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             .Select(g => g.OrderByDescending(e => e.IsPinned).ThenByDescending(e => e.LastOpened).First())
             .ToList() ?? [];
         settings.OpenTabPaths = settings.OpenTabPaths?
-            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Where(path => !string.IsNullOrWhiteSpace(path) && !IsDiffPreviewFile(path))
             .Distinct(FileSystemPaths.Comparer)
             .ToList() ?? [];
         settings.TabSize = NormalizeTabSize(settings.TabSize);
@@ -7304,29 +7314,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             HasRespondedToDataTrackingPrompt = _hasRespondedToDataTrackingPrompt,
             HasAcceptedPrivacyPolicy = _hasAcceptedPrivacyPolicy,
             OpenTabPaths = OpenTabs
-                .Where(tab => !tab.IsUntitled && !string.IsNullOrWhiteSpace(tab.Path))
+                .Where(tab => !tab.IsUntitled && !string.IsNullOrWhiteSpace(tab.Path) && !IsDiffPreviewFile(tab.Path))
                 .Select(tab => tab.Path)
                 .Distinct(FileSystemPaths.Comparer)
                 .ToList(),
-            ActiveTabPath = ActiveEditorTab is { IsUntitled: false } activeTab
+            ActiveTabPath = ActiveEditorTab is { IsUntitled: false } activeTab && !IsDiffPreviewFile(activeTab.Path)
                 ? activeTab.Path
                 : null,
             SplitEditorVisible = IsSplitScreenVisible,
-            PrimaryPaneTabPath = IsSplitScreenVisible && _editorPane.ActiveTab is { } primaryPaneTab
+            PrimaryPaneTabPath = IsSplitScreenVisible && _editorPane.ActiveTab is { } primaryPaneTab && !IsDiffPreviewFile(primaryPaneTab.Path)
                 ? primaryPaneTab.IsUntitled ? $"untitled:{_editorPane.Tabs.IndexOf(primaryPaneTab)}:{primaryPaneTab.DisplayName}" : primaryPaneTab.Path
                 : null,
-            SecondaryPaneTabPath = IsSplitScreenVisible && _secondaryEditorPane.ActiveTab is { } secondaryPaneTab
+            SecondaryPaneTabPath = IsSplitScreenVisible && _secondaryEditorPane.ActiveTab is { } secondaryPaneTab && !IsDiffPreviewFile(secondaryPaneTab.Path)
                 ? secondaryPaneTab.IsUntitled ? $"untitled:{_secondaryEditorPane.Tabs.IndexOf(secondaryPaneTab)}:{secondaryPaneTab.DisplayName}" : secondaryPaneTab.Path
                 : null,
             PrimaryPaneTabPaths = IsSplitScreenVisible
                 ? _editorPane.Tabs.Select((tab, index) => tab.IsUntitled
                     ? $"untitled:{index}:{tab.DisplayName}"
-                    : tab.Path).Where(path => !string.IsNullOrWhiteSpace(path)).Cast<string>().ToList()
+                    : tab.Path).Where(path => !string.IsNullOrWhiteSpace(path) && !IsDiffPreviewFile(path)).Cast<string>().ToList()
                 : [],
             SecondaryPaneTabPaths = IsSplitScreenVisible
                 ? _secondaryEditorPane.Tabs.Select((tab, index) => tab.IsUntitled
                     ? $"untitled:{index}:{tab.DisplayName}"
-                    : tab.Path).Where(path => !string.IsNullOrWhiteSpace(path)).Cast<string>().ToList()
+                    : tab.Path).Where(path => !string.IsNullOrWhiteSpace(path) && !IsDiffPreviewFile(path)).Cast<string>().ToList()
                 : [],
             ActivePaneIsSecondary = IsSplitScreenVisible && ReferenceEquals(_activeEditorPane, _secondaryEditorPane),
             LastOpenedFolderPath = _currentFolderPath,
@@ -8089,6 +8099,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         _autoSaveTimer.Stop();
         if (_isSaving) return false;
+        if (EditorTextBox?.IsReadOnly == true || IsDiffPreviewFile(ActiveEditorTab?.Path)) return false;
         var requestPane = _activeEditorPane;
         var requestEditor = EditorTextBox;
         var requestTab = requestPane.ActiveTab;
@@ -11734,6 +11745,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ActivateEditorPane(_editorPane, focusEditor: false);
 
         var hasSelection = EditorTextBox?.TextArea?.Selection is { IsEmpty: false };
+        var isReadOnly = EditorTextBox?.IsReadOnly == true;
         bool SupportsLsp(string method) => LspEnabled && !string.IsNullOrWhiteSpace(_currentFilePath) &&
             GetLspClientForFile(_currentFilePath, method) is { IsInitialized: true };
 
@@ -11741,13 +11753,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             var name = item.Name ?? string.Empty;
-            if (name.EndsWith("CutMenuItem", StringComparison.Ordinal) ||
-                name.EndsWith("CopyMenuItem", StringComparison.Ordinal) ||
+            if (name.EndsWith("CutMenuItem", StringComparison.Ordinal))
+                item.IsEnabled = hasSelection && !isReadOnly;
+            if (name.EndsWith("CopyMenuItem", StringComparison.Ordinal) ||
                 name.EndsWith("FindAllOccurrencesMenuItem", StringComparison.Ordinal) ||
-                name.EndsWith("ChangeAllOccurrencesMenuItem", StringComparison.Ordinal) ||
                 name.EndsWith("SearchSelectionMenuItem", StringComparison.Ordinal) ||
                 name.EndsWith("SearchSelectionInProjectMenuItem", StringComparison.Ordinal))
                 item.IsEnabled = hasSelection;
+            if (name.EndsWith("ChangeAllOccurrencesMenuItem", StringComparison.Ordinal))
+                item.IsEnabled = hasSelection && !isReadOnly;
+            if (name.EndsWith("PasteMenuItem", StringComparison.Ordinal))
+                item.IsEnabled = !isReadOnly;
 
             if (name.EndsWith("CutMenuItem", StringComparison.Ordinal))
                 item.InputGesture = IsKeybindEnabled("Cut") && _keybinds.TryGetValue("Cut", out var cutGesture) ? cutGesture : null;
@@ -11771,7 +11787,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 item.IsEnabled = GetLanguageWordAtCaret() is not null &&
                     (CurrentLanguageExtension?.LangRules?.HasReferenceProvider == true || SupportsLsp("textDocument/references"));
             if (name.EndsWith("RenameSymbolMenuItem", StringComparison.Ordinal))
-                item.IsEnabled = SupportsLsp("textDocument/rename") && GetLanguageWordAtCaret() is not null;
+                item.IsEnabled = !isReadOnly && SupportsLsp("textDocument/rename") && GetLanguageWordAtCaret() is not null;
             if (name.EndsWith("TypeDefinitionMenuItem", StringComparison.Ordinal))
                 item.IsEnabled = SupportsLsp("textDocument/typeDefinition") && GetLanguageWordAtCaret() is not null;
             if (name.EndsWith("ImplementationMenuItem", StringComparison.Ordinal))
@@ -11781,14 +11797,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (name.EndsWith("SignatureHelpMenuItem", StringComparison.Ordinal))
                 item.IsEnabled = SupportsLsp("textDocument/signatureHelp");
             if (name.EndsWith("FormatDocumentMenuItem", StringComparison.Ordinal))
-                item.IsEnabled = CurrentLanguageExtension?.LangRules?.HasFormatter == true ||
-                                 SupportsLsp("textDocument/formatting");
+                item.IsEnabled = !isReadOnly && (CurrentLanguageExtension?.LangRules?.HasFormatter == true ||
+                                 SupportsLsp("textDocument/formatting"));
             if (name.EndsWith("QuickFixMenuItem", StringComparison.Ordinal))
             {
                 var hasDiagnostic = GetDiagnosticAtCaret() is not null;
                 var hasProvider = CurrentLanguageExtension?.LangRules?.HasCodeActionProvider == true ||
                                   SupportsLsp("textDocument/codeAction");
-                item.IsEnabled = hasDiagnostic || hasProvider;
+                item.IsEnabled = !isReadOnly && (hasDiagnostic || hasProvider);
             }
         }
     }
@@ -11849,7 +11865,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void EditorChangeAllOccurrencesMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } sel) return;
+        if (EditorTextBox?.IsReadOnly == true || EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } sel) return;
         var selectedText = sel.GetText();
         if (string.IsNullOrEmpty(selectedText)) return;
 
@@ -11875,6 +11891,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var targetEditor = EditorTextBox;
         var targetTab = targetPane.ActiveTab;
         var targetDocument = targetEditor?.Document;
+        if (targetEditor?.IsReadOnly == true) return;
         if (targetTab is null || targetDocument is null || targetEditor?.TextArea?.Selection is not { IsEmpty: false } sel) return;
         var text = sel.GetText();
         if (string.IsNullOrEmpty(text)) return;
@@ -11915,6 +11932,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var targetDocument = targetEditor?.Document;
         var textArea = targetEditor?.TextArea;
         var selection = textArea?.Selection;
+        if (targetEditor?.IsReadOnly == true) return;
         if (targetTab is null || targetDocument is null || textArea is null || selection is null) return;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is null) return;
@@ -11928,12 +11946,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void ToolbarUndoButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        if (EditorTextBox?.IsReadOnly == true) return;
         if (EditorTextBox?.Document is { UndoStack.CanUndo: true } document)
             document.UndoStack.Undo();
     }
 
     private void ToolbarRedoButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        if (EditorTextBox?.IsReadOnly == true) return;
         if (EditorTextBox?.Document is { UndoStack.CanRedo: true } document)
             document.UndoStack.Redo();
     }

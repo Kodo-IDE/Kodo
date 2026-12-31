@@ -155,6 +155,8 @@ public sealed class InternalTagAutoClosePlugin : IKodoPlugin
         var window = _window;
         if (window is null) return;
         if (sender is not TextArea textArea || textArea.Document is null) return;
+        if (_primary is { IsReadOnly: true } primary && ReferenceEquals(primary.TextArea, textArea)) return;
+        if (_secondary is { IsReadOnly: true } secondary && ReferenceEquals(secondary.TextArea, textArea)) return;
         var document = textArea.Document;
 
         var extension = Path.GetExtension(window.ActiveEditorTab?.Path ?? string.Empty);

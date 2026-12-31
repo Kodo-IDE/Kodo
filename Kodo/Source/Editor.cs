@@ -1278,6 +1278,7 @@ public partial class MainWindow
     private void EditorTextArea_OnTextEntering(object? sender, TextInputEventArgs e)
     {
         var editor = GetEditorForTextInput(sender);
+        if (editor.IsReadOnly) return;
         if (!string.IsNullOrEmpty(e.Text))
             RecordInsightActivity();
         if (ReferenceEquals(editor, EditorTextBox) && !string.IsNullOrEmpty(e.Text))
@@ -1289,6 +1290,7 @@ public partial class MainWindow
     private void EditorTextArea_OnTextEntered(object? sender, TextInputEventArgs e)
     {
         var editor = GetEditorForTextInput(sender);
+        if (editor.IsReadOnly) return;
         try
         {
             GetSmartSyntax(editor).HandleTextEntered(e.Text);
@@ -1474,6 +1476,7 @@ public partial class MainWindow
         onSuccess = WrapObservedAction("Format", onSuccess, execution);
         if (EditorTextBox?.Document is null) return;
         var targetEditor = EditorTextBox;
+        if (targetEditor.IsReadOnly) return;
         var requestPane = _activeEditorPane;
         var requestTab = requestPane.ActiveTab;
         var document = targetEditor.Document;
@@ -1581,6 +1584,7 @@ public partial class MainWindow
             onSuccess = WrapObservedAction("QuickFix", onSuccess, QuickActionExecution.Begin());
         var requestPane = _activeEditorPane;
         var requestEditor = EditorTextBox;
+        if (requestEditor.IsReadOnly) return false;
         var requestTab = requestPane.ActiveTab;
         var requestDocument = requestEditor?.Document;
         var requestRevision = EditorSession.Revision;
@@ -1617,6 +1621,7 @@ public partial class MainWindow
         if (EditorTextBox?.Document is null) return;
         var requestPane = _activeEditorPane;
         var requestEditor = EditorTextBox;
+        if (requestEditor.IsReadOnly) return;
         var requestTab = requestPane.ActiveTab;
         var document = requestEditor.Document;
         var documentVersion = document.Version;
@@ -2564,6 +2569,7 @@ public partial class MainWindow
 
     private async Task AutoSaveTabInBackgroundAsync(EditorTab tab)
     {
+        if (IsDiffPreviewFile(tab.Path)) return;
         if (IsTabDiskStateChanged(tab))
         {
             tab.IsModifiedExternally = true;
