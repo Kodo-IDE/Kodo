@@ -195,10 +195,24 @@ internal sealed class InsightKaleModel
                 yield return state.LastUpdatedUtcTicks;
     }
 
-    internal string GenerateHintText(QuickAccessHintInputs inputs, DateTime utcNow, string tone = "calm")
+    internal string GenerateHintText(QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context, string tone)
     {
-        var generated = KaleHintTextGenerator.Generate(inputs, tone, KaleLanguageModelAssets.TryGetModel());
-        return generated.Length > 0 ? generated : InsightKaleHintText.GenerateFallback(inputs, tone);
+        var model = KaleLanguageModelAssets.TryGetModel();
+        if (model is null || candidate.Inputs is null) return string.Empty;
+        var candidates = KaleHintTextGenerator.GenerateCandidates(candidate, state, context, tone, model, maximum: 3);
+        if (candidates.Count == 0) return string.Empty;
+        if (candidates.Count == 1 || !HasSignal(InsightKaleTasks.HintText)) return candidates[0];
+        var best = candidates[0];
+        var bestLogit = double.NegativeInfinity;
+        foreach (var text in candidates)
+        {
+            var features = InsightKaleFeatures.HintText(text, candidate, state, context);
+            var logit = TextLogit(InsightKaleTasks.HintText, features, context.UtcNow);
+            if (!double.IsFinite(logit) || logit <= bestLogit) continue;
+            best = text;
+            bestLogit = logit;
+        }
+        return best;
     }
 
     internal double TextLogit(string task, IEnumerable<string> features, DateTime utcNow)

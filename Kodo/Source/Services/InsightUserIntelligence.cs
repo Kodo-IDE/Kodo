@@ -219,11 +219,10 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
         var tone = InsightKaleHintText.ToneFor(candidate);
         if (HintsInfluenceActive)
         {
-            var generated = _store.GenerateHintText(candidate.Inputs, context.UtcNow, tone);
+            var generated = _store.GenerateHintText(candidate, state, context, tone);
             if (InsightKaleHintText.IsUsable(generated)) return generated.Trim();
         }
-        var fallback = InsightKaleHintText.GenerateFallback(candidate.Inputs, tone);
-        return InsightKaleHintText.IsUsable(fallback) ? fallback : candidate.Text;
+        return string.Empty;
     }
 
     public void RecordHintKaleChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
@@ -234,6 +233,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     public void RecordHintKaleAcceptance(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context)
     {
         TrainHintChoice(chosen, candidates, context, 2);
+        if (HintsInfluenceActive) _store.TrainHintTextChoice(chosen.Id, accepted: true, chosen, context);
     }
 
     private void TrainHintChoice(QuickAccessHintCandidate chosen, IReadOnlyList<QuickAccessHintCandidate> candidates, QuickAccessHintContext context, double scale)
@@ -267,6 +267,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
             : 0;
         var features = InsightKaleFeatures.Hint(rejected, state, context);
         _store.TrainKaleRejection(InsightKaleTasks.Hints, new[] { (IEnumerable<string>)features }, context.UtcNow, enabled: true, scale: 0.6 + dismissRate * 0.3);
+        _store.TrainHintTextChoice(rejected.Id, accepted: false, rejected, context);
     }
 
     public void ResetHintStates() => _store.ResetHintStates();

@@ -1,5 +1,6 @@
 // Licensed under the GNU GPL-v3.0
 using Kodo.Insight;
+using Kodo.Kale;
 using Kodo.QuickActions;
 using System;
 using System.Collections.Generic;
@@ -29,7 +30,8 @@ public sealed record QuickAccessHintInputs(
     string Detail = "",
     string Extension = "",
     int Count = 0,
-    string Name = "");
+    string Name = "",
+    string Reason = "");
 
 public sealed record QuickAccessHintCandidate(
     string Id,
@@ -105,6 +107,10 @@ public sealed record QuickAccessHintContext
     public bool HasMultipleOpenEditors { get; init; }
     public bool StickyScrollEnabled { get; init; }
     public bool HasBookmarks { get; init; }
+    public int TotalBookmarkCount { get; init; }
+    public int ActiveFileBookmarkCount { get; init; }
+    public bool CaretLineHasBookmark { get; init; }
+    public string ActiveFileName { get; init; } = string.Empty;
     public bool PaletteOpen { get; init; }
     public bool HintsEnabled { get; init; } = true;
     public bool HasHintHistory { get; init; } = true;
@@ -166,6 +172,21 @@ public static class QuickAccessHintScoring
     public const double DismissRatePenalty = 10;
     public const double ActionableNotificationBonus = 120;
     public const double FreshNotificationBonus = 10;
+    public static readonly TimeSpan FirstHintCooldown = TimeSpan.FromMinutes(20);
+    public static readonly TimeSpan SecondHintCooldown = TimeSpan.FromMinutes(60);
+    public static readonly TimeSpan ThirdHintCooldown = TimeSpan.FromHours(6);
+    public static readonly TimeSpan RepeatHintCooldown = TimeSpan.FromHours(24);
+
+    public static bool IsInCooldown(QuickAccessHintState? state, DateTime utcNow)
+    {
+        if (state?.LastShownAtUtc is not { } shownAt) return false;
+        var age = utcNow.ToUniversalTime() - shownAt.ToUniversalTime();
+        if (age < TimeSpan.Zero) return false;
+        var cooldown = state.ShownCount <= 1 ? FirstHintCooldown :
+            state.ShownCount == 2 ? SecondHintCooldown :
+            state.ShownCount == 3 ? ThirdHintCooldown : RepeatHintCooldown;
+        return age < cooldown;
+    }
 
     public static bool IsActionable(QuickAccessHintCandidate candidate) =>
         candidate.Immediate || candidate.Urgent || candidate.Fresh ||
@@ -301,8 +322,17 @@ public sealed class QuickAccessHintEngine
                 if (SelectInterrupting(candidates, context) is { } interruption)
                     return Activate(interruption.Candidate, interruption.Score, context.UtcNow, context);
                 var activeText = ResolveHintText(active, context, reuseActive: true);
-                _activeText = activeText;
-                return new QuickAccessHintSelection(active.Id, activeText, 0, active.ShortcutId, active.CommandId);
+                if (activeText.Length == 0)
+                {
+                    ClearActive();
+                    if (SelectImmediate(candidates, context) is { } noTextReplacement)
+                        return Activate(noTextReplacement.Candidate, noTextReplacement.Score, context.UtcNow, context);
+                }
+                else
+                {
+                    _activeText = activeText;
+                    return new QuickAccessHintSelection(active.Id, activeText, 0, active.ShortcutId, active.CommandId);
+                }
             }
             if (SelectImmediate(candidates, context) is { } replacement)
                 return Activate(replacement.Candidate, replacement.Score, context.UtcNow, context);
@@ -310,8 +340,18 @@ public sealed class QuickAccessHintEngine
         }
 
         var rejections = KodoDiagnostics.VerboseLoggingEnabled ? new Dictionary<string, int>(StringComparer.Ordinal) : null;
-        var best = SelectBest(candidates, candidates, context, rejections);
-        if (best is { } choice) return Activate(choice.Candidate, choice.Score, context.UtcNow, context);
+        var rejectedText = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            var pool = rejectedText.Count == 0
+                ? candidates
+                : candidates.Where(candidate => !rejectedText.Contains(candidate.Id)).ToList();
+            var best = SelectBest(pool, candidates, context, rejections);
+            if (best is not { } choice) break;
+            var activated = Activate(choice.Candidate, choice.Score, context.UtcNow, context);
+            if (activated is not null) return activated;
+            rejectedText.Add(choice.Candidate.Id);
+        }
         if (rejections is { Count: > 0 }) LogDecision(DescribeRejections(rejections));
         return null;
     }
@@ -513,6 +553,11 @@ public sealed class QuickAccessHintEngine
                 NoteRejection(rejections, reason);
                 continue;
             }
+            if (QuickAccessHintScoring.IsInCooldown(state, context.UtcNow))
+            {
+                NoteRejection(rejections, "cooldown");
+                continue;
+            }
             var baseScore = QuickAccessHintScoring.Score(candidate, state, context.UtcNow);
             baseScore += ShortcutPressure(candidate);
             if (QuickAccessHintScoring.IsActionable(candidate))
@@ -542,12 +587,19 @@ public sealed class QuickAccessHintEngine
         return best is null ? null : (best, bestScore);
     }
 
-    private QuickAccessHintSelection Activate(
+    private QuickAccessHintSelection? Activate(
         QuickAccessHintCandidate candidate,
         double score,
         DateTime utcNow,
         QuickAccessHintContext? context = null)
     {
+        var text = ResolveHintText(candidate, context, reuseActive: false);
+        if (text.Length == 0)
+        {
+            ClearActive();
+            LogDecision($"hint=none reason=no-text id={candidate.Id}");
+            return null;
+        }
         _store.RecordQuickAccessHintShown(candidate.Id, utcNow);
         if (string.Equals(candidate.Id, "hint-intro", StringComparison.Ordinal)) _introShown = true;
         if (candidate.Kind == QuickAccessHintKind.NextTime && candidate.CommandId.Length > 0)
@@ -555,7 +607,6 @@ public sealed class QuickAccessHintEngine
             _inefficientCommands.Remove(candidate.CommandId);
             _lastInefficientUseUtc.Remove(candidate.CommandId);
         }
-        var text = ResolveHintText(candidate, context, reuseActive: false);
         _activeId = candidate.Id;
         _activeText = text;
         _activeKind = candidate.Kind;
@@ -574,14 +625,12 @@ public sealed class QuickAccessHintEngine
             return _activeText;
         var generated = _store.GenerateHintText(candidate, StateOf(candidate.Id), context);
         if (InsightKaleHintText.IsUsable(generated)) return generated.Trim();
-        var fallback = InsightKaleHintText.GenerateFallback(candidate.Inputs, InsightKaleHintText.ToneFor(candidate));
-        return InsightKaleHintText.IsUsable(fallback) ? fallback : candidate.Text;
+        return candidate.Text.Length > 0 && InsightKaleHintText.IsUsable(candidate.Text) ? candidate.Text.Trim() : string.Empty;
     }
 
     private static bool HasResolvableText(QuickAccessHintCandidate candidate) =>
         candidate.Text.Length > 0 ||
-        (candidate.Inputs is not null && InsightKaleHintText.IsUsable(
-            InsightKaleHintText.GenerateFallback(candidate.Inputs, InsightKaleHintText.ToneFor(candidate))));
+        (candidate.Inputs is not null && KaleHintTextGenerator.IsKnownIntent(candidate.Inputs.Intent));
 
     private void RecordHintUse(IEnumerable<string> ids, DateTime utcNow, string acceptedId = "")
     {
@@ -979,11 +1028,33 @@ public static class QuickAccessHintCatalog
         if (context.HasBookmarks && context.FolderOpen && context.EditorFocused)
         {
             var shortcut = Shortcut(context, "ShowBookmarksPanel");
-            if (shortcut is not null)
+            if (shortcut is not null && context.ActiveFileBookmarkCount > 0)
+            {
+                Add(new QuickAccessHintCandidate(
+                    "bookmarks-active-file", "bookmarks-active-file", QuickAccessHintKind.Workflow,
+                    context.CaretLineHasBookmark ? 82 : 74,
+                    context.CaretLineHasBookmark ? 98 : 88,
+                    58, string.Empty,
+                    WorkflowEvidence: true, ShortcutId: "ShowBookmarksPanel",
+                    Inputs: new QuickAccessHintInputs(
+                        "bookmark-open",
+                        Shortcut: shortcut,
+                        Action: "open the bookmarks panel",
+                        Count: context.ActiveFileBookmarkCount,
+                        Reason: context.CaretLineHasBookmark ? "active-file-caret" : "active-file")));
+            }
+            else if (shortcut is not null)
+            {
                 Add(new QuickAccessHintCandidate(
                     "bookmarks-open", "bookmarks-open", QuickAccessHintKind.Workflow,
-                    55, 70, 50, string.Empty, ShortcutId: "ShowBookmarksPanel",
-                    Inputs: new QuickAccessHintInputs("bookmark-open", Shortcut: shortcut, Action: "opens them")));
+                    55, 64, 44, string.Empty, ShortcutId: "ShowBookmarksPanel", Purposeful: false,
+                    Inputs: new QuickAccessHintInputs(
+                        "bookmark-open",
+                        Shortcut: shortcut,
+                        Action: "open the bookmarks panel",
+                        Count: context.TotalBookmarkCount,
+                        Reason: "other-files")));
+            }
         }
 
         return candidates;

@@ -7,19 +7,19 @@
     "type": "bpe",
     "vocabSize": 512,
     "tokens": [
-      "<unk>",
+      "\u003Cunk\u003E",
       " ",
       "!",
-      "\"",
+      "\u0022",
       "#",
       "$",
       "%",
-      "&",
-      "'",
+      "\u0026",
+      "\u0027",
       "(",
       ")",
       "*",
-      "+",
+      "\u002B",
       ",",
       "-",
       ".",
@@ -36,9 +36,9 @@
       "9",
       ":",
       ";",
-      "<",
+      "\u003C",
       "=",
-      ">",
+      "\u003E",
       "?",
       "@",
       "A",
@@ -72,7 +72,7 @@
       "]",
       "^",
       "_",
-      "`",
+      "\u0060",
       "a",
       "b",
       "c",
@@ -104,9 +104,9 @@
       "}",
       "~",
       "\n",
-      " <",
-      " <ACTI",
-      " <ACTION>",
+      " \u003C",
+      " \u003CACTI",
+      " \u003CACTION\u003E",
       " A",
       " Alic",
       " P",
@@ -200,13 +200,13 @@
       " work",
       " you",
       "! ",
-      "\" ",
-      "\" s",
-      "\" said",
-      "'s ",
+      "\u0022 ",
+      "\u0022 s",
+      "\u0022 said",
+      "\u0027s ",
       ", ",
-      ", <NAME>",
-      ", <NAME>! ",
+      ", \u003CNAME\u003E",
+      ", \u003CNAME\u003E! ",
       ", and",
       ". ",
       "0 ",
@@ -217,23 +217,23 @@
       "0] ",
       "1 e",
       "1] ",
-      "<COUNT>",
-      "<HOLIDAY",
-      "<HOLIDAY> ",
-      "<N",
-      "<NAME>",
-      "> ",
+      "\u003CCOUNT\u003E",
+      "\u003CHOLIDAY",
+      "\u003CHOLIDAY\u003E ",
+      "\u003CN",
+      "\u003CNAME\u003E",
+      "\u003E ",
       "? ",
       "A good",
       "ACTI",
       "AL",
-      "AME>",
-      "COUNT>",
+      "AME\u003E",
+      "COUNT\u003E",
       "CTI",
       "Cozy",
       "DA",
       "DAY",
-      "E>",
+      "E\u003E",
       "Fr",
       "Friday",
       "Good",
@@ -247,18 +247,18 @@
       "LI",
       "LIDAY",
       "Let",
-      "Let'",
-      "Let's",
-      "Let's make it count.",
-      "Let's ship",
-      "Let's ship something",
-      "Let's ship something great",
-      "Let's ship something great.",
+      "Let\u0027",
+      "Let\u0027s",
+      "Let\u0027s make it count.",
+      "Let\u0027s ship",
+      "Let\u0027s ship something",
+      "Let\u0027s ship something great",
+      "Let\u0027s ship something great.",
       "Long",
-      "ME>",
+      "ME\u003E",
       "ON",
-      "ON>",
-      "OUNT>",
+      "ON\u003E",
+      "OUNT\u003E",
       "Qu",
       "Ready",
       "Ready to build",
@@ -266,20 +266,20 @@
       "Ready when you",
       "Ready when you a",
       "Ready when you are.",
-      "S>",
+      "S\u003E",
       "SHO",
       "SHOR",
-      "SHORTCUT>",
+      "SHORTCUT\u003E",
       "St",
       "Still",
-      "T>",
+      "T\u003E",
       "TC",
-      "TCUT>",
+      "TCUT\u003E",
       "TI",
       "The ",
       "UN",
-      "UNT>",
-      "UT>",
+      "UNT\u003E",
+      "UT\u003E",
       "What are we building today?",
       "Your",
       "Your work",
@@ -297,7 +297,7 @@
       "[W t3",
       "[W t3 d",
       "] ",
-      "``",
+      "\u0060\u0060",
       "ac",
       "act",
       "ag",
@@ -481,7 +481,7 @@
       "rom",
       "rong",
       "s ",
-      "s <",
+      "s \u003C",
       "s are ",
       "s m",
       "s make ",
@@ -520,7 +520,7 @@
       "you",
       "zy"
     ],
-    "unkToken": "<unk>",
+    "unkToken": "\u003Cunk\u003E",
     "unkId": 0,
     "newlineId": 96,
     "merges": [
@@ -782,7 +782,7 @@
       ],
       [
         "E",
-        ">"
+        "\u003E"
       ],
       [
         "u",
@@ -817,20 +817,20 @@
         "ou"
       ],
       [
-        "<",
+        "\u003C",
         "N"
       ],
       [
         "M",
-        "E>"
+        "E\u003E"
       ],
       [
         "A",
-        "ME>"
+        "ME\u003E"
       ],
       [
-        "<N",
-        "AME>"
+        "\u003CN",
+        "AME\u003E"
       ],
       [
         "i",
@@ -866,7 +866,7 @@
       ],
       [
         ", ",
-        "<NAME>"
+        "\u003CNAME\u003E"
       ],
       [
         " ",
@@ -946,7 +946,7 @@
       ],
       [
         " ",
-        "<"
+        "\u003C"
       ],
       [
         "r",
@@ -1058,7 +1058,7 @@
       ],
       [
         "T",
-        ">"
+        "\u003E"
       ],
       [
         "a",
@@ -1069,7 +1069,7 @@
         "it"
       ],
       [
-        ", <NAME>",
+        ", \u003CNAME\u003E",
         "! "
       ],
       [
@@ -1098,7 +1098,7 @@
       ],
       [
         "Let",
-        "'"
+        "\u0027"
       ],
       [
         "f",
@@ -1313,8 +1313,8 @@
         "xt"
       ],
       [
-        "`",
-        "`"
+        "\u0060",
+        "\u0060"
       ],
       [
         "i",
@@ -1373,7 +1373,7 @@
         "ke "
       ],
       [
-        ">",
+        "\u003E",
         " "
       ],
       [
@@ -1437,7 +1437,7 @@
         "LIDAY"
       ],
       [
-        "<",
+        "\u003C",
         "HOLIDAY"
       ],
       [
@@ -1505,7 +1505,7 @@
         "or"
       ],
       [
-        "\"",
+        "\u0022",
         " s"
       ],
       [
@@ -1529,8 +1529,8 @@
         " and"
       ],
       [
-        "<HOLIDAY",
-        "> "
+        "\u003CHOLIDAY",
+        "\u003E "
       ],
       [
         " w",
@@ -1582,15 +1582,15 @@
       ],
       [
         "UN",
-        "T>"
+        "T\u003E"
       ],
       [
         "O",
-        "UNT>"
+        "UNT\u003E"
       ],
       [
         "C",
-        "OUNT>"
+        "OUNT\u003E"
       ],
       [
         "p",
@@ -1673,7 +1673,7 @@
         "at"
       ],
       [
-        "Let'",
+        "Let\u0027",
         "s"
       ],
       [
@@ -1690,26 +1690,26 @@
       ],
       [
         "ON",
-        ">"
+        "\u003E"
       ],
       [
-        "Let's",
+        "Let\u0027s",
         " ship"
       ],
       [
-        "Let's ship",
+        "Let\u0027s ship",
         " something"
       ],
       [
-        "Let's ship something",
+        "Let\u0027s ship something",
         " great"
       ],
       [
-        "Let's ship something great",
+        "Let\u0027s ship something great",
         "."
       ],
       [
-        "'",
+        "\u0027",
         "s "
       ],
       [
@@ -1721,7 +1721,7 @@
         "week"
       ],
       [
-        " <",
+        " \u003C",
         "ACTI"
       ],
       [
@@ -1733,7 +1733,7 @@
         "fternoon"
       ],
       [
-        "\" s",
+        "\u0022 s",
         "aid"
       ],
       [
@@ -1809,7 +1809,7 @@
         "pp"
       ],
       [
-        "\"",
+        "\u0022",
         " "
       ],
       [
@@ -1821,12 +1821,12 @@
         "d"
       ],
       [
-        "<",
-        "COUNT>"
+        "\u003C",
+        "COUNT\u003E"
       ],
       [
         "s ",
-        "<"
+        "\u003C"
       ],
       [
         "or",
@@ -1873,8 +1873,8 @@
         "ocus "
       ],
       [
-        " <ACTI",
-        "ON>"
+        " \u003CACTI",
+        "ON\u003E"
       ],
       [
         "g",
@@ -1934,7 +1934,7 @@
       ],
       [
         "U",
-        "T>"
+        "T\u003E"
       ],
       [
         "T",
@@ -1942,7 +1942,7 @@
       ],
       [
         "TC",
-        "UT>"
+        "UT\u003E"
       ],
       [
         "S",
@@ -1954,7 +1954,7 @@
       ],
       [
         "SHOR",
-        "TCUT>"
+        "TCUT\u003E"
       ],
       [
         "Ins",
@@ -1998,7 +1998,7 @@
       ],
       [
         "S",
-        ">"
+        "\u003E"
       ],
       [
         "hat",
@@ -2141,7 +2141,7 @@
         "nt."
       ],
       [
-        "Let'",
+        "Let\u0027",
         "s make it count."
       ],
       [
@@ -2187,14 +2187,14 @@
     ]
   },
   "dimensions": {
-    "embedding": 32,
-    "hidden": 96,
+    "embedding": 24,
+    "hidden": 80,
     "vocabulary": 512,
-    "parameters": 130848
+    "parameters": 98160
   },
   "weightsFile": "kale-lm.weights.bin",
-  "weightsSha256": "25d4134f64c781d29ec9fd96053111bb90f63c9ed59b2903131c809bd0586270",
-  "weightsBytes": 523408,
+  "weightsSha256": "64d4be2888b3bbbdb17cf6eff3a46a02b93f7599963289e6ea582161ea792d6b",
+  "weightsBytes": 392656,
   "parametersOrder": [
     "E",
     "Wx",
@@ -2206,154 +2206,616 @@
   ],
   "training": {
     "optimizer": "Adam",
-    "learningRate": 0.005,
-    "epochs": 26,
-    "batchSize": 32,
-    "gradientClip": 5.0,
+    "learningRate": 0.012,
+    "epochs": 120,
+    "batchSize": 8,
+    "gradientClip": 5,
     "loss": "next-token cross-entropy",
+    "examples": 155,
     "history": [
       {
         "epoch": 1,
-        "trainLoss": 5.535391834453203,
-        "validationLoss": 5.064422151104046
+        "trainLoss": 0.13186181848243642,
+        "validationLoss": 0.07833409677990735
       },
       {
         "epoch": 2,
-        "trainLoss": 4.291285956793992,
-        "validationLoss": 3.5059441946340657
+        "trainLoss": 0.09348488182122015,
+        "validationLoss": 0.06045842557196285
       },
       {
         "epoch": 3,
-        "trainLoss": 2.7618675601583007,
-        "validationLoss": 2.4358469658683104
+        "trainLoss": 0.07666815895549488,
+        "validationLoss": 0.05348925635307633
       },
       {
         "epoch": 4,
-        "trainLoss": 1.9727916078906205,
-        "validationLoss": 1.9177424848842084
+        "trainLoss": 0.06478483593209348,
+        "validationLoss": 0.05200551715332763
       },
       {
         "epoch": 5,
-        "trainLoss": 1.5830557056985224,
-        "validationLoss": 1.6453078200444249
+        "trainLoss": 0.06429734859456143,
+        "validationLoss": 0.047615617982960115
       },
       {
         "epoch": 6,
-        "trainLoss": 1.3625333840141436,
-        "validationLoss": 1.4708238248685708
+        "trainLoss": 0.05841675880569283,
+        "validationLoss": 0.04316773522463834
       },
       {
         "epoch": 7,
-        "trainLoss": 1.214837458394646,
-        "validationLoss": 1.3603864641313432
+        "trainLoss": 0.05376873777188283,
+        "validationLoss": 0.041980298298486776
       },
       {
         "epoch": 8,
-        "trainLoss": 1.1073893011223437,
-        "validationLoss": 1.2794362136669948
+        "trainLoss": 0.04991684322510135,
+        "validationLoss": 0.03960904271726289
       },
       {
         "epoch": 9,
-        "trainLoss": 1.0261156334022785,
-        "validationLoss": 1.196552088231347
+        "trainLoss": 0.056003776651999446,
+        "validationLoss": 0.049440417004490395
       },
       {
         "epoch": 10,
-        "trainLoss": 0.9625166312478645,
-        "validationLoss": 1.1601813734615303
+        "trainLoss": 0.06318277223108391,
+        "validationLoss": 0.03954873541528404
       },
       {
         "epoch": 11,
-        "trainLoss": 0.9142697103397199,
-        "validationLoss": 1.1199450400879554
+        "trainLoss": 0.05099998628597187,
+        "validationLoss": 0.03726135807497742
       },
       {
         "epoch": 12,
-        "trainLoss": 0.8740215597939954,
-        "validationLoss": 1.0819129476221032
+        "trainLoss": 0.04591431654462323,
+        "validationLoss": 0.03506476343056483
       },
       {
         "epoch": 13,
-        "trainLoss": 0.8372330570356648,
-        "validationLoss": 1.0512866446957696
+        "trainLoss": 0.047076939047376955,
+        "validationLoss": 0.03691922085311875
       },
       {
         "epoch": 14,
-        "trainLoss": 0.8041980624087713,
-        "validationLoss": 1.0218301434451136
+        "trainLoss": 0.04490064551780852,
+        "validationLoss": 0.029855282284013147
       },
       {
         "epoch": 15,
-        "trainLoss": 0.7780106080338024,
-        "validationLoss": 1.0061662591605776
+        "trainLoss": 0.05047689037076546,
+        "validationLoss": 0.03751903725380576
       },
       {
         "epoch": 16,
-        "trainLoss": 0.753405614230231,
-        "validationLoss": 0.9843158792122266
+        "trainLoss": 0.04456711516990937,
+        "validationLoss": 0.035953368237103205
       },
       {
         "epoch": 17,
-        "trainLoss": 0.7379184309958682,
-        "validationLoss": 0.9807418662289019
+        "trainLoss": 0.04630623376078811,
+        "validationLoss": 0.0356814805176646
       },
       {
         "epoch": 18,
-        "trainLoss": 0.7148699598634403,
-        "validationLoss": 0.9648753178514768
+        "trainLoss": 0.04768533532738626,
+        "validationLoss": 0.043588997403460276
       },
       {
         "epoch": 19,
-        "trainLoss": 0.7026303210464236,
-        "validationLoss": 0.9591347048315928
+        "trainLoss": 0.0397177821871886,
+        "validationLoss": 0.03288411178609205
       },
       {
         "epoch": 20,
-        "trainLoss": 0.6844794408719469,
-        "validationLoss": 0.9332523787837473
+        "trainLoss": 0.06627621304068773,
+        "validationLoss": 0.048269703060345955
       },
       {
         "epoch": 21,
-        "trainLoss": 0.6716634789417977,
-        "validationLoss": 0.9390072692889335
+        "trainLoss": 0.051553770336086685,
+        "validationLoss": 0.03305340213767893
       },
       {
         "epoch": 22,
-        "trainLoss": 0.6637647331936407,
-        "validationLoss": 0.9220802887593808
+        "trainLoss": 0.04519910665786106,
+        "validationLoss": 0.03511559725522209
       },
       {
         "epoch": 23,
-        "trainLoss": 0.6474461234976874,
-        "validationLoss": 0.9249028315899781
+        "trainLoss": 0.052350283766634954,
+        "validationLoss": 0.046197764079401425
       },
       {
         "epoch": 24,
-        "trainLoss": 0.6359451259694051,
-        "validationLoss": 0.9085617339240573
+        "trainLoss": 0.04892049257717489,
+        "validationLoss": 0.033833864818589625
       },
       {
         "epoch": 25,
-        "trainLoss": 0.6217231632498945,
-        "validationLoss": 0.9030337902363896
+        "trainLoss": 0.04056322484644903,
+        "validationLoss": 0.03337048856262318
       },
       {
         "epoch": 26,
-        "trainLoss": 0.6159564655158573,
-        "validationLoss": 0.9082957159814904
+        "trainLoss": 0.0488033832645068,
+        "validationLoss": 0.0398939330572933
+      },
+      {
+        "epoch": 27,
+        "trainLoss": 0.041541313464635854,
+        "validationLoss": 0.02883206247580188
+      },
+      {
+        "epoch": 28,
+        "trainLoss": 0.03758980947921775,
+        "validationLoss": 0.03623867938488403
+      },
+      {
+        "epoch": 29,
+        "trainLoss": 0.03673537797833294,
+        "validationLoss": 0.031305129795477754
+      },
+      {
+        "epoch": 30,
+        "trainLoss": 0.04470599111959975,
+        "validationLoss": 0.036196152936385416
+      },
+      {
+        "epoch": 31,
+        "trainLoss": 0.0423683402016465,
+        "validationLoss": 0.032554222785414005
+      },
+      {
+        "epoch": 32,
+        "trainLoss": 0.03788900789701091,
+        "validationLoss": 0.0271880879811536
+      },
+      {
+        "epoch": 33,
+        "trainLoss": 0.03639593410856415,
+        "validationLoss": 0.029002865816309058
+      },
+      {
+        "epoch": 34,
+        "trainLoss": 0.03538019940984735,
+        "validationLoss": 0.026258247635309723
+      },
+      {
+        "epoch": 35,
+        "trainLoss": 0.041242507792676575,
+        "validationLoss": 0.030720311299603585
+      },
+      {
+        "epoch": 36,
+        "trainLoss": 0.03452713907406209,
+        "validationLoss": 0.025803050844919784
+      },
+      {
+        "epoch": 37,
+        "trainLoss": 0.042212590254500505,
+        "validationLoss": 0.029689533591038167
+      },
+      {
+        "epoch": 38,
+        "trainLoss": 0.042924014856809925,
+        "validationLoss": 0.03420223782148162
+      },
+      {
+        "epoch": 39,
+        "trainLoss": 0.05193173395145989,
+        "validationLoss": 0.03409823156107043
+      },
+      {
+        "epoch": 40,
+        "trainLoss": 0.04498253106900302,
+        "validationLoss": 0.03434766740485864
+      },
+      {
+        "epoch": 41,
+        "trainLoss": 0.038057651963333515,
+        "validationLoss": 0.027817741680997047
+      },
+      {
+        "epoch": 42,
+        "trainLoss": 0.037094768881354954,
+        "validationLoss": 0.03162499255168894
+      },
+      {
+        "epoch": 43,
+        "trainLoss": 0.054362806714206104,
+        "validationLoss": 0.040858580514651154
+      },
+      {
+        "epoch": 44,
+        "trainLoss": 0.03930252949324561,
+        "validationLoss": 0.026363642242417842
+      },
+      {
+        "epoch": 45,
+        "trainLoss": 0.0329666795975345,
+        "validationLoss": 0.02612565232020035
+      },
+      {
+        "epoch": 46,
+        "trainLoss": 0.04114472851091456,
+        "validationLoss": 0.032329531853737034
+      },
+      {
+        "epoch": 47,
+        "trainLoss": 0.04224622452386909,
+        "validationLoss": 0.03082516557914819
+      },
+      {
+        "epoch": 48,
+        "trainLoss": 0.04854853036548396,
+        "validationLoss": 0.03878956597330698
+      },
+      {
+        "epoch": 49,
+        "trainLoss": 0.0514061768853215,
+        "validationLoss": 0.04189381264356647
+      },
+      {
+        "epoch": 50,
+        "trainLoss": 0.056879752778440595,
+        "validationLoss": 0.04123091535054301
+      },
+      {
+        "epoch": 51,
+        "trainLoss": 0.05026472931202124,
+        "validationLoss": 0.035428614141504486
+      },
+      {
+        "epoch": 52,
+        "trainLoss": 0.045667803504876946,
+        "validationLoss": 0.031202253728693355
+      },
+      {
+        "epoch": 53,
+        "trainLoss": 0.03644153785658288,
+        "validationLoss": 0.02902070087058991
+      },
+      {
+        "epoch": 54,
+        "trainLoss": 0.03751173631158343,
+        "validationLoss": 0.02747175599985209
+      },
+      {
+        "epoch": 55,
+        "trainLoss": 0.036739831978397086,
+        "validationLoss": 0.02907661741253727
+      },
+      {
+        "epoch": 56,
+        "trainLoss": 0.03920782094129494,
+        "validationLoss": 0.024546635940655682
+      },
+      {
+        "epoch": 57,
+        "trainLoss": 0.03507662869645904,
+        "validationLoss": 0.024612233457373022
+      },
+      {
+        "epoch": 58,
+        "trainLoss": 0.036507442206453286,
+        "validationLoss": 0.028848018939866472
+      },
+      {
+        "epoch": 59,
+        "trainLoss": 0.0328335780035042,
+        "validationLoss": 0.02276897473684666
+      },
+      {
+        "epoch": 60,
+        "trainLoss": 0.04087418310141438,
+        "validationLoss": 0.04913745735443951
+      },
+      {
+        "epoch": 61,
+        "trainLoss": 0.04793321008181258,
+        "validationLoss": 0.030268094724826045
+      },
+      {
+        "epoch": 62,
+        "trainLoss": 0.04834139157828624,
+        "validationLoss": 0.035846897068566544
+      },
+      {
+        "epoch": 63,
+        "trainLoss": 0.03656387301928571,
+        "validationLoss": 0.02635657146022375
+      },
+      {
+        "epoch": 64,
+        "trainLoss": 0.03674176123272301,
+        "validationLoss": 0.03284849126476108
+      },
+      {
+        "epoch": 65,
+        "trainLoss": 0.04528557146061861,
+        "validationLoss": 0.030404341310159733
+      },
+      {
+        "epoch": 66,
+        "trainLoss": 0.037212023341496404,
+        "validationLoss": 0.027354662330950696
+      },
+      {
+        "epoch": 67,
+        "trainLoss": 0.042619266597640294,
+        "validationLoss": 0.03538285984363898
+      },
+      {
+        "epoch": 68,
+        "trainLoss": 0.03903272988761321,
+        "validationLoss": 0.03009306604892257
+      },
+      {
+        "epoch": 69,
+        "trainLoss": 0.03340837990711779,
+        "validationLoss": 0.027918295792154754
+      },
+      {
+        "epoch": 70,
+        "trainLoss": 0.03981342144325737,
+        "validationLoss": 0.026420049116469193
+      },
+      {
+        "epoch": 71,
+        "trainLoss": 0.03135151393300989,
+        "validationLoss": 0.027741402932856107
+      },
+      {
+        "epoch": 72,
+        "trainLoss": 0.04115722780602257,
+        "validationLoss": 0.03327696505508544
+      },
+      {
+        "epoch": 73,
+        "trainLoss": 0.04248250418341102,
+        "validationLoss": 0.03647499425481429
+      },
+      {
+        "epoch": 74,
+        "trainLoss": 0.04615681669470221,
+        "validationLoss": 0.034290963097948046
+      },
+      {
+        "epoch": 75,
+        "trainLoss": 0.04910389384334824,
+        "validationLoss": 0.042035656301985656
+      },
+      {
+        "epoch": 76,
+        "trainLoss": 0.04815232995906206,
+        "validationLoss": 0.038873528720119246
+      },
+      {
+        "epoch": 77,
+        "trainLoss": 0.044795227309126426,
+        "validationLoss": 0.031977424914622035
+      },
+      {
+        "epoch": 78,
+        "trainLoss": 0.03431637791428486,
+        "validationLoss": 0.02416302531009448
+      },
+      {
+        "epoch": 79,
+        "trainLoss": 0.029795553242786862,
+        "validationLoss": 0.019879675879945158
+      },
+      {
+        "epoch": 80,
+        "trainLoss": 0.02860538459760145,
+        "validationLoss": 0.02841226724998043
+      },
+      {
+        "epoch": 81,
+        "trainLoss": 0.05994109287404533,
+        "validationLoss": 0.04326677675982899
+      },
+      {
+        "epoch": 82,
+        "trainLoss": 0.06630975505291646,
+        "validationLoss": 0.049237580543467475
+      },
+      {
+        "epoch": 83,
+        "trainLoss": 0.05017336030252189,
+        "validationLoss": 0.03116268535850056
+      },
+      {
+        "epoch": 84,
+        "trainLoss": 0.04478267567638125,
+        "validationLoss": 0.03130370537375374
+      },
+      {
+        "epoch": 85,
+        "trainLoss": 0.035118060176890196,
+        "validationLoss": 0.02792264698379314
+      },
+      {
+        "epoch": 86,
+        "trainLoss": 0.0436320626865381,
+        "validationLoss": 0.029559764254346997
+      },
+      {
+        "epoch": 87,
+        "trainLoss": 0.0534943426951124,
+        "validationLoss": 0.06006952194739867
+      },
+      {
+        "epoch": 88,
+        "trainLoss": 0.0596343971171093,
+        "validationLoss": 0.03798679600443392
+      },
+      {
+        "epoch": 89,
+        "trainLoss": 0.05053234736489689,
+        "validationLoss": 0.03637051024521344
+      },
+      {
+        "epoch": 90,
+        "trainLoss": 0.035274201179475446,
+        "validationLoss": 0.02860103732483332
+      },
+      {
+        "epoch": 91,
+        "trainLoss": 0.0669188972230757,
+        "validationLoss": 0.057106566541241646
+      },
+      {
+        "epoch": 92,
+        "trainLoss": 0.056200948887087494,
+        "validationLoss": 0.04673656324068989
+      },
+      {
+        "epoch": 93,
+        "trainLoss": 0.10175120443948192,
+        "validationLoss": 0.085036124125597
+      },
+      {
+        "epoch": 94,
+        "trainLoss": 0.07115912699113477,
+        "validationLoss": 0.04054345104268297
+      },
+      {
+        "epoch": 95,
+        "trainLoss": 0.04337617702773303,
+        "validationLoss": 0.03539960732198336
+      },
+      {
+        "epoch": 96,
+        "trainLoss": 0.057368391210548556,
+        "validationLoss": 0.048159342324759234
+      },
+      {
+        "epoch": 97,
+        "trainLoss": 0.048129650630341435,
+        "validationLoss": 0.03429171937080632
+      },
+      {
+        "epoch": 98,
+        "trainLoss": 0.06949365026321899,
+        "validationLoss": 0.06488122986367392
+      },
+      {
+        "epoch": 99,
+        "trainLoss": 0.058303157099272605,
+        "validationLoss": 0.048939596593211517
+      },
+      {
+        "epoch": 100,
+        "trainLoss": 0.06770130982679316,
+        "validationLoss": 0.05346672010913476
+      },
+      {
+        "epoch": 101,
+        "trainLoss": 0.07082631463712868,
+        "validationLoss": 0.053811819176175356
+      },
+      {
+        "epoch": 102,
+        "trainLoss": 0.04884649993035811,
+        "validationLoss": 0.03504120456046809
+      },
+      {
+        "epoch": 103,
+        "trainLoss": 0.047562578865662224,
+        "validationLoss": 0.038144965653856874
+      },
+      {
+        "epoch": 104,
+        "trainLoss": 0.056907616479800596,
+        "validationLoss": 0.04589554233963436
+      },
+      {
+        "epoch": 105,
+        "trainLoss": 0.054408358599412864,
+        "validationLoss": 0.04156436869122236
+      },
+      {
+        "epoch": 106,
+        "trainLoss": 0.05003481422526768,
+        "validationLoss": 0.0347516026050494
+      },
+      {
+        "epoch": 107,
+        "trainLoss": 0.0470585681259976,
+        "validationLoss": 0.03464497821149708
+      },
+      {
+        "epoch": 108,
+        "trainLoss": 0.044173199430368584,
+        "validationLoss": 0.04002407235564486
+      },
+      {
+        "epoch": 109,
+        "trainLoss": 0.05434056621348393,
+        "validationLoss": 0.042043629093058206
+      },
+      {
+        "epoch": 110,
+        "trainLoss": 0.04578935935190661,
+        "validationLoss": 0.0349404939950901
+      },
+      {
+        "epoch": 111,
+        "trainLoss": 0.04339336598927201,
+        "validationLoss": 0.03038627880033223
+      },
+      {
+        "epoch": 112,
+        "trainLoss": 0.04206564154937254,
+        "validationLoss": 0.03354806286427616
+      },
+      {
+        "epoch": 113,
+        "trainLoss": 0.04137604863000005,
+        "validationLoss": 0.03452520179701022
+      },
+      {
+        "epoch": 114,
+        "trainLoss": 0.038390744542433804,
+        "validationLoss": 0.03221425591983917
+      },
+      {
+        "epoch": 115,
+        "trainLoss": 0.03545607458714743,
+        "validationLoss": 0.026754611826592424
+      },
+      {
+        "epoch": 116,
+        "trainLoss": 0.029828906609423323,
+        "validationLoss": 0.023419761580890958
+      },
+      {
+        "epoch": 117,
+        "trainLoss": 0.02895523396163068,
+        "validationLoss": 0.02684305696969127
+      },
+      {
+        "epoch": 118,
+        "trainLoss": 0.04067564697165929,
+        "validationLoss": 0.02818136712876139
+      },
+      {
+        "epoch": 119,
+        "trainLoss": 0.03269195388549533,
+        "validationLoss": 0.03029069049898023
+      },
+      {
+        "epoch": 120,
+        "trainLoss": 0.035831757594671484,
+        "validationLoss": 0.02038298052640435
       }
     ]
   },
   "validation": {
-    "validationLoss": 0.9082957159814904,
-    "bestValidationLoss": 0.9030337902363896,
-    "trainLoss": 0.6159564655158573,
-    "perplexity": 2.480092148107315,
-    "validationLines": 205,
-    "trainingLines": 1845,
-    "trainingTokens": 66166,
-    "validationTokens": 7325,
-    "trainingSeconds": 323.55753620003816,
-    "seed": 2606
+    "validationLoss": 0.02038298052640435
   }
 }

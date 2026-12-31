@@ -3,6 +3,7 @@ using Kodo.Insight;
 using Kodo.Models;
 using Kodo.QuickActions;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Xunit;
@@ -697,5 +698,88 @@ public sealed class InsightLearningStoreTests
         Assert.True(insight.IsAnalysisComplete);
         Assert.True(insight.GetPaletteQueryAdjustment("git comm", "cmd.git", Now) > 0);
         Assert.True(insight.GetPaletteQueryAdjustment("git commit", "cmd.git", Now) > 0);
+    }
+
+    [Fact]
+    public void SignalPolicy_AppliesActionTiersBurstsCooldownsAndCaps()
+    {
+        var signals = new Dictionary<string, InsightSignalHistoryEntry>();
+        var firstSearch = InsightSignalPolicy.Evaluate(signals, "cmd.find-in-file", Now, out var firstIdentity);
+        var duplicate = InsightSignalPolicy.Evaluate(signals, "cmd.find-in-file", Now.AddMilliseconds(500), out _);
+        var repeated = InsightSignalPolicy.Evaluate(signals, "cmd.find-in-file", Now.AddSeconds(2), out _);
+        var deliberate = InsightSignalPolicy.Evaluate(signals, "cmd.save", Now, out _);
+        var passive = InsightSignalPolicy.Evaluate(signals, "cmd.save", Now, out _, passive: true);
+        var toggle = InsightSignalPolicy.Evaluate(signals, "ToggleBookmark", Now, out _);
+        var zoom = InsightSignalPolicy.Evaluate(signals, "cmd.zoom-in", Now, out _);
+        var filter = InsightSignalPolicy.Evaluate(signals, "cmd.filter-explorer", Now, out _);
+        var switchFile = InsightSignalPolicy.Evaluate(signals, "cmd.open-file", Now, out _);
+
+        Assert.Equal("cmd.find-in-file", firstIdentity);
+        Assert.Equal(0.25, firstSearch, 4);
+        Assert.Equal(0, duplicate);
+        Assert.True(repeated > 0 && repeated < firstSearch);
+        Assert.Equal(1.0, deliberate, 4);
+        Assert.Equal(0.55, passive, 4);
+        Assert.Equal(0.45, toggle, 4);
+        Assert.Equal(0.25, zoom, 4);
+        Assert.Equal(0.12, filter, 4);
+        Assert.Equal(0.10, switchFile, 4);
+        Assert.Equal(0.12, InsightSignalPolicy.BaseWeight(InsightSignalPolicy.TierOf("cmd.next-find-match")), 4);
+        Assert.Equal(0.45, InsightSignalPolicy.BaseWeight(InsightSignalPolicy.TierOf("cmd.toggle-bookmark")), 4);
+        Assert.Equal(0.25, InsightSignalPolicy.BaseWeight(InsightSignalPolicy.TierOf("cmd.toggle-line-comment")), 4);
+        Assert.True(InsightSignalPolicy.BaseWeight(InsightSignalTier.Deliberate) >
+                    InsightSignalPolicy.BaseWeight(InsightSignalTier.Passive));
+        Assert.True(InsightSignalPolicy.BaseWeight(InsightSignalTier.Passive) >
+                    InsightSignalPolicy.BaseWeight(InsightSignalTier.Toggle));
+        Assert.True(InsightSignalPolicy.BaseWeight(InsightSignalTier.Toggle) >
+                    InsightSignalPolicy.BaseWeight(InsightSignalTier.RepeatableStep));
+        Assert.True(InsightSignalPolicy.BaseWeight(InsightSignalTier.RepeatableStep) >
+                    InsightSignalPolicy.BaseWeight(InsightSignalTier.ContinuousInput));
+        Assert.True(InsightSignalPolicy.BaseWeight(InsightSignalTier.ContinuousInput) >
+                    InsightSignalPolicy.BaseWeight(InsightSignalTier.AmbientSwitch));
+    }
+
+    [Fact]
+    public void SignalPolicy_DecaysRepetitionAndCapsDailyFilterTyping()
+    {
+        var signals = new Dictionary<string, InsightSignalHistoryEntry>();
+        var weights = new List<double>();
+        var at = Now;
+        for (var i = 0; i < 70; i++)
+        {
+            weights.Add(InsightSignalPolicy.Evaluate(signals, "cmd.filter-explorer", at, out _));
+            at = at.AddSeconds(3);
+        }
+
+        Assert.True(weights[0] > 0);
+        Assert.True(weights[5] < weights[0]);
+        Assert.True(weights[65] < weights[5]);
+        Assert.True(weights[65] > 0);
+    }
+
+    [Fact]
+    public void PaletteSelection_TrainsPaletteKaleAndSurvivesSaveLoad()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.Combine("signals.json");
+        var store = CreateStore(temp);
+        for (var i = 0; i < 4; i++)
+        {
+            store.RecordPaletteSelection("cmd.save", Now.AddMinutes(i * 2), learningEnabled: true);
+            store.RecordPaletteSelection("cmd.zoom-in", Now.AddMinutes(i * 2), learningEnabled: true);
+        }
+
+        Assert.True(store.HasKaleData(InsightKaleTasks.PaletteCommands));
+        Assert.True(store.GetPaletteAdjustment("cmd.save", Now.AddMinutes(10)) >
+                    store.GetPaletteAdjustment("cmd.zoom-in", Now.AddMinutes(10)));
+
+        store.Save();
+        var loaded = InsightLearningStore.Load(path);
+        var before = loaded.GetPaletteAdjustment("cmd.save", Now.AddMinutes(10));
+        loaded.RecordPaletteSelection("cmd.save", Now.AddMinutes(10).AddMilliseconds(100), learningEnabled: true);
+        var after = loaded.GetPaletteAdjustment("cmd.save", Now.AddMinutes(10));
+
+        Assert.Equal(before, after, 4);
+        Assert.True(loaded.HasKaleData(InsightKaleTasks.PaletteCommands));
     }
 }

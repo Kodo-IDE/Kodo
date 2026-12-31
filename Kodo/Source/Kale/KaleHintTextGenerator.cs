@@ -200,6 +200,7 @@ public static class KaleHintTextGenerator
         ["run-current"] = ["run", "compiler"],
         ["search-selection-project"] = ["search", "find"],
         ["search-selection-file"] = ["search", "find"],
+        ["bookmark-open"] = ["bookmark", "bookmarks"],
     };
 
     public static KaleGenerationOptions DefaultOptions { get; } = new()
@@ -219,8 +220,54 @@ public static class KaleHintTextGenerator
     public static string NormalizeTone(string? tone) =>
         string.Equals(tone, "urgent", StringComparison.Ordinal) ? "urgent" : "calm";
 
-    public static string BuildPrompt(QuickAccessHintInputs inputs, string tone) =>
-        $"[H {inputs.Intent} {NormalizeTone(tone)}] ";
+    public static string BuildPrompt(QuickAccessHintInputs inputs, string tone)
+    {
+        var builder = new System.Text.StringBuilder();
+        builder.Append("[H ").Append(NormalizeTone(tone)).Append(' ').Append(inputs.Intent);
+        AppendField(builder, "shortcut", inputs.Shortcut);
+        AppendField(builder, "action", inputs.Action);
+        AppendField(builder, "query", inputs.Query);
+        AppendField(builder, "detail", inputs.Detail);
+        if (inputs.Count > 0) AppendField(builder, "count", inputs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        AppendField(builder, "extension", inputs.Extension);
+        AppendField(builder, "name", inputs.Name);
+        AppendField(builder, "reason", inputs.Reason);
+        builder.Append("] ");
+        return builder.ToString();
+    }
+
+    public static string BuildPrompt(
+        QuickAccessHintCandidate candidate,
+        QuickAccessHintState? state,
+        QuickAccessHintContext context,
+        string tone)
+    {
+        var inputs = candidate.Inputs ?? new QuickAccessHintInputs(string.Empty);
+        var builder = new System.Text.StringBuilder();
+        builder.Append("[H ").Append(NormalizeTone(tone)).Append(' ').Append(inputs.Intent);
+        AppendField(builder, "shortcut", inputs.Shortcut);
+        AppendField(builder, "action", inputs.Action);
+        AppendField(builder, "query", inputs.Query);
+        AppendField(builder, "detail", inputs.Detail);
+        if (inputs.Count > 0) AppendField(builder, "count", inputs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        AppendField(builder, "extension", inputs.Extension);
+        AppendField(builder, "name", inputs.Name);
+        AppendField(builder, "reason", inputs.Reason);
+        if (string.Equals(inputs.Intent, "bookmark-open", StringComparison.Ordinal))
+        {
+            if (context.ActiveFileBookmarkCount > 0) AppendField(builder, "filebookmarks", context.ActiveFileBookmarkCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (context.TotalBookmarkCount > 0) AppendField(builder, "bookmarks", context.TotalBookmarkCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (context.CaretLineHasBookmark) AppendField(builder, "caretbookmark", "yes");
+        }
+        if (inputs.Intent is "save-all" or "save-one" && context.DirtyTabCount > 0)
+            AppendField(builder, "dirty", context.DirtyTabCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (inputs.Intent is "git-push" or "git-push-one" or "git-push-many" && context.SourceControlAhead > 0)
+            AppendField(builder, "ahead", context.SourceControlAhead.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (inputs.Intent is "git-pull" or "git-pull-one" or "git-pull-many" && context.SourceControlBehind > 0)
+            AppendField(builder, "behind", context.SourceControlBehind.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.Append("] ");
+        return builder.ToString();
+    }
 
     public static string Generate(
         QuickAccessHintInputs inputs,
@@ -239,6 +286,81 @@ public static class KaleHintTextGenerator
             cancellationToken) ?? string.Empty;
     }
 
+    public static string Generate(
+        QuickAccessHintCandidate candidate,
+        QuickAccessHintState? state,
+        QuickAccessHintContext context,
+        string tone,
+        KaleLanguageModel? model,
+        KaleGenerationOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (candidate.Inputs is null || model is null || !IsKnownIntent(candidate.Inputs.Intent)) return string.Empty;
+        var prompt = BuildPrompt(candidate, state, context, tone);
+        return KaleTextGenerator.GenerateAccepted(
+            model,
+            prompt,
+            options ?? DefaultOptions,
+            6,
+            raw => ValidateAndDecode(candidate.Inputs, tone, raw, out var text) ? text : null,
+            cancellationToken) ?? string.Empty;
+    }
+
+    public static IReadOnlyList<string> GenerateCandidates(
+        QuickAccessHintCandidate candidate,
+        QuickAccessHintState? state,
+        QuickAccessHintContext context,
+        string tone,
+        KaleLanguageModel? model,
+        KaleGenerationOptions? options = null,
+        int maximum = 3,
+        CancellationToken cancellationToken = default)
+    {
+        if (candidate.Inputs is null || model is null || !IsKnownIntent(candidate.Inputs.Intent)) return Array.Empty<string>();
+        var prompt = BuildPrompt(candidate, state, context, tone);
+        var settings = options ?? DefaultOptions;
+        var results = new List<string>();
+        for (var index = 0; index < Math.Clamp(maximum, 1, 5); index++)
+        {
+            if (cancellationToken.IsCancellationRequested) break;
+            var seedOptions = index == 0 ? settings : settings with { Seed = unchecked(settings.Seed + index * 7919) };
+            var generated = KaleTextGenerator.GenerateAccepted(
+                model,
+                prompt,
+                seedOptions,
+                1,
+                raw => ValidateAndDecode(candidate.Inputs, tone, raw, out var text) ? text : null,
+                cancellationToken);
+            if (string.IsNullOrWhiteSpace(generated)) continue;
+            var trimmed = generated.Trim();
+            if (!results.Contains(trimmed, StringComparer.Ordinal)) results.Add(trimmed);
+            if (results.Count >= maximum) break;
+        }
+        return results;
+    }
+
+    private static void AppendField(System.Text.StringBuilder builder, string name, string? value)
+    {
+        var clean = CleanField(value);
+        if (clean.Length == 0) return;
+        var addition = $" {name}={clean}";
+        if (builder.Length + addition.Length + 2 > 250) return;
+        builder.Append(addition);
+    }
+
+    private static string CleanField(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        var builder = new System.Text.StringBuilder(value.Length);
+        foreach (var character in value.Trim())
+        {
+            if (character is '\r' or '\n' or '\t' or '[' or ']' or '<' or '>') builder.Append(' ');
+            else builder.Append(character);
+        }
+        var clean = KaleTextValidation.CollapseWhitespace(builder.ToString());
+        return clean.Length > 60 ? clean[..60].TrimEnd() : clean;
+    }
+
     public static bool ValidateAndDecode(
         QuickAccessHintInputs inputs,
         string tone,
@@ -247,77 +369,103 @@ public static class KaleHintTextGenerator
     {
         text = string.Empty;
         if (!IsKnownIntent(inputs.Intent)) return false;
-        var raw = (rawText ?? string.Empty).Trim();
-        if (raw.Length == 0 || raw.Length > 240) return false;
+        var raw = KaleTextValidation.CollapseWhitespace(rawText ?? string.Empty);
+        if (raw.Length == 0 || raw.Length > 280) return false;
         if (!KaleTextValidation.IsAsciiPrintable(raw)) return false;
-        if (KaleTextValidation.HasUnsafeCharacters(raw, out var containsDigit) || containsDigit) return false;
+        if (KaleTextValidation.HasUnsafeCharacters(raw, out _)) return false;
+        if (KaleTextValidation.HasLeftoverPlaceholder(raw)) return false;
         if (KaleTextValidation.ContainsUnsuitableContent(raw)) return false;
         if (KaleTextValidation.HasRunawayRepetition(raw)) return false;
         if (!KaleTextValidation.HasBalancedParenthesesAndQuotes(raw)) return false;
         if (!KaleTextValidation.EndsWithSentencePunctuation(raw)) return false;
         if (KaleTextValidation.HasSingleWordSentence(raw)) return false;
         if (raw.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 3) return false;
-
-        var expectedPlaceholders = AllowedPlaceholders[inputs.Intent];
-        var expectedSet = expectedPlaceholders.ToHashSet(StringComparer.Ordinal);
-        if (!KaleTextValidation.HasOnlyAllowedPlaceholders(raw, expectedSet, out var found) ||
-            found.Distinct(StringComparer.Ordinal).Count() != found.Count)
-            return false;
-        var foundSet = found.ToHashSet(StringComparer.Ordinal);
-        if (!expectedSet.SetEquals(foundSet)) return false;
-        if (!ValidateFeatureClaims(inputs.Intent, raw)) return false;
+        if (!ValidateFeatureClaims(inputs.Intent, raw, inputs)) return false;
         if (!ValidateTopicAndDirection(inputs.Intent, raw)) return false;
         if (!InputsAreSafe(inputs)) return false;
+        if (!RequiredInputsPresent(inputs)) return false;
+        if (HasUnexpectedNumbers(raw, inputs)) return false;
 
-        var resolved = raw;
-        var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var placeholder in expectedPlaceholders)
-        {
-            var value = ValueFor(placeholder, inputs);
-            if (value.Length == 0) return false;
-            replacements[placeholder] = value;
-        }
-        foreach (var pair in replacements)
-            resolved = KaleTextValidation.ReplacePlaceholder(resolved, pair.Key, pair.Value);
-        resolved = KaleTextValidation.CollapseWhitespace(resolved);
-        if (resolved.Length == 0 || resolved.Length > 280) return false;
-        if (KaleTextValidation.HasLeftoverPlaceholder(resolved)) return false;
-        if (KaleTextValidation.ContainsUnsuitableContent(resolved)) return false;
-        if (KaleTextValidation.HasRunawayRepetition(resolved)) return false;
-        if (!KaleTextValidation.EndsWithSentencePunctuation(resolved)) return false;
-        if (!KaleTextValidation.HasBalancedParenthesesAndQuotes(resolved)) return false;
+        if (inputs.Shortcut.Length > 0 && !raw.Contains(inputs.Shortcut.Trim(), StringComparison.Ordinal)) return false;
+        if (inputs.Action.Length > 0 && !KaleTextValidation.ContainsPhrase(raw, inputs.Action.Trim())) return false;
+        if (inputs.Query.Length > 0 && !raw.Contains(inputs.Query.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+        if (inputs.Detail.Length > 0 && !raw.Contains(inputs.Detail.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+        if (inputs.Extension.Length > 0 && !KaleTextValidation.ContainsWord(raw, inputs.Extension.Trim())) return false;
+        if (inputs.Name.Length > 0 && !raw.Contains(inputs.Name.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+        if (inputs.Count > 0 && !KaleTextValidation.ContainsWord(raw, inputs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))) return false;
+        if (inputs.Reason is "active-file" or "active-file-caret" &&
+            !KaleTextValidation.ContainsWord(raw, "file") && !KaleTextValidation.ContainsWord(raw, "bookmark") &&
+            !KaleTextValidation.ContainsWord(raw, "bookmarks")) return false;
+        if (inputs.Reason == "active-file" && KaleTextValidation.ContainsWord(raw, "caret")) return false;
+        if (inputs.Reason == "active-file-caret" &&
+            !KaleTextValidation.ContainsWord(raw, "caret") && !KaleTextValidation.ContainsWord(raw, "line") &&
+            !KaleTextValidation.ContainsWord(raw, "here")) return false;
 
-        if (expectedSet.Contains("<SHORTCUT>") && !resolved.Contains(inputs.Shortcut, StringComparison.Ordinal)) return false;
-        if (expectedSet.Contains("<ACTION>") && !resolved.Contains(inputs.Action, StringComparison.OrdinalIgnoreCase)) return false;
-        if (expectedSet.Contains("<QUERY>") && !resolved.Contains(inputs.Query, StringComparison.Ordinal)) return false;
-        if (expectedSet.Contains("<DETAIL>") && !resolved.Contains(inputs.Detail, StringComparison.Ordinal)) return false;
-        if (expectedSet.Contains("<EXTENSION>") && !resolved.Contains(inputs.Extension, StringComparison.Ordinal)) return false;
-        if (expectedSet.Contains("<NAME>") && !resolved.Contains(inputs.Name, StringComparison.Ordinal)) return false;
-        if (expectedSet.Contains("<COUNT>") &&
-            !KaleTextValidation.ContainsWord(resolved, inputs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            return false;
-
-        text = resolved;
+        text = raw;
         return true;
     }
 
-    private static bool ValidateFeatureClaims(string intent, string raw)
+    private static bool RequiredInputsPresent(QuickAccessHintInputs inputs)
+    {
+        foreach (var placeholder in AllowedPlaceholders[inputs.Intent])
+        {
+            var present = placeholder switch
+            {
+                "<SHORTCUT>" => inputs.Shortcut.Length > 0,
+                "<ACTION>" => inputs.Action.Length > 0,
+                "<QUERY>" => inputs.Query.Length > 0,
+                "<DETAIL>" => inputs.Detail.Length > 0,
+                "<EXTENSION>" => inputs.Extension.Length > 0,
+                "<NAME>" => inputs.Name.Length > 0,
+                "<COUNT>" => inputs.Count > 0,
+                _ => true,
+            };
+            if (!present) return false;
+        }
+        return true;
+    }
+
+    private static bool HasUnexpectedNumbers(string raw, QuickAccessHintInputs inputs)
+    {
+        var allowed = new List<int>();
+        if (inputs.Count > 0) allowed.Add(inputs.Count);
+        foreach (var value in new[] { inputs.Shortcut, inputs.Action, inputs.Query, inputs.Detail, inputs.Name })
+        {
+            var digits = new System.Text.StringBuilder();
+            foreach (var character in value ?? string.Empty)
+            {
+                if (char.IsDigit(character))
+                {
+                    digits.Append(character);
+                    continue;
+                }
+                if (digits.Length > 0 && int.TryParse(digits.ToString(), out var parsed)) allowed.Add(parsed);
+                digits.Clear();
+            }
+            if (digits.Length > 0 && int.TryParse(digits.ToString(), out var trailing)) allowed.Add(trailing);
+        }
+        return KaleTextValidation.HasUnexpectedNumbers(raw, allowed.Distinct().ToArray());
+    }
+
+    private static bool ValidateFeatureClaims(string intent, string raw, QuickAccessHintInputs inputs)
     {
         var lower = raw.ToLowerInvariant();
+        var inputText = string.Join(" ", new[] { inputs.Shortcut, inputs.Action, inputs.Query, inputs.Detail, inputs.Extension, inputs.Name, inputs.Reason });
+        var inputLower = inputText.ToLowerInvariant();
         foreach (var pair in AllowedKeywords)
         {
             if (!KaleTextValidation.ContainsWord(lower, pair.Key) && !KaleTextValidation.ContainsPhrase(lower, pair.Key))
                 continue;
-            if (!pair.Value.Contains(intent)) return false;
+            if (pair.Value.Contains(intent)) continue;
+            if (inputLower.Contains(pair.Key, StringComparison.Ordinal)) continue;
+            return false;
         }
         foreach (var word in ForbiddenFeatureWords)
         {
-            if (KaleTextValidation.ContainsWord(lower, word) || KaleTextValidation.ContainsPhrase(lower, word))
-                return false;
-        }
-        if (lower.Contains(" ctrl", StringComparison.Ordinal) || lower.Contains(" shift", StringComparison.Ordinal) ||
-            lower.Contains(" alt", StringComparison.Ordinal) || lower.Contains(" cmd", StringComparison.Ordinal))
+            if (!KaleTextValidation.ContainsWord(lower, word) && !KaleTextValidation.ContainsPhrase(lower, word)) continue;
+            if (inputLower.Contains(word, StringComparison.Ordinal)) continue;
             return false;
+        }
         return true;
     }
 

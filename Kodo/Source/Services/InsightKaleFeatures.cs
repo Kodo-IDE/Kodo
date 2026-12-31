@@ -54,6 +54,42 @@ internal static class InsightKaleFeatures
         return features.ToArray();
     }
 
+    public static string[] PaletteCommandCompact(string commandId, double preferenceStrength)
+    {
+        var id = Clean(commandId);
+        return
+        [
+            $"item:{id}",
+            $"pref:{StrengthBucket(preferenceStrength)}",
+        ];
+    }
+
+    public static string[] HintText(string text, QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context)
+    {
+        var value = (text ?? string.Empty).Trim();
+        var words = value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        var kind = candidate.Kind.ToString().ToLowerInvariant();
+        var group = Clean(candidate.Group);
+        var features = new List<string>(16)
+        {
+            $"kind:{kind}",
+            $"len:{LengthBucket(value.Length, 48, 72, 100, 140, 190)}",
+            $"words:{LengthBucket(words, 6, 10, 15, 22, 30)}",
+            $"urgent:{candidate.Urgent || candidate.Immediate}",
+            $"fresh:{candidate.Fresh}",
+            $"actionable:{QuickAccessHintScoring.IsActionable(candidate)}",
+            $"focus:{Clean(QuickActionContext.NormalizeFocus(context.Focus))}",
+            $"shortcut:{value.Contains('+', StringComparison.Ordinal)}",
+            $"count:{HasDigit(value)}",
+            $"shown:{CountBucket(state?.ShownCount ?? 0)}",
+            $"dismissed:{CountBucket(state?.DismissCount ?? 0)}",
+        };
+        if (group.Length > 0) features.Add($"group:{group}");
+        if (candidate.Inputs?.Reason is { Length: > 0 } reason)
+            features.Add($"reason:{Clean(reason)}");
+        return features.ToArray();
+    }
+
     public static string[] PaletteCommand(
         string commandId,
         string title,
@@ -257,6 +293,13 @@ internal static class InsightKaleFeatures
         }
         if (item.Length > 0) features.Add($"item:{item}");
         if (group.Length > 0) features.Add($"group:{group}");
+        if (candidate.Inputs?.Reason is { Length: > 0 } reasonToken)
+        {
+            var cleanReason = Clean(reasonToken);
+            if (cleanReason.Length > 0) features.Add($"reason:{cleanReason}");
+        }
+        features.Add($"file-bookmarks:{CountBucket(context.ActiveFileBookmarkCount)}");
+        features.Add($"caret-bookmark:{context.CaretLineHasBookmark}");
         var kindFocus = $"kind-focus:{kind}|{focus}";
         if (kindFocus.Length <= 80) features.Add(kindFocus);
         if (group.Length > 0)
@@ -282,6 +325,8 @@ internal static class InsightKaleFeatures
         if (context.DirtyTabCount > 0) contextFlags.Add($"dirty{CountBucket(context.DirtyTabCount)}");
         if (context.HasDiagnostics) contextFlags.Add("diag");
         if (context.HasSelection) contextFlags.Add("sel");
+        if (context.ActiveFileBookmarkCount > 0) contextFlags.Add($"filebm{CountBucket(context.ActiveFileBookmarkCount)}");
+        if (context.CaretLineHasBookmark) contextFlags.Add("bmcaret");
         if (context.SplitVisible || context.HasMultipleOpenEditors) contextFlags.Add("multi");
         if (context.SearchVisible) contextFlags.Add("search");
         if (context.SourceControlVisible) contextFlags.Add("git");
@@ -447,6 +492,11 @@ internal static class InsightKaleFeatures
     private static bool IsSafeToken(string value) =>
         value.Length > 0 &&
         value.IndexOfAny(['\r', '\n', '\t', '\\', '/', '\u001f']) < 0;
+
+    public static string[] HintTextFeatures(string text, QuickAccessHintCandidate candidate, QuickAccessHintState? state, QuickAccessHintContext context) =>
+        HintText(text, candidate, state, context);
+
+    private static bool HasDigit(string value) => value.Any(char.IsDigit);
 
     internal readonly record struct KaleSuggestionView(
         string Text,

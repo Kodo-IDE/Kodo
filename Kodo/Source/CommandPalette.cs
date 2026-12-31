@@ -927,6 +927,12 @@ public partial class MainWindow
         var snapshot = QuickAccessInsightSnapshot;
         var suggestion = BuildInsightSuggestionContext();
         var gitStatus = _gitSourceControlIntegration?.CurrentStatusSnapshot;
+        var relativePath = ActiveRelativePath();
+        var activeFileBookmarks = relativePath is null ? 0 : BookmarkService.ForFile(relativePath).Count;
+        var caretLine = caret?.Line ?? 0;
+        var caretLineHasBookmark = activeFileBookmarks > 0 && caretLine > 0 &&
+            BookmarkService.ForFile(relativePath!).Any(bookmark => bookmark.Line == caretLine);
+        var activeFileName = relativePath is null ? string.Empty : Path.GetFileName(relativePath);
         return new QuickAccessHintContext
         {
             UtcNow = DateTime.UtcNow,
@@ -942,6 +948,10 @@ public partial class MainWindow
             HasMultipleOpenEditors = suggestion.OpenEditorCount > 1,
             StickyScrollEnabled = IsStickyScrollEnabled,
             HasBookmarks = suggestion.HasBookmarks,
+            TotalBookmarkCount = BookmarkService.GetBookmarks().Count,
+            ActiveFileBookmarkCount = activeFileBookmarks,
+            CaretLineHasBookmark = caretLineHasBookmark,
+            ActiveFileName = activeFileName,
             PaletteOpen = _commandPaletteOverlay is { IsVisible: true },
             HintsEnabled = IsQuickAccessHintsEnabled,
             HasHintHistory = UserInsight.HasHintData,

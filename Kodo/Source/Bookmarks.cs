@@ -168,11 +168,7 @@ public partial class MainWindow
         var added = BookmarkService.ToggleBookmark(relative, lineNumber, lineText);
         InvalidateBookmarkMargins();
         RefreshBookmarksList();
-        if (record)
-        {
-            if (added) RecordObservedAction("ToggleBookmark");
-            else RecordPassiveAction("cmd.toggle-bookmark");
-        }
+        if (record) RecordObservedAction("ToggleBookmark");
         return true;
     }
 
@@ -263,6 +259,7 @@ public partial class MainWindow
         BookmarkService.RemoveAll(relative);
         InvalidateBookmarkMargins();
         RefreshBookmarksList();
+        RecordObservedAction("cmd.clear-file-bookmarks");
     }
 
     private void InvalidateBookmarkMargins()

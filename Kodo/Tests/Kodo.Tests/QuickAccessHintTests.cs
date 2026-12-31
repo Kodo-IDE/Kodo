@@ -178,7 +178,7 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void RecentExposure_CanRepeatWithoutACooldown()
+    public void RecentExposure_BlocksUntilTheCooldownEnds()
     {
         var store = new FakeStateStore();
         var engine = new QuickAccessHintEngine(store);
@@ -187,13 +187,11 @@ public sealed class QuickAccessHintEngineTests
         Assert.NotNull(engine.Evaluate(Context(Now), [candidate]));
         engine.ClearActive();
 
-        var later = engine.Evaluate(Context(Now.AddMinutes(31)), [candidate]);
+        Assert.Null(engine.Evaluate(Context(Now.AddMinutes(10)), [candidate]));
+        Assert.NotNull(engine.Evaluate(Context(Now.AddMinutes(21)), [candidate]));
         engine.ClearActive();
-        var muchLater = engine.Evaluate(Context(Now.AddHours(2)), [candidate]);
-
-        Assert.Equal("repeat", later!.Id);
-        Assert.Equal("repeat", muchLater!.Id);
-        Assert.Equal(3, store.GetQuickAccessHintState("repeat")!.ShownCount);
+        Assert.Null(engine.Evaluate(Context(Now.AddMinutes(30)), [candidate]));
+        Assert.Equal(2, store.GetQuickAccessHintState("repeat")!.ShownCount);
         Assert.Equal(0, store.GetQuickAccessHintState("repeat")!.DismissCount);
     }
 
@@ -213,7 +211,7 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void PassiveIgnore_DoesNotBlockTheHint()
+    public void PassiveIgnore_HonoursCooldownButDoesNotBlockOtherHints()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var ignored = Candidate("ignored", "ignored");
@@ -221,39 +219,40 @@ public sealed class QuickAccessHintEngineTests
         Assert.Equal("ignored", engine.Evaluate(Context(Now), [ignored])!.Id);
         Assert.True(engine.NoteIgnored(Now.AddSeconds(2)));
 
-        Assert.Equal("ignored", engine.Evaluate(Context(Now.AddSeconds(20)), [ignored])!.Id);
+        Assert.Null(engine.Evaluate(Context(Now.AddSeconds(20)), [ignored]));
         var otherSelection = engine.Evaluate(Context(Now.AddSeconds(25)), [other]);
 
         Assert.Equal("other", otherSelection!.Id);
     }
 
     [Fact]
-    public void PassiveIgnore_CanReappearImmediately()
+    public void PassiveIgnore_CanReappearAfterCooldown()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var immediate = Candidate("selection", "selection", immediate: true);
         Assert.Equal("selection", engine.Evaluate(Context(Now), [immediate])!.Id);
         Assert.True(engine.NoteIgnored(Now.AddSeconds(1)));
 
-        Assert.Equal("selection", engine.Evaluate(Context(Now.AddSeconds(50)), [immediate])!.Id);
-        Assert.Equal("selection", engine.Evaluate(Context(Now.AddSeconds(75)), [immediate])!.Id);
+        Assert.Null(engine.Evaluate(Context(Now.AddSeconds(50)), [immediate]));
+        Assert.Equal("selection", engine.Evaluate(Context(Now.AddMinutes(21)), [immediate])!.Id);
     }
 
     [Fact]
-    public void RepeatedPassiveIgnores_DoNotEscalateTheCooldown()
+    public void RepeatedPassiveIgnores_ExtendTheCooldown()
     {
         var store = new FakeStateStore();
         var engine = new QuickAccessHintEngine(store);
         var immediate = Candidate("selection", "selection", immediate: true);
         var at = Now;
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 2; i++)
         {
             Assert.Equal("selection", engine.Evaluate(Context(at), [immediate])!.Id);
             Assert.True(engine.NoteIgnored(at.AddSeconds(1)));
-            at = at.AddMinutes(2);
+            at = at.AddMinutes(21);
         }
 
-        Assert.Equal(3, store.GetQuickAccessHintState("selection")!.ShownCount);
+        Assert.Equal(2, store.GetQuickAccessHintState("selection")!.ShownCount);
+        Assert.Null(engine.Evaluate(Context(Now.AddMinutes(55)), [immediate]));
     }
 
     [Fact]
@@ -350,7 +349,8 @@ public sealed class QuickAccessHintEngineTests
         Assert.Null(engine.Evaluate(context with { UtcNow = Now.AddSeconds(9) }));
 
         engine.NoteCommandUsed("cmd.editor-command", Now.AddSeconds(10));
-        Assert.StartsWith("next-time:query:", engine.Evaluate(context with { UtcNow = Now.AddSeconds(11) })!.Id, StringComparison.Ordinal);
+        Assert.Null(engine.Evaluate(context with { UtcNow = Now.AddSeconds(11) }));
+        Assert.StartsWith("next-time:query:", engine.Evaluate(context with { UtcNow = Now.AddMinutes(22) })!.Id, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -651,14 +651,15 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void SelectionHint_KeepsAppearingAfterRepeatedShows()
+    public void SelectionHint_RepeatsOnlyAfterItsCooldown()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var context = Context(Now, editorFocused: true) with { HasSelection = true };
 
         Assert.Equal("change-all", engine.Evaluate(context)!.Id);
-        Assert.Equal("change-all", engine.Evaluate(context with { UtcNow = Now.AddHours(13) })!.Id);
-        Assert.Equal("change-all", engine.Evaluate(context with { UtcNow = Now.AddHours(26) })!.Id);
+        engine.ClearActive();
+        Assert.Null(engine.Evaluate(context with { UtcNow = Now.AddMinutes(10) }));
+        Assert.Equal("change-all", engine.Evaluate(context with { UtcNow = Now.AddMinutes(21) })!.Id);
     }
 
     [Fact]
@@ -718,7 +719,7 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void ImmediateHint_CanRepeatWithoutACooldown()
+    public void ImmediateHint_HonoursItsCooldown()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var context = Context(Now);
@@ -726,8 +727,8 @@ public sealed class QuickAccessHintEngineTests
         Assert.Equal("selection", engine.Evaluate(context, [immediate])!.Id);
         engine.ClearActive();
 
-        Assert.Equal("selection", engine.Evaluate(context with { UtcNow = Now.AddSeconds(10) }, [immediate])!.Id);
-        Assert.Equal("selection", engine.Evaluate(context with { UtcNow = Now.AddSeconds(40) }, [immediate])!.Id);
+        Assert.Null(engine.Evaluate(context with { UtcNow = Now.AddSeconds(10) }, [immediate]));
+        Assert.Equal("selection", engine.Evaluate(context with { UtcNow = Now.AddMinutes(21) }, [immediate])!.Id);
     }
 
     [Fact]
@@ -747,13 +748,15 @@ public sealed class QuickAccessHintEngineTests
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var immediate = Candidate("selection", "selection", immediate: true);
+        var at = Now;
         for (var i = 0; i < 4; i++)
         {
-            Assert.Equal("selection", engine.Evaluate(Context(Now.AddMinutes(i)), [immediate])!.Id);
+            Assert.Equal("selection", engine.Evaluate(Context(at), [immediate])!.Id);
             engine.ClearActive();
+            at = at.AddHours(25);
         }
 
-        Assert.Equal("selection", engine.Evaluate(Context(Now.AddMinutes(5)), [immediate])!.Id);
+        Assert.Equal("selection", engine.Evaluate(Context(at), [immediate])!.Id);
     }
 
     [Fact]
@@ -1075,17 +1078,16 @@ public sealed class QuickAccessHintEngineTests
     }
 
     [Fact]
-    public void InsightDiscovery_CanReappearWheneverRelevant()
+    public void InsightDiscovery_ReappearsAfterItsCooldown()
     {
         var engine = new QuickAccessHintEngine(new FakeStateStore());
         var insight = Candidate("insight", "insight", kind: QuickAccessHintKind.Insight);
         Assert.NotNull(engine.Evaluate(Context(Now), [insight]));
         engine.ClearActive();
 
-        var soon = engine.Evaluate(Context(Now.AddHours(2)), [insight]);
-        var later = engine.Evaluate(Context(Now.AddDays(31)), [insight]);
+        Assert.Null(engine.Evaluate(Context(Now.AddMinutes(10)), [insight]));
+        var later = engine.Evaluate(Context(Now.AddMinutes(21)), [insight]);
 
-        Assert.Equal("insight", soon!.Id);
         Assert.Equal("insight", later!.Id);
     }
 
@@ -1278,6 +1280,55 @@ public sealed class QuickAccessHintEngineTests
             .Select(candidate => candidate.Id).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("split-open", focusedIds);
         Assert.Contains("save-all", focusedIds);
+    }
+
+    [Fact]
+    public void ActiveFileBookmarks_UseTheActiveFileReason()
+    {
+        var context = Context(Now, editorFocused: true) with
+        {
+            HasBookmarks = true,
+            TotalBookmarkCount = 5,
+            ActiveFileBookmarkCount = 2,
+            CaretLineHasBookmark = true,
+        };
+        var candidates = QuickAccessHintCatalog.Build(context);
+        var active = Assert.Single(candidates, candidate => candidate.Id == "bookmarks-active-file");
+
+        Assert.True(active.Purposeful);
+        Assert.Equal(2, active.Inputs!.Count);
+        Assert.Equal("active-file-caret", active.Inputs.Reason);
+        Assert.DoesNotContain(candidates, candidate => candidate.Id == "bookmarks-open");
+    }
+
+    [Fact]
+    public void BookmarksInOtherFiles_NeedKaleEvidence()
+    {
+        var context = Context(Now, editorFocused: true) with
+        {
+            HasBookmarks = true,
+            TotalBookmarkCount = 5,
+            ActiveFileBookmarkCount = 0,
+        };
+        var candidates = QuickAccessHintCatalog.Build(context);
+        var other = Assert.Single(candidates, candidate => candidate.Id == "bookmarks-open");
+
+        Assert.False(other.Purposeful);
+        Assert.Equal("other-files", other.Inputs!.Reason);
+    }
+
+    [Fact]
+    public void ToggleBookmark_UsesOneSignalTierForAddAndRemove()
+    {
+        Assert.Equal(InsightSignalPolicy.IdentityOf("ToggleBookmark"), InsightSignalPolicy.IdentityOf("cmd.toggle-bookmark"));
+        var tier = InsightSignalPolicy.TierOf(InsightSignalPolicy.IdentityOf("ToggleBookmark"));
+        var repeat = InsightSignalPolicy.TierOf(InsightSignalPolicy.IdentityOf("cmd.toggle-bookmark"));
+
+        Assert.Equal(InsightSignalTier.Toggle, tier);
+        Assert.Equal(tier, repeat);
+        Assert.Equal(0.45, InsightSignalPolicy.BaseWeight(tier), 4);
+        Assert.Equal(InsightSignalTier.RepeatableStep, InsightSignalPolicy.TierOf("cmd.zoom-in"));
+        Assert.Equal(0.25, InsightSignalPolicy.BaseWeight(InsightSignalPolicy.TierOf("cmd.zoom-in")), 4);
     }
 
     [Fact]
