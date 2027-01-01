@@ -505,13 +505,25 @@ public partial class MainWindow
             _settingsSearchPending = false;
             NotifySettingsSearchChanged();
         }
+        if (_searchQueryPending)
+        {
+            _searchQueryPending = false;
+            if (IsSearchPanelVisible)
+                _ = RunActiveSearchAsync();
+        }
+        FlushPendingTerminalFind();
+        if (_atlasFilterPending)
+        {
+            _atlasFilterPending = false;
+            ApplyAtlasFilter(_pendingAtlasFilterText);
+        }
     }
 
     private void SettingsSearchTextBox_OnLostFocus(object? sender, RoutedEventArgs e)
     {
         if (_searchFilterDebounceTimer.IsEnabled)
             _searchFilterDebounceTimer.Stop();
-        if (_settingsSearchPending)
+        if (HasPendingSearchFilters)
             FlushPendingSearchFilters();
     }
 

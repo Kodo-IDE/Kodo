@@ -2047,9 +2047,21 @@ public partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
+    private bool _atlasFilterPending;
+    private string _pendingAtlasFilterText = string.Empty;
+
     private void AtlasFilterTextBox_OnTextChanged(object? sender, TextChangedEventArgs e)
     {
         if (sender is not TextBox box) return;
+        if (IsDebouncedSearchActive)
+        {
+            _pendingAtlasFilterText = box.Text ?? string.Empty;
+            _atlasFilterPending = true;
+            RestartSearchFilterDebounce();
+            return;
+        }
+        _atlasFilterPending = false;
+        _pendingAtlasFilterText = string.Empty;
         ApplyAtlasFilter(box.Text);
     }
 
@@ -2138,11 +2150,15 @@ public partial class MainWindow
 
     private void ClearAtlasFilter()
     {
+        _atlasFilterPending = false;
+        _pendingAtlasFilterText = string.Empty;
         if (_atlasView is null || _atlasPageRoot is null) return;
         if (FindAtlasDescendant<TextBox>(_atlasPageRoot, "AtlasFilterBox") is not { } box) return;
         if (string.IsNullOrEmpty(box.Text)) return;
 
         box.Text = string.Empty;
+        _atlasFilterPending = false;
+        _pendingAtlasFilterText = string.Empty;
         _atlasView.ApplyFilter(null);
     }
 

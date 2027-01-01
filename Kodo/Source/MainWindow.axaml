@@ -6272,7 +6272,7 @@
                                             <TextBlock Foreground="{Binding MutedTextBrush}"
                                                        FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                        TextWrapping="Wrap"
-                                                       Text="Extensions, Compilers, Languages, Installed, and Settings search only refresh after you stop typing, instead of on every keystroke." />
+                                                       Text="All search boxes only refresh after you stop typing, instead of on every keystroke. The Command Palette is not affected." />
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock Foreground="{Binding MutedTextBrush}"
