@@ -6942,6 +6942,7 @@
                                     <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                Foreground="{Binding MutedTextBrush}"
                                                TextWrapping="Wrap"
+                                               IsVisible="{Binding !IsWhatsNewDisabled}"
                                                Text="{Binding LatestReleaseStatusText}" />
 
                                     <Border IsVisible="{Binding IsWhatsNewExpanded}"
@@ -7051,7 +7052,7 @@
                                             </ScrollViewer>
 
                                             <StackPanel Spacing="10"
-                                                        IsVisible="{Binding HasLatestReleaseLinks}">
+                                                        IsVisible="{Binding AreLatestReleaseLinksVisible}">
                                                 <TextBlock FontSize="{x:Static kodo:KodoDesignTokens.SectionFontSize}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{Binding PrimaryTextBrush}"
@@ -12905,7 +12906,7 @@ ToolTip.Tip="{Binding Path}">
                                                                TextAlignment="Center"
                                                                Text="{Binding LatestReleaseStatusText}" />
 
-                                                    <Grid IsVisible="{Binding HasLatestRelease}"
+                                                    <Grid IsVisible="{Binding IsWhatsNewContentVisible}"
                                                           RowDefinitions="Auto,*">
                                                         <StackPanel Grid.Row="0"
                                                                     Spacing="2"
@@ -12989,7 +12990,7 @@ ToolTip.Tip="{Binding Path}">
                                                                    Text="News &amp; Announcements are turned off by Performance mode." />
                                                     </StackPanel>
 
-                                                    <StackPanel IsVisible="{Binding IsNewsLoading}"
+                                                    <StackPanel IsVisible="{Binding IsNewsLoadingVisible}"
                                                                 HorizontalAlignment="Center"
                                                                 VerticalAlignment="Center"
                                                                 Spacing="8">
@@ -13000,7 +13001,7 @@ ToolTip.Tip="{Binding Path}">
                                                                    Text="Loading news..." />
                                                     </StackPanel>
 
-                                                    <StackPanel IsVisible="{Binding IsNewsError}"
+                                                    <StackPanel IsVisible="{Binding IsNewsErrorVisible}"
                                                                 HorizontalAlignment="Center"
                                                                 VerticalAlignment="Center"
                                                                 Spacing="6">
