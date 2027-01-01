@@ -140,13 +140,18 @@ We will be rewriting Kodo in C++, this does not mean Kodo will stop receiving up
 This patch fixes a glitch in the split editor causing documents to display incorrectly, as well as improving compiler auto-detection and making it easy for contributors to make their compilers auto-detectable.
 ---
 
-## v2.5.0 releases New Year's Day!
-> 2026-12-26
+## v2.5.0 is out now!
+> 2027-01-01
 ~Banner~
-Kodo's next big update, v2.5.0, releases January 1, 2027. It brings Atlas, our codebase mapping system, as well as expanded Insight features in a dashboard, reworked Search tools, and a host of editor features.
+Kodo v2.5.0 is here. It brings Atlas, an Insight Dashboard, Smart Syntax, a reworked Search pane, tab pinning and reordering, terminal search and Safe Mode.
 ---
 
 ## v2.4.5 is here!
 > 2026-12-25
 This patch fixes bugs with rendering of Insight Quick Access hints, Insight data saving, and visual tweaks to icons. Additionally, it brings some performance improvements with the caching of Smart File Icons, and reduces work done in the editor.
+---
+
+## v2.5.0 is here!
+> 2027-01-01
+This update adds Atlas, a project map of folders, files and symbols, a reworked Smart Syntax engine, an Insight Dashboard, a reworked Search pane, Safe Mode, and more.
 ---
