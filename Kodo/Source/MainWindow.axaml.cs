@@ -707,16 +707,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsNewsLoading
     {
         get => _isNewsLoading;
-        private set { if (_isNewsLoading == value) return; _isNewsLoading = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsNewsContentVisible)); OnPropertyChanged(nameof(IsNewsEmpty)); OnPropertyChanged(nameof(IsNewsRefreshEnabled)); }
+        private set { if (_isNewsLoading == value) return; _isNewsLoading = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsNewsContentVisible)); OnPropertyChanged(nameof(IsNewsEmpty)); OnPropertyChanged(nameof(IsNewsRefreshEnabled)); OnPropertyChanged(nameof(IsNewsLoadingVisible)); }
     }
 
     public bool IsNewsError
     {
         get => _isNewsError;
-        private set { if (_isNewsError == value) return; _isNewsError = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsNewsContentVisible)); OnPropertyChanged(nameof(IsNewsEmpty)); }
+        private set { if (_isNewsError == value) return; _isNewsError = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsNewsContentVisible)); OnPropertyChanged(nameof(IsNewsEmpty)); OnPropertyChanged(nameof(IsNewsErrorVisible)); }
     }
 
     public bool IsNewsDisabled => IsPerformanceModeEnabled && _newsDisabled;
+    public bool IsNewsLoadingVisible => !IsNewsDisabled && IsNewsLoading;
+    public bool IsNewsErrorVisible => !IsNewsDisabled && IsNewsError;
     public bool IsNewsContentVisible => !IsNewsDisabled && !IsNewsLoading && !IsNewsError && NewsItems.Count > 0;
     public bool IsNewsEmpty => !IsNewsDisabled && !IsNewsLoading && !IsNewsError && NewsItems.Count == 0;
     public bool IsNewsRefreshEnabled => !IsNewsDisabled && !IsNewsLoading;
@@ -725,6 +727,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsWhatsNewDisabled => IsPerformanceModeEnabled && _whatsNewDisabled;
     public bool IsWhatsNewRefreshEnabled => !IsWhatsNewDisabled && !IsRefreshingLatestRelease;
     public bool IsLatestReleaseStatusVisible => !IsWhatsNewDisabled && !HasLatestRelease;
+    public bool IsWhatsNewContentVisible => !IsWhatsNewDisabled && HasLatestRelease;
+    public bool AreLatestReleaseLinksVisible => !IsWhatsNewDisabled && HasLatestReleaseLinks;
 
     public bool NewsDisabled
     {
@@ -734,7 +738,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_newsDisabled == value) return;
             _newsDisabled = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled));
+            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsLoadingVisible), nameof(IsNewsErrorVisible), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled));
             SaveSettings();
             if (IsPerformanceModeEnabled)
             {
@@ -760,7 +764,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_whatsNewDisabled == value) return;
             _whatsNewDisabled = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible));
+            RaiseMany(nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible), nameof(IsWhatsNewContentVisible), nameof(AreLatestReleaseLinksVisible), nameof(RefreshLatestReleaseButtonText));
             SaveSettings();
             if (IsPerformanceModeEnabled)
             {
@@ -785,7 +789,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isPerformanceModeEnabled == value) return;
             _isPerformanceModeEnabled = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled), nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible), nameof(IsDebouncedSearchActive));
+            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsLoadingVisible), nameof(IsNewsErrorVisible), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled), nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible), nameof(IsWhatsNewContentVisible), nameof(AreLatestReleaseLinksVisible), nameof(RefreshLatestReleaseButtonText), nameof(IsDebouncedSearchActive));
             SaveSettings();
             if (value)
             {
@@ -1311,6 +1315,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             if (!forceNetwork && await LoadCachedLatestReleaseAsync())
             {
+                if (IsWhatsNewDisabled) return;
                 LatestReleaseStatusText = HasLatestRelease
                     ? $"Latest release: {LatestReleaseDisplayName}"
                     : "No releases found.";
@@ -1318,10 +1323,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
 
             var fetchedRelease = await FetchLatestReleaseInfoAsync();
+            if (IsWhatsNewDisabled) return;
             if (fetchedRelease is null)
             {
                 KodoDiagnostics.LogDebug("Latest release fetch returned nothing; retrying with a fresh HttpClient.");
                 fetchedRelease = await FetchLatestReleaseInfoAsync(CreateHttpClient());
+                if (IsWhatsNewDisabled) return;
             }
             if (fetchedRelease is not null)
             {
@@ -1331,6 +1338,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
             else if (await LoadCachedLatestReleaseAsync())
             {
+                if (IsWhatsNewDisabled) return;
                 LatestReleaseStatusText = $"Latest release (cached): {LatestReleaseDisplayName}";
             }
             else
@@ -1342,8 +1350,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch (Exception ex)
         {
             KodoDiagnostics.LogDebug("Failed to fetch latest release info", ex);
+            if (IsWhatsNewDisabled) return;
             if (await LoadCachedLatestReleaseAsync())
             {
+                if (IsWhatsNewDisabled) return;
                 LatestReleaseStatusText = $"Latest release (cached): {LatestReleaseDisplayName}";
             }
             else
@@ -1592,7 +1602,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                  string.IsNullOrWhiteSpace(cached.Notes)))
                 return false;
 
-            await Dispatcher.UIThread.InvokeAsync(() => LatestRelease = cached, DispatcherPriority.Background);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!IsWhatsNewDisabled)
+                    LatestRelease = cached;
+            }, DispatcherPriority.Background);
             return true;
         }
         catch { return false; }
@@ -3051,7 +3065,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_latestRelease == value) return;
             _latestRelease = value;
             OnPropertyChanged();
-            RaiseMany(nameof(HasLatestRelease), nameof(LatestReleaseDisplayName), nameof(LatestReleaseTag), nameof(LatestReleaseNotes), nameof(LatestReleaseFormatted), nameof(LatestReleasePreview), nameof(LatestReleaseUrl), nameof(LatestReleaseLinks), nameof(HasLatestReleaseLinks), nameof(IsNewerVersionAvailable), nameof(IsAppUpdateAvailable), nameof(IsLatestReleaseStatusVisible));
+            RaiseMany(nameof(HasLatestRelease), nameof(LatestReleaseDisplayName), nameof(LatestReleaseTag), nameof(LatestReleaseNotes), nameof(LatestReleaseFormatted), nameof(LatestReleasePreview), nameof(LatestReleaseUrl), nameof(LatestReleaseLinks), nameof(HasLatestReleaseLinks), nameof(IsNewerVersionAvailable), nameof(IsAppUpdateAvailable), nameof(IsLatestReleaseStatusVisible), nameof(IsWhatsNewContentVisible), nameof(AreLatestReleaseLinksVisible));
             RefreshQuickAccessHintsAfterContextChange();
         }
     }
@@ -3404,7 +3418,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsRefreshingLatestRelease => _isRefreshingLatestRelease;
 
-    public string RefreshLatestReleaseButtonText => IsRefreshingLatestRelease ? "Refreshing..." : "Refresh";
+    public string RefreshLatestReleaseButtonText => IsRefreshingLatestRelease && !IsWhatsNewDisabled ? "Refreshing..." : "Refresh";
 
     public string RefreshExtensionsButtonText => IsRefreshingExtensions ? "Refreshing..." : "Refresh";
 
