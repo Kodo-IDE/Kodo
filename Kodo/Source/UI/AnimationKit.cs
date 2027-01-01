@@ -7,6 +7,7 @@ using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Kodo;
 
@@ -95,6 +96,8 @@ internal static class AnimationKit
     public static void Pulse(Visual target, double dip = 0.5, int durationMs = 240)
         => PulseCore(target, dip, durationMs);
 
+    private static readonly ConditionalWeakTable<Visual, DispatcherTimer> PulseSwapTimers = new();
+
     public static void PulseSwap(Visual target, Action swap, double dip = 0.15, int durationMs = 280)
     {
         if (target is null) return;
@@ -103,14 +106,22 @@ internal static class AnimationKit
             swap();
             return;
         }
+        if (PulseSwapTimers.TryGetValue(target, out var previousTimer))
+        {
+            previousTimer.Stop();
+            PulseSwapTimers.Remove(target);
+        }
         EnsureOpacityTransition(target, TimeSpan.FromMilliseconds(130));
         target.Opacity = dip;
         var swapTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(durationMs / 2) };
+        PulseSwapTimers.AddOrUpdate(target, swapTimer);
         swapTimer.Tick += (_, _) =>
         {
             swapTimer.Stop();
-            swap();
+            if (PulseSwapTimers.TryGetValue(target, out var current) && ReferenceEquals(current, swapTimer))
+                PulseSwapTimers.Remove(target);
             target.Opacity = 1d;
+            swap();
         };
         swapTimer.Start();
     }

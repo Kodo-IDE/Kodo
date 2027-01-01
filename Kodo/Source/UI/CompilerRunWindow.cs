@@ -37,6 +37,12 @@ internal sealed class CompilerRunWindow : Window
         set => _terminal.Keybinds = value;
     }
 
+    public IReadOnlySet<string>? TerminalDisabledKeybinds
+    {
+        get => _terminal.DisabledKeybinds;
+        set => _terminal.DisabledKeybinds = value;
+    }
+
     public CompilerRunWindow(
         string action,
         string toolLabel,

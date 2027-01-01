@@ -15,13 +15,16 @@ public partial class MainWindow
     private bool _appLoadingTimerHooked;
     private bool _isAppLoadingVisible;
     private string _appLoadingLabel = string.Empty;
-    private bool _appLoadingIsIndeterminate = true;
     private double _appLoadingProgress;
+    private string _appLoadingPercentText = "0%";
 
     public bool IsAppLoadingVisible => _isAppLoadingVisible;
     public string AppLoadingLabel => _appLoadingLabel;
-    public bool AppLoadingIsIndeterminate => _appLoadingIsIndeterminate;
     public double AppLoadingProgress => _appLoadingProgress;
+    public string AppLoadingPercentText => _appLoadingPercentText;
+
+    internal static string FormatProgressPercent(double percent) =>
+        $"{Math.Clamp((int)Math.Floor(percent), 0, 100)}%";
 
     private AppLoadingOperation BeginAppLoading(string label)
     {
@@ -122,33 +125,42 @@ public partial class MainWindow
 
     private void UpdateAppLoadingState()
     {
-        (string Label, double? Progress) current;
-        int count;
+        string label;
+        double? progress;
         lock (_appLoadingLock)
         {
-            count = _appLoadingOperations.Count;
+            var count = _appLoadingOperations.Count;
             if (count == 0)
                 return;
-            current = _appLoadingOperations.MaxBy(operation => operation.Key).Value;
+            var latest = _appLoadingOperations.MaxBy(operation => operation.Key).Value;
+            label = count > 1 ? $"{latest.Label} ({count} tasks)" : latest.Label;
+            progress = latest.Progress;
+            if (!progress.HasValue)
+            {
+                var known = _appLoadingOperations.Values
+                    .Where(operation => operation.Progress.HasValue)
+                    .Select(operation => operation.Progress!.Value)
+                    .ToList();
+                if (known.Count > 0) progress = known.Average();
+            }
         }
 
-        var label = count > 1 ? $"{current.Label} ({count} tasks)" : current.Label;
-        var indeterminate = count > 1 || !current.Progress.HasValue;
-        var progress = current.Progress ?? 0;
+        var value = progress ?? 0;
+        var percentText = FormatProgressPercent(value * 100);
         if (_appLoadingLabel != label)
         {
             _appLoadingLabel = label;
             OnPropertyChanged(nameof(AppLoadingLabel));
         }
-        if (_appLoadingIsIndeterminate != indeterminate)
+        if (Math.Abs(_appLoadingProgress - value) > 0.001)
         {
-            _appLoadingIsIndeterminate = indeterminate;
-            OnPropertyChanged(nameof(AppLoadingIsIndeterminate));
-        }
-        if (Math.Abs(_appLoadingProgress - progress) > 0.001)
-        {
-            _appLoadingProgress = progress;
+            _appLoadingProgress = value;
             OnPropertyChanged(nameof(AppLoadingProgress));
+        }
+        if (!string.Equals(_appLoadingPercentText, percentText, StringComparison.Ordinal))
+        {
+            _appLoadingPercentText = percentText;
+            OnPropertyChanged(nameof(AppLoadingPercentText));
         }
     }
 

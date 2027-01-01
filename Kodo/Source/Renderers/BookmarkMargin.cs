@@ -2,6 +2,7 @@
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Styling;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
@@ -14,7 +15,6 @@ namespace Kodo;
 internal sealed class BookmarkLineNumberMargin : LineNumberMargin
 {
     private static readonly Color FallbackAccentColor = Color.FromRgb(140, 0, 255);
-    private static readonly Color UnresolvedColor = Color.FromArgb(36, 150, 150, 150);
 
     private readonly Dictionary<string, (TextAnchor Anchor, EventHandler Handler)> _anchors = new(StringComparer.Ordinal);
     private HashSet<int> _unresolvedLines = new();
@@ -77,8 +77,14 @@ internal sealed class BookmarkLineNumberMargin : LineNumberMargin
 
         var accent = AccentBrushProvider?.Invoke() ?? Brushes.MediumPurple;
         var accentColor = accent is ISolidColorBrush solid ? solid.Color : FallbackAccentColor;
-        var accentFill = new SolidColorBrush(Color.FromArgb(48, accentColor.R, accentColor.G, accentColor.B));
-        var unresolvedFill = new SolidColorBrush(UnresolvedColor);
+        var isDark = Application.Current?.ActualThemeVariant != ThemeVariant.Light;
+        var accentFillColor = isDark
+            ? Blend(accentColor, Colors.White, 0.55)
+            : Blend(accentColor, Colors.Black, 0.45);
+        var accentFill = new SolidColorBrush(Color.FromArgb(48, accentFillColor.R, accentFillColor.G, accentFillColor.B));
+        var unresolvedFill = new SolidColorBrush(isDark
+            ? Color.FromArgb(56, 215, 215, 215)
+            : Color.FromArgb(48, 65, 65, 65));
         var width = Bounds.Width;
         if (width <= 0) return;
 
@@ -102,6 +108,11 @@ internal sealed class BookmarkLineNumberMargin : LineNumberMargin
             drawingContext.DrawRectangle(bookmarked ? accentFill : unresolvedFill, null, rect, 3, 3);
         }
     }
+
+    private static Color Blend(Color color, Color target, double amount) => Color.FromRgb(
+        (byte)Math.Round(color.R + (target.R - color.R) * amount),
+        (byte)Math.Round(color.G + (target.G - color.G) * amount),
+        (byte)Math.Round(color.B + (target.B - color.B) * amount));
 
     private int LineAt(double y)
     {

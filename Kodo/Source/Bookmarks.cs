@@ -35,9 +35,11 @@ public partial class MainWindow
 
     internal void SetBookmarksPanelOpen(bool isOpen)
     {
+        var wasOpen = IsBookmarksPanelOpen;
         if (isOpen && !IsEditorPageVisible)
             NavigateTo(AppPage.Editor);
         IsBookmarksPanelOpen = isOpen;
+        if (isOpen && !wasOpen) RecordPassiveAction("cmd.show-bookmarks");
     }
 
     public ObservableCollection<BookmarkFileGroup> BookmarkGroups { get; } = new();
@@ -138,19 +140,19 @@ public partial class MainWindow
         RefreshBookmarksList();
     }
 
-    private void ToggleBookmarkAtCaret()
+    private bool ToggleBookmarkAtCaret(bool record = true)
     {
-        if (!IsTextEditorVisible) return;
-        ToggleBookmarkInEditor(EditorTextBox);
+        if (!IsTextEditorVisible) return false;
+        return ToggleBookmarkInEditor(EditorTextBox, record: record);
     }
 
-    private void ToggleBookmarkInEditor(TextEditor editor, int? line = null)
+    private bool ToggleBookmarkInEditor(TextEditor editor, int? line = null, bool record = true)
     {
         var document = editor.Document;
-        if (document is null) return;
+        if (document is null) return false;
 
         var relative = BookmarkService.TryMakeRelativePath(PathForEditor(editor), _currentFolderPath);
-        if (relative is null) return;
+        if (relative is null) return false;
 
         var lineNumber = line ?? 1;
         if (line is null)
@@ -166,7 +168,12 @@ public partial class MainWindow
         var added = BookmarkService.ToggleBookmark(relative, lineNumber, lineText);
         InvalidateBookmarkMargins();
         RefreshBookmarksList();
-        if (added) RecordObservedAction("ToggleBookmark");
+        if (record)
+        {
+            if (added) RecordObservedAction("ToggleBookmark");
+            else RecordPassiveAction("cmd.toggle-bookmark");
+        }
+        return true;
     }
 
     private void EnsureBookmarkMargin(TextEditor editor)

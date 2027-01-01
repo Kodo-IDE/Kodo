@@ -111,6 +111,16 @@ public partial class MainWindow
 
     private void SyncActivePlugins()
     {
+        if (!SafeModeSession.Policy.AllowExtensionPlugins)
+        {
+            foreach (var pluginId in _activePlugins.Keys.ToList())
+                UnloadPlugin(pluginId);
+            foreach (var pluginId in _activeLanguagePlugins.Keys.ToList())
+                UnloadLanguagePlugin(pluginId);
+            SafeModeSession.LogSkipped("extension plugins", "Third-party plugin assemblies are not loaded in Safe Mode.");
+            return;
+        }
+
         const string nativeGitIntegrationId = "git-source-control";
         var currentIds = LoadedExtensions
             .Where(e => e.HasPlugin && !string.Equals(e.Id, nativeGitIntegrationId, StringComparison.OrdinalIgnoreCase))

@@ -18,6 +18,7 @@ namespace Kodo;
 
 public partial class MainWindow
 {
+    private static readonly bool LspTraceEnabled = Environment.GetEnvironmentVariable("KODO_LSP_TRACE") == "1";
     private readonly LspManager _lspManager = new();
     private readonly SemaphoreSlim _lspStartupGate = new(1, 1);
     private static StringComparer LspPathComparer => FileSystemPaths.Comparer;
@@ -148,8 +149,11 @@ public partial class MainWindow
         else Dispatcher.UIThread.Post(() => ExtensionsStatusText = text);
     }
 
-    private async void RecheckLanguageServersButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void RecheckLanguageServersButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.recheck-language-servers");
         await RecheckLanguageServersAsync();
+    }
 
     private sealed record LanguageServerSweep(
         List<string> Ready,
@@ -161,6 +165,11 @@ public partial class MainWindow
     private async Task RecheckLanguageServersAsync()
     {
         if (IsRecheckingLanguageServers) return;
+        if (!SafeModeSession.Policy.AllowLanguageServers)
+        {
+            ExtensionsStatusText = "Language servers are disabled in Safe Mode. Restart Kodo normally to use them.";
+            return;
+        }
         if (!_lspEnabled)
         {
             ExtensionsStatusText = "Language server features are turned off in Settings.";
@@ -181,12 +190,12 @@ public partial class MainWindow
             var settingsSnapshot = BuildLspResolverSettings();
 
             LanguageServerSweep sweep;
-            using (BeginAppLoading("Checking language servers"))
+            using (var loading = BeginAppLoading("Checking language servers"))
                 sweep = await Task.Run(() => SweepLanguageServersAsync(extensionSnapshot, settingsSnapshot, status =>
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (IsRecheckingLanguageServers) LspRecheckStatusText = status;
-                    })));
+                    }), fraction => loading.Report(fraction)));
 
             if (sweep.Installable.Count > 0)
             {
@@ -209,12 +218,12 @@ public partial class MainWindow
                     InvalidateLspResolutionCaches();
                     extensionSnapshot = LoadedExtensions.ToList();
                     settingsSnapshot = BuildLspResolverSettings();
-                    using (BeginAppLoading("Checking language servers"))
+                    using (var loading = BeginAppLoading("Checking language servers"))
                         sweep = await Task.Run(() => SweepLanguageServersAsync(extensionSnapshot, settingsSnapshot, status =>
                             Dispatcher.UIThread.Post(() =>
                             {
                                 if (IsRecheckingLanguageServers) LspRecheckStatusText = status;
-                            })));
+                            }), fraction => loading.Report(fraction)));
                 }
             }
 
@@ -235,8 +244,11 @@ public partial class MainWindow
     private async Task<LanguageServerSweep> SweepLanguageServersAsync(
         IReadOnlyList<LoadedExtension> extensions,
         AppSettings settings,
-        Action<string>? reportProgress = null)
+        Action<string>? reportProgress = null,
+        Action<double>? reportFraction = null)
     {
+        var totalProviders = Math.Max(1, extensions.Sum(ext => ext.AllLspConfigurations.Count()));
+        var checkedProviders = 0;
         var ready = new List<string>();
         var installable = new List<(LoadedExtension Ext, LspConfiguration Cfg, LspResolution Res)>();
         var blockedByRuntime = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -254,6 +266,8 @@ public partial class MainWindow
                     return new LanguageServerSweep(ready, installable, blockedByRuntime, manualOnly, missing);
                 }
 
+                checkedProviders++;
+                reportFraction?.Invoke((double)checkedProviders / totalProviders);
                 reportProgress?.Invoke($"Checking {ext.Name} ({cfg.DisplayName ?? cfg.EffectiveProviderId})...");
                 LspResolution res;
                 using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(sweepCts.Token);
@@ -392,6 +406,46 @@ public partial class MainWindow
         _ => $"'{runtime}' - install it and make sure it is on your PATH, then use this button again."
     };
 
+    private const long MaximumLspDocumentLength = 20_000_000;
+    private readonly HashSet<string> _lspDocumentLimitNotified = new(FileSystemPaths.Comparer);
+    private readonly object _lspDocumentLimitNotifiedLock = new();
+
+    private bool ShouldSyncLspDocument(string? filePath, long documentLength = 0)
+    {
+        if (!LspEnabled) return false;
+        if (ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return false;
+        if (documentLength > MaximumLspDocumentLength)
+        {
+            NotifyLspDocumentTooLargeOnce(filePath);
+            return false;
+        }
+        return true;
+    }
+
+    private void NotifyLspDocumentTooLargeOnce(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return;
+        var normalizedPath = NormalizeFilePath(filePath);
+        lock (_lspDocumentLimitNotifiedLock)
+        {
+            if (!_lspDocumentLimitNotified.Add(normalizedPath)) return;
+        }
+
+        var message = $"Language server features are paused for \"{Path.GetFileName(normalizedPath)}\" because it is larger than {MaximumLspDocumentLength / 1_000_000} MB. The file is still editable and saves normally.";
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            ExtensionsStatusText = message;
+            ShowStatusBarMessage(message);
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            ExtensionsStatusText = message;
+            ShowStatusBarMessage(message);
+        });
+    }
+
     private LoadedExtension? ResolveLspExtensionForFile(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || IsPlainTextFile(filePath) || HasNoFileExtension(filePath))
@@ -448,7 +502,7 @@ public partial class MainWindow
 
                 var text = await GetEditorTabContentAsync(tab).ConfigureAwait(false);
                 var pathStillCurrent = await Dispatcher.UIThread.InvokeAsync(() =>
-                    OpenTabs.Contains(tab) && FileSystemPaths.Equals(tab.Path, targetPath));
+                    OpenTabs.Contains(tab) && IsSameDocument(tab.Path, targetPath));
                 if (!pathStillCurrent) continue;
 
                 await LspNotifyDidOpenAsync(targetPath, text).ConfigureAwait(false);
@@ -609,19 +663,24 @@ public partial class MainWindow
     private void QueueLspDidChange(string filePath)
     {
         if (!LspEnabled) return;
-        if (ResolveLspExtensionForFile(filePath) is null) return;
+        if (ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return;
         var normalizedPath = NormalizeFilePath(filePath);
         if (!Dispatcher.UIThread.CheckAccess())
         {
             Dispatcher.UIThread.Post(() => QueueLspDidChange(filePath));
             return;
         }
-        var isCurrentFile = FileSystemPaths.Equals(filePath, _currentFilePath);
+        var isCurrentFile = IsSameDocument(filePath, _currentFilePath);
         if (isCurrentFile && EditorTextBox?.Document is null) return;
 
-        if (!isCurrentFile &&
-            OpenTabs.FirstOrDefault(tab => !tab.IsUntitled && FileSystemPaths.Equals(tab.Path, filePath)) is null)
-            return;
+        var tabForFile = isCurrentFile
+            ? null
+            : OpenTabs.FirstOrDefault(tab => !tab.IsUntitled && IsSameDocument(tab.Path, filePath));
+        if (!isCurrentFile && tabForFile is null) return;
+        var documentLength = isCurrentFile
+            ? EditorTextBox!.Document!.TextLength
+            : tabForFile!.Document?.TextLength ?? tabForFile.Content.Length;
+        if (!ShouldSyncLspDocument(filePath, documentLength)) return;
         var requiresFullSync = true;
         lock (_lspOpenLock)
         {
@@ -816,6 +875,7 @@ public partial class MainWindow
             if (shouldInstall)
             {
                 using var loading = BeginAppLoading($"Installing {providerName}");
+                loading.Report(0.02);
                 SetExtensionsStatus($"Installing {providerName}...");
                 lspExt.LspStatus = LspDependencyStatus.Installing;
                 if (!string.IsNullOrWhiteSpace(providerId))
@@ -825,9 +885,11 @@ public partial class MainWindow
                 }
                 var progress = new Progress<string>(SetExtensionsStatus);
                 var settings = BuildLspResolverSettings();
-                var result = await LspInstallationManager.InstallAsync(targetCfg, settings, progress).ConfigureAwait(false);
+                var fractionProgress = new Progress<double>(value => loading.Report(value));
+                var result = await LspInstallationManager.InstallAsync(targetCfg, settings, progress, fractionProgress: fractionProgress).ConfigureAwait(false);
                 if (result.Kind == LspInstallationManager.InstallResultKind.Success || result.Kind == LspInstallationManager.InstallResultKind.AlreadyInstalled)
                 {
+                    loading.Report(1);
                     SetExtensionsStatus($"{providerName} installed successfully.");
                     KodoDiagnostics.LogDebug($"LSP installed {providerName}: {result.InstalledPath}");
                     lspExt.LspStatus = LspDependencyStatus.Installed;
@@ -895,18 +957,21 @@ public partial class MainWindow
         return false;
     }
 
-    private async Task LspNotifyDidOpenAsync(string filePath, string content)
+    private async Task LspNotifyDidOpenAsync(string filePath, string content, CancellationToken cancellationToken = default)
     {
+        if (!ShouldSyncLspDocument(filePath, content.Length)) return;
         var gate = GetLspDocumentSyncGate(filePath);
-        await gate.WaitAsync().ConfigureAwait(false);
-        try { await LspNotifyDidOpenCoreAsync(filePath, content).ConfigureAwait(false); }
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { await LspNotifyDidOpenCoreAsync(filePath, content, cancellationToken).ConfigureAwait(false); }
         finally { gate.Release(); }
     }
 
     private async Task LspNotifyActiveDocumentDidOpenAsync(string filePath)
     {
+        if (!LspEnabled || ResolveLspExtensionForFile(filePath) is not { HasLsp: true }) return;
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
-            FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } document
+            IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } document &&
+            ShouldSyncLspDocument(filePath, document.TextLength)
                 ? EditorTextSnapshotStore.GetSnapshot(document)
                 : null);
         if (snapshot is null) return;
@@ -960,18 +1025,7 @@ public partial class MainWindow
             if (!LspDiagnosticsEnabled || !client.Supports("textDocument/diagnostic"))
                 return;
 
-            List<(string Path, int Version)> documents;
-            lock (_lspOpenLock)
-            {
-                documents = _lspDocumentClients
-                    .Where(pair => ReferenceEquals(pair.Value, client) && _lspOpenDocuments.Contains(pair.Key) &&
-                        _lspDocumentVersions.ContainsKey(pair.Key))
-                    .Select(pair => (pair.Key, _lspDocumentVersions[pair.Key]))
-                    .ToList();
-            }
-
-            foreach (var document in documents)
-                ScheduleLspPullDiagnostics(document.Path, client, FilePathToUri(document.Path), document.Version);
+            RefreshOpenLspDiagnostics(client);
         }
         catch (Exception ex)
         {
@@ -984,15 +1038,19 @@ public partial class MainWindow
         var filePaths = await Dispatcher.UIThread.InvokeAsync(() =>
         {
             var paths = new List<string>();
+            bool IsEligible(EditorTab tab) =>
+                !tab.IsUntitled &&
+                !IsImagePreviewFile(tab.Path) &&
+                ShouldSyncLspDocument(tab.Path, tab.Document?.TextLength ?? tab.Content.Length);
             if (IsSplitScreenVisible)
             {
-                if (_editorPane.ActiveTab is { IsUntitled: false } primary && !IsImagePreviewFile(primary.Path))
+                if (_editorPane.ActiveTab is { } primary && IsEligible(primary))
                     paths.Add(primary.Path);
-                if (_secondaryEditorPane.ActiveTab is { IsUntitled: false } secondary && !IsImagePreviewFile(secondary.Path) &&
+                if (_secondaryEditorPane.ActiveTab is { } secondary && IsEligible(secondary) &&
                     !paths.Contains(secondary.Path, FileSystemPaths.Comparer))
                     paths.Add(secondary.Path);
             }
-            else if (ActiveEditorTab is { IsUntitled: false } active && !IsImagePreviewFile(active.Path))
+            else if (ActiveEditorTab is { } active && IsEligible(active))
             {
                 paths.Add(active.Path);
             }
@@ -1024,7 +1082,7 @@ public partial class MainWindow
     private async Task<string?> CaptureActiveDocumentTextAsync(string filePath, CancellationToken cancellationToken = default)
     {
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
-            FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } document
+            IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } document
                 ? EditorTextSnapshotStore.GetSnapshot(document)
                 : null);
         return snapshot is null ? null : await snapshot.GetTextAsync(cancellationToken).ConfigureAwait(false);
@@ -1034,9 +1092,9 @@ public partial class MainWindow
     {
         var captured = await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
+            if (IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
                 return (Snapshot: (EditorTextSnapshot?)EditorTextSnapshotStore.GetSnapshot(activeDocument), Text: (string?)null);
-            var tab = OpenTabs.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.Path) && FileSystemPaths.Equals(candidate.Path, filePath));
+            var tab = OpenTabs.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.Path) && IsSameDocument(candidate.Path, filePath));
             if (tab?.Document is { } document)
                 return (Snapshot: (EditorTextSnapshot?)EditorTextSnapshotStore.GetSnapshot(document), Text: (string?)null);
             return (Snapshot: (EditorTextSnapshot?)null, Text: tab?.Content);
@@ -1046,13 +1104,18 @@ public partial class MainWindow
         return captured.Text;
     }
 
-    private async Task LspNotifyDidOpenCoreAsync(string filePath, string content)
+    private async Task LspNotifyDidOpenCoreAsync(string filePath, string content, CancellationToken cancellationToken = default)
     {
         if (!LspEnabled) return;
         if (string.IsNullOrWhiteSpace(filePath)) return;
         filePath = NormalizeFilePath(filePath);
         var lspExt = ResolveLspExtensionForFile(filePath);
         if (lspExt is null || !lspExt.HasLsp) return;
+        if (content.Length > MaximumLspDocumentLength)
+        {
+            NotifyLspDocumentTooLargeOnce(filePath);
+            return;
+        }
         var targetCfg = ResolveLspConfigurationForFile(filePath) ?? lspExt.Lsp ?? lspExt.Lsps.FirstOrDefault();
         if (targetCfg is null) return;
         lock (_lspOpenLock)
@@ -1067,7 +1130,15 @@ public partial class MainWindow
             return;
         }
 
-        await _lspStartupGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await _lspStartupGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (_lspOpenLock) _lspPendingOpens.Remove(filePath);
+            throw;
+        }
         LspResolution resolution;
         try
         {
@@ -1222,7 +1293,7 @@ public partial class MainWindow
         }
         Dispatcher.UIThread.Post(() =>
         {
-            if (LspEnabled && FileSystemPaths.Equals(_currentFilePath, filePath))
+            if (LspEnabled && IsSameDocument(_currentFilePath, filePath))
                 QueueLspPresentationRefresh();
         });
     }
@@ -1265,8 +1336,11 @@ public partial class MainWindow
             if (!forceIfNoPending && !_lspPendingTexts.ContainsKey(normalized) && !_lspPendingChanges.ContainsKey(normalized))
                 return;
         }
+        var traceClock = System.Diagnostics.Stopwatch.StartNew();
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "flush", $"state=start file={Path.GetFileName(normalized)}");
         if (Dispatcher.UIThread.CheckAccess()) _lspDidChangeTimer.Stop();
         await LspSyncDocumentAsync(normalized, () => text, force: true, forceSend: forceIfNoPending).ConfigureAwait(false);
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "flush", $"state=done file={Path.GetFileName(normalized)} elapsedMs={traceClock.ElapsedMilliseconds}");
     }
 
     private bool HasPendingLspDocumentSync(string filePath)
@@ -1288,13 +1362,13 @@ public partial class MainWindow
             var documentSource = await Dispatcher.UIThread.InvokeAsync(() =>
             {
 
-                if (FileSystemPaths.Equals(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
+                if (IsSameDocument(_currentFilePath, filePath) && EditorTextBox?.Document is { } activeDocument)
                 {
-                    var ownerTab = OpenTabs.FirstOrDefault(tab => FileSystemPaths.Equals(tab.Path, filePath));
+                    var ownerTab = OpenTabs.FirstOrDefault(tab => IsSameDocument(tab.Path, filePath));
                     if (ownerTab is null || ReferenceEquals(ownerTab.Document, activeDocument))
                         return (Snapshot: EditorTextSnapshotStore.GetSnapshot(activeDocument), Text: (string?)null);
                 }
-                var inactiveTab = OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
+                var inactiveTab = OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && IsSameDocument(tab.Path, filePath));
                 var inactiveSnapshot = inactiveTab?.Document is { } inactiveDocument
                     ? EditorTextSnapshotStore.GetSnapshot(inactiveDocument)
                     : null;
@@ -1349,29 +1423,30 @@ public partial class MainWindow
             if (!isOpen) return;
             var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                var removedPendingText = false;
                 lock (_lspOpenLock)
                 {
                     pendingSync = _lspPendingTexts.ContainsKey(filePath) || _lspPendingChanges.ContainsKey(filePath);
                     if (!pendingSync && !forceSend) return (Text: (string?)null, Snapshot: (EditorTextSnapshot?)null, UsesIncrementalChanges: false, HasPending: false, Document: (AvaloniaEdit.Document.TextDocument?)null, DocumentVersion: (AvaloniaEdit.Document.ITextSourceVersion?)null, RevisionToken: CancellationToken.None);
-                    var removedPendingText = _lspPendingTexts.Remove(filePath);
+                    removedPendingText = _lspPendingTexts.Remove(filePath);
                     var hasPendingChanges = _lspPendingChanges.ContainsKey(filePath);
                     pendingSync = removedPendingText || hasPendingChanges;
-                    if (_lspPendingChanges.Remove(filePath, out var changes)) pendingChanges = changes;
+                    if (_lspPendingChanges.Remove(filePath, out var changes) && !removedPendingText) pendingChanges = changes;
                     syncCaptured = true;
                 }
                 LspClient? syncClient;
                 lock (_lspOpenLock) _lspDocumentClients.TryGetValue(filePath, out syncClient);
-                var usesIncrementalChanges = pendingChanges.Count > 0 && syncClient is not null && syncClient.SupportsIncrementalSync();
+                var usesIncrementalChanges = !removedPendingText && pendingChanges.Count > 0 && syncClient is not null && syncClient.SupportsIncrementalSync();
                 AvaloniaEdit.Document.TextDocument? activeDocument = null;
                 EditorTab? inactiveTab = null;
-                if (FileSystemPaths.Equals(_currentFilePath, filePath))
+                if (IsSameDocument(_currentFilePath, filePath))
                 {
-                    var ownerTab = OpenTabs.FirstOrDefault(tab => FileSystemPaths.Equals(tab.Path, filePath));
+                    var ownerTab = OpenTabs.FirstOrDefault(tab => IsSameDocument(tab.Path, filePath));
 
                     if (ownerTab is null || ReferenceEquals(ownerTab.Document, EditorTextBox?.Document))
                         activeDocument = EditorTextBox?.Document;
                 }
-                inactiveTab ??= OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && FileSystemPaths.Equals(tab.Path, filePath));
+                inactiveTab ??= OpenTabs.FirstOrDefault(tab => !string.IsNullOrWhiteSpace(tab.Path) && IsSameDocument(tab.Path, filePath));
                 var snapshotDocument = activeDocument ?? inactiveTab?.Document;
                 var documentSnapshot = usesIncrementalChanges || snapshotDocument is null ? null : EditorTextSnapshotStore.GetSnapshot(snapshotDocument);
                 var currentText = usesIncrementalChanges || documentSnapshot is not null ? null : inactiveTab?.Content;
@@ -1576,11 +1651,12 @@ public partial class MainWindow
         {
             if (!_lspSubscribedClients.Add(client)) return;
         }
-        client.OnNotification += HandleLspNotification;
+        Action<string, JsonElement?> notificationHandler = (method, parameters) => HandleLspNotification(client, method, parameters);
+        client.OnNotification += notificationHandler;
         client.OnServerRequest += HandleLspServerRequestAsync;
         client.OnExit += code =>
         {
-            try { client.OnNotification -= HandleLspNotification; } catch { }
+            try { client.OnNotification -= notificationHandler; } catch { }
             try { client.OnServerRequest -= HandleLspServerRequestAsync; } catch { }
             lock (_lspDiagnosticsLock) _lspSubscribedClients.Remove(client);
             List<string> documents;
@@ -1612,6 +1688,7 @@ public partial class MainWindow
             }
             Dispatcher.UIThread.Post(() =>
             {
+                ClearAtlasRelationshipAnalysisCache();
                 _ = UpdateErrorHighlightingSafelyAsync();
                 _ = ReopenLspDocumentsAfterExitAsync(documents);
             });
@@ -1633,6 +1710,7 @@ public partial class MainWindow
             .ToList();
 
         await _lspManager.ShutdownAllAsync("restart requested");
+        ClearAtlasRelationshipAnalysisCache();
         if (documents.Count > 0)
             await ReopenLspDocumentsAfterExitAsync(documents);
 
@@ -1652,8 +1730,29 @@ public partial class MainWindow
         }
     }
 
+    private void RefreshOpenLspDiagnostics(LspClient client)
+    {
+        if (!LspEnabled || !LspDiagnosticsEnabled || !client.Supports("textDocument/diagnostic")) return;
+        List<(string Path, int Version)> documents;
+        lock (_lspOpenLock)
+        {
+            documents = _lspDocumentClients
+                .Where(pair => ReferenceEquals(pair.Value, client) && _lspOpenDocuments.Contains(pair.Key) &&
+                    _lspDocumentVersions.ContainsKey(pair.Key))
+                .Select(pair => (pair.Key, _lspDocumentVersions[pair.Key]))
+                .ToList();
+        }
+        foreach (var document in documents)
+            ScheduleLspPullDiagnostics(document.Path, client, FilePathToUri(document.Path), document.Version);
+    }
+
     private async Task<object?> HandleLspServerRequestAsync(LspClient client, string method, JsonElement? parameters)
     {
+        if (method == "workspace/diagnostic/refresh")
+        {
+            RefreshOpenLspDiagnostics(client);
+            return null;
+        }
         if (method != "workspace/applyEdit") return null;
         try
         {
@@ -1681,7 +1780,7 @@ public partial class MainWindow
                 ReferenceEquals(captured.Value.Pane.ActiveTab, captured.Value.Tab) && ReferenceEquals(captured.Value.Editor.Document, captured.Value.Document) &&
                 ReferenceEquals(captured.Value.Document.Version, captured.Value.DocumentVersion) &&
                 EditorSession.Revision == captured.Value.Revision &&
-                FileSystemPaths.Equals(_currentFilePath, captured.Value.ActiveFilePath));
+                IsSameDocument(_currentFilePath, captured.Value.ActiveFilePath));
             if (!stillCurrent) return CreateWorkspaceApplyEditResult(false, "The active document changed");
             var snapshot = new CodeActionSnapshot(captured.Value.ContextPath, text, captured.Value.Document, captured.Value.DocumentVersion,
                 captured.Value.Revision, captured.Value.Caret, 0, captured.Value.Length,
@@ -1706,10 +1805,10 @@ public partial class MainWindow
         return result;
     }
 
-    private void HandleLspNotification(string method, JsonElement? @params)
+    private void HandleLspNotification(LspClient client, string method, JsonElement? @params)
     {
         if (method == "textDocument/publishDiagnostics")
-            HandlePublishDiagnostics(@params);
+            HandlePublishDiagnostics(client, @params);
     }
 
     private bool IsLspPrimaryForFile(string? filePath)
@@ -1812,7 +1911,7 @@ public partial class MainWindow
     private static string LspDiagnosticString(JsonElement element, string fallback) =>
         element.ValueKind == JsonValueKind.String ? element.GetString() ?? fallback : fallback;
 
-    private void HandlePublishDiagnostics(JsonElement? @params)
+    private void HandlePublishDiagnostics(LspClient client, JsonElement? @params)
     {
         if (!LspEnabled || !LspDiagnosticsEnabled) return;
         if (@params is null) return;
@@ -1832,7 +1931,8 @@ public partial class MainWindow
                 (diagnostics, rawDiagnostics) = (new List<LspRawDiagnostic>(), new List<JsonElement>());
 
             string refreshKey;
-            int? publishVersion = root.TryGetProperty("version", out var versionEl) ? LspDiagnosticNullableInt(versionEl) : null;
+            var hasPublishVersion = root.TryGetProperty("version", out var versionEl) && LspDiagnosticNullableInt(versionEl).HasValue;
+            int? publishVersion = hasPublishVersion ? LspDiagnosticNullableInt(versionEl) : null;
             var normPath = NormalizeFilePath(filePath);
             bool isOpen;
             int? sentVersion;
@@ -1840,12 +1940,23 @@ public partial class MainWindow
             {
                 isOpen = _lspOpenDocuments.Contains(normPath) || _lspOpenDocuments.Contains(filePath) ||
                     _lspPendingOpens.Contains(normPath) || _lspPendingOpens.Contains(filePath);
+                if (_lspDocumentClients.TryGetValue(normPath, out var documentClient) && !ReferenceEquals(documentClient, client)) return;
+                if (_lspDocumentClients.TryGetValue(filePath, out documentClient) && !ReferenceEquals(documentClient, client)) return;
                 sentVersion = _lspDocumentVersions.TryGetValue(normPath, out var currentVersion) ||
                     _lspDocumentVersions.TryGetValue(filePath, out currentVersion) ? currentVersion : null;
             }
             if (!isOpen) return;
+            if (!hasPublishVersion && sentVersion.HasValue && client.Supports("textDocument/diagnostic"))
+            {
+                var needsPull = false;
+                lock (_lspDiagnosticsLock)
+                    needsPull = !_lspDiagnosticVersions.TryGetValue(normPath, out var knownVersion) || knownVersion < sentVersion.Value;
+                if (needsPull)
+                    ScheduleLspPullDiagnostics(normPath, client, uri, sentVersion.Value);
+                return;
+            }
             publishVersion ??= sentVersion;
-            if (publishVersion.HasValue && sentVersion.HasValue && publishVersion.Value < sentVersion.Value) return;
+            if (publishVersion.HasValue && sentVersion.HasValue && publishVersion.Value != sentVersion.Value) return;
             lock (_lspDiagnosticsLock)
             {
                 if (publishVersion.HasValue && _lspDiagnosticVersions.TryGetValue(normPath, out var knownVersion) && publishVersion.Value < knownVersion) return;
@@ -1872,7 +1983,7 @@ public partial class MainWindow
                 _cachedInsightAnalysisVersion = -1;
                 _cachedInsightAnalysisText = null;
             }
-            if (FileSystemPaths.Equals(filePath, _currentFilePath))
+            if (IsSameDocument(filePath, _currentFilePath))
                 _lspDiagnosticsSeenForFile = true;
             Dispatcher.UIThread.Post(() =>
             {
@@ -1881,7 +1992,7 @@ public partial class MainWindow
                 int? sentVersion;
                 lock (_lspDiagnosticsLock) appliedVersion = _lspDiagnosticVersions.TryGetValue(refreshKey, out var av) ? av : null;
                 lock (_lspOpenLock) sentVersion = _lspDocumentVersions.TryGetValue(refreshKey, out var sv) ? sv : null;
-                if (appliedVersion.HasValue && sentVersion.HasValue && appliedVersion.Value < sentVersion.Value)
+                if (appliedVersion.HasValue && sentVersion.HasValue && appliedVersion.Value != sentVersion.Value)
                 {
                     KodoDiagnostics.LogDebug($"LSP stale publishDiagnostics dropped for {filePath} version={appliedVersion} sent={sentVersion}");
                     return;
@@ -1974,6 +2085,7 @@ public partial class MainWindow
             lock (_lspOpenLock)
             {
                 var isOpen = _lspOpenDocuments.Contains(normPath) || _lspOpenDocuments.Contains(filePath);
+                if (!_lspDocumentClients.TryGetValue(normPath, out var documentClient) || !ReferenceEquals(documentClient, client)) return;
                 int? latestVersion = _lspDocumentVersions.TryGetValue(normPath, out var version) ? version :
                     _lspDocumentVersions.TryGetValue(filePath, out var fallbackVersion) ? fallbackVersion : null;
                 if (!isOpen) return;
@@ -2022,7 +2134,7 @@ public partial class MainWindow
         int resultVersion,
         int? currentDocumentVersion,
         int? currentDiagnosticVersion) =>
-        (!currentDocumentVersion.HasValue || resultVersion >= currentDocumentVersion.Value) &&
+        (!currentDocumentVersion.HasValue || resultVersion == currentDocumentVersion.Value) &&
         (!currentDiagnosticVersion.HasValue || resultVersion >= currentDiagnosticVersion.Value);
 
     internal static bool TryRecordPulledDiagnosticsVersion(
@@ -2052,10 +2164,28 @@ public partial class MainWindow
         return true;
     }
 
+    private bool AreStoredLspDiagnosticsCurrent(string filePath)
+    {
+        var normPath = NormalizeFilePath(filePath);
+        int? sentVersion;
+        lock (_lspOpenLock)
+            sentVersion = _lspDocumentVersions.TryGetValue(normPath, out var version) ? version :
+                _lspDocumentVersions.TryGetValue(filePath, out var fallbackVersion) ? fallbackVersion : null;
+        if (!sentVersion.HasValue) return true;
+        lock (_lspDiagnosticsLock)
+        {
+            if (_lspDiagnosticVersions.TryGetValue(normPath, out var diagnosticVersion) ||
+                _lspDiagnosticVersions.TryGetValue(filePath, out diagnosticVersion))
+                return diagnosticVersion >= sentVersion.Value;
+            return true;
+        }
+    }
+
     private List<ErrorSpan> GetLspDiagnosticsForFile(string? filePath, AvaloniaEdit.Document.TextDocument document, string encoding)
     {
         if (!LspEnabled || !LspDiagnosticsEnabled) return new();
         if (string.IsNullOrWhiteSpace(filePath)) return new();
+        if (!AreStoredLspDiagnosticsCurrent(filePath)) return new();
         var normPath = NormalizeFilePath(filePath);
         List<LspRawDiagnostic>? raw;
         lock (_lspDiagnosticsLock)
@@ -2124,7 +2254,11 @@ public partial class MainWindow
     {
         var extension = ResolveLspExtensionForFile(filePath);
         if (extension is null) yield break;
-        var configurations = extension.AllLspConfigurations.ToList();
+        var fileExtension = Path.GetExtension(filePath);
+        var configurations = extension.AllLspConfigurations
+            .Where(configuration => configuration.FileExtensions.Length == 0 ||
+                configuration.FileExtensions.Any(ext => ext.Equals(fileExtension, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
         if (ResolveLspConfigurationForFile(filePath) is { } preferred)
             configurations.Insert(0, preferred);
         var seen = new HashSet<LspClient>();
@@ -2519,7 +2653,10 @@ public partial class MainWindow
         if (activeDocument is null) return false;
         var requestVersion = activeDocument.Version;
         var (line, character) = LspPath.OffsetToLspPosition(activeDocument, offset, client.PositionEncoding);
+        var traceClock = System.Diagnostics.Stopwatch.StartNew();
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=start file={Path.GetFileName(filePath!)} line={line} char={character}");
         await FlushLspDocumentAsync(filePath, string.Empty).ConfigureAwait(false);
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=flushed elapsedMs={traceClock.ElapsedMilliseconds}");
         KodoDiagnostics.LogDebug($"LSP references request file={filePath} offset={offset}");
         var uri = FilePathToUri(filePath);
         var @params = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -2536,6 +2673,7 @@ public partial class MainWindow
             result = await client.SendRequestAsync("textDocument/references", @params, cts.Token).ConfigureAwait(false);
         }
         catch (Exception ex) { KodoDiagnostics.LogDebug($"LSP references failed for {filePath}", ex); return false; }
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=response elapsedMs={traceClock.ElapsedMilliseconds}");
         var requestIsCurrent = await Dispatcher.UIThread.InvokeAsync(() =>
             requestEditor is not null && ReferenceEquals(requestPane.ActiveTab, requestTab) &&
             ReferenceEquals(requestEditor.Document, activeDocument) && ReferenceEquals(activeDocument.Version, requestVersion) &&
@@ -2560,6 +2698,7 @@ public partial class MainWindow
         var firstLine = LspDiagnosticInt(LspDiagnosticChild(firstStart, "line"), 0);
         var firstCharacter = LspDiagnosticInt(LspDiagnosticChild(firstStart, "character"), 0);
         var firstEncoding = client.PositionEncoding;
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=open-start count={locations.Count}");
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             await OpenFileFromPathAsync(firstPath, requestPane);
@@ -2570,6 +2709,7 @@ public partial class MainWindow
             targetEditor.TextArea.Caret.BringCaretToView();
             targetEditor.Focus();
         });
+        if (LspTraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "references", $"state=opened elapsedMs={traceClock.ElapsedMilliseconds}");
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             ExtensionsStatusText = locations.Count == 1

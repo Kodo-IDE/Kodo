@@ -14,7 +14,6 @@ internal static class SettingsStore
 {
     public const string FileName = "kodosettings.json";
 
-    private static readonly JsonSerializerOptions ReadOptions = new() { MaxDepth = 32 };
     private static readonly object Gate = new();
     private static AppSettings? CurrentSettings;
     private static readonly UnixFileMode PrivateDirectoryMode =
@@ -29,6 +28,19 @@ internal static class SettingsStore
     public static string BackupFilePath => WritePath + ".bak";
 
     public static bool HasBackup => File.Exists(BackupFilePath);
+
+    public static bool HasUnreadableSettings { get; private set; }
+
+    public static string? SettingsRecoveryCopyPath { get; private set; }
+
+    public static bool IsWriteBlockedByUnreadableSettings { get; private set; }
+
+    private static void ClearReadFailure()
+    {
+        HasUnreadableSettings = false;
+        SettingsRecoveryCopyPath = null;
+        IsWriteBlockedByUnreadableSettings = false;
+    }
 
     public static void DeleteBackup()
     {
@@ -48,9 +60,9 @@ internal static class SettingsStore
 
         var payload = File.Exists(writePath)
             ? File.ReadAllText(writePath)
-            : JsonSerializer.Serialize(Current);
+            : JsonSerializer.Serialize(Current, AppSettingsJsonContext.Default.AppSettings);
         if (string.IsNullOrWhiteSpace(payload))
-            payload = JsonSerializer.Serialize(new AppSettings());
+            payload = JsonSerializer.Serialize(new AppSettings(), AppSettingsJsonContext.Default.AppSettings);
 
         try { JsonNode.Parse(payload); }
         catch (Exception ex) when (ex is JsonException)
@@ -78,6 +90,7 @@ internal static class SettingsStore
         }
 
         AtomicWrite(WritePath, payload);
+        ClearReadFailure();
         Reload();
     }
 
@@ -136,51 +149,24 @@ internal static class SettingsStore
         lock (Gate) { CurrentSettings = snapshot; }
     }
 
-    public static void WriteToDisk(AppSettings snapshot)
+    public static void WriteToDisk(AppSettings snapshot, bool replaceUnreadableSettings = false)
     {
         if (snapshot is null) return;
+        if (IsWriteBlockedByUnreadableSettings && !replaceUnreadableSettings)
+        {
+            KodoDiagnostics.LogDebug("Settings were not saved because the unreadable settings file could not be preserved. Restore a backup or import settings first.");
+            return;
+        }
         try
         {
-            var writePath = WritePath;
-            var dir = Path.GetDirectoryName(writePath);
-            if (string.IsNullOrWhiteSpace(dir))
-                throw new IOException("Settings path has no parent directory.");
+            AtomicWrite(WritePath, JsonSerializer.Serialize(snapshot, AppSettingsJsonContext.Default.AppSettings));
 
-            EnsurePrivateDirectory(dir);
-
-            var tempPath = writePath + ".tmp";
-            try
+            lock (Gate)
             {
-                if (File.Exists(tempPath))
-                    EnsurePrivateFile(tempPath);
-
-                var options = new FileStreamOptions
-                {
-                    Mode = FileMode.Create,
-                    Access = FileAccess.Write,
-                    Share = FileShare.None,
-                };
-                if (!OperatingSystem.IsWindows())
-                    options.UnixCreateMode = PrivateFileMode;
-
-                using (var stream = new FileStream(tempPath, options))
-                using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), 1024, leaveOpen: true))
-                {
-                    writer.Write(JsonSerializer.Serialize(snapshot));
-                    writer.Flush();
-                    stream.Flush(flushToDisk: true);
-                }
-
-                EnsurePrivateFile(tempPath);
-                File.Move(tempPath, writePath, overwrite: true);
-                EnsurePrivateFile(writePath);
+                CurrentSettings = snapshot;
+                if (replaceUnreadableSettings)
+                    ClearReadFailure();
             }
-            finally
-            {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-            }
-
-            lock (Gate) { CurrentSettings = snapshot; }
         }
         catch (Exception ex)
         {
@@ -203,17 +189,22 @@ internal static class SettingsStore
             var json = File.ReadAllText(path);
             if (string.IsNullOrWhiteSpace(json)) return new AppSettings();
 
-            return JsonSerializer.Deserialize<AppSettings>(MigrateLegacySettingsJson(json), ReadOptions) ?? new AppSettings();
+            return JsonSerializer.Deserialize(MigrateLegacySettingsJson(json), AppSettingsJsonContext.Default.AppSettings) ?? new AppSettings();
         }
         catch (Exception ex)
         {
+            HasUnreadableSettings = true;
+            SettingsRecoveryCopyPath = SettingsFileRecovery.TryPreserve(FilePath);
+            IsWriteBlockedByUnreadableSettings = SettingsRecoveryCopyPath is null;
+
             if (TryReadBackup() is { } recovered)
             {
                 KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex,
-                    operation: $"Settings at '{FilePath}' could not be read; restored the values from '{BackupFilePath}'.");
+                    operation: $"Settings at '{FilePath}' could not be read; restored the values from '{BackupFilePath}'. The original was preserved at '{SettingsRecoveryCopyPath ?? "(copy unavailable)"}'.");
                 return recovered;
             }
-            KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex, operation: $"Failed to load settings from '{FilePath}'");
+            KodoDiagnostics.LogWarning("SettingsStore.ReadFromDisk", ex,
+                operation: $"Failed to load settings from '{FilePath}'. The original was preserved at '{SettingsRecoveryCopyPath ?? "(copy unavailable)"}'.");
             return new AppSettings();
         }
     }
@@ -228,7 +219,7 @@ internal static class SettingsStore
             var json = File.ReadAllText(backupPath);
             if (string.IsNullOrWhiteSpace(json)) return null;
 
-            return JsonSerializer.Deserialize<AppSettings>(json, ReadOptions);
+            return JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings);
         }
         catch (Exception ex)
         {

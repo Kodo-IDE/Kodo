@@ -62,8 +62,9 @@ internal static class TerminalGlyphCache
 
 internal static class Typefaces
 {
-    public static readonly Typeface Regular = new("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Mono,Consolas,Courier New,monospace", FontStyle.Normal, FontWeight.Regular);
-    public static readonly Typeface Bold = new("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Mono,Consolas,Courier New,monospace", FontStyle.Normal, FontWeight.Bold);
+    public static readonly FontFamily Family = new("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Mono,Consolas,Courier New,monospace");
+    public static readonly Typeface Regular = new(Family, FontStyle.Normal, FontWeight.Regular);
+    public static readonly Typeface Bold = new(Family, FontStyle.Normal, FontWeight.Bold);
 }
 
 public static class TerminalShellSupport

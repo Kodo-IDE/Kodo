@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
 using Kodo.Editor;
+using Kodo.Insight;
 using Kodo.Models;
 using System;
 using System.Collections.Generic;
@@ -101,6 +102,7 @@ public partial class MainWindow
 
     private async void ToolbarRefreshOpenEditorsButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.refresh-open-editors");
         await RefreshOpenEditorsAsync();
     }
 
@@ -114,112 +116,21 @@ public partial class MainWindow
 
         foreach (var tab in OpenTabs.ToList())
         {
-            var captured = await Dispatcher.UIThread.InvokeAsync(() =>
+            var result = await ReloadOpenTabFromDiskAsync(tab, automatic: false);
+            switch (result.Outcome)
             {
-                if (tab.IsDirty)
-                    return (CanRefresh: false, IsDirty: true, Document: tab.Document, Version: tab.Document?.Version, Content: tab.Content ?? string.Empty);
-                if (tab.IsUntitled || string.IsNullOrWhiteSpace(tab.Path))
-                    return (CanRefresh: false, IsDirty: false, Document: tab.Document, Version: tab.Document?.Version, Content: tab.Content ?? string.Empty);
-                return (CanRefresh: true, IsDirty: false, Document: tab.Document, Version: tab.Document?.Version, Content: tab.Content ?? string.Empty);
-            });
-
-            if (!captured.CanRefresh)
-            {
-                skipped.Add($"{tab.DisplayName}{(captured.IsDirty ? " (unsaved changes)" : " (no file on disk)")}");
-                continue;
-            }
-
-            try
-            {
-                var path = tab.Path;
-                if (!File.Exists(path))
-                    throw new FileNotFoundException("The file no longer exists.", path);
-
-                var isImage = IsImagePreviewFile(path);
-                var content = string.Empty;
-                var encoding = tab.Encoding ?? EditorTab.DefaultEncoding;
-                var isCorrupted = false;
-                var lineEnding = tab.LineEnding;
-
-                if (!isImage)
-                {
-                    var fileInfo = new FileInfo(path);
-                    var detection = await Task.Run(() =>
-                    {
-                        var detectedEncoding = SearchEngine.DetectFileEncoding(path);
-                        return (Encoding: detectedEncoding, IsBinary: IsBinaryContent(path));
-                    });
-                    encoding = detection.Encoding;
-                    isCorrupted = detection.IsBinary;
-                    if (!isCorrupted)
-                        content = fileInfo.Length > MaxFileSizeForFullLoad
-                            ? await ReadLargeFileAsync(path, encoding)
-                            : await File.ReadAllTextAsync(path, encoding);
-
-                    if (content.Length > 0)
-                        lineEnding = DetectLineEnding(content);
-                }
-
-                var applied = await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    if (!OpenTabs.Contains(tab) || tab.IsDirty ||
-                        !ReferenceEquals(tab.Document, captured.Document) ||
-                        (captured.Document is not null && !ReferenceEquals(captured.Document.Version, captured.Version)) ||
-                        !string.Equals(tab.Content ?? string.Empty, captured.Content, StringComparison.Ordinal))
-                    {
-                        skipped.Add($"{tab.DisplayName} (changed while refreshing)");
-                        return false;
-                    }
-
-                    var nextDocument = isImage || isCorrupted ? null : new TextDocument(content);
-                    tab.Document = nextDocument;
-                    tab.Content = string.Empty;
-                    tab.Encoding = encoding;
-                    tab.LineEnding = lineEnding;
-                    tab.DetectedIndentation = null;
-                    tab.IndentationDetectionVersion = null;
-                    tab.IsModifiedExternally = false;
-                    tab.IsDirty = false;
-                    if (isCorrupted)
-                        _corruptedTabs.Add(tab);
-                    else
-                        _corruptedTabs.Remove(tab);
-
-                    foreach (var pane in new[] { _editorPane, _secondaryEditorPane })
-                    {
-                        if (!ReferenceEquals(pane.ActiveTab, tab)) continue;
-                        var editor = GetEditorForPane(pane);
-                        SavePaneViewState(pane, editor);
-                        AssignPaneDocumentWithoutDirtyTracking(editor, nextDocument ?? new TextDocument(string.Empty));
-                        if (nextDocument is not null)
-                        {
-                            var viewState = tab.GetViewState(pane.Id);
-                            editor.TextArea.Caret.Offset = Math.Clamp(viewState.CaretOffset, 0, nextDocument.TextLength);
-                            editor.ScrollToLine(Math.Clamp(viewState.TopLineNumber, 1, nextDocument.LineCount));
-                        }
-                        if (isImage)
-                        {
-                            pane.ImagePreview?.Dispose();
-                            pane.ImagePreview = null;
-                            pane.ImagePreviewPath = null;
-                            RefreshPanePreviewState(pane);
-                        }
-                    }
-
-                    CaptureTabDiskState(tab);
-                    return true;
-                });
-
-                if (!applied) continue;
-                if (!isImage && !isCorrupted)
-                {
-                    await LspNotifyDidCloseAsync(path);
-                    await LspNotifyDidOpenAsync(path, content);
-                }
-            }
-            catch (Exception ex)
-            {
-                failures.Add($"{tab.DisplayName}: {ex.Message}");
+                case OpenTabReloadOutcome.SkippedDirty:
+                    skipped.Add($"{tab.DisplayName} (unsaved changes)");
+                    break;
+                case OpenTabReloadOutcome.SkippedNoFile:
+                    skipped.Add($"{tab.DisplayName} (no file on disk)");
+                    break;
+                case OpenTabReloadOutcome.SkippedChanged:
+                    skipped.Add($"{tab.DisplayName} (changed while refreshing)");
+                    break;
+                case OpenTabReloadOutcome.Failed:
+                    failures.Add($"{tab.DisplayName}: {result.FailureMessage ?? "The file could not be refreshed."}");
+                    break;
             }
         }
 
@@ -362,7 +273,7 @@ public partial class MainWindow
         }
 
         CloseCompletionWindow();
-        ClosePendingAutoCloseUndoGroup();
+        ClosePendingSmartSyntaxUndoGroups();
         ActiveEditorTab = tab;
         EnsurePaneEditorShowsActiveTab(_activeEditorPane, EditorTextBox);
         ImageZoomLevel = tab.GetViewState(_activeEditorPane.Id).ImageZoomLevel;
@@ -500,11 +411,12 @@ public partial class MainWindow
         EditorTextBox.ScrollToLine(Math.Clamp(viewState.TopLineNumber, 1, EditorTextBox.Document.LineCount));
         RestorePaneScrollOffset(activationPane, tab, EditorTextBox, activationVersion);
         QueueLspPresentationRefresh(immediate: true);
-        if (!tab.IsUntitled && !IsImagePreviewFile(tab.Path) && !IsLspDocumentOpenOrOpening(tab.Path))
+        if (!tab.IsUntitled && !IsImagePreviewFile(tab.Path) && !IsLspDocumentOpenOrOpening(tab.Path) &&
+            activeDocument is { } lspDocument && ShouldSyncLspDocument(tab.Path, lspDocument.TextLength))
         {
-            contentSnapshot ??= await EditorTextSnapshotStore.GetSnapshot(activeDocument).GetTextAsync();
+            contentSnapshot ??= await EditorTextSnapshotStore.GetSnapshot(lspDocument).GetTextAsync();
             if (IsTabActivationCurrent(tab, activationVersion, activationPane) &&
-                ReferenceEquals(EditorTextBox.Document, activeDocument))
+                ReferenceEquals(EditorTextBox.Document, lspDocument))
                 _ = LspNotifyDidOpenAsync(tab.Path, contentSnapshot);
         }
     }
@@ -530,17 +442,6 @@ public partial class MainWindow
     private void CloseTabCore(EditorTab tab)
     {
         CancelInactiveTabDiagnosticScan(tab);
-        var tabIsInHiddenSecondaryPane = !IsSplitScreenVisible &&
-            !ReferenceEquals(ActiveEditorTab, tab) &&
-            ReferenceEquals(_secondaryEditorPane.ActiveTab, tab);
-        if (!ReferenceEquals(ActiveEditorTab, tab) && !tabIsInHiddenSecondaryPane)
-        {
-            if (ReferenceEquals(_secondaryEditorPane.ActiveTab, tab))
-                ActivateEditorPane(_secondaryEditorPane, focusEditor: false);
-            else if (ReferenceEquals(_editorPane.ActiveTab, tab))
-                ActivateEditorPane(_editorPane, focusEditor: false);
-        }
-
         var closingActiveTab = ReferenceEquals(tab, ActiveEditorTab);
         var index = OpenTabs.IndexOf(tab);
         if (index < 0)
@@ -697,10 +598,17 @@ public partial class MainWindow
         var observedDocument = editor.Document;
         try
         {
-            var content = await Task.Run(async () => new FileInfo(tab.Path).Length > MaxFileSizeForFullLoad
-                ? await ReadLargeFileAsync(tab.Path, tab.Encoding).ConfigureAwait(false)
-                : await File.ReadAllTextAsync(tab.Path, tab.Encoding).ConfigureAwait(false)).ConfigureAwait(false);
-            var document = await Task.Run(() => CreateOffThreadDocument(content)).ConfigureAwait(false);
+            TextDocument document;
+            var fileLength = await Task.Run(() => TryGetFileLength(tab.Path)).ConfigureAwait(false);
+            if (fileLength > MaxFileSizeForFullLoad)
+            {
+                document = (await Task.Run(() => ReadLargeFileDocument(tab.Path, tab.Encoding)).ConfigureAwait(false)).Document;
+            }
+            else
+            {
+                var content = await File.ReadAllTextAsync(tab.Path, tab.Encoding).ConfigureAwait(false);
+                document = await Task.Run(() => CreateOffThreadDocument(content)).ConfigureAwait(false);
+            }
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (!IsSplitScreenVisible || !ReferenceEquals(pane.ActiveTab, tab) || tab.IsDirty ||
@@ -845,7 +753,7 @@ public partial class MainWindow
             ActivateTab(originalTab, focusEditor: false);
     }
 
-    private async Task OpenFileAsync()
+    private async Task OpenFileAsync(string usageSource = "", bool recordUsage = true)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -859,12 +767,12 @@ public partial class MainWindow
         var path = file.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
 
-        await OpenFileFromPathAsync(path);
+        await OpenFileFromPathAsync(path, usageSource: usageSource, recordUsage: recordUsage);
     }
 
     private const long MaxFileSizeForFullLoad = 5_000_000;
 
-    internal async Task OpenFileFromPathAsync(string path, EditorPaneState? requestedPane = null, bool preserveExistingPaneMembership = false)
+    internal async Task OpenFileFromPathAsync(string path, EditorPaneState? requestedPane = null, bool preserveExistingPaneMembership = false, bool recordUsage = true, string usageSource = "")
     {
         var destinationPane = ResolveEditorPaneForOpen(requestedPane ?? _activeEditorPane);
         EnsureCurrentDocumentHasTab();
@@ -895,19 +803,22 @@ public partial class MainWindow
                 await SetEditorTabContentSafelyAsync(existingTab, activationVersion, destinationPane);
             else
                 RedrawPaneEditor(targetEditor);
+            if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
             return;
         }
 
         using var loading = BeginAppLoading($"Opening {Path.GetFileName(path)}");
+        loading.Report(0.05);
 
-        string content;
+        var content = string.Empty;
         bool isCorrupted;
+        TextDocument? prebuiltDocument = null;
         var fileEncoding = System.Text.Encoding.UTF8;
+        var lineEndingForTab = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
         try
         {
             if (IsImagePreviewFile(path))
             {
-                content = string.Empty;
                 isCorrupted = false;
             }
             else
@@ -922,9 +833,11 @@ public partial class MainWindow
                 isCorrupted = corrupted;
                 fileEncoding = encoding;
 
-                if (File.Exists(path) && new FileInfo(path).Length > MaxFileSizeForFullLoad)
+                if (File.Exists(path) && new FileInfo(path).Length > MaxFileSizeForFullLoad && !isCorrupted)
                 {
-                    content = await ReadLargeFileAsync(path, encoding);
+                    var loaded = await Task.Run(() => ReadLargeFileDocument(path, encoding));
+                    prebuiltDocument = loaded.Document;
+                    lineEndingForTab = loaded.LineEnding;
                 }
                 else
                 {
@@ -938,9 +851,10 @@ public partial class MainWindow
             return;
         }
 
-        var lineEndingForTab = !IsImagePreviewFile(path) && !isCorrupted && !string.IsNullOrEmpty(content)
-            ? await Task.Run(() => DetectLineEnding(content))
-            : Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
+        loading.Report(0.7);
+        if (prebuiltDocument is null && !IsImagePreviewFile(path) && !isCorrupted && !string.IsNullOrEmpty(content))
+            lineEndingForTab = await Task.Run(() => DetectLineEnding(content));
+        loading.Report(0.85);
 
         var loadedExistingTab = OpenTabs.FirstOrDefault(tab =>
             !tab.IsUntitled && FileSystemPaths.Equals(tab.Path, path));
@@ -954,12 +868,18 @@ public partial class MainWindow
             if (!ReferenceEquals(_activeEditorPane, destinationPane))
                 ActivateEditorPane(destinationPane, focusEditor: false);
             ActivateTab(loadedExistingTab, preserveOtherPaneMembership: preserveExistingPaneMembership);
+            loading.Report(1);
+            if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
             return;
         }
 
         NavigateTo(AppPage.Editor);
 
-        var tab = new EditorTab(path, Path.GetFileName(path), content, lineEnding: lineEndingForTab) { Encoding = fileEncoding };
+        var tab = new EditorTab(path, Path.GetFileName(path), content, lineEnding: lineEndingForTab)
+        {
+            Encoding = fileEncoding,
+            Document = prebuiltDocument
+        };
         if (isCorrupted)
             _corruptedTabs.Add(tab);
         CaptureTabDiskState(tab);
@@ -969,7 +889,75 @@ public partial class MainWindow
         if (!ReferenceEquals(_activeEditorPane, destinationPane))
             ActivateEditorPane(destinationPane, focusEditor: false);
         ActivateTab(tab);
-        if (!isCorrupted && !IsImagePreviewFile(path)) _ = LspNotifyDidOpenAsync(path, content);
+        if (!isCorrupted && !IsImagePreviewFile(path))
+        {
+            if (prebuiltDocument is null)
+            {
+                if (ShouldSyncLspDocument(path, content.Length))
+                    _ = LspNotifyDidOpenAsync(path, content);
+            }
+            else if (ShouldSyncLspDocument(path, prebuiltDocument.TextLength))
+            {
+                _ = LspNotifyActiveDocumentDidOpenAsync(path);
+            }
+        }
+        loading.Report(1);
+        if (recordUsage) RecordPassiveAction("cmd.open-file", source: usageSource);
+    }
+
+    private static (TextDocument Document, Kodo.Models.LineEnding LineEnding) ReadLargeFileDocument(string path, System.Text.Encoding encoding)
+    {
+        var document = new TextDocument();
+        var undoSizeLimit = document.UndoStack.SizeLimit;
+        document.UndoStack.SizeLimit = 0;
+        document.BeginUpdate();
+        var crlf = 0;
+        var lf = 0;
+        var cr = 0;
+        var pendingCarriageReturn = false;
+        var buffer = new char[256 * 1024];
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.SequentialScan);
+            using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: false);
+            int read;
+            while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                for (var i = 0; i < read; i++)
+                {
+                    var current = buffer[i];
+                    if (pendingCarriageReturn)
+                    {
+                        if (current == '\n')
+                        {
+                            crlf++;
+                            pendingCarriageReturn = false;
+                            continue;
+                        }
+                        cr++;
+                        pendingCarriageReturn = false;
+                    }
+                    if (current == '\r') pendingCarriageReturn = true;
+                    else if (current == '\n') lf++;
+                }
+                document.Insert(document.TextLength, new string(buffer, 0, read));
+            }
+            if (pendingCarriageReturn) cr++;
+        }
+        finally
+        {
+            document.EndUpdate();
+        }
+        var defaultLineEnding = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
+        var lineEnding = crlf == 0 && lf == 0 && cr == 0
+            ? defaultLineEnding
+            : crlf > lf && crlf > cr ? Kodo.Models.LineEnding.CRLF
+            : lf > crlf && lf > cr ? Kodo.Models.LineEnding.LF
+            : cr > crlf && cr > lf ? Kodo.Models.LineEnding.CR
+            : defaultLineEnding;
+        document.UndoStack.SizeLimit = undoSizeLimit;
+        document.SetOwnerThread(UiThread);
+        return (document, lineEnding);
     }
 
     private static async Task<string> ReadLargeFileAsync(string path, System.Text.Encoding encoding)
@@ -979,7 +967,7 @@ public partial class MainWindow
         return await reader.ReadToEndAsync().ConfigureAwait(false);
     }
 
-    private async Task OpenFolderAsync()
+    private async Task OpenFolderAsync(string usageSource = "", bool recordUsage = true)
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -993,7 +981,7 @@ public partial class MainWindow
         var path = folder.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
 
-        await OpenFolderFromPathAsync(path);
+        await OpenFolderFromPathAsync(path, usageSource: usageSource, recordUsage: recordUsage);
         NavigateTo(AppPage.Editor);
     }
 
@@ -1056,6 +1044,9 @@ public partial class MainWindow
             if (e is RenamedEventArgs changedName)
                 SmartFileIcons.InvalidatePath(changedName.OldFullPath, _currentFolderPath);
         }
+
+        NotifyAtlasPathChanged(e.FullPath, e.ChangeType, (e as RenamedEventArgs)?.OldFullPath);
+        QueueOpenDocumentWatcherEvent(e.FullPath, e.ChangeType, (e as RenamedEventArgs)?.OldFullPath);
 
         lock (_projectFolderChangeLock)
         {
@@ -1197,7 +1188,7 @@ public partial class MainWindow
         _fileTreeRefreshTimer.Stop();
         if (!IsActive) { _fileTreeRefreshTimer.Start(); return; }
         _searchFileCache = null;
-        if (_newFileInlineRenameItem?.IsRenaming == true)
+        if (_newEntryInlineRenameItem?.IsRenaming == true)
         {
             RestartFileTreeRefreshTimer();
             return;
@@ -1237,38 +1228,6 @@ public partial class MainWindow
             }
         }
         return result;
-    }
-
-    private async Task AppendDirectoryContentsAsync(string dirPath, int depth, int insertAfterIndex = -1)
-    {
-        var items = await CreateFileTreeItemsAsync(dirPath, depth);
-        if (items.Count == 0) return;
-
-        _suppressExplorerWidthRefresh = true;
-        FileTreeItems.CollectionChanged -= FileTreeItems_CollectionChanged;
-        try
-        {
-            var pos = insertAfterIndex + 1;
-            foreach (var item in items)
-            {
-                if (insertAfterIndex < 0)
-                    FileTreeItems.Add(item);
-                else
-                {
-                    FileTreeItems.Insert(pos, item);
-                    pos++;
-                }
-            }
-        }
-        finally
-        {
-            FileTreeItems.CollectionChanged += FileTreeItems_CollectionChanged;
-            _suppressExplorerWidthRefresh = false;
-            FileTreeItems_CollectionChanged(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-            OnPropertyChanged(nameof(FileTreeItems));
-            OnPropertyChanged(nameof(ExplorerPanelWidth));
-        }
-        UpdateFileTreeErrorCountsForOpenTabs();
     }
 
     private void ReplaceFileTreeItems(IReadOnlyList<FileTreeItem> items)
@@ -1564,18 +1523,21 @@ public partial class MainWindow
 
     private void ZoomInButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.zoom-in");
         ActivateImagePaneForControl(sender);
         ZoomImageIn();
     }
 
     private void ZoomOutButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.zoom-out");
         ActivateImagePaneForControl(sender);
         ZoomImageOut();
     }
 
     private void ZoomResetButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.reset-zoom");
         ActivateImagePaneForControl(sender);
         ZoomImageReset();
     }
@@ -1636,6 +1598,7 @@ public partial class MainWindow
     {
         if (IsFirstRunTutorialActive || !IsFolderOpen) return;
         IsFileExplorerVisible = !IsFileExplorerVisible;
+        RecordPassiveAction("cmd.toggle-file-explorer", source: InsightPaletteCommandSources.ActivityBar);
     }
 
     private async void FileTreeItem_OnClick(object? sender, RoutedEventArgs e)
@@ -1643,16 +1606,25 @@ public partial class MainWindow
         if (sender is Button { Tag: FileTreeItem item })
         {
             if (item.IsDirectory)
+            {
+                RecordPassiveAction("cmd.toggle-explorer-expand");
                 await ToggleDirectoryExpansionAsync(item);
+            }
             else
+            {
                 await OpenFileFromPathAsync(item.FullPath);
+            }
         }
     }
 
     private async void RecentFileButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: RecentFileItem item }) return;
+        await OpenRecentItemAsync(item);
+    }
 
+    private async Task OpenRecentItemAsync(RecentFileItem item)
+    {
         if (item.IsFolder)
         {
             if (!Directory.Exists(item.Path))
@@ -1674,6 +1646,77 @@ public partial class MainWindow
         }
     }
 
+    private async void RecentContextOpen_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        await OpenRecentItemAsync(item);
+    }
+
+    private async void RecentContextRevealInExplorer_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        if (!File.Exists(item.Path) && !Directory.Exists(item.Path))
+        {
+            await ShowNotFoundDialogAsync(item.Path, item.IsFolder);
+            return;
+        }
+        await OpenPathInSystemExplorer(item.Path, selectItem: !item.IsFolder);
+    }
+
+    private async void RecentContextRevealInAtlas_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        if (!File.Exists(item.Path) && !Directory.Exists(item.Path))
+        {
+            await ShowNotFoundDialogAsync(item.Path, item.IsFolder);
+            return;
+        }
+
+        var folder = item.IsFolder ? item.Path : Path.GetDirectoryName(item.Path);
+        var insideOpenFolder = !string.IsNullOrWhiteSpace(_currentFolderPath) &&
+                               IsPathInsideDirectory(item.Path, _currentFolderPath!);
+        if (!insideOpenFolder && !string.IsNullOrWhiteSpace(folder))
+            await OpenFolderFromPathAsync(folder);
+
+        await RevealInAtlasAsync(item.Path);
+    }
+
+    private void RecentContextCopyPath_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(item.Path);
+        ShowStatusBarMessage($"Copied path: {item.Path}");
+    }
+
+    private void RecentContextOpenInTerminal_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        var directory = item.IsFolder ? item.Path : Path.GetDirectoryName(item.Path);
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            _ = ShowNotFoundDialogAsync(item.Path, item.IsFolder);
+            return;
+        }
+        if (!CreateTerminalSession(workingDirectoryOverride: directory))
+            ShowStatusBarMessage("The integrated terminal is not available.");
+        else
+            RecordPassiveAction("cmd.open-active-file-folder-in-terminal");
+    }
+
+    private void RecentContextTogglePin_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        TogglePinnedRecentFile(item.Path);
+        ShowStatusBarMessage(item.IsPinned ? $"Pinned: {item.Path}" : $"Unpinned: {item.Path}");
+    }
+
+    private void RecentContextRemove_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<RecentFileItem>(sender) is not { } item) return;
+        RemoveRecentFile(item.Path);
+        ShowStatusBarMessage($"Removed from Recent: {item.Path}");
+    }
+
     private void TogglePinnedRecentFileButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string path }) return;
@@ -1685,13 +1728,19 @@ public partial class MainWindow
     {
         if (_tabDragSuppressClick) return;
         if (sender is Button { Tag: EditorTab tab })
+        {
+            RecordPassiveAction("cmd.open-file");
             ActivateTab(tab);
+        }
     }
 
     private async void CloseEditorTabButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.close-active-tab");
             await RequestCloseTabAsync(tab);
+        }
     }
 
     private string GetRelativePathOrFullPath(string path)
@@ -1986,23 +2035,6 @@ public partial class MainWindow
         }
     }
 
-    private async Task<bool> CloseTabsForPathAsync(string path, bool isDirectory)
-    {
-        var matchingTabs = OpenTabs
-            .Where(tab => !tab.IsUntitled && (
-                FileSystemPaths.Equals(tab.Path, path) ||
-                (isDirectory && FileSystemPaths.IsPrefixOf(tab.Path, path))))
-            .ToList();
-
-        foreach (var tab in matchingTabs)
-        {
-            if (!await RequestCloseTabAsync(tab))
-                return false;
-        }
-
-        return true;
-    }
-
     private void CloseTabsWithoutPrompt(IEnumerable<EditorTab> tabs)
     {
         foreach (var tab in tabs.ToList())
@@ -2012,6 +2044,7 @@ public partial class MainWindow
     private async void CloseTabsToTheRightMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } pivotTab) return;
+        RecordPassiveAction("cmd.close-tabs-to-the-right");
         var pane = GetPaneForContextMenu(sender);
         if (pane is not null)
         {
@@ -2035,6 +2068,7 @@ public partial class MainWindow
     private async void RevealEditorTabInExplorerMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { IsUntitled: false } tab) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
         await OpenPathInSystemExplorer(tab.Path, selectItem: true);
     }
 
@@ -2050,10 +2084,6 @@ public partial class MainWindow
             : placementTarget.GetVisualAncestors().OfType<Control>().Prepend(placementTarget);
         var isSecondaryPaneContext = contextControls.Any(control => ReferenceEquals(control, SecondaryEditorPane));
         var isPrimaryPaneContext = contextControls.Any(control => ReferenceEquals(control, PrimaryEditorPane));
-        if (isSecondaryPaneContext)
-            ActivateEditorPane(_secondaryEditorPane, focusEditor: false);
-        else if (isPrimaryPaneContext)
-            ActivateEditorPane(_editorPane, focusEditor: false);
 
         var paneContext = IsSplitScreenVisible && (isPrimaryPaneContext || isSecondaryPaneContext);
         var contextTabs = paneContext
@@ -2062,6 +2092,8 @@ public partial class MainWindow
         var pivotIndex = contextTabs.IndexOf(pivotTab);
         var hasTabsToRight = pivotIndex >= 0 && pivotIndex < contextTabs.Count - 1;
         var hasOtherTabs = contextTabs.Count > 1;
+
+        EnsureTabShowInAtlasMenuItem(contextMenu);
 
         foreach (var item in contextMenu.Items.OfType<MenuItem>())
         {
@@ -2077,6 +2109,10 @@ public partial class MainWindow
                     break;
                 case "Rename...":
                     item.IsVisible = !pivotTab.IsUntitled;
+                    break;
+                case "Pin Tab":
+                case "Unpin Tab":
+                    item.Header = pivotTab.IsPinned ? "Unpin Tab" : "Pin Tab";
                     break;
             }
         }
@@ -2095,21 +2131,27 @@ public partial class MainWindow
 
     private async Task CreateExplorerEntryAsync(string directory, string baseName, string? ext, bool isFile)
     {
+        RecordPassiveAction(isFile ? "cmd.new-file-in-workspace" : "cmd.new-folder-in-workspace");
         try
         {
             var path = CreateUniqueChildPath(directory, baseName, ext ?? string.Empty);
 
             if (isFile) await File.WriteAllTextAsync(path, string.Empty); else Directory.CreateDirectory(path);
             await RefreshExplorerTreeAsync();
-            if (isFile)
+            var newItem = FileTreeItems.FirstOrDefault(item => FileSystemPaths.Equals(item.FullPath, path));
+            if (newItem is null && !FileSystemPaths.Equals(directory, _currentFolderPath))
             {
-                var newItem = FileTreeItems.FirstOrDefault(item =>
-                    FileSystemPaths.Equals(item.FullPath, path));
-                if (newItem is not null)
+                var parentItem = FileTreeItems.FirstOrDefault(item => item.IsDirectory && FileSystemPaths.Equals(item.FullPath, directory));
+                if (parentItem is { IsExpanded: false })
                 {
-                    _newFileInlineRenameItem = newItem;
-                    BeginInlineRename(newItem);
+                    await ToggleDirectoryExpansionAsync(parentItem);
+                    newItem = FileTreeItems.FirstOrDefault(item => FileSystemPaths.Equals(item.FullPath, path));
                 }
+            }
+            if (newItem is not null)
+            {
+                _newEntryInlineRenameItem = newItem;
+                BeginInlineRename(newItem);
             }
         }
         catch (Exception ex)
@@ -2155,6 +2197,7 @@ public partial class MainWindow
         if (TryGetTaggedData<FileTreeItem>(sender) is not { IsDirectory: false } item)
             return;
 
+        RecordPassiveAction("cmd.open-active-file-to-the-side");
         var sourcePane = _activeEditorPane;
         if (!IsSplitScreenVisible)
             ShowSplitEditor();
@@ -2183,6 +2226,7 @@ public partial class MainWindow
     private async void RevealExplorerItemMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
         await OpenPathInSystemExplorer(item.FullPath, selectItem: !item.IsDirectory);
     }
 
@@ -2212,6 +2256,7 @@ public partial class MainWindow
     private async void DuplicateExplorerItemMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
+        RecordPassiveAction("cmd.explorer-duplicate");
 
         try
         {
@@ -2244,6 +2289,7 @@ public partial class MainWindow
                     : $"This permanently deletes '{item.Name}' from disk. This can't be undone.",
                 confirmLabel: "Delete",
                 isDestructive: true);
+            if (confirmed) RecordPassiveAction("cmd.explorer-delete");
 
             if (!confirmed) return;
 
@@ -2277,10 +2323,16 @@ public partial class MainWindow
 
     private async void PasteFileMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (_clipboardItemPath is null) return;
         if (TryGetTaggedData<FileTreeItem>(sender) is not { } target) return;
 
-        var destDir = target.IsDirectory ? target.FullPath : Path.GetDirectoryName(target.FullPath)!;
+        var destDir = target.IsDirectory ? target.FullPath : Path.GetDirectoryName(target.FullPath);
+        if (string.IsNullOrWhiteSpace(destDir)) return;
+        await PasteExplorerClipboardIntoAsync(destDir);
+    }
+
+    private async Task PasteExplorerClipboardIntoAsync(string destDir)
+    {
+        if (_clipboardItemPath is null) return;
         var itemName = Path.GetFileName(_clipboardItemPath.TrimEnd(Path.DirectorySeparatorChar));
         var destPath = CreateUniqueSiblingPath(Path.Combine(destDir, itemName), _clipboardItemIsDirectory);
 
@@ -2341,6 +2393,83 @@ public partial class MainWindow
         }
     }
 
+    private void ExplorerItemContextMenu_OnOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is ContextMenu menu) UpdateExplorerPasteMenuState(menu);
+    }
+
+    private void ExplorerEmptyContextMenu_OnOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is ContextMenu menu) UpdateExplorerPasteMenuState(menu);
+    }
+
+    private void UpdateExplorerPasteMenuState(ContextMenu menu)
+    {
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            if (string.Equals(item.Header?.ToString(), "Paste", StringComparison.Ordinal))
+                item.IsEnabled = _clipboardItemPath is not null;
+        }
+    }
+
+    private async void ExplorerEmptyNewFileMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "new-file", ".txt", true);
+    }
+
+    private async void ExplorerEmptyNewFolderMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        await CreateExplorerEntryAsync(GetExplorerRootDirectory(), "New Folder", null, false);
+    }
+
+    private async void ExplorerEmptyPasteMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen || _clipboardItemPath is null) return;
+        await PasteExplorerClipboardIntoAsync(GetExplorerRootDirectory());
+    }
+
+    private async void ExplorerEmptyRefreshMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        RecordPassiveAction("cmd.refresh-file-explorer");
+        await RefreshExplorerTreeAsync();
+    }
+
+    private async void ExplorerEmptyCollapseAllMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        _isFileTreeExpanded = false;
+        await PopulateFileTreeAsync(GetExplorerRootDirectory());
+    }
+
+    private void ExplorerEmptyOpenInTerminalMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        var directory = GetExplorerRootDirectory();
+        if (!Directory.Exists(directory)) return;
+        if (CreateTerminalSession(workingDirectoryOverride: directory))
+            RecordObservedAction("cmd.open-active-file-folder-in-terminal");
+        else
+            ShowStatusBarMessage("The integrated terminal is not available.");
+    }
+
+    private async void ExplorerEmptyRevealInFileManagerMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
+        await OpenPathInSystemExplorer(GetExplorerRootDirectory(), selectItem: false);
+    }
+
+    private void ExplorerEmptyCopyFolderPathMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsFolderOpen) return;
+        var path = GetExplorerRootDirectory();
+        TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(path);
+        ShowStatusBarMessage($"Copied path: {path}");
+    }
+
     private async void ClearRecentFilesButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (!HasRecentFiles) return;
@@ -2350,7 +2479,7 @@ public partial class MainWindow
 
         var confirmed = await ShowConfirmationDialogAsync(
             "Clear Recent Files?",
-            "This removes every non-pinned entry from your Recent Files list. Pinned entries are kept. The files themselves aren't touched - only the list of shortcuts to them. This can't be undone.",
+            "This removes every non-pinned entry from your Recent Files list. Pinned entries and files are kept. This can't be undone.",
             confirmLabel: "Clear",
             isDestructive: true);
 
@@ -2364,14 +2493,6 @@ public partial class MainWindow
     }
 
     public string HomeQuickSearchPlaceholderText => IsFolderOpen ? "Jump to file..." : "Open a folder to search files...";
-
-    private async void HomeQuickSearchButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (IsFolderOpen)
-            OpenSearchPanel(SearchMode.FileByName);
-        else
-            await OpenFolderAsync();
-    }
 
     private bool _isHomeNewsTabActive = true;
     private int _activeTabVersion;

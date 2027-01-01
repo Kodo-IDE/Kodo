@@ -370,6 +370,7 @@ internal sealed class InsightWorkerGateway
 
     private async Task<Process?> EnsureStartedAsync(CancellationToken cancellationToken)
     {
+        if (!SafeModeSession.Policy.AllowInsight) return null;
         if (Healthy) return _process;
         if (Volatile.Read(ref _strikes) >= MaxStrikes) return null;
         if (_process is not null)

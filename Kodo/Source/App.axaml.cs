@@ -60,32 +60,35 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += TaskScheduler_OnUnobservedTaskException;
         Dispatcher.UIThread.UnhandledException += DispatcherUiThread_OnUnhandledException;
         AvaloniaXamlLoader.Load(this);
-        ThemeManager.Apply(SettingsStore.Current.Fluent2ThemeEnabled);
+        ThemeManager.Apply();
         StartupTrace.Mark("app initialize end");
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
         StartupTrace.Mark("framework init begin");
-        AptabaseClient.Initialize();
-        StartupTrace.Mark("telemetry initialized");
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var resetRequested = desktop.Args?.Any(arg =>
-                string.Equals(arg, "--reset-kodo", StringComparison.OrdinalIgnoreCase)) == true;
+            var launchParse = Program.PreresolvedLaunch ?? LaunchRequestParser.Parse(desktop.Args, Environment.CurrentDirectory);
+            var resetRequested = launchParse.Success && launchParse.Options.ResetKodo;
             if (resetRequested)
                 DeleteKodoDataBeforeStartup();
+            if (!launchParse.Success)
+                KodoDiagnostics.LogWarning("Kodo startup arguments could not be parsed", new InvalidOperationException($"{launchParse.ErrorCode}: {launchParse.ErrorMessage}"), operation: "Launch request");
 
-            var startupFilePath = resetRequested
-                ? null
-                : desktop.Args?.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal));
-            var mainWindow = new MainWindow(startupFilePath);
+            var startupRequest = resetRequested || !launchParse.Success
+                ? new LaunchRequest()
+                : launchParse.Request!;
+            var mainWindow = new MainWindow(startupRequest);
             StartupTrace.Mark("main window constructed");
             desktop.MainWindow = mainWindow;
-
-            SingleInstance.StartListening(handoffPath =>
-                Dispatcher.UIThread.Post(() => mainWindow.ActivateFromSecondaryInstance(handoffPath)));
+            var launchRouter = new LaunchWindowRouter(
+                () => new LaunchWindowTarget
+                {
+                    ApplyAsync = request => mainWindow.ApplyLaunchRequestAsync(request),
+                });
+            SingleInstance.SetRequestHandler(request => RunLaunchRequestOnUiThreadAsync(launchRouter, request));
 
             _ = Task.Run(async () =>
             {
@@ -100,16 +103,24 @@ public partial class App : Application
         }
 
 #if !DEBUG
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        if (SafeModeSession.Policy.AllowFileAssociationRegistration)
         {
-            DeferFileAssociationsRegistration();
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                DeferFileAssociationsRegistration();
+            }
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                DeferDesktopEntryRegistration();
+            }
         }
-        else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        else
         {
-            DeferDesktopEntryRegistration();
+            SafeModeSession.LogSkipped("file associations", "Safe Mode does not change file associations or desktop entries.");
         }
 #endif
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        if (SafeModeSession.Policy.AllowStartupNetwork &&
+            (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)))
         {
             DeferUpdateChecks();
         }
@@ -139,6 +150,27 @@ public partial class App : Application
                 KodoDiagnostics.LogDebug("Deferred hotfix confirmation failed", ex);
             }
         });
+    }
+
+    private static Task<LaunchResponse> RunLaunchRequestOnUiThreadAsync(LaunchWindowRouter router, LaunchRequest request)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            return router.RouteAsync(request);
+
+        var completion = new TaskCompletionSource<LaunchResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                completion.TrySetResult(await router.RouteAsync(request));
+            }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogWarning("Launch request handling failed on the UI thread.", ex);
+                completion.TrySetResult(LaunchResponse.Fail(request.RequestId, "routing-error", ex.Message));
+            }
+        });
+        return completion.Task;
     }
 
     private static async Task WaitForMainWindowAsync()
@@ -180,7 +212,7 @@ public partial class App : Application
 
     private static void CheckForUpdatesInBackground()
     {
-        if (UpdateService.IsDevelopmentBuild) return;
+        if (UpdateService.IsDevelopmentBuild || !SafeModeSession.Policy.AllowAutomaticAppUpdates) return;
         _ = Task.Run(async () =>
         {
             try
@@ -741,9 +773,7 @@ public partial class App : Application
             {
                 var title = Uri.EscapeDataString($"[Crash] {exception.GetType().Name}: {exception.Message}"
                     .Replace("\r", "").Replace("\n", " ").Trim());
-                var url = "https://github.com/Kodo-IDE/Kodo/issues/new?title=" +
-                          Uri.EscapeDataString($"[Crash] {exception.GetType().Name}: {exception.Message}"
-                              .Replace("\r", "").Replace("\n", " ").Trim()) +
+                var url = "https://github.com/Kodo-IDE/Kodo/issues/new?title=" + title +
                           "&body=" + Uri.EscapeDataString(
                     KodoDiagnostics.BuildDiagnosticPayload(source, exception, isTerminating, KodoSeverity.Critical, redactPaths: true)) +
                     "&labels=bug&template=bug_report.md";

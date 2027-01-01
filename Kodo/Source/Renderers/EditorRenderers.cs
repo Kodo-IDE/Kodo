@@ -2,6 +2,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -121,7 +122,21 @@ public sealed class LspInlayHintRenderer : VisualLineElementGenerator
             FontStyle = FontStyle.Italic,
             Margin = new Thickness(3, 0)
         };
-        return new InlineObjectElement(0, content);
+        return new InlayHintElement(content);
+    }
+
+    private sealed class InlayHintElement : InlineObjectElement
+    {
+        public InlayHintElement(Control element) : base(0, element)
+        {
+        }
+
+        public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
+        {
+            var run = base.CreateTextRun(startVisualColumn, context);
+            TextBlock.SetBaselineOffset(Element, context.TextView.DefaultBaseline);
+            return run;
+        }
     }
 }
 

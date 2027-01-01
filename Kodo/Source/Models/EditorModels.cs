@@ -122,6 +122,7 @@ public class EditorTab : INotifyPropertyChanged
     private string _content = string.Empty;
     private bool _isDirty;
     private bool _isSelected;
+    private bool _isPinned;
     private bool _isPrimaryPaneSelected;
     private bool _isSecondaryPaneSelected;
     private bool _isRenamingInPrimaryPane;
@@ -206,6 +207,21 @@ public class EditorTab : INotifyPropertyChanged
             }
 
             _isSelected = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned == value)
+            {
+                return;
+            }
+
+            _isPinned = value;
             OnPropertyChanged();
         }
     }
@@ -453,26 +469,6 @@ internal sealed class EditorViewState
     public double ImageScrollOffsetY { get; set; }
 }
 
-public class FileNode
-{
-    public FileNode(string name, string path, bool isDirectory)
-    {
-        Name = name;
-        Path = path;
-        IsDirectory = isDirectory;
-    }
-
-    public string Name { get; }
-
-    public string Path { get; }
-
-    public bool IsDirectory { get; }
-
-    public string Icon => IsDirectory ? "▸" : "•";
-
-    public ObservableCollection<FileNode> Children { get; } = [];
-}
-
 public class FileTreeItem : INotifyPropertyChanged
 {
     private bool _isExpanded;
@@ -591,8 +587,8 @@ public class FileTreeItem : INotifyPropertyChanged
         "dockerfile" or "docker-compose.yml" or "docker-compose.yaml" => "DOCK",
         "license" or "licence" or "copying" or "license.md" or "licence.md" or "copying.md" or "license.txt" or "licence.txt" or "copying.txt" or "notice" or "notice.md" or "notice.txt" or "copyright" or "copyright.txt" => "LIC",
         var name when name.StartsWith("license-", StringComparison.Ordinal) || name.StartsWith("licence-", StringComparison.Ordinal) => "LIC",
-        "readme" => "RMD",
-        var name when HasDocumentSuffix(name, "readme") => "RMD",
+        "readme" => "MD",
+        var name when HasDocumentSuffix(name, "readme") => "MD",
         "changelog" or "changes" or "history" => "LOG",
         var name when HasDocumentSuffix(name, "changelog") || HasDocumentSuffix(name, "changes") || HasDocumentSuffix(name, "history") => "LOG",
         "contributing" => "CONTR",

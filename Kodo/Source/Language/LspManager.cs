@@ -145,11 +145,6 @@ internal sealed class LspManager : IDisposable
         }
     }
 
-    public IReadOnlyCollection<LspClient> AllClients
-    {
-        get { lock (_lock) return new List<LspClient>(_clients.Values).AsReadOnly(); }
-    }
-
     private static string MakeKey(string workspaceRoot, LspConfiguration config, bool includeCommand = true)
     {
         var root = Path.GetFullPath(workspaceRoot ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -162,6 +157,7 @@ internal sealed class LspManager : IDisposable
         var identity = new
         {
             Root = rootIdentity,
+            Provider = config.EffectiveProviderId.ToLowerInvariant(),
             Command = includeCommand ? Expand(config.Command) : null,
             Arguments = config.Arguments.Select(Expand).ToArray(),
             WorkingDirectory = config.WorkingDirectory is null ? null : Expand(config.WorkingDirectory),
@@ -255,17 +251,6 @@ internal static class LspProtocol
         };
         if (@params is not null)
             payload["params"] = @params;
-        return JsonSerializer.Serialize(payload);
-    }
-
-    public static string CreateResponse(int id, object? result)
-    {
-        var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["jsonrpc"] = JsonRpcVersion,
-            ["id"] = id,
-            ["result"] = result
-        };
         return JsonSerializer.Serialize(payload);
     }
 

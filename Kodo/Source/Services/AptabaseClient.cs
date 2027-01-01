@@ -6,6 +6,7 @@ using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -317,3 +318,16 @@ internal static class AptabaseClient
         }
     }
 }
+
+internal sealed record AptabaseSystemProps(
+    [property: JsonPropertyName("isDebug")] bool IsDebug,
+    [property: JsonPropertyName("appVersion")] string AppVersion,
+    [property: JsonPropertyName("sdkVersion")] string SdkVersion,
+    [property: JsonPropertyName("osName")] string OsName);
+
+internal sealed record AptabaseEvent(
+    [property: JsonPropertyName("timestamp")] string Timestamp,
+    [property: JsonPropertyName("sessionId")] string SessionId,
+    [property: JsonPropertyName("eventName")] string EventName,
+    [property: JsonPropertyName("systemProps")] AptabaseSystemProps SystemProps,
+    [property: JsonPropertyName("props")] Dictionary<string, string>? Props);

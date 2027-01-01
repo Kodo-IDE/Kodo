@@ -14,6 +14,7 @@ public sealed class TerminalSession : INotifyPropertyChanged, IDisposable
     private string _title;
     private string _workingDirectory;
     private bool _isSelected;
+    private bool _isPinned;
     private bool _isRunning;
     private string _statusText;
     private Process? _process;
@@ -89,6 +90,19 @@ public sealed class TerminalSession : INotifyPropertyChanged, IDisposable
                 return;
 
             _isSelected = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned == value)
+                return;
+
+            _isPinned = value;
             OnPropertyChanged();
         }
     }

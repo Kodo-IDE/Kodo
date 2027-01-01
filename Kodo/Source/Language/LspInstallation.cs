@@ -288,6 +288,9 @@ internal static class LspInstallationManager
         var args = versionArgs != null && versionArgs.Length > 0 ? string.Join(" ", versionArgs) : "--version";
         var cacheKey = exePath + "\0" + args;
         if (VersionProbeCache.TryGetValue(cacheKey, out var cached)) return cached;
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+        var probeToken = timeoutCts.Token;
         try
         {
             bool isCmdScript = exePath.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exePath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
@@ -315,19 +318,25 @@ internal static class LspInstallationManager
             foreach (var arg in allArgs) psi.ArgumentList.Add(arg);
             using var proc = new Process { StartInfo = psi };
             if (!proc.Start()) return (false, null, "Failed to start");
-            using var registration = ct.Register(() =>
+            using var registration = probeToken.Register(() =>
             {
                 try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
             });
-            var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
-            var stderrTask = proc.StandardError.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(probeToken);
+            var stderrTask = proc.StandardError.ReadToEndAsync(probeToken);
+            await proc.WaitForExitAsync(probeToken).ConfigureAwait(false);
             var stdout = await stdoutTask.ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
             var outText = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
             if (proc.ExitCode != 0 && string.IsNullOrWhiteSpace(outText))
                 return (false, null, $"Exit code {proc.ExitCode}: {stderr.Trim()}");
             var result = (true, outText?.Trim(), (string?)null);
+            VersionProbeCache[cacheKey] = result;
+            return result;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            var result = (ok: false, version: (string?)null, error: (string?)"Timed out probing version");
             VersionProbeCache[cacheKey] = result;
             return result;
         }
@@ -345,10 +354,10 @@ internal static class LspInstallationManager
 
     private static SemaphoreSlim GetLock(string providerId) => Locks.GetOrAdd(SanitizeProviderId(providerId), _ => new SemaphoreSlim(1, 1));
 
-    public static async Task<InstallResult> InstallAsync(LspConfiguration cfg, IProgress<string>? progress, CancellationToken ct = default)
-        => await InstallAsync(cfg, null, progress, ct).ConfigureAwait(false);
+    public static async Task<InstallResult> InstallAsync(LspConfiguration cfg, IProgress<string>? progress, CancellationToken ct = default, IProgress<double>? fractionProgress = null)
+        => await InstallAsync(cfg, null, progress, ct, fractionProgress).ConfigureAwait(false);
 
-    public static async Task<InstallResult> InstallAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct = default)
+    public static async Task<InstallResult> InstallAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct = default, IProgress<double>? fractionProgress = null)
     {
         if (cfg == null) return new(InstallResultKind.Failed, "Provider not configured", null);
         if (cfg.InstallMethod != null && cfg.InstallMethod.Equals("manual", StringComparison.OrdinalIgnoreCase))
@@ -369,19 +378,22 @@ internal static class LspInstallationManager
         try
         {
             if (IsManagedInstalled(cfg, settings))
+            {
+                fractionProgress?.Report(1);
                 return new(InstallResultKind.AlreadyInstalled, "Already installed", GetProviderDir(cfg, settings));
+            }
 
             var method = (cfg.InstallMethod ?? "").Trim().ToLowerInvariant();
             if (method == "dotnet")
-                return await InstallViaDotnetAsync(cfg, settings, progress, ct).ConfigureAwait(false);
+                return await InstallViaDotnetAsync(cfg, settings, progress, ct, fractionProgress).ConfigureAwait(false);
             if (method == "npm" || (!string.IsNullOrWhiteSpace(cfg.PackageName) && string.IsNullOrWhiteSpace(cfg.DownloadUrl)))
-                return await InstallViaNpmAsync(cfg, settings, progress, ct).ConfigureAwait(false);
+                return await InstallViaNpmAsync(cfg, settings, progress, ct, fractionProgress).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(cfg.DownloadUrl))
             {
                 var isGithub = method == "github" || cfg.DownloadUrl.Contains("github.com", StringComparison.OrdinalIgnoreCase) || cfg.DownloadUrl.Contains("githubusercontent.com", StringComparison.OrdinalIgnoreCase);
                 if (string.IsNullOrWhiteSpace(cfg.Sha256))
                     return new(InstallResultKind.NotInstallable, $"Provider '{cfg.EffectiveProviderId}' download requires SHA-256 verification. No checksum provided – please install manually from {cfg.DownloadUrl} and configure an override, or update the provider to include a trusted checksum.", null);
-                return await InstallViaDownloadAsync(cfg, settings, progress, ct).ConfigureAwait(false);
+                return await InstallViaDownloadAsync(cfg, settings, progress, ct, fractionProgress).ConfigureAwait(false);
             }
 
             return new(InstallResultKind.NotInstallable, $"No install source configured for '{cfg.EffectiveProviderId}'. Install manually and ensure '{cfg.Command}' is on PATH.", null);
@@ -439,7 +451,7 @@ internal static class LspInstallationManager
         }
     }
 
-    private static async Task<InstallResult> InstallViaNpmAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct)
+    private static async Task<InstallResult> InstallViaNpmAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct, IProgress<double>? fractionProgress = null)
     {
         var pkg = cfg.PackageName ?? cfg.EffectiveProviderId;
         if (!IsValidNpmPackageName(pkg))
@@ -449,6 +461,7 @@ internal static class LspInstallationManager
         var npmRt = await LspRuntimeDetector.DetectAsync("npm", null, ct).ConfigureAwait(false);
         if (!npmRt.Found) return new(InstallResultKind.RuntimeMissing, "npm is required but not found. Install Node.js which includes npm.", null);
 
+        fractionProgress?.Report(0.2);
         progress?.Report($"Installing {pkg} via npm...");
         KodoDiagnostics.LogDebug($"LSP npm install {pkg}");
         var providerDir = GetProviderDir(cfg, settings);
@@ -462,11 +475,13 @@ internal static class LspInstallationManager
             var psi = BuildNpmProcessStartInfo(npmExe, npmArgs, Path.GetTempPath());
             using var proc = new Process { StartInfo = psi };
             if (!proc.Start()) return new(InstallResultKind.Failed, "Failed to start npm", null);
+            fractionProgress?.Report(0.3);
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
             var stderrTask = proc.StandardError.ReadToEndAsync(ct);
             await proc.WaitForExitAsync(ct).ConfigureAwait(false);
             var stdout = await stdoutTask.ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
+            fractionProgress?.Report(0.8);
             KodoDiagnostics.LogDebug($"npm install stdout: {stdout}\nstderr: {stderr}");
             if (proc.ExitCode != 0)
             {
@@ -490,6 +505,7 @@ internal static class LspInstallationManager
                 try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true); } catch { }
                 return new(InstallResultKind.Failed, $"Failed to finalize installation; the previous provider was preserved where possible: {ex.Message}", null);
             }
+            fractionProgress?.Report(1);
             progress?.Report($"Installed {pkg}");
             return new(InstallResultKind.Success, $"Installed {pkg} via npm", providerDir);
         }
@@ -506,11 +522,12 @@ internal static class LspInstallationManager
         }
     }
 
-    private static async Task<InstallResult> InstallViaDotnetAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct)
+    private static async Task<InstallResult> InstallViaDotnetAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct, IProgress<double>? fractionProgress = null)
     {
         var pkg = cfg.PackageName ?? cfg.EffectiveProviderId;
         var dotnetRt = await LspRuntimeDetector.DetectAsync("dotnet", cfg.RuntimeMinVersion ?? "6.0.0", ct).ConfigureAwait(false);
         if (!dotnetRt.Found) return new(InstallResultKind.RuntimeMissing, dotnetRt.Error ?? "dotnet SDK is required. Install from https://dotnet.microsoft.com/download", null);
+        fractionProgress?.Report(0.2);
         progress?.Report($"Installing {pkg} via dotnet...");
         var sdkMajor = await DetectDotnetSdkMajorAsync(ct).ConfigureAwait(false);
         var pinnedVersion = SelectDotnetToolVersion(cfg, sdkMajor);
@@ -531,7 +548,11 @@ internal static class LspInstallationManager
                 {
                     var installedVersion = FindInstalledDotnetToolVersion(outTxt, pkg);
                     if (!string.IsNullOrEmpty(pinnedVersion) && string.Equals(installedVersion, pinnedVersion, StringComparison.OrdinalIgnoreCase))
+                    {
+                        fractionProgress?.Report(1);
                         return new(InstallResultKind.Success, $"{pkg} {pinnedVersion} is already installed via dotnet tool", null);
+                    }
+                    fractionProgress?.Report(0.5);
                     var updPsi = new ProcessStartInfo { FileName = "dotnet", Arguments = $"tool update --global {pkg}{versionArgs}", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
                     using var updProc = new Process { StartInfo = updPsi };
                     if (updProc.Start())
@@ -542,13 +563,18 @@ internal static class LspInstallationManager
                         var uo = await upOutTask.ConfigureAwait(false);
                         var ue = await upErrTask.ConfigureAwait(false);
                         KodoDiagnostics.LogDebug($"dotnet tool update stdout: {uo} stderr: {ue} exit:{updProc.ExitCode}");
-                        if (updProc.ExitCode == 0) return new(InstallResultKind.Success, $"Updated {pkg} via dotnet tool", null);
+                        if (updProc.ExitCode == 0)
+                        {
+                            fractionProgress?.Report(1);
+                            return new(InstallResultKind.Success, $"Updated {pkg} via dotnet tool", null);
+                        }
                     }
                 }
             }
             var psi = new ProcessStartInfo { FileName = "dotnet", Arguments = $"tool install --global {pkg}{versionArgs}", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             using var proc = new Process { StartInfo = psi };
             if (!proc.Start()) return new(InstallResultKind.Failed, "Failed to start dotnet", null);
+            fractionProgress?.Report(0.6);
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
             var stderrTask = proc.StandardError.ReadToEndAsync(ct);
             await proc.WaitForExitAsync(ct).ConfigureAwait(false);
@@ -562,6 +588,7 @@ internal static class LspInstallationManager
                     return new(InstallResultKind.Failed, $"{pkg} {pinnedVersion ?? "latest"} cannot run on the installed .NET SDK ({sdkMajor?.ToString() ?? "unknown"}). The package needs a newer .NET SDK. Install a newer .NET SDK, or pin a version for this SDK in the extension manifest. {detail}", null);
                 return new(InstallResultKind.Failed, $"dotnet tool install failed (exit {proc.ExitCode}): {detail}", null);
             }
+            fractionProgress?.Report(1);
             return new(InstallResultKind.Success, $"Installed {pkg} via dotnet tool", null);
         }
         catch (Exception ex) when (IsOffline(ex))
@@ -637,7 +664,7 @@ internal static class LspInstallationManager
         }
     }
 
-    private static async Task<InstallResult> InstallViaDownloadAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct)
+    private static async Task<InstallResult> InstallViaDownloadAsync(LspConfiguration cfg, AppSettings? settings, IProgress<string>? progress, CancellationToken ct, IProgress<double>? fractionProgress = null)
     {
         var url = cfg.DownloadUrl?.Trim();
         if (string.IsNullOrWhiteSpace(url)) return new(InstallResultKind.NotInstallable, "No download URL", null);
@@ -646,6 +673,7 @@ internal static class LspInstallationManager
         if (string.IsNullOrWhiteSpace(cfg.Sha256))
             return new(InstallResultKind.NotInstallable, "SHA-256 checksum required for verification – not provided", null);
 
+        fractionProgress?.Report(0.05);
         progress?.Report($"Downloading {cfg.EffectiveProviderId}...");
         KodoDiagnostics.LogDebug($"LSP download {url}");
         var providerDir = GetProviderDir(cfg, settings);
@@ -671,10 +699,14 @@ internal static class LspInstallationManager
                 hasher.AppendData(buffer, 0, read);
                 totalRead += read;
                 if (contentLength.HasValue && contentLength.Value > 0)
+                {
                     progress?.Report($"Downloading {cfg.EffectiveProviderId}... {totalRead * 100 / contentLength.Value}%");
+                    fractionProgress?.Report(0.1 + 0.65 * totalRead / contentLength.Value);
+                }
             }
             await fileStream.FlushAsync(ct).ConfigureAwait(false);
             fileStream.Close();
+            fractionProgress?.Report(0.8);
 
             var hash = hasher.GetHashAndReset();
             var hex = Convert.ToHexString(hash).ToLowerInvariant();
@@ -733,6 +765,7 @@ internal static class LspInstallationManager
                 try { Directory.Delete(stagingDir, true); } catch { }
                 return new(InstallResultKind.Failed, $"Failed to finalize installation; the previous provider was preserved where possible: {ex.Message}", null);
             }
+            fractionProgress?.Report(1);
             progress?.Report($"Installed {cfg.EffectiveProviderId}");
             KodoDiagnostics.LogDebug($"LSP installed {cfg.EffectiveProviderId} to {providerDir}");
             return new(InstallResultKind.Success, $"Installed {cfg.EffectiveProviderId}", providerDir);
@@ -1554,7 +1587,7 @@ internal static class LspServerResolver
         WorkingDirectory = cfg.WorkingDirectory,
         InitializationOptions = cfg.InitializationOptions,
         RootMarkers = cfg.RootMarkers,
-        ProviderId = cfg.ProviderId,
+        ProviderId = string.IsNullOrWhiteSpace(cfg.ProviderId) ? cfg.EffectiveProviderId : cfg.ProviderId,
         DisplayName = cfg.DisplayName,
         Version = cfg.Version,
         InstallMethod = cfg.InstallMethod,

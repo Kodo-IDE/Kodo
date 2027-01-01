@@ -533,10 +533,12 @@ public sealed class EmojiTypefaceColorizer : DocumentColorizingTransformer
             return;
 
         var textView = CurrentContext.TextView;
-        var stateSnapshot = _snapshot.GetOrSchedule(
-            document,
-            (source, lineCount, token) => BuildSnapshot(source, lineCount, token),
-            () => textView?.InvalidateLayer(KnownLayer.Text));
+        var stateSnapshot = PerformanceBudget.IsLargeFile(document)
+            ? null
+            : _snapshot.GetOrSchedule(
+                document,
+                (source, lineCount, token) => BuildSnapshot(source, lineCount, token),
+                () => textView?.InvalidateLayer(KnownLayer.Text));
 
         IEnumerable<(int Start, int End)> ranges;
         if (stateSnapshot is null)

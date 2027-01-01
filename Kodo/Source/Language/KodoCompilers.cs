@@ -31,6 +31,18 @@ public partial class MainWindow
         var effectiveForceResolve = forceResolve || !_hasResolvedCompilersThisSession;
         _hasResolvedCompilersThisSession = true;
 
+        if (!SafeModeSession.Policy.AllowCompilerIndexFetch)
+        {
+            await Task.Run(() =>
+            {
+                LoadInstalledCompilerRegistry();
+                LoadManualCompilerRegistry();
+            }).ConfigureAwait(false);
+            await Dispatcher.UIThread.InvokeAsync(RefreshManualCompilerExtensions, DispatcherPriority.Background);
+            SafeModeSession.LogSkipped("compiler index", "Installed compilers stay available; the remote compiler index and automatic compiler detection are off.");
+            return;
+        }
+
         var compilerEntries = new List<CompilerIndexEntry>();
         var loadErrors = new List<string>();
 
@@ -3265,6 +3277,7 @@ public partial class MainWindow
             GetTerminalThemeColor(MutedTextBrush, Color.Parse("#9691A5")))
         {
             TerminalKeybinds = _keybinds,
+            TerminalDisabledKeybinds = _disabledKeybinds,
         };
 
         if (isBuild) _buildWindow = window; else _runWindow = window;
@@ -3272,28 +3285,43 @@ public partial class MainWindow
         window.Show();
     }
 
-    private async void RunButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void RunButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.run-current-file");
         await ExecuteCurrentCommandAsync(isBuild: false, extraArgs: null);
+    }
 
-    private async void BuildButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private async void BuildButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.build-current-file");
         await ExecuteCurrentCommandAsync(isBuild: true, extraArgs: null);
+    }
 
     private void RunMenuButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button button)
+        {
+            RecordPassiveAction("cmd.run-current-file");
             BuildRunBuildMenu(isBuild: false).ShowAt(button);
+        }
     }
 
     private void BuildMenuButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button button)
+        {
+            RecordPassiveAction("cmd.build-current-file");
             BuildRunBuildMenu(isBuild: true).ShowAt(button);
+        }
     }
 
     private void CompilerIconButton_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button button)
+        {
+            RecordPassiveAction("cmd.select-compiler");
             BuildCompilerSwitchMenu().ShowAt(button);
+        }
     }
 
     private MenuFlyout BuildRunBuildMenu(bool isBuild)
@@ -3322,34 +3350,6 @@ public partial class MainWindow
 
         menu.Items.Add(new Separator());
 
-        if (compiler is not null || (isBuild && TryGetCustomBuildScript(Path.GetExtension(_currentFilePath ?? string.Empty).ToLowerInvariant(), out _)))
-        {
-            string? commandLine;
-            string summary;
-            if (isBuild && TryGetCustomBuildScript(Path.GetExtension(_currentFilePath ?? string.Empty).ToLowerInvariant(), out var customScriptForSummary))
-            {
-                commandLine = _activeBuildCommandLine;
-                summary = $"Custom Build Script  ·  {commandLine}";
-            }
-            else
-            {
-                commandLine = isBuild ? _activeBuildCommandLine : _activeRunCommandLine;
-                var label = compiler?.Name ?? "Custom Build Script";
-                summary = $"{label}  ·  {commandLine}";
-            }
-            if (!string.IsNullOrWhiteSpace(commandLine))
-            {
-                var infoItem = new MenuItem
-                {
-                    Header = BuildCompilerMenuHeader(summary),
-                    IsEnabled = false,
-                };
-                ToolTip.SetTip(infoItem, summary);
-                menu.Items.Add(infoItem);
-                menu.Items.Add(new Separator());
-            }
-        }
-
         if (isBuild)
         {
             var ext = Path.GetExtension(_currentFilePath ?? string.Empty).ToLowerInvariant();
@@ -3363,7 +3363,6 @@ public partial class MainWindow
             else
             {
                 var changeScript = new MenuItem { Header = $"Change Custom Build Script \u00b7 {Path.GetFileName(existingScript)}" };
-                ToolTip.SetTip(changeScript, existingScript);
                 changeScript.Click += async (_, _) => await PromptForCustomBuildScriptAsync(ext);
                 menu.Items.Add(changeScript);
 
@@ -3436,7 +3435,7 @@ public partial class MainWindow
         var ext = Path.GetExtension(_currentFilePath ?? string.Empty).ToLowerInvariant();
         var menu = new MenuFlyout();
 
-        var automatic = new MenuItem { Header = "Automatic (recommended)" };
+        var automatic = new MenuItem { Header = "Automatic" };
         automatic.Click += (_, _) =>
         {
             _compilerOverrides.Remove(ext);
@@ -3454,10 +3453,8 @@ public partial class MainWindow
             .Where(c => candidates.All(existing => !existing.Id.Equals(c.Id, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-        var anyAdded = false;
         foreach (var compiler in candidates.Concat(installed))
         {
-            anyAdded = true;
             var compilerId = compiler.Id;
             var item = new MenuItem
             {
@@ -3466,7 +3463,6 @@ public partial class MainWindow
                 IsChecked = ActiveCompilerExtension is { } active &&
                             active.Id.Equals(compilerId, StringComparison.OrdinalIgnoreCase),
             };
-            ToolTip.SetTip(item, compiler.Name);
             item.Click += (_, _) =>
             {
                 _compilerOverrides[ext] = compilerId;
@@ -3486,7 +3482,6 @@ public partial class MainWindow
                     Icon = BuildCompilerMenuIcon(projectFallback),
                     IsChecked = ActiveCompilerExtension is { } active && active.Id.Equals(projectFallback.Id, StringComparison.OrdinalIgnoreCase),
                 };
-                ToolTip.SetTip(projItem, projectFallback.Description);
                 projItem.Click += (_, _) =>
                 {
                     _compilerOverrides.Remove(ext);
@@ -3494,12 +3489,8 @@ public partial class MainWindow
                     RefreshRunBuildState();
                 };
                 menu.Items.Add(projItem);
-                anyAdded = true;
             }
         }
-
-        if (!anyAdded)
-            menu.Items.Add(new MenuItem { Header = "No compilers available", IsEnabled = false });
 
         menu.Items.Add(new Separator());
 
@@ -3511,14 +3502,6 @@ public partial class MainWindow
             IsChecked = hasCustomScript,
             IsEnabled = !string.IsNullOrWhiteSpace(ext),
         };
-        if (hasCustomScript)
-            ToolTip.SetTip(customItem, existingScript);
-        else if (string.IsNullOrWhiteSpace(ext))
-            ToolTip.SetTip(customItem, "Open a file with an extension to set a custom build script.");
-        else if (OperatingSystem.IsWindows())
-            ToolTip.SetTip(customItem, "Pick a .bat, .cmd, .ps1, .sh or any executable to use for this file type.");
-        else
-            ToolTip.SetTip(customItem, "Pick a .sh, .ps1, .py or any executable to use for this file type (.bat/.cmd need Windows).");
         customItem.Click += async (_, _) => await PromptForCustomBuildScriptAsync(ext);
         menu.Items.Add(customItem);
 

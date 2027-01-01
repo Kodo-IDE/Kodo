@@ -49,7 +49,7 @@ public partial class MainWindow
         }
     }
 
-    public string SplitEditorButtonText => IsSplitScreenVisible ? "Close Split" : "Split Editor";
+    public string SplitEditorButtonText => IsSplitScreenVisible ? "Close split" : "Split editor";
 
     public ObservableCollection<EditorTab> PrimaryPaneTabs => _editorPane.Tabs;
 
@@ -227,7 +227,7 @@ public partial class MainWindow
             if (!IsSplitScreenVisible)
                 ShowSplitEditor();
             ActivateEditorPane(_secondaryEditorPane);
-            ActivateTab(value, focusEditor: true);
+            ActivateTab(value, focusEditor: true, preserveOtherPaneMembership: true);
         }
     }
 
@@ -267,6 +267,7 @@ public partial class MainWindow
         }, RoutingStrategies.Bubble, handledEventsToo: true);
         editor.TextChanged += EditorTextBox_OnPaneTextChanged;
         InitializeTabDragDrop();
+        InitializeTerminalTabReordering();
     }
 
     private void EditorTextBox_OnPaneTextChanged(object? sender, EventArgs e)
@@ -437,7 +438,7 @@ public partial class MainWindow
         HideDiagnosticPopup();
         CancelLanguageHoverRequest();
         CancelLspHoverRequest();
-        ClosePendingAutoCloseUndoGroup();
+        ClosePendingSmartSyntaxUndoGroups();
         SaveCurrentEditorStateIntoTab();
         _activeEditorPane = pane;
         EnsurePaneEditorShowsActiveTab(pane, GetEditorForPane(pane));
@@ -751,6 +752,7 @@ public partial class MainWindow
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab || sender is not Control control)
             return;
+        RecordPassiveAction("cmd.close-active-tab");
         var pane = IsSplitScreenVisible &&
             control.GetVisualAncestors().OfType<Control>().Any(ancestor => ReferenceEquals(ancestor, SecondaryEditorPane))
             ? _secondaryEditorPane
@@ -762,12 +764,13 @@ public partial class MainWindow
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab)
             return;
+        RecordPassiveAction("cmd.close-active-tab");
 
-        var pane = _editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab)
+        var pane = GetPaneForContextMenu(sender) ?? (_editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab)
             ? _editorPane
             : _secondaryEditorPane.Tabs.Contains(tab) && !_editorPane.Tabs.Contains(tab)
                 ? _secondaryEditorPane
-                : _activeEditorPane;
+                : _activeEditorPane);
         if (!pane.Tabs.Contains(tab))
         {
             await RequestCloseTabAsync(tab);
@@ -792,6 +795,7 @@ public partial class MainWindow
     private async void CloseOtherPaneTabsMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { Tag: EditorTab pivotTab }) return;
+        RecordPassiveAction("cmd.close-other-tabs");
         var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
         foreach (var tab in pane.Tabs.Where(tab => !ReferenceEquals(tab, pivotTab)).ToArray())
         {
@@ -803,6 +807,7 @@ public partial class MainWindow
     private async void ClosePaneTabsToRightMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { Tag: EditorTab pivotTab }) return;
+        RecordPassiveAction("cmd.close-tabs-to-the-right");
         var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
         var pivotIndex = pane.Tabs.IndexOf(pivotTab);
         if (pivotIndex < 0) return;
@@ -815,8 +820,9 @@ public partial class MainWindow
 
     private async void CloseAllPaneTabsMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.close-all-tabs");
         var pane = GetPaneForContextMenu(sender) ?? _activeEditorPane;
-        foreach (var tab in pane.Tabs.ToArray())
+        foreach (var tab in pane.Tabs.Where(candidate => !candidate.IsPinned).ToArray())
         {
             if (!await RequestClosePaneTabAsync(pane, tab))
                 break;
@@ -1028,8 +1034,6 @@ public partial class MainWindow
         var secondaryTab = FindPersistedPaneTab(_startupSecondaryPaneTabPath, _secondaryEditorPane) ?? FindTab(_startupSecondaryPaneTabPath) ??
             (_startupActivePaneIsSecondary ? activeTab : null) ??
             OpenTabs.FirstOrDefault(tab => !ReferenceEquals(tab, primaryTab));
-        if (ReferenceEquals(secondaryTab, primaryTab))
-            secondaryTab = null;
         foreach (var tab in OpenTabs)
         {
             if (!_editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab))
@@ -1254,7 +1258,8 @@ public partial class MainWindow
 
         var primaryTab = _editorPane.ActiveTab;
         if (primaryTab is not null && !_editorPane.Tabs.Contains(primaryTab))
-            primaryTab = _editorPane.Tabs.FirstOrDefault();
+            primaryTab = null;
+        var secondaryTab = _secondaryEditorPane.ActiveTab;
 
         foreach (var tab in _secondaryEditorPane.Tabs.ToList())
         {
@@ -1262,7 +1267,9 @@ public partial class MainWindow
             _editorPane.AddTab(tab);
         }
 
-        primaryTab ??= _editorPane.Tabs.FirstOrDefault();
+        if (secondaryTab is not null && !_editorPane.Tabs.Contains(secondaryTab))
+            secondaryTab = null;
+        primaryTab ??= secondaryTab ?? _editorPane.Tabs.FirstOrDefault();
 
         _secondaryEditorPane.ActiveTab = null;
         _secondaryEditorPane.Tabs.Clear();
@@ -1343,23 +1350,31 @@ public partial class MainWindow
         if (!OpenTabs.Contains(tab) || !CanDisplayInEditorPane(tab)) return;
         var splitWasVisible = IsSplitScreenVisible;
         var sourcePane = sourcePaneOverride ?? (splitWasVisible ? _activeEditorPane : _editorPane);
-        if (sourcePaneOverride is null && !ReferenceEquals(sourcePane.ActiveTab, tab))
+        if (sourcePaneOverride is null)
         {
-            if (ReferenceEquals(_editorPane.ActiveTab, tab))
+            var inPrimaryPane = _editorPane.Tabs.Contains(tab);
+            var inSecondaryPane = _secondaryEditorPane.Tabs.Contains(tab);
+            if (inPrimaryPane && !inSecondaryPane)
                 sourcePane = _editorPane;
-            else if (ReferenceEquals(_secondaryEditorPane.ActiveTab, tab))
+            else if (inSecondaryPane && !inPrimaryPane)
                 sourcePane = _secondaryEditorPane;
+            else if (!ReferenceEquals(sourcePane.ActiveTab, tab))
+            {
+                if (ReferenceEquals(_editorPane.ActiveTab, tab))
+                    sourcePane = _editorPane;
+                else if (ReferenceEquals(_secondaryEditorPane.ActiveTab, tab))
+                    sourcePane = _secondaryEditorPane;
+            }
         }
         if (!IsSplitScreenVisible)
-            ShowSplitEditor();
-        if (!IsSplitScreenVisible) return;
+        {
+            ShowSplitEditor(tab, useSecondaryTabOverride: true);
+            return;
+        }
 
         var targetPane = ReferenceEquals(sourcePane, _secondaryEditorPane)
             ? _editorPane
             : _secondaryEditorPane;
-
-        if (!splitWasVisible)
-            AddTabToPane(targetPane, tab);
 
         var sourceWasActive = ReferenceEquals(sourcePane.ActiveTab, tab);
         if (moveFromSourcePane && splitWasVisible && sourceWasActive && sourcePane.Tabs.Count == 1 && sourcePane.Tabs.Contains(tab))
@@ -1409,13 +1424,18 @@ public partial class MainWindow
 
     private void ToggleSplitEditorButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-split-editor");
         if (IsSplitScreenVisible)
             CloseSplitEditor();
         else
             ShowSplitEditor();
     }
 
-    private void CloseSplitEditorButton_OnClick(object? sender, RoutedEventArgs e) => CloseSplitEditor();
+    private void CloseSplitEditorButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.toggle-split-editor");
+        CloseSplitEditor();
+    }
 
     private void CollapseEmptyEditorPanes()
     {
@@ -1440,6 +1460,7 @@ public partial class MainWindow
 
     private void FocusOtherEditorPaneButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.focus-other-editor-pane");
         var otherPane = ReferenceEquals(_activeEditorPane, _editorPane)
             ? _secondaryEditorPane
             : _editorPane;
@@ -1468,12 +1489,16 @@ public partial class MainWindow
     private void OpenEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.open-active-file-to-the-side");
             OpenEditorTabToSide(tab, moveFromSourcePane: true);
+        }
     }
 
     private void DuplicateEditorTabInOtherPaneMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab) return;
+        RecordPassiveAction("cmd.open-active-file-to-the-side");
         var sourcePane = _editorPane.Tabs.Contains(tab) && !_secondaryEditorPane.Tabs.Contains(tab)
             ? _editorPane
             : _secondaryEditorPane.Tabs.Contains(tab) && !_editorPane.Tabs.Contains(tab)
@@ -1488,19 +1513,26 @@ public partial class MainWindow
     private void OpenPrimaryEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.open-active-file-to-the-side");
             OpenEditorTabToSide(tab, _editorPane, moveFromSourcePane: true);
+        }
     }
 
     private void OpenSecondaryEditorTabToSideMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<EditorTab>(sender) is { } tab)
+        {
+            RecordPassiveAction("cmd.open-active-file-to-the-side");
             OpenEditorTabToSide(tab, _secondaryEditorPane, moveFromSourcePane: true);
+        }
     }
 
     private void OpenPrimaryPaneTab_OnClick(object? sender, RoutedEventArgs e)
     {
         if (_tabDragSuppressClick) return;
         if (TryGetTaggedData<EditorTab>(sender) is not { } tab) return;
+        RecordPassiveAction("cmd.focus-first-editor-group");
         ActivateEditorPane(_editorPane, focusEditor: false);
         ActivateTab(tab, focusEditor: true);
     }
@@ -1590,6 +1622,7 @@ public partial class MainWindow
             return;
         var wasActive = _tabDragActive;
         var sourcePane = _tabDragSourcePane;
+        var sharedInsert = wasActive && TryGetSharedTabInsertion(e, out var sharedIndex, out _) ? sharedIndex : -1;
         var (targetPane, splitRight) = ResolveTabDropTarget(e);
         var insertIndex = targetPane is null ? 0 : GetTabInsertIndex(targetPane, e);
         CancelTabDrag();
@@ -1601,6 +1634,11 @@ public partial class MainWindow
 
         if (!OpenTabs.Contains(tab))
             return;
+        if (sharedInsert >= 0)
+        {
+            ReorderSharedTabs(tab, sharedInsert);
+            return;
+        }
         if (IsSplitScreenVisible)
         {
             if (targetPane is null)
@@ -1625,6 +1663,7 @@ public partial class MainWindow
         _tabDragActive = false;
         _tabDragPreviousCursor = null;
         TabDropIndicator.IsVisible = false;
+        HideTabInsertIndicator();
     }
 
     private (EditorPaneState? pane, bool splitRight) ResolveTabDropTarget(PointerEventArgs e)
@@ -1648,6 +1687,13 @@ public partial class MainWindow
     {
         var (targetPane, splitRight) = ResolveTabDropTarget(e);
         var indicator = TabDropIndicator;
+        if (TryGetSharedTabInsertion(e, out _, out var insertX) && SharedTabStripHost is { } stripHost)
+        {
+            ShowTabInsertIndicator(SharedTabInsertIndicator, stripHost, insertX);
+            indicator.IsVisible = false;
+            return;
+        }
+        HideTabInsertIndicator();
         if (IsSplitScreenVisible && targetPane is not null && !ReferenceEquals(targetPane, _tabDragSourcePane))
         {
             var pane = ReferenceEquals(targetPane, _secondaryEditorPane) ? (Control)SecondaryEditorPane : PrimaryEditorPane;
@@ -1667,6 +1713,81 @@ public partial class MainWindow
         {
             indicator.IsVisible = false;
         }
+    }
+
+    private bool TryGetSharedTabInsertion(PointerEventArgs e, out int index, out double x)
+    {
+        index = 0;
+        x = 0;
+        if (IsSplitScreenVisible || SharedTabStripHost is not { IsEffectivelyVisible: true } host)
+            return false;
+        var point = e.GetPosition(host);
+        if (point.X < 0 || point.X > host.Bounds.Width || point.Y < 0 || point.Y > host.Bounds.Height + 6)
+            return false;
+        if (ResolveTabStripInsertion(host, point.X) is not { } insertion)
+            return false;
+        (index, x) = insertion;
+        return true;
+    }
+
+    private static (int Index, double X)? ResolveTabStripInsertion(Control host, double pointerX)
+    {
+        var tabs = new List<(double Left, double Right)>();
+        foreach (var border in host.GetVisualDescendants().OfType<Border>())
+        {
+            if (!border.Classes.Contains("tabwrap") || border.DataContext is not EditorTab)
+                continue;
+            if (border.TranslatePoint(new Point(0, 0), host) is not { } origin)
+                continue;
+            tabs.Add((origin.X, origin.X + border.Bounds.Width));
+        }
+        if (tabs.Count == 0)
+            return null;
+        tabs.Sort((left, right) => left.Left.CompareTo(right.Left));
+        var index = 0;
+        while (index < tabs.Count && pointerX > tabs[index].Left + (tabs[index].Right - tabs[index].Left) / 2)
+            index++;
+        return (index, index < tabs.Count ? tabs[index].Left : tabs[^1].Right);
+    }
+
+    private static void ShowTabInsertIndicator(Border? indicator, Control host, double x)
+    {
+        if (indicator is null)
+            return;
+        indicator.Margin = new Thickness(Math.Clamp(x - 1, 0, Math.Max(0, host.Bounds.Width - 2)), 0, 0, 0);
+        indicator.IsVisible = true;
+    }
+
+    private void HideTabInsertIndicator()
+    {
+        if (SharedTabInsertIndicator is { } indicator)
+            indicator.IsVisible = false;
+    }
+
+    private void ReorderSharedTabs(EditorTab tab, int insertIndex)
+    {
+        var from = OpenTabs.IndexOf(tab);
+        if (from < 0)
+            return;
+        if (insertIndex > from)
+            insertIndex--;
+        var pinnedCount = OpenTabs.Count(candidate => candidate.IsPinned);
+        insertIndex = tab.IsPinned
+            ? Math.Clamp(insertIndex, 0, Math.Max(0, pinnedCount - 1))
+            : Math.Clamp(Math.Max(insertIndex, pinnedCount), 0, OpenTabs.Count - 1);
+        if (insertIndex == from)
+            return;
+        OpenTabs.Move(from, insertIndex);
+
+        var ordered = OpenTabs.Where(candidate => _editorPane.Tabs.Contains(candidate)).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var current = _editorPane.Tabs.IndexOf(ordered[i]);
+            if (current != i)
+                _editorPane.Tabs.Move(current, i);
+        }
+
+        SaveSettings();
     }
 
     private int GetTabInsertIndex(EditorPaneState pane, PointerEventArgs e)
@@ -1716,7 +1837,10 @@ public partial class MainWindow
             return;
         if (insertIndex > from)
             insertIndex--;
-        insertIndex = Math.Clamp(insertIndex, 0, pane.Tabs.Count - 1);
+        var pinnedCount = pane.Tabs.Count(candidate => candidate.IsPinned);
+        insertIndex = tab.IsPinned
+            ? Math.Clamp(insertIndex, 0, Math.Max(0, pinnedCount - 1))
+            : Math.Clamp(Math.Max(insertIndex, pinnedCount), 0, pane.Tabs.Count - 1);
         if (insertIndex == from)
             return;
         pane.Tabs.Move(from, insertIndex);
@@ -1738,7 +1862,13 @@ public partial class MainWindow
         var sourceWasActive = ReferenceEquals(sourcePane.ActiveTab, tab);
         sourcePane.Tabs.Remove(tab);
         if (!targetPane.Tabs.Contains(tab))
-            targetPane.Tabs.Insert(Math.Clamp(insertIndex, 0, targetPane.Tabs.Count), tab);
+        {
+            var targetPinnedCount = targetPane.Tabs.Count(candidate => candidate.IsPinned);
+            var targetIndex = tab.IsPinned
+                ? Math.Clamp(insertIndex, 0, targetPinnedCount)
+                : Math.Clamp(insertIndex, targetPinnedCount, targetPane.Tabs.Count);
+            targetPane.Tabs.Insert(targetIndex, tab);
+        }
 
         if (sourcePane is not null && !ReferenceEquals(sourcePane, targetPane))
             CopyMissingPaneViewState(tab, sourcePane, targetPane);

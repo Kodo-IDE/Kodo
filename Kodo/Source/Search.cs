@@ -12,6 +12,7 @@ using Kodo.Editor;
 using Kodo.Models;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -24,6 +25,461 @@ namespace Kodo;
 
 public partial class MainWindow
 {
+    private SearchScope _searchScope = SearchScope.Project;
+    private string _searchScopePath = string.Empty;
+    private SearchSortMode _searchSortMode = SearchSortMode.File;
+    private readonly ObservableCollection<SearchFilterChip> _includeFilterChips = new();
+    private readonly ObservableCollection<SearchFilterChip> _excludeFilterChips = new();
+    private readonly ObservableCollection<SavedSearch> _savedSearches = new();
+    private readonly ObservableCollection<string> _searchHistoryEntries = new();
+    private string _searchFilterValidationText = string.Empty;
+
+    public ObservableCollection<SearchFilterChip> IncludeFilterChips => _includeFilterChips;
+    public ObservableCollection<SearchFilterChip> ExcludeFilterChips => _excludeFilterChips;
+    public ObservableCollection<SavedSearch> SavedSearches => _savedSearches;
+    public ObservableCollection<string> SearchHistoryEntries => _searchHistoryEntries;
+    public bool HasSearchHistory => _searchHistoryEntries.Count > 0;
+    public bool HasSavedSearches => _savedSearches.Count > 0;
+    public bool HasSearchQuery => !string.IsNullOrWhiteSpace(FindText);
+    public bool CanSaveSearch => HasSearchQuery;
+    public bool IsSavedSearchStripVisible => HasSavedSearches || CanSaveSearch;
+    public bool HasSearchFilterValidationError => !string.IsNullOrEmpty(_searchFilterValidationText);
+
+    public string SearchFilterValidationText
+    {
+        get => _searchFilterValidationText;
+        private set
+        {
+            if (_searchFilterValidationText == value) return;
+            _searchFilterValidationText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSearchFilterValidationError));
+            OnPropertyChanged(nameof(IsFilterChipsVisible));
+        }
+    }
+
+    public bool IsFilterChipsVisible => _includeFilterChips.Count > 0 || _excludeFilterChips.Count > 0 || HasSearchFilterValidationError;
+    public bool IsReplaceRowVisible => IsFindInFileSearchMode || IsProjectSearchMode;
+    public bool IsProjectScope => _searchScope == SearchScope.Project;
+    public bool IsCurrentFolderScope => _searchScope == SearchScope.CurrentFolder;
+    public bool IsSelectionScope => _searchScope == SearchScope.Selection;
+    public bool IsSearchSortByFile => _searchSortMode == SearchSortMode.File;
+    public bool IsSearchSortByRelevance => _searchSortMode == SearchSortMode.Relevance;
+    public bool IsSearchEmptyStateVisible => _searchMode != SearchMode.FindInFile && !HasSearchResults && !IsSearchBusy;
+
+    public string SearchScopeDetailText => _searchScope switch
+    {
+        SearchScope.CurrentFolder => string.IsNullOrEmpty(_searchScopePath) ? "Project root" : _searchScopePath,
+        SearchScope.Selection => string.IsNullOrEmpty(_searchScopePath) ? "Select an item in Explorer" : _searchScopePath,
+        _ => "All project files",
+    };
+
+    public string SearchEmptyStateTitle => _searchMode == SearchMode.FileByName ? "Find files by name" : "Search the project";
+
+    public string SearchEmptyStateDescription => _searchMode == SearchMode.FileByName
+        ? "Type part of a file name to find matching files across the project."
+        : "Type text to search every file in the project.";
+
+    public string SearchEmptyStateTips => _searchMode == SearchMode.FileByName
+        ? "Turn on Regular expression to match a file name pattern."
+        : "Use Include filters such as *.cs to narrow files.\nAdd Exclude filters such as test/** to skip folders.\nTurn on Regular expression for patterns.";
+
+    private void RefreshSearchHistoryEntries()
+    {
+        _searchHistoryEntries.Clear();
+        foreach (var entry in GetCurrentHistory())
+            _searchHistoryEntries.Add(entry);
+        OnPropertyChanged(nameof(HasSearchHistory));
+        OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
+    }
+
+    private void ClearCurrentSearchHistory()
+    {
+        var history = GetCurrentHistory();
+        if (history.Count == 0) return;
+        history.Clear();
+        ResetHistoryIndex();
+        RefreshSearchHistoryEntries();
+    }
+
+    private void ApplySearchHistoryQuery(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return;
+        FindText = query;
+        ResetHistoryIndex();
+        if (IsFindInFileSearchMode) UpdateFindHighlights();
+        else _ = RunActiveSearchAsync();
+    }
+
+    private void SearchHistoryButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var history = GetCurrentHistory();
+        var flyout = new MenuFlyout();
+        if (history.Count == 0)
+        {
+            flyout.Items.Add(new MenuItem { Header = "No recent searches", IsEnabled = false });
+        }
+        else
+        {
+            foreach (var entry in history)
+            {
+                var item = new MenuItem { Header = entry };
+                item.Click += (_, _) => ApplySearchHistoryQuery(entry);
+                flyout.Items.Add(item);
+            }
+        }
+        flyout.Items.Add(new Separator());
+        var clear = new MenuItem { Header = "Clear Search History", IsEnabled = history.Count > 0 };
+        clear.Click += (_, _) => ClearCurrentSearchHistory();
+        flyout.Items.Add(clear);
+        flyout.ShowAt(button);
+    }
+
+    private void SearchHistoryEntryButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string query })
+            ApplySearchHistoryQuery(query);
+    }
+
+    private void LoadSavedSearches(IEnumerable<SavedSearch>? savedSearches)
+    {
+        _savedSearches.Clear();
+        foreach (var item in savedSearches ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(item.Query)) continue;
+            var mode = Enum.TryParse<SearchMode>(item.Mode, out var parsed) ? parsed.ToString() : nameof(SearchMode.ProjectSearch);
+            _savedSearches.Add(new SavedSearch
+            {
+                Query = item.Query,
+                IncludeFilter = item.IncludeFilter ?? string.Empty,
+                ExcludeFilter = item.ExcludeFilter ?? string.Empty,
+                MatchCase = item.MatchCase,
+                WholeWord = item.WholeWord,
+                UseRegex = item.UseRegex,
+                Mode = mode,
+            });
+            if (_savedSearches.Count >= 20) break;
+        }
+        NotifySavedSearchesChanged();
+    }
+
+    private List<SavedSearch> BuildSavedSearchesSnapshot() => _savedSearches
+        .Select(item => new SavedSearch
+        {
+            Query = item.Query,
+            IncludeFilter = item.IncludeFilter,
+            ExcludeFilter = item.ExcludeFilter,
+            MatchCase = item.MatchCase,
+            WholeWord = item.WholeWord,
+            UseRegex = item.UseRegex,
+            Mode = item.Mode,
+        })
+        .ToList();
+
+    private void NotifySavedSearchesChanged()
+    {
+        OnPropertyChanged(nameof(HasSavedSearches));
+        OnPropertyChanged(nameof(IsSavedSearchStripVisible));
+    }
+
+    private void SaveCurrentSearchButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!HasSearchQuery) return;
+        var saved = new SavedSearch
+        {
+            Query = FindText,
+            IncludeFilter = SearchIncludeFilter,
+            ExcludeFilter = SearchExcludeFilter,
+            MatchCase = IsSearchMatchCaseEnabled,
+            WholeWord = IsSearchWholeWordEnabled,
+            UseRegex = IsSearchRegexEnabled,
+            Mode = _searchMode.ToString(),
+        };
+        var existing = _savedSearches.FirstOrDefault(item =>
+            string.Equals(item.Query, saved.Query, StringComparison.Ordinal) &&
+            string.Equals(item.Mode, saved.Mode, StringComparison.Ordinal) &&
+            string.Equals(item.IncludeFilter, saved.IncludeFilter, StringComparison.Ordinal) &&
+            string.Equals(item.ExcludeFilter, saved.ExcludeFilter, StringComparison.Ordinal) &&
+            item.MatchCase == saved.MatchCase && item.WholeWord == saved.WholeWord && item.UseRegex == saved.UseRegex);
+        if (existing is not null) _savedSearches.Remove(existing);
+        _savedSearches.Insert(0, saved);
+        while (_savedSearches.Count > 20) _savedSearches.RemoveAt(_savedSearches.Count - 1);
+        NotifySavedSearchesChanged();
+        SaveSettings();
+        ShowStatusBarMessage(existing is null ? "Search saved." : "Saved search updated.");
+    }
+
+    private void SavedSearchChip_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<SavedSearch>(sender) is { } saved)
+            ApplySavedSearch(saved);
+    }
+
+    private void SavedSearchRemoveButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<SavedSearch>(sender) is not { } saved) return;
+        if (!_savedSearches.Remove(saved)) return;
+        NotifySavedSearchesChanged();
+        SaveSettings();
+    }
+
+    private void ApplySavedSearch(SavedSearch saved)
+    {
+        if (string.IsNullOrWhiteSpace(saved.Query)) return;
+        var mode = Enum.TryParse<SearchMode>(saved.Mode, out var parsed) ? parsed : SearchMode.ProjectSearch;
+        if (!CanShowSearchPanelForMode(mode)) mode = SearchMode.FindInFile;
+        if (_searchMode != mode)
+        {
+            _searchMode = mode;
+            NotifySearchModeChanged();
+        }
+        IsSearchMatchCaseEnabled = saved.MatchCase;
+        IsSearchWholeWordEnabled = saved.WholeWord;
+        IsSearchRegexEnabled = saved.UseRegex;
+        SearchIncludeFilter = saved.IncludeFilter ?? string.Empty;
+        SearchExcludeFilter = saved.ExcludeFilter ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(SearchIncludeFilter) || !string.IsNullOrWhiteSpace(SearchExcludeFilter))
+            IsFilterRowVisible = true;
+        FindText = saved.Query;
+        ResetHistoryIndex();
+        if (IsFindInFileSearchMode) UpdateFindHighlights();
+        else _ = RunActiveSearchAsync();
+        FocusSearchInput();
+    }
+
+    private void RefreshSearchFilterChips()
+    {
+        _includeFilterChips.Clear();
+        _excludeFilterChips.Clear();
+        var invalid = new List<string>();
+        foreach (var token in SearchFilterRules.ParseTokens(SearchIncludeFilter, invalid))
+            _includeFilterChips.Add(new SearchFilterChip { Pattern = token });
+        foreach (var token in SearchFilterRules.ParseTokens(SearchExcludeFilter, invalid))
+            _excludeFilterChips.Add(new SearchFilterChip { Pattern = token, IsExclude = true });
+        SearchFilterValidationText = invalid.Count == 0
+            ? string.Empty
+            : $"Ignored invalid filters: {string.Join(", ", invalid.Distinct(StringComparer.OrdinalIgnoreCase))}";
+        OnPropertyChanged(nameof(IsFilterChipsVisible));
+    }
+
+    private void RemoveIncludeFilterChipButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<SearchFilterChip>(sender) is { } chip)
+            SearchIncludeFilter = SearchFilterRules.RemoveToken(SearchIncludeFilter, chip.Pattern);
+    }
+
+    private void RemoveExcludeFilterChipButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<SearchFilterChip>(sender) is { } chip)
+            SearchExcludeFilter = SearchFilterRules.RemoveToken(SearchExcludeFilter, chip.Pattern);
+    }
+
+    private void NotifySearchScopeChanged()
+    {
+        RaiseMany(nameof(IsProjectScope), nameof(IsCurrentFolderScope), nameof(IsSelectionScope), nameof(SearchScopeDetailText));
+    }
+
+    private static string NormalizeScopePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+        var normalized = path.Trim().Replace('\\', '/').Trim('/');
+        return normalized == "." ? string.Empty : normalized;
+    }
+
+    private void SetSearchScope(SearchScope scope, string? path, bool runSearch = true)
+    {
+        _searchScope = scope;
+        _searchScopePath = NormalizeScopePath(path);
+        NotifySearchScopeChanged();
+        if (runSearch && IsProjectSearchMode && IsSearchPanelActive)
+            _ = RunActiveSearchAsync();
+    }
+
+    private string GetCurrentFileFolderRelativePath()
+    {
+        if (string.IsNullOrWhiteSpace(_currentFolderPath)) return string.Empty;
+        var directory = !string.IsNullOrWhiteSpace(_currentFilePath)
+            ? Path.GetDirectoryName(_currentFilePath)
+            : _currentFolderPath;
+        if (string.IsNullOrWhiteSpace(directory) || !FileSystemPaths.IsPrefixOf(directory, _currentFolderPath))
+            return string.Empty;
+        var relative = SearchEngine.GetRelativePathOrName(_currentFolderPath, directory);
+        return NormalizeScopePath(relative);
+    }
+
+    private void SearchScopeProjectButton_OnClick(object? sender, RoutedEventArgs e) =>
+        SetSearchScope(SearchScope.Project, string.Empty);
+
+    private void SearchScopeCurrentFolderButton_OnClick(object? sender, RoutedEventArgs e) =>
+        SetSearchScope(SearchScope.CurrentFolder, GetCurrentFileFolderRelativePath());
+
+    private void SearchScopeSelectionButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_searchScopePath) || _searchScope != SearchScope.Selection)
+        {
+            var folder = GetCurrentFileFolderRelativePath();
+            var activeRelative = !string.IsNullOrWhiteSpace(_currentFilePath) && !string.IsNullOrWhiteSpace(_currentFolderPath)
+                ? NormalizeScopePath(SearchEngine.GetRelativePathOrName(_currentFolderPath, _currentFilePath))
+                : string.Empty;
+            SetSearchScope(SearchScope.Selection, string.IsNullOrEmpty(activeRelative) ? folder : activeRelative);
+            return;
+        }
+        SetSearchScope(SearchScope.Selection, _searchScopePath);
+    }
+
+    private void SearchSelectedText()
+    {
+        if (EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } selection) return;
+        var selectedText = selection.GetText().Trim();
+        if (string.IsNullOrEmpty(selectedText)) return;
+        FindText = selectedText;
+        OpenSearchPanel(SearchMode.FindInFile);
+        FocusSearchInput();
+    }
+
+    private void SearchSelectedTextMenuItem_OnClick(object? sender, RoutedEventArgs e) => SearchSelectedText();
+
+    private void SearchSelectionInProject()
+    {
+        if (EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } selection) return;
+        var selectedText = selection.GetText().Trim();
+        if (string.IsNullOrEmpty(selectedText)) return;
+        if (!IsFolderOpen)
+        {
+            FindText = selectedText;
+            OpenSearchPanel(SearchMode.FindInFile);
+            FocusSearchInput();
+            return;
+        }
+        FindText = selectedText;
+        SetSearchScope(SearchScope.Project, string.Empty, runSearch: false);
+        OpenSearchPanel(SearchMode.ProjectSearch);
+    }
+
+    private void EditorSearchSelectionInProjectMenuItem_OnClick(object? sender, RoutedEventArgs e) =>
+        SearchSelectionInProject();
+
+    private void SearchInSelectionMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
+        if (_currentFolderPath is null) return;
+        var relativePath = NormalizeScopePath(SearchEngine.GetRelativePathOrName(_currentFolderPath, item.FullPath));
+        if (string.IsNullOrEmpty(relativePath)) return;
+        SetSearchScope(SearchScope.Selection, relativePath, runSearch: false);
+        OpenSearchPanel(SearchMode.ProjectSearch);
+    }
+
+    private void ExcludeFromSearchMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
+        if (_currentFolderPath is null) return;
+        var relativePath = NormalizeScopePath(SearchEngine.GetRelativePathOrName(_currentFolderPath, item.FullPath));
+        if (string.IsNullOrEmpty(relativePath)) return;
+        var pattern = item.IsDirectory && !relativePath.EndsWith("/**", StringComparison.Ordinal) ? relativePath + "/**" : relativePath;
+        var existing = SearchFilterRules.ParseTokens(SearchExcludeFilter);
+        if (!existing.Contains(pattern, StringComparer.OrdinalIgnoreCase))
+            SearchExcludeFilter = string.IsNullOrWhiteSpace(SearchExcludeFilter) ? pattern : $"{SearchExcludeFilter.TrimEnd()}, {pattern}";
+        IsFilterRowVisible = true;
+        OpenSearchPanel(SearchMode.ProjectSearch);
+    }
+
+    private static List<SearchResultItem> OrderSearchResults(IEnumerable<SearchResultItem> results, SearchMode mode, SearchSortMode sortMode)
+    {
+        var list = results as List<SearchResultItem> ?? results.ToList();
+        if (mode != SearchMode.ProjectSearch) return list;
+        if (sortMode == SearchSortMode.Relevance)
+            return list.OrderByDescending(item => item.Score)
+                .ThenBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(item => item.LineNumber)
+                .ToList();
+        return list.OrderBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.LineNumber)
+            .ToList();
+    }
+
+    private static List<string> FilterFilesByScope(List<string> files, string root, SearchScope scope, string scopePath)
+    {
+        if (scope == SearchScope.Project || string.IsNullOrWhiteSpace(scopePath)) return files;
+        string fullScope;
+        try { fullScope = Path.GetFullPath(Path.Combine(root, scopePath.Replace('/', Path.DirectorySeparatorChar))); }
+        catch { return files; }
+        var isFile = scope == SearchScope.Selection && File.Exists(fullScope);
+        var scoped = new List<string>();
+        foreach (var file in files)
+        {
+            string full;
+            try { full = Path.GetFullPath(file); }
+            catch { continue; }
+            if (isFile ? FileSystemPaths.Equals(full, fullScope) : FileSystemPaths.IsPrefixOf(full, fullScope))
+                scoped.Add(file);
+        }
+        return scoped;
+    }
+
+    private void ApplySearchSortMode()
+    {
+        NotifySearchSortChanged();
+        if (_searchResults.Count == 0) return;
+        var ordered = OrderSearchResults(_searchResults, _searchMode, _searchSortMode);
+        _searchResults.Clear();
+        foreach (var item in ordered) _searchResults.Add(item);
+        RebuildDisplayItems();
+    }
+
+    private void NotifySearchSortChanged()
+    {
+        RaiseMany(nameof(IsSearchSortByFile), nameof(IsSearchSortByRelevance));
+    }
+
+    private void SearchSortFileButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _searchSortMode = SearchSortMode.File;
+        ApplySearchSortMode();
+    }
+
+    private void SearchSortRelevanceButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _searchSortMode = SearchSortMode.Relevance;
+        ApplySearchSortMode();
+    }
+
+    private void ExpandAllSearchGroupsButton_OnClick(object? sender, RoutedEventArgs e) => SetAllSearchGroupsExpanded(true);
+
+    private void CollapseAllSearchGroupsButton_OnClick(object? sender, RoutedEventArgs e) => SetAllSearchGroupsExpanded(false);
+
+    private void SetAllSearchGroupsExpanded(bool expanded)
+    {
+        if (_fileGroups.Count == 0) return;
+        foreach (var group in _fileGroups) group.IsExpanded = expanded;
+        RebuildDisplayItems();
+    }
+
+    private void CopyAllSearchResultsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_searchResults.Count == 0) return;
+        var builder = new StringBuilder();
+        foreach (var item in _searchResults)
+        {
+            var relative = string.IsNullOrEmpty(item.RelativePath) ? item.Path : item.RelativePath;
+            var preview = item.PreviewText;
+            var prefix = $"{item.LineNumber}: ";
+            if (item.LineNumber > 0 && preview.StartsWith(prefix, StringComparison.Ordinal))
+                preview = preview[prefix.Length..];
+            if (item.LineNumber > 0)
+                builder.Append(relative).Append(':').Append(item.LineNumber).Append(':').Append(' ').AppendLine(preview);
+            else
+                builder.AppendLine(relative);
+        }
+        TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(builder.ToString());
+        ShowStatusBarMessage($"Copied {_searchResults.Count} search result{(_searchResults.Count == 1 ? string.Empty : "s")}.");
+    }
+
+    private void RefreshProjectSearchButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _searchFileCache = null;
+        _ = RunActiveSearchAsync();
+    }
 
     private void RestartSearchFilterDebounce()
     {
@@ -105,6 +561,9 @@ public partial class MainWindow
         _ => true
     };
 
+    private static bool IsSettingsSearchStateManaged(Control control) =>
+        control.Name is "SafeModeSettingsCard" or "SectionHeaderSafeMode";
+
     private bool IsSettingsSectionPlatformSupported(Control header) => header.Name switch
     {
         "SectionHeaderTerminal" => IsTerminalSupported,
@@ -118,7 +577,8 @@ public partial class MainWindow
         var cards = settingsCards.Children
             .OfType<Control>()
             .Where(c => c.Name != "SettingsSearchEmptyPlaceholder" &&
-                        (c.Name is null || !c.Name.StartsWith("SectionHeader", StringComparison.Ordinal)))
+                        (c.Name is null || !c.Name.StartsWith("SectionHeader", StringComparison.Ordinal)) &&
+                        !IsSettingsSearchStateManaged(c))
             .ToList();
         var headers = settingsCards.Children
             .OfType<Control>()
@@ -142,6 +602,9 @@ public partial class MainWindow
 
         foreach (var header in headers)
         {
+            if (IsSettingsSearchStateManaged(header))
+                continue;
+
             if (!IsSettingsSectionPlatformSupported(header))
             {
                 header.IsVisible = false;
@@ -166,13 +629,12 @@ public partial class MainWindow
         if (TryGetTaggedData<FileTreeItem>(sender) is not { } item) return;
         if (_currentFolderPath is null) return;
 
-        var relativePath = SearchEngine.GetRelativePathOrName(_currentFolderPath, item.FullPath);
-        if (!string.IsNullOrEmpty(relativePath))
-        {
-            SearchIncludeFilter = item.IsDirectory
-                ? relativePath.Replace('\\', '/') + "/**"
-                : relativePath.Replace('\\', '/');
-        }
+        var relativePath = SearchEngine.GetRelativePathOrName(_currentFolderPath, item.FullPath).Replace('\\', '/');
+        var normalized = NormalizeScopePath(relativePath);
+        var folderRelative = item.IsDirectory ? normalized : NormalizeScopePath(Path.GetDirectoryName(normalized) ?? string.Empty);
+        SetSearchScope(SearchScope.CurrentFolder, folderRelative, runSearch: false);
+        if (!string.IsNullOrEmpty(normalized))
+            SearchIncludeFilter = item.IsDirectory ? normalized + "/**" : normalized;
 
         OpenSearchPanel(SearchMode.ProjectSearch);
     }
@@ -180,17 +642,27 @@ public partial class MainWindow
     private void OpenSearchMenu_OnClick(object? sender, RoutedEventArgs e) =>
         OpenSearchPanel(SearchMode.FindInFile);
 
-    private void SearchModeFindInFileButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void SearchModeFindInFileButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-in-file");
         OpenSearchPanel(SearchMode.FindInFile);
+    }
 
-    private void SearchModeFileByNameButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void SearchModeFileByNameButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.search-file-by-name");
         OpenSearchPanel(SearchMode.FileByName);
+    }
 
-    private void SearchModeProjectButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private void SearchModeProjectButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-in-project");
         OpenSearchPanel(SearchMode.ProjectSearch);
+    }
 
     private void SearchMatchCaseButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-match-case");
         IsSearchMatchCaseEnabled = !IsSearchMatchCaseEnabled;
         if (IsFindInFileSearchMode)
         {
@@ -203,6 +675,7 @@ public partial class MainWindow
 
     private void SearchWholeWordButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-whole-word");
         IsSearchWholeWordEnabled = !IsSearchWholeWordEnabled;
         if (IsFindInFileSearchMode)
         {
@@ -215,6 +688,7 @@ public partial class MainWindow
 
     private void SearchRegexButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-regular-expression-search");
         IsSearchRegexEnabled = !IsSearchRegexEnabled;
         if (IsFindInFileSearchMode)
         {
@@ -227,6 +701,7 @@ public partial class MainWindow
 
     private void SearchFilterButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.toggle-search-filters");
         IsFilterRowVisible = !IsFilterRowVisible;
         OnPropertyChanged(nameof(IsFilterRowSupported));
         if (IsFilterRowVisible && IsProjectSearchMode)
@@ -235,13 +710,20 @@ public partial class MainWindow
 
     private void ReplaceButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        RecordPassiveAction("cmd.replace");
         ReplaceCurrentMatch();
     }
 
     private async void ReplaceAllButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        if (IsProjectSearchMode)
+        {
+            await ReplaceAllInProjectAsync();
+            return;
+        }
         if (!IsFindInFileSearchMode || string.IsNullOrEmpty(FindText) || EditorTextBox?.Document is null)
             return;
+        RecordPassiveAction("cmd.replace-all");
 
         var document = EditorTextBox.Document;
         var requestEditor = EditorTextBox;
@@ -285,9 +767,12 @@ public partial class MainWindow
         }
 
         var matchWord = matches.Count == 1 ? "match" : "matches";
+        var undoHint = ShortcutDisplayText("Undo") is { Length: > 0 } undoShortcut
+            ? $" This action can be undone with {undoShortcut}."
+            : string.Empty;
         var confirmed = await ShowConfirmationDialogAsync(
             "Replace All?",
-            $"This will replace {matches.Count} {matchWord} in the current file. This action can be undone with Ctrl+Z.",
+            $"This will replace {matches.Count} {matchWord} in the current file.{undoHint}",
             confirmLabel: "Replace All");
         if (!confirmed || !ReferenceEquals(_activeEditorPane, requestPane) || !ReferenceEquals(EditorTextBox, requestEditor) ||
             !ReferenceEquals(requestPane.ActiveTab, requestTab) || !ReferenceEquals(requestEditor.Document, document) ||
@@ -311,6 +796,7 @@ public partial class MainWindow
         {
             document.Replace(0, snapshot.Source.TextLength, updated);
             SearchStatusText = $"Replaced {matches.Count} match{(matches.Count == 1 ? string.Empty : "es")}.";
+            RecordSearchCommandUsage();
         }
         catch (ArgumentException ex) when (ex.Message.Contains("visual line", StringComparison.OrdinalIgnoreCase))
         {
@@ -350,7 +836,7 @@ public partial class MainWindow
                 OpenSelectedSearchResult();
             e.Handled = true;
         }
-        else if (e.Key == Key.Escape)
+        else if (MatchesKeybind(e, "CloseOverlay"))
         {
             IsSearchPanelVisible = false;
             FocusEditor();
@@ -426,9 +912,22 @@ public partial class MainWindow
         OpenSearchResult(result);
     }
 
+    private void RecordSearchCommandUsage()
+    {
+        if (string.IsNullOrWhiteSpace(FindText) || _suppressPassiveLearning > 0) return;
+        var commandId = _searchMode switch
+        {
+            SearchMode.FindInFile => "cmd.find-in-file",
+            SearchMode.FileByName => "cmd.search-file-by-name",
+            _ => "cmd.find-in-project",
+        };
+        RecordPaletteCommandSelection(commandId);
+    }
+
     private async void OpenSearchResult(SearchResultItem result)
     {
         StartupTrace.Interaction("search", 0, $"result opening path={Path.GetFileName(result.Path)}");
+        RecordSearchCommandUsage();
         var targetPane = _activeEditorPane;
         var query = FindText;
         await OpenFileFromPathAsync(result.Path, targetPane);
@@ -489,18 +988,21 @@ public partial class MainWindow
     private void CopySearchResultPathMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<SearchResultItem>(sender) is not { } result) return;
+        RecordPassiveAction("cmd.copy-active-file-path");
         TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(result.Path);
     }
 
     private void CopySearchResultRelativePathMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<SearchResultItem>(sender) is not { } result) return;
+        RecordPassiveAction("cmd.copy-active-file-relative-path");
         TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(GetRelativePathOrFullPath(result.Path));
     }
 
     private async void RevealSearchResultInExplorerMenuItem_OnClick(object? sender, RoutedEventArgs e)
     {
         if (TryGetTaggedData<SearchResultItem>(sender) is not { } result) return;
+        RecordPassiveAction("cmd.reveal-active-file-in-file-manager");
         await OpenPathInSystemExplorer(result.Path, selectItem: true);
     }
 
@@ -513,16 +1015,15 @@ public partial class MainWindow
 
         _searchMode = mode;
         NotifySearchModeChanged();
-        if (this.FindControl<Border>("SearchPanelBorder") is { } searchPreset)
-            AnimationKit.PresetFade(searchPreset, 12);
+        RefreshSearchHistoryEntries();
+        OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
+        var searchPanelBorder = EnsureSearchPanelBuilt();
+        AnimationKit.PresetFade(searchPanelBorder, 12);
         IsSearchPanelVisible = true;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (this.FindControl<Border>("SearchPanelBorder") is { } searchPanel)
-                AnimationKit.FadeIn(searchPanel, 160, 12);
-        }, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() => AnimationKit.FadeIn(searchPanelBorder, 160, 12), DispatcherPriority.Loaded);
         _searchResults.Clear();
         _searchDisplayItems.Clear();
+        OnPropertyChanged(nameof(HasSearchResults));
         SearchResultsListBox!.SelectedIndex = -1;
         SearchStatusText = string.Empty;
         if (mode == SearchMode.FindInFile)
@@ -534,45 +1035,12 @@ public partial class MainWindow
         }
         FocusSearchInput();
         if (recordObservation)
-            RecordObservedAction(mode == SearchMode.FindInFile ? "FindInFile" : "ProjectSearch");
-    }
-
-    private void ToggleSearchPanel(SearchMode mode)
-    {
-        if (IsSearchPanelVisible && _searchMode == mode)
-        {
-            IsSearchPanelVisible = false;
-            FocusEditor();
-            return;
-        }
-
-        OpenSearchPanel(mode);
-    }
-
-    private void SwitchSearchMode(SearchMode mode)
-    {
-        ResetHistoryIndex();
-        _searchMode = mode;
-        NotifySearchModeChanged();
-
-        if (!CanShowSearchPanelForMode(mode))
-        {
-            _searchResults.Clear();
-            _searchDisplayItems.Clear();
-            SearchResultsListBox!.SelectedIndex = -1;
-            SearchStatusText = GetModeUnavailableMessage(mode);
-            return;
-        }
-
-        SearchStatusText = string.Empty;
-        _searchResults.Clear();
-        _searchDisplayItems.Clear();
-        SearchResultsListBox!.SelectedIndex = -1;
-        if (mode == SearchMode.FindInFile)
-            UpdateFindHighlights();
-        else
-            _ = RunActiveSearchAsync();
-        FocusSearchInput();
+            RecordObservedAction(mode switch
+            {
+                SearchMode.FindInFile => "FindInFile",
+                SearchMode.FileByName => "cmd.search-file-by-name",
+                _ => "ProjectSearch",
+            });
     }
 
     private bool CanShowSearchPanelForMode(SearchMode mode) => mode switch
@@ -592,14 +1060,15 @@ public partial class MainWindow
 
     private void NotifySearchModeChanged()
     {
-        RaiseMany(nameof(IsFindInFileSearchMode), nameof(IsFileByNameSearchMode), nameof(IsProjectSearchMode), nameof(IsSearchResultsVisible), nameof(SearchPlaceholderText), nameof(IsSearchPanelActive));
+        RaiseMany(nameof(IsFindInFileSearchMode), nameof(IsFileByNameSearchMode), nameof(IsProjectSearchMode), nameof(IsSearchResultsVisible), nameof(SearchPlaceholderText), nameof(IsSearchPanelActive), nameof(IsReplaceRowVisible), nameof(IsSearchEmptyStateVisible), nameof(SearchEmptyStateTitle), nameof(SearchEmptyStateDescription), nameof(SearchEmptyStateTips));
+        RefreshSearchHistoryEntries();
     }
 
     private void FocusSearchInput()
     {
         Dispatcher.UIThread.Post(() =>
         {
-            var searchTextBox = this.FindControl<TextBox>("SearchTextBox");
+            var searchTextBox = FindLazyControl<TextBox>("SearchTextBox");
             if (searchTextBox is null) return;
             searchTextBox.Focus();
             searchTextBox.SelectAll();
@@ -608,7 +1077,7 @@ public partial class MainWindow
 
     private void SearchTextBox_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (MatchesKeybind(e, "CloseOverlay"))
         {
             IsSearchPanelVisible = false;
             FocusEditor();
@@ -682,6 +1151,7 @@ public partial class MainWindow
         history.Insert(0, query);
         if (history.Count > 10)
             history.RemoveRange(10, history.Count - 10);
+        RefreshSearchHistoryEntries();
     }
 
     private void ResetHistoryIndex()
@@ -747,6 +1217,7 @@ public partial class MainWindow
                 FilePath = group.Key,
                 FileName = Path.GetFileName(group.Key),
                 RelativePath = items[0].RelativePath,
+                Icon = items[0].Icon,
                 MatchCount = items.Count,
                 IsExpanded = previousExpansion.TryGetValue(group.Key, out var wasExpanded) && wasExpanded,
             };
@@ -766,22 +1237,25 @@ public partial class MainWindow
     {
         _searchDisplayItems = next;
         OnPropertyChanged(nameof(SearchDisplayItems));
+        OnPropertyChanged(nameof(HasSearchResults));
+        OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
     }
 
     private void UpdateSearchPanelMinWidth()
     {
+        if (_searchPanelBorder is not { } searchPanel) return;
         if (_searchResults.Count == 0)
         {
-            SearchPanelBorder.MinWidth = 0;
+            searchPanel.MinWidth = 0;
             return;
         }
 
         double maxWidth = 0;
         const double charWidth12 = 7.2;
         const double charWidth11 = 6.4;
-        const double iconWidth = 22;
+        const double iconWidth = 32;
         const double chevronWidth = 12;
-        const double paddingAndMargins = 56;
+        const double paddingAndMargins = 88;
 
         foreach (var item in _searchResults)
         {
@@ -800,7 +1274,7 @@ public partial class MainWindow
             if (groupWidth > maxWidth) maxWidth = groupWidth;
         }
 
-        SearchPanelBorder.MinWidth = Math.Min(maxWidth + paddingAndMargins, 560);
+        searchPanel.MinWidth = Math.Min(maxWidth + paddingAndMargins, 640);
     }
 
     private void ToggleGroup(SearchFileGroup group)
@@ -818,6 +1292,7 @@ public partial class MainWindow
         {
             _searchResults.Clear();
             _searchDisplayItems.Clear();
+            OnPropertyChanged(nameof(HasSearchResults));
             UpdateFindHighlights();
             return;
         }
@@ -827,9 +1302,11 @@ public partial class MainWindow
             _searchCancellation?.Cancel();
             _searchResults.Clear();
             _searchDisplayItems.Clear();
+            OnPropertyChanged(nameof(HasSearchResults));
             SearchStatusText = _searchMode == SearchMode.FileByName
                 ? "Type a file name to find files."
                 : "Type text to search the project.";
+            OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
             return;
         }
 
@@ -838,6 +1315,8 @@ public partial class MainWindow
             _searchCancellation?.Cancel();
             _searchResults.Clear();
             _searchDisplayItems.Clear();
+            OnPropertyChanged(nameof(HasSearchResults));
+            OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
             SearchStatusText = GetModeUnavailableMessage(_searchMode);
             return;
         }
@@ -853,12 +1332,16 @@ public partial class MainWindow
         IsSearchBusy = true;
         SearchStatusText = "Searching...";
         using var loading = BeginAppLoading(_searchMode == SearchMode.FileByName ? "Searching files" : "Searching project");
+        loading.Report(0.05);
 
         var matchCase = IsSearchMatchCaseEnabled;
         var wholeWord = IsSearchWholeWordEnabled;
         var useRegex = IsSearchRegexEnabled;
-        var includeFilter = IsProjectSearchMode ? SearchIncludeFilter : null;
-        var excludeFilter = IsProjectSearchMode ? SearchExcludeFilter : null;
+        var includeFilter = IsProjectSearchMode ? SearchFilterRules.Sanitize(SearchIncludeFilter) : null;
+        var excludeFilter = IsProjectSearchMode ? SearchFilterRules.Sanitize(SearchExcludeFilter) : null;
+        var scope = _searchScope;
+        var scopePath = _searchScopePath;
+        var sortMode = _searchSortMode;
         var sw = Stopwatch.StartNew();
         var cacheSw = new Stopwatch();
         var scanSw = new Stopwatch();
@@ -899,9 +1382,10 @@ public partial class MainWindow
                     cacheDoneTicks = Stopwatch.GetTimestamp();
                     rulesMs = cache.RulesMs;
                     enumMs = cache.EnumMs;
-                    scannedFiles = cache.Files.Count;
+                    var scopedFiles = FilterFilesByScope(cache.Files, folderPath, scope, scopePath);
+                    scannedFiles = scopedFiles.Count;
                     scanSw.Restart();
-                    var found = SearchProjectForText(FindText, folderPath, matchCase, wholeWord, useRegex, cache.Files, token,
+                    var found = SearchProjectForText(FindText, folderPath, matchCase, wholeWord, useRegex, scopedFiles, token,
                         progress => loading.Report(progress));
                     scanSw.Stop();
                     scanDoneTicks = Stopwatch.GetTimestamp();
@@ -924,6 +1408,8 @@ public partial class MainWindow
         }
 
         sw.Stop();
+        results = OrderSearchResults(results, mode, sortMode);
+
         _searchResults.Clear();
         foreach (var item in results)
             _searchResults.Add(item);
@@ -938,6 +1424,7 @@ public partial class MainWindow
             : (long)((System.Diagnostics.Stopwatch.GetTimestamp() - _searchPanelOpenedTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
         StartupTrace.Interaction("search", sinceOpenMs, $"results ready count={results.Count} truncated={truncated} query={FindText}");
         IsSearchBusy = false;
+        OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
     }
 
     private string BuildSearchStatusText(int resultCount, bool truncated = false, TimeSpan elapsed = default)
@@ -1050,6 +1537,7 @@ public partial class MainWindow
 
                     bool matched;
                     List<int>? matchIndices = null;
+                    var score = 0;
                     if (regex is not null)
                     {
                         Match m;
@@ -1063,6 +1551,7 @@ public partial class MainWindow
                                 foreach (Capture c in g.Captures)
                                     for (var i = 0; i < c.Length; i++)
                                         matchIndices.Add(c.Index + i);
+                            score = matchIndices.Count * 10;
                         }
                     }
                     else
@@ -1070,6 +1559,13 @@ public partial class MainWindow
                         matched = line.Contains(query, comparison);
                         if (matched && wholeWord && !SearchEngine.LineContainsWholeWord(line, query, comparison))
                             matched = false;
+                        if (matched)
+                        {
+                            score = CountSearchOccurrences(line, query, comparison) * 10;
+                            if (wholeWord) score += 4;
+                            if (Path.GetFileName(file).Contains(query, comparison)) score += 12;
+                            if (lineNumber <= 10) score += 2;
+                        }
                     }
 
                     if (!matched) continue;
@@ -1083,6 +1579,7 @@ public partial class MainWindow
                         PreviewText = $"{lineNumber}: {SearchEngine.TrimSearchPreview(line)}",
                         Icon = FileTreeItem.GetFileIcon(file),
                         MatchedPreviewIndices = matchIndices is not null ? matchIndices.ToArray() : System.Array.Empty<int>(),
+                        Score = score,
                     });
                     if (results.Count >= maxResults)
                     {
@@ -1099,11 +1596,273 @@ public partial class MainWindow
         return (results, truncated);
     }
 
-    private void FindNextButton_OnClick(object? sender, RoutedEventArgs e) =>
-        FindInEditor(forward: true);
+    private static int CountSearchOccurrences(string line, string query, StringComparison comparison)
+    {
+        if (string.IsNullOrEmpty(query)) return 0;
+        var count = 0;
+        var index = 0;
+        while (index <= line.Length - query.Length)
+        {
+            var found = line.IndexOf(query, index, comparison);
+            if (found < 0) break;
+            count++;
+            index = found + Math.Max(1, query.Length);
+        }
+        return count;
+    }
 
-    private void FindPrevButton_OnClick(object? sender, RoutedEventArgs e) =>
+    private static bool TryCreateSearchRegex(string query, bool matchCase, out Regex? regex)
+    {
+        regex = null;
+        if (string.IsNullOrEmpty(query)) return false;
+        try
+        {
+            var options = matchCase ? RegexOptions.None : RegexOptions.IgnoreCase;
+            regex = new Regex(query, options | RegexOptions.Compiled, TimeSpan.FromSeconds(2));
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ReplaceTextMatches(string text, IReadOnlyList<(int Offset, int Length)> matches, string replacement)
+    {
+        var builder = new StringBuilder(text.Length);
+        var position = 0;
+        foreach (var match in matches)
+        {
+            if (match.Offset < position) continue;
+            if (match.Offset > position)
+                builder.Append(text, position, match.Offset - position);
+            builder.Append(replacement);
+            position = match.Offset + match.Length;
+            if (match.Length == 0 && position < text.Length)
+            {
+                builder.Append(text[position]);
+                position++;
+            }
+        }
+        if (position < text.Length)
+            builder.Append(text, position, text.Length - position);
+        return builder.ToString();
+    }
+
+    private static int CountLinesBefore(string text, int offset)
+    {
+        var line = 1;
+        var limit = Math.Min(offset, text.Length);
+        for (var i = 0; i < limit; i++)
+            if (text[i] == '\n') line++;
+        return line;
+    }
+
+    private static bool TryReadSearchableText(string file, out string text)
+    {
+        text = string.Empty;
+        try
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists || info.Length == 0 || info.Length > 1_500_000) return false;
+            var sample = new byte[8192];
+            using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var read = stream.Read(sample, 0, sample.Length);
+                for (var i = 0; i < read; i++)
+                    if (sample[i] == 0) return false;
+            }
+            var encoding = SearchEngine.DetectFileEncoding(file);
+            text = File.ReadAllText(file, encoding);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private sealed record ProjectReplacePreview(List<string> Files, int TotalMatches, List<string> PreviewLines, int SkippedDirtyFiles, string? ErrorMessage);
+    private sealed record ProjectReplaceApplyResult(List<string> ModifiedPaths, int ReplacedMatches, string? ErrorMessage);
+
+    private ProjectReplacePreview BuildProjectReplacePreview(string folderPath, string query, bool matchCase, bool wholeWord, bool useRegex, string includeFilter, string excludeFilter, SearchScope scope, string scopePath, HashSet<string> dirtyPaths)
+    {
+        Regex? regex = null;
+        if (useRegex && !TryCreateSearchRegex(query, matchCase, out regex))
+            return new ProjectReplacePreview([], 0, [], 0, "Invalid regular expression.");
+        var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var cache = GetOrBuildSearchCache(folderPath, includeFilter, excludeFilter);
+        var files = FilterFilesByScope(cache.Files, folderPath, scope, scopePath);
+        var matchedFiles = new List<string>();
+        var previewLines = new List<string>();
+        var total = 0;
+        var skippedDirty = 0;
+        foreach (var file in files)
+        {
+            string full;
+            try { full = Path.GetFullPath(file); }
+            catch { continue; }
+            if (dirtyPaths.Contains(full))
+            {
+                skippedDirty++;
+                continue;
+            }
+            if (IsImagePreviewFile(file)) continue;
+            if (!TryReadSearchableText(file, out var text)) continue;
+            List<(int Offset, int Length)> matches;
+            try { matches = SearchEngine.EnumerateFindMatches(text, query, comparison, wholeWord, regex, CancellationToken.None).ToList(); }
+            catch (RegexMatchTimeoutException) { continue; }
+            if (matches.Count == 0) continue;
+            matchedFiles.Add(file);
+            total += matches.Count;
+            var relative = SearchEngine.GetRelativePathOrName(folderPath, file);
+            var perFilePreview = 0;
+            foreach (var match in matches)
+            {
+                if (previewLines.Count >= 80 || perFilePreview >= 6) break;
+                var lineNumber = CountLinesBefore(text, match.Offset);
+                var lineStart = match.Offset <= 0 ? 0 : text.LastIndexOf('\n', match.Offset - 1) + 1;
+                var lineEnd = text.IndexOf('\n', match.Offset);
+                if (lineEnd < 0) lineEnd = text.Length;
+                var lineText = text[lineStart..lineEnd].TrimEnd('\r');
+                previewLines.Add($"{relative}:{lineNumber}: {SearchEngine.TrimSearchPreview(lineText)}");
+                perFilePreview++;
+            }
+        }
+        return new ProjectReplacePreview(matchedFiles, total, previewLines, skippedDirty, null);
+    }
+
+    private static ProjectReplaceApplyResult ApplyProjectReplace(List<string> files, string query, bool matchCase, bool wholeWord, bool useRegex, string replacement, HashSet<string> dirtyPaths)
+    {
+        Regex? regex = null;
+        if (useRegex && !TryCreateSearchRegex(query, matchCase, out regex))
+            return new ProjectReplaceApplyResult([], 0, "Invalid regular expression.");
+        var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var modified = new List<string>();
+        var total = 0;
+        foreach (var file in files)
+        {
+            string full;
+            try { full = Path.GetFullPath(file); }
+            catch { continue; }
+            if (dirtyPaths.Contains(full)) continue;
+            if (!TryReadSearchableText(file, out var text)) continue;
+            List<(int Offset, int Length)> matches;
+            try { matches = SearchEngine.EnumerateFindMatches(text, query, comparison, wholeWord, regex, CancellationToken.None).ToList(); }
+            catch (RegexMatchTimeoutException) { continue; }
+            if (matches.Count == 0) continue;
+            var updated = ReplaceTextMatches(text, matches, replacement);
+            if (string.Equals(updated, text, StringComparison.Ordinal)) continue;
+            try
+            {
+                var encoding = SearchEngine.DetectFileEncoding(file);
+                File.WriteAllText(file, updated, encoding);
+            }
+            catch (Exception ex)
+            {
+                KodoDiagnostics.LogDebug($"Project replace could not write '{file}'.", ex);
+                continue;
+            }
+            modified.Add(file);
+            total += matches.Count;
+        }
+        return new ProjectReplaceApplyResult(modified, total, null);
+    }
+
+    private async Task ReplaceAllInProjectAsync()
+    {
+        if (!IsProjectSearchMode || !IsFolderOpen || string.IsNullOrWhiteSpace(_currentFolderPath) || string.IsNullOrEmpty(FindText))
+            return;
+        RecordPassiveAction("cmd.replace-all");
+        var folderPath = _currentFolderPath;
+        var query = FindText;
+        var replacement = ReplaceText ?? string.Empty;
+        var matchCase = IsSearchMatchCaseEnabled;
+        var wholeWord = IsSearchWholeWordEnabled;
+        var useRegex = IsSearchRegexEnabled;
+        var includeFilter = SearchFilterRules.Sanitize(SearchIncludeFilter);
+        var excludeFilter = SearchFilterRules.Sanitize(SearchExcludeFilter);
+        var scope = _searchScope;
+        var scopePath = _searchScopePath;
+        if (useRegex && !TryCreateSearchRegex(query, matchCase, out _))
+        {
+            SearchStatusText = "Invalid regular expression.";
+            return;
+        }
+        var dirtyPaths = new HashSet<string>(
+            OpenTabs.Where(tab => tab.IsDirty && !string.IsNullOrWhiteSpace(tab.Path)).Select(tab => Path.GetFullPath(tab.Path!)),
+            FileSystemPaths.Comparer);
+        IsSearchBusy = true;
+        ProjectReplacePreview preview;
+        try
+        {
+            preview = await Task.Run(() => BuildProjectReplacePreview(folderPath, query, matchCase, wholeWord, useRegex, includeFilter, excludeFilter, scope, scopePath, dirtyPaths), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            IsSearchBusy = false;
+            KodoDiagnostics.LogDebug("Project replace preview failed.", ex);
+            SearchStatusText = "Replace preview failed. See the log for details.";
+            return;
+        }
+        IsSearchBusy = false;
+        if (preview.ErrorMessage is { Length: > 0 } previewError)
+        {
+            SearchStatusText = previewError;
+            return;
+        }
+        if (preview.TotalMatches == 0)
+        {
+            SearchStatusText = "No matches to replace.";
+            ShowStatusBarMessage("No matches to replace in the project.");
+            return;
+        }
+        var summary = preview.Files.Count == 1
+            ? $"Replace {preview.TotalMatches} match{(preview.TotalMatches == 1 ? string.Empty : "es")} in 1 file?"
+            : $"Replace {preview.TotalMatches} matches in {preview.Files.Count} files?";
+        if (preview.SkippedDirtyFiles > 0)
+            summary += $" {preview.SkippedDirtyFiles} file{(preview.SkippedDirtyFiles == 1 ? " has" : "s have")} unsaved changes and will be skipped.";
+        var confirmed = await ShowProjectReplacePreviewDialogAsync(summary, query, replacement, preview.PreviewLines);
+        if (!confirmed) return;
+        if (!IsProjectSearchMode || !IsFolderOpen || !FileSystemPaths.Equals(_currentFolderPath, folderPath) || !string.Equals(FindText, query, StringComparison.Ordinal)) return;
+        IsSearchBusy = true;
+        ProjectReplaceApplyResult applied;
+        try
+        {
+            applied = await Task.Run(() => ApplyProjectReplace(preview.Files, query, matchCase, wholeWord, useRegex, replacement, dirtyPaths), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            IsSearchBusy = false;
+            KodoDiagnostics.LogDebug("Project replace failed.", ex);
+            SearchStatusText = "Replace failed. See the log for details.";
+            return;
+        }
+        IsSearchBusy = false;
+        if (applied.ErrorMessage is { Length: > 0 } applyError)
+        {
+            SearchStatusText = applyError;
+            return;
+        }
+        var modifiedSet = new HashSet<string>(applied.ModifiedPaths.Select(Path.GetFullPath), FileSystemPaths.Comparer);
+        foreach (var tab in OpenTabs.Where(tab => !tab.IsDirty && !string.IsNullOrWhiteSpace(tab.Path) && modifiedSet.Contains(tab.Path!)).ToList())
+            await ReloadOpenTabFromDiskAsync(tab, automatic: true);
+        SearchStatusText = $"Replaced {applied.ReplacedMatches} match{(applied.ReplacedMatches == 1 ? string.Empty : "es")} in {applied.ModifiedPaths.Count} file{(applied.ModifiedPaths.Count == 1 ? string.Empty : "s")}.";
+        ShowStatusBarMessage(SearchStatusText);
+        _ = RunActiveSearchAsync();
+    }
+
+    private void FindNextButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-next");
+        FindInEditor(forward: true);
+    }
+
+    private void FindPrevButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        RecordPassiveAction("cmd.find-previous");
         FindInEditor(forward: false);
+    }
 
     private async void ReplaceCurrentMatch()
     {
@@ -1186,7 +1945,11 @@ public partial class MainWindow
                 }, Avalonia.Threading.DispatcherPriority.Background);
             }
         });
-        if (applied) FindInEditor(forward: true);
+        if (applied)
+        {
+            RecordSearchCommandUsage();
+            FindInEditor(forward: true);
+        }
     }
 
     private void EditorFindAllOccurrencesMenuItem_OnClick(object? sender, RoutedEventArgs e)
@@ -1344,12 +2107,12 @@ public partial class MainWindow
         var otherEditor = ReferenceEquals(EditorTextBox, SecondaryEditorTextBox)
             ? PrimaryEditorTextBox
             : SecondaryEditorTextBox;
-        if (otherEditor is not null && EditorTextBox?.Document is { } document && ReferenceEquals(otherEditor.Document, document))
+        if (otherEditor is not null)
         {
             (ReferenceEquals(otherEditor, SecondaryEditorTextBox)
                 ? _secondaryFindHighlightRenderer
                 : _primaryFindHighlightRenderer).Clear();
-            otherEditor?.TextArea?.TextView?.InvalidateLayer(KnownLayer.Background);
+            otherEditor.TextArea?.TextView?.InvalidateLayer(KnownLayer.Background);
         }
     }
 
@@ -1432,13 +2195,21 @@ public partial class MainWindow
             var otherEditor = ReferenceEquals(requestEditor, SecondaryEditorTextBox)
                 ? PrimaryEditorTextBox
                 : SecondaryEditorTextBox;
-            if (otherEditor is not null && ReferenceEquals(otherEditor.Document, document))
+            if (otherEditor is not null)
             {
                 var otherRenderer = ReferenceEquals(otherEditor, SecondaryEditorTextBox)
                     ? _secondaryFindHighlightRenderer
                     : _primaryFindHighlightRenderer;
-                otherRenderer.SetMatches(result.Matches);
-                otherEditor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+                if (ReferenceEquals(otherEditor.Document, document))
+                {
+                    otherRenderer.SetMatches(result.Matches);
+                    otherEditor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+                }
+                else
+                {
+                    otherRenderer.Clear();
+                    otherEditor.TextArea?.TextView?.InvalidateLayer(KnownLayer.Background);
+                }
             }
             _findHighlightCancellation = null;
         });

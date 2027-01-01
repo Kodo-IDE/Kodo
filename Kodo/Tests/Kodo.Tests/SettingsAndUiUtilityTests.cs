@@ -1,9 +1,9 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using Kodo.Models;
 using Xunit;
 
 namespace Kodo.Tests;
@@ -16,7 +16,6 @@ public sealed class AppSettingsTests
         var settings = new AppSettings();
 
         Assert.Equal("Dark", settings.ThemeName);
-        Assert.False(settings.Fluent2ThemeEnabled);
         Assert.False(settings.AutoSaveEnabled);
         Assert.True(settings.ScreenReaderAnnouncementsEnabled);
         Assert.True(settings.StatusBarFilePathVisible);
@@ -32,6 +31,7 @@ public sealed class AppSettingsTests
         Assert.Equal(4, settings.TabSize);
         Assert.True(settings.InsertSpaces);
         Assert.True(settings.AutoDetectIndentationEnabled);
+        Assert.True(settings.SmartSyntaxEnabled);
         Assert.Equal(14, settings.EditorFontSize);
         Assert.True(settings.ConfirmBeforeClosingUnsavedTabsEnabled);
         Assert.Equal(AppSettings.DefaultTerminalPanelHeight, settings.TerminalPanelHeight);
@@ -55,8 +55,8 @@ public sealed class AppSettingsTests
         var settings = new AppSettings
         {
             ThemeName = "Light",
-            Fluent2ThemeEnabled = true,
             TabSize = 2,
+            SmartSyntaxEnabled = false,
             EditorFontSize = 18,
             EditorFontFamily = "JetBrains Mono",
             StickyScrollMaxLines = 3,
@@ -69,8 +69,8 @@ public sealed class AppSettingsTests
         var restored = JsonSerializer.Deserialize<AppSettings>(json)!;
 
         Assert.Equal("Light", restored.ThemeName);
-        Assert.True(restored.Fluent2ThemeEnabled);
         Assert.Equal(2, restored.TabSize);
+        Assert.False(restored.SmartSyntaxEnabled);
         Assert.Equal(18, restored.EditorFontSize);
         Assert.Equal("JetBrains Mono", restored.EditorFontFamily);
         Assert.Equal(3, restored.StickyScrollMaxLines);
@@ -176,5 +176,29 @@ public sealed class SmartFileIconsTests
         var icons = SmartFileIcons.BuildExtensionIcons([]);
         Assert.NotNull(icons);
         Assert.True(icons.Count >= 0);
+    }
+}
+
+public sealed class CommandPaletteGeometryTests
+{
+    [Fact]
+    public void RequestedWidth_IsKeptWhenBothSidesHaveRoom()
+    {
+        var width = MainWindow.CenteredFrameWidth(560, 700, 250, 1150);
+        Assert.Equal(560, width);
+    }
+
+    [Fact]
+    public void Width_IsClampedByTheNarrowerSide()
+    {
+        var width = MainWindow.CenteredFrameWidth(760, 700, 0, 800);
+        Assert.Equal(176, width);
+    }
+
+    [Fact]
+    public void Width_IsZeroWhenTheCenterLeavesNoRoom()
+    {
+        var width = MainWindow.CenteredFrameWidth(560, 700, 700, 700);
+        Assert.Equal(0, width);
     }
 }

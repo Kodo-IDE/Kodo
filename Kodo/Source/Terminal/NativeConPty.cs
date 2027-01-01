@@ -37,7 +37,6 @@ internal static class NativeConPty
 
     private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
     private const uint PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
-    private const int STARTF_USESTDHANDLES = 0x100;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CreatePipe(out IntPtr hRead, out IntPtr hWrite, IntPtr lpAttr, int nSize);

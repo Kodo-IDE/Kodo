@@ -3,19 +3,19 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:kodo="clr-namespace:Kodo"
-             xmlns:fluent="using:Avalonia.Themes.Fluent"
+             xmlns:fluent2="using:Avalonia.Themes.Fluent2"
              x:Class="Kodo.App"
              RequestedThemeVariant="Dark">
 
     <Application.Styles>
-        <fluent:FluentTheme>
-            <fluent:FluentTheme.Palettes>
-                <fluent:ColorPaletteResources x:Key="Dark"
-                                              Accent="#8C00FF" />
-                <fluent:ColorPaletteResources x:Key="Light"
-                                              Accent="#7B00FF" />
-            </fluent:FluentTheme.Palettes>
-        </fluent:FluentTheme>
+        <fluent2:Fluent2Theme>
+            <fluent2:Fluent2Theme.Palettes>
+                <fluent2:ColorPaletteResources x:Key="Dark"
+                                               Accent="#8C00FF" />
+                <fluent2:ColorPaletteResources x:Key="Light"
+                                               Accent="#7B00FF" />
+            </fluent2:Fluent2Theme.Palettes>
+        </fluent2:Fluent2Theme>
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
         <Style Selector="TextBlock">
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />

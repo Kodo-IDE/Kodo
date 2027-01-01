@@ -13,8 +13,6 @@ namespace Kodo;
 
 public sealed class InterpolatedStringColorizer : DocumentColorizingTransformer
 {
-    private const string VariableIdentifierBodyPattern =
-        "[\\p{L}_][\\p{L}\\p{Nd}_]*";
     private static readonly IBrush[] RainbowBrushes =
     [
         Brush.Parse("#FFD700"),
@@ -594,20 +592,6 @@ public sealed class InterpolatedStringColorizer : DocumentColorizingTransformer
     {
         try { return Brush.Parse(hex); }
         catch { return Brush.Parse("#D4D4D4"); }
-    }
-
-    private static Regex BuildTokenRegex(IEnumerable<string> tokens)
-    {
-        var distinctTokens = tokens
-            .Where(token => !string.IsNullOrWhiteSpace(token))
-            .Distinct()
-            .OrderByDescending(token => token.Length)
-            .Select(Regex.Escape)
-            .ToArray();
-
-        return new Regex(
-            @"(?<![\p{L}\p{Nd}_])(" + string.Join("|", distinctTokens) + @")(?![\p{L}\p{Nd}_])",
-            RegexOptions.Compiled);
     }
 
     private readonly record struct SyntaxBrushRule(Regex Regex, IBrush Brush, string ColorTokenName);

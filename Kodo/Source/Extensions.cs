@@ -29,6 +29,11 @@ public partial class MainWindow
     private void SetupExtensionFolderWatchers()
     {
         DisposeExtensionFolderWatchers();
+        if (!SafeModeSession.Policy.AllowExtensionPlugins)
+        {
+            SafeModeSession.LogSkipped("extension folder watchers", "Safe Mode does not watch the extensions folder.");
+            return;
+        }
         _extensionsFolderWatcher = CreateExtensionFolderWatcher(ExtensionsFolderPath);
 
         if (Directory.Exists(ProjectExtensionsFolderPath) &&
@@ -93,6 +98,7 @@ public partial class MainWindow
 
         IsRefreshingExtensions = true;
         ExtensionsStatusText = "Refreshing extensions...";
+        loading?.Report(0.05);
 
         using var watchdogCts = new CancellationTokenSource();
         var watchdogToken = watchdogCts.Token;
@@ -136,14 +142,25 @@ public partial class MainWindow
                 var extensionScan = await Task.Run(ScanInstalledExtensions);
                 await InvokeExtensionUiAsync(() => ApplyLoadedExtensionsResult(extensionScan));
             }
+            loading?.Report(skipInstalledScan ? 0.15 : 0.3);
 
             var stageErrors = new List<string>();
             if (staggerLoadStages) await Task.Delay(150);
             await RunExtensionLoadStageAsync("marketplace extensions", LoadMarketplaceExtensionsAsync, stageErrors);
-            if (staggerLoadStages) await Task.Delay(150);
-            await RunExtensionLoadStageAsync("plugins", LoadPluginsIndexAsync, stageErrors);
+            loading?.Report(0.5);
+            if (SafeModeSession.Policy.AllowExtensionPlugins)
+            {
+                if (staggerLoadStages) await Task.Delay(150);
+                await RunExtensionLoadStageAsync("plugins", LoadPluginsIndexAsync, stageErrors);
+            }
+            else
+            {
+                SafeModeSession.LogSkipped("plugin index", "The marketplace plugin index is not fetched in Safe Mode.");
+            }
+            loading?.Report(0.7);
             if (staggerLoadStages) await Task.Delay(150);
             await RunExtensionLoadStageAsync("compilers", () => LoadCompilerExtensionsAsync(forceResolve: force), stageErrors);
+            loading?.Report(0.85);
             if (stageErrors.Count > 0)
             {
                 await InvokeExtensionUiAsync(() =>
@@ -222,6 +239,7 @@ public partial class MainWindow
             await watchdogCts.CancelAsync();
             await Dispatcher.UIThread.InvokeAsync(() => IsRefreshingExtensions = false);
         }
+        loading?.Report(1);
     }
 
     private static async Task RunExtensionLoadStageAsync(string name, Func<Task> load, List<string> errors)
@@ -240,12 +258,6 @@ public partial class MainWindow
     private void LoadExtensions()
     {
         ApplyLoadedExtensionsResult(ScanInstalledExtensions());
-    }
-
-    private async Task LoadExtensionsAsync()
-    {
-        var scan = await Task.Run(() => ScanInstalledExtensions()).ConfigureAwait(false);
-        await Dispatcher.UIThread.InvokeAsync(() => ApplyLoadedExtensionsResult(scan), DispatcherPriority.Background);
     }
 
     private ExtensionScanResult ScanInstalledExtensions()
@@ -298,6 +310,9 @@ public partial class MainWindow
 
         if (!anyFolderFound)
             extensionLoadErrors.Add($"Extensions folder not found. Expected: {ExtensionsFolderPath}");
+
+        foreach (var extension in loadedExtensions)
+            extension.IsDisabled = IsExtensionDisabled(extension.Id);
 
         var result = new ExtensionScanResult(loadedExtensions, extensionLoadErrors);
         SaveInstalledThemeCache(result.Extensions, ComputeInstalledThemeFingerprint());
@@ -371,6 +386,8 @@ public partial class MainWindow
 
     private void LoadOrScanStartupThemes()
     {
+        if (!Directory.Exists(ExtensionsFolderPath) || !Directory.EnumerateFileSystemEntries(ExtensionsFolderPath).Any())
+            return;
         var fingerprint = ComputeInstalledThemeFingerprint();
         List<LoadedExtension>? themes = null;
         try
@@ -402,7 +419,10 @@ public partial class MainWindow
         }
 
         foreach (var theme in themes)
+        {
+            theme.IsDisabled = IsExtensionDisabled(theme.Id);
             LoadedExtensions.Add(theme);
+        }
     }
 
     private static LoadedExtension CreateCachedThemeExtension(CachedThemeEntry entry) => new()
@@ -551,7 +571,7 @@ public partial class MainWindow
     {
         var fingerprint = string.Join('\u001F', result.Extensions
             .OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(e => e.Id + "@" + (e.Version ?? string.Empty)));
+            .Select(e => e.Id + "@" + (e.Version ?? string.Empty) + (e.IsDisabled ? "!disabled" : string.Empty)));
         if (fingerprint.Equals(_lastAppliedExtensionFingerprint, StringComparison.Ordinal))
         {
             DisposeScanLangRules(result.Extensions);
@@ -669,7 +689,7 @@ public partial class MainWindow
         KodoDiagnostics.ReportSlowStage("apply/theme+marketplace+plugins", stageWatch.ElapsedMilliseconds, 250);
 
         stageWatch.Restart();
-        LspProviderRegistry.RefreshFromLoadedExtensions(LoadedExtensions);
+        LspProviderRegistry.RefreshFromLoadedExtensions(LoadedExtensions.Where(extension => !extension.IsDisabled));
         stageWatch.Stop();
         KodoDiagnostics.ReportSlowStage("apply/lsp provider registry", stageWatch.ElapsedMilliseconds, 250, $"extensions={LoadedExtensions.Count}");
 
@@ -731,13 +751,17 @@ public partial class MainWindow
         baseExt.SourcePath = folderPath;
         baseExt.IsDirectorySource = true;
         baseExt.InstalledOnUtc = GetExtensionSourceActivityUtc(folderPath, isDirectory: true);
-        if (baseExt.PluginAssemblyFileName is not null &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.PluginAssemblyFileName is not null &&
             File.Exists(Path.Combine(folderPath, baseExt.PluginAssemblyFileName)))
         {
             baseExt.PluginFolderPath = folderPath;
             baseExt.LangRules = LangRulesAdapter.TryLoad(folderPath, baseExt.PluginAssemblyFileName);
         }
-        if (baseExt.LanguagePluginAssemblyFileName is not null &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.LanguagePluginAssemblyFileName is not null &&
             File.Exists(Path.Combine(folderPath, baseExt.LanguagePluginAssemblyFileName)))
         {
             baseExt.LanguagePluginFolderPath = folderPath;
@@ -812,13 +836,17 @@ public partial class MainWindow
         baseExt.SourcePath = koxPath;
         baseExt.IsDirectorySource = false;
         baseExt.InstalledOnUtc = GetExtensionSourceActivityUtc(koxPath, isDirectory: false);
-        if (baseExt.PluginAssemblyFileName is not null &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.PluginAssemblyFileName is not null &&
             GetKoxEntry(archive, baseExt.PluginAssemblyFileName) is not null)
         {
             baseExt.PluginFolderPath = ExtractKoxPluginFiles(archive, baseExt.Id, baseExt.Version);
             baseExt.LangRules = LangRulesAdapter.TryLoad(baseExt.PluginFolderPath, baseExt.PluginAssemblyFileName);
         }
-        if (baseExt.LanguagePluginAssemblyFileName is not null &&
+        if (!IsExtensionDisabled(baseExt.Id) &&
+            SafeModeSession.Policy.AllowExtensionPlugins &&
+            baseExt.LanguagePluginAssemblyFileName is not null &&
             GetKoxEntry(archive, baseExt.LanguagePluginAssemblyFileName) is not null)
         {
             if (baseExt.PluginFolderPath is not null)
@@ -897,6 +925,9 @@ public partial class MainWindow
 
     private static LoadedExtension ParseManifest(JsonElement manifest)
     {
+        var linkedPlugins = ReadLinkedIds(manifest, "linkedPlugins", "linkedPluginIds");
+        var linkedLanguageExtensions = ReadLinkedIds(manifest, "linkedLanguageExtensions", "linkedLanguageExtensionIds", "languageExtensions");
+        var linkedExtensions = ReadLinkedIds(manifest, "linkedExtensions", "linkedExtensionIds");
         var extension = new LoadedExtension
         {
             Id = manifest.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "",
@@ -919,6 +950,9 @@ public partial class MainWindow
                     .Where(s => !string.IsNullOrWhiteSpace(s))
                     .ToArray()
                 : [],
+            LinkedPlugins = linkedPlugins,
+            LinkedLanguageExtensions = linkedLanguageExtensions,
+            LinkedExtensions = linkedExtensions,
             LangRulesOptions = ReadStringDictionary(manifest, "langRulesOptions"),
             PluginAssemblyFileName = manifest.TryGetProperty("plugin", out var plugin) ? plugin.GetString() : null,
             LanguagePluginAssemblyFileName = manifest.TryGetProperty("languagePlugin", out var langPlugin) ? langPlugin.GetString() : null
@@ -1239,6 +1273,21 @@ public partial class MainWindow
         return profile;
     }
 
+    private static string[] ReadLinkedIds(JsonElement root, params string[] propertyNames)
+    {
+        var ids = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var propertyName in propertyNames)
+        {
+            foreach (var id in ReadStringArray(root, propertyName))
+            {
+                var trimmed = id.Trim();
+                if (trimmed.Length > 0 && seen.Add(trimmed)) ids.Add(trimmed);
+            }
+        }
+        return ids.ToArray();
+    }
+
     private static Dictionary<string, string> ReadStringDictionary(JsonElement root, string propertyName)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1311,6 +1360,7 @@ public partial class MainWindow
         }
 
         var extension = LoadedExtensions.FirstOrDefault(e =>
+            !e.IsDisabled &&
             e.Type == "language" &&
             e.Extensions.Any(ex => ex.Equals(fileExt, StringComparison.OrdinalIgnoreCase)));
 
@@ -1736,6 +1786,9 @@ public partial class MainWindow
             Author = src.Author,
             Description = src.Description,
             Extensions = src.Extensions,
+            LinkedPlugins = src.LinkedPlugins.ToArray(),
+            LinkedLanguageExtensions = src.LinkedLanguageExtensions.ToArray(),
+            LinkedExtensions = src.LinkedExtensions.ToArray(),
             LangRulesOptions = new Dictionary<string, string>(src.LangRulesOptions, StringComparer.OrdinalIgnoreCase),
             Keywords = src.Keywords,
             Types = src.Types,
@@ -1844,6 +1897,7 @@ public partial class MainWindow
                 return null;
 
             return LoadedExtensions.FirstOrDefault(e =>
+                !e.IsDisabled &&
                 e.Type == "language" &&
                 e.Extensions.Any(ex => ex.Equals(syntheticExt, StringComparison.OrdinalIgnoreCase)));
         }
@@ -2011,6 +2065,15 @@ public partial class MainWindow
     {
         if (string.Equals(_selectedExtensionsTab, tab, StringComparison.Ordinal)) return;
         _selectedExtensionsTab = tab;
+        RecordPassiveAction(tab switch
+        {
+            ExtensionsTabModes.Installed => "cmd.marketplace-tab-installed",
+            ExtensionsTabModes.Languages => "cmd.marketplace-tab-languages",
+            ExtensionsTabModes.Themes => "cmd.marketplace-tab-themes",
+            ExtensionsTabModes.Plugins => "cmd.marketplace-tab-plugins",
+            ExtensionsTabModes.Compilers => "cmd.marketplace-tab-compilers",
+            _ => "cmd.open-marketplace",
+        });
         SelectedMarketplaceExtension = null;
         OnPropertyChanged(nameof(IsInstalledTabSelected));
         OnPropertyChanged(nameof(IsLanguagesTabSelected));

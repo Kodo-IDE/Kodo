@@ -3,18 +3,27 @@ using Avalonia.Input;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace Kodo.Models;
+
+[JsonSourceGenerationOptions(MaxDepth = 32)]
+[JsonSerializable(typeof(AppSettings))]
+internal sealed partial class AppSettingsJsonContext : JsonSerializerContext
+{
+}
 
 internal sealed class AppSettings
 {
     public const double DefaultTerminalPanelHeight = 300;
     public const double DefaultTerminalSidebarWidth = 220;
     public const double DefaultExplorerPanelWidth = 260;
+    public const double DefaultAtlasSidebarWidth = 300;
+    public const int DefaultAtlasAutoExpandDepth = 1;
+    public const int DefaultAtlasRelationshipDepth = 1;
     public const double DefaultCommandPaletteWidth = 520;
 
     public string ThemeName { get; set; } = "Dark";
-    public bool Fluent2ThemeEnabled { get; set; }
     public bool AutoSaveEnabled { get; set; }
     public bool DiscordRichPresenceEnabled { get; set; }
     public bool GitSourceControlEnabled { get; set; }
@@ -31,6 +40,7 @@ internal sealed class AppSettings
     public bool PaletteLearningEnabled { get; set; } = true;
     public bool CommandPaletteHintsEnabled { get; set; } = true;
     public bool InsightLearningEnabled { get; set; } = true;
+    public bool InsightSkipAnalysisPeriod { get; set; }
     public bool StickyScrollEnabled { get; set; } = true;
     public int StickyScrollMaxLines { get; set; } = 5;
     public bool InsightEnabled { get; set; } = true;
@@ -50,10 +60,13 @@ internal sealed class AppSettings
     public int TabSize { get; set; } = 4;
     public bool InsertSpaces { get; set; } = true;
     public bool AutoDetectIndentationEnabled { get; set; } = true;
+    public bool SmartSyntaxEnabled { get; set; } = true;
     public int EditorFontSize { get; set; } = 14;
     public string EditorFontFamily { get; set; } = "";
     public bool ConfirmBeforeClosingUnsavedTabsEnabled { get; set; } = true;
     public bool RestoreOpenTabsOnLaunchEnabled { get; set; }
+    public bool BackupSettingsDataOnCloseEnabled { get; set; }
+    public bool BackupInsightDataOnCloseEnabled { get; set; }
     public bool AutoUpdateExtensionsEnabled { get; set; }
     public bool AutoUpdateExtensionsInBackgroundEnabled { get; set; }
     public bool AutoUpdateAppEnabled { get; set; } = true;
@@ -61,9 +74,27 @@ internal sealed class AppSettings
     public string? PreferredTerminalShellId { get; set; }
     public bool TerminalVisible { get; set; }
     public double TerminalPanelHeight { get; set; } = DefaultTerminalPanelHeight;
+    public double TerminalZoom { get; set; } = 1;
     public double TerminalSidebarWidth { get; set; } = DefaultTerminalSidebarWidth;
     public int TerminalScrollbackLines { get; set; } = 5000;
     public double ExplorerPanelWidth { get; set; } = DefaultExplorerPanelWidth;
+    public double AtlasSidebarWidth { get; set; } = DefaultAtlasSidebarWidth;
+    public bool AtlasShowTips { get; set; } = true;
+    public bool AtlasShowGrid { get; set; } = true;
+    public bool AtlasShowLegend { get; set; } = true;
+    public bool AtlasConfirmRebuild { get; set; }
+    public bool AtlasRevealActiveFileOnOpen { get; set; }
+    public int AtlasAutoExpandDepth { get; set; } = DefaultAtlasAutoExpandDepth;
+    public int AtlasRelationshipDepth { get; set; } = DefaultAtlasRelationshipDepth;
+    public bool AtlasShowStructure { get; set; } = true;
+    public bool AtlasShowReferences { get; set; } = true;
+    public bool AtlasShowCalls { get; set; } = true;
+    public bool AtlasShowDependencies { get; set; } = true;
+    public string? AtlasProjectRoot { get; set; }
+    public string? AtlasSelectedNodeId { get; set; }
+    public List<string> AtlasExpandedNodeIds { get; set; } = [];
+    public List<AtlasSavedEdge> AtlasCodebaseMapEdges { get; set; } = [];
+    public string? ActivePage { get; set; }
     public double CommandPaletteWidth { get; set; } = DefaultCommandPaletteWidth;
     public List<string> OpenTabPaths { get; set; } = [];
     public string? ActiveTabPath { get; set; }
@@ -90,6 +121,7 @@ internal sealed class AppSettings
     public bool NewsDisabled { get; set; }
     public bool WhatsNewDisabled { get; set; }
     public bool DebouncedSearchEnabled { get; set; }
+    public List<SavedSearch> SavedSearches { get; set; } = [];
     public bool HasRespondedToDataTrackingPrompt { get; set; }
     public bool HasAcceptedPrivacyPolicy { get; set; }
 
@@ -105,6 +137,8 @@ internal sealed class AppSettings
     public Dictionary<string, string> CustomKeybinds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public HashSet<string> DisabledKeybinds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public HashSet<string> DisabledExtensions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public HashSet<string> DismissedDiagnostics { get; set; } = new(StringComparer.Ordinal);
 
@@ -242,6 +276,15 @@ public sealed class RecentFileItem : INotifyPropertyChanged
     }
 }
 
+internal sealed record AtlasSavedEdge(string SourceId, string TargetId)
+{
+    public int Version { get; init; }
+
+    public int Kind { get; init; }
+
+    public int Weight { get; init; } = 1;
+}
+
 internal sealed record KeybindDefinition(string Id, string Description, KeyGesture Default, string Category, bool IsContextLocal = false);
 
 internal enum AppPage
@@ -252,7 +295,8 @@ internal enum AppPage
     Extensions,
     Tutorial,
     WhatsNew,
-    Atlas
+    Atlas,
+    Insight
 }
 
 internal sealed record TutorialStep(

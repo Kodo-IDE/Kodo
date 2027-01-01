@@ -26,6 +26,7 @@ public partial class MainWindow
         ("editor", "SectionHeaderEditor"),
         ("keyboard", "SectionHeaderKeyboard"),
         ("insight", "SectionHeaderInsight"),
+        ("atlas", "SectionHeaderAtlas"),
         ("lsp", "SectionHeaderLsp"),
         ("general", "SectionHeaderGeneral"),
         ("terminal", "SectionHeaderTerminal"),
@@ -60,15 +61,13 @@ public partial class MainWindow
             InitializeKeyboardShortcuts();
             IsKeyboardShortcutsExpanded = true;
         }
-        if (string.Equals(section, "insight", StringComparison.OrdinalIgnoreCase))
-            IsInsightDashboardExpanded = true;
-
         SetActiveSettingsNavigation(section);
         var targetName = section.ToLowerInvariant() switch
         {
             "appearance" => "SectionHeaderAppearance",
             "editor" => "SectionHeaderEditor",
             "insight" => "SectionHeaderInsight",
+            "atlas" => "SectionHeaderAtlas",
             "keyboard" => "SectionHeaderKeyboard",
             "lsp" => "SectionHeaderLsp",
             "general" => "SectionHeaderGeneral",
@@ -178,21 +177,26 @@ public partial class MainWindow
     private const string TerminalDarkMuted = "#9691A5";
     private const string IndentGuideFallback = "#808080";
 
+    private void ApplyTerminalTheme(ConsoleTerminal terminal)
+    {
+        terminal.ApplyKodoTheme(
+            GetTerminalThemeColor(EditorBackgroundBrush, Color.Parse(TerminalDarkBackground)),
+            GetTerminalThemeColor(PrimaryTextBrush, Color.Parse(TerminalDarkForeground)),
+            GetTerminalThemeColor(AccentBrush, KodoDesignTokens.AccentColor),
+            GetTerminalThemeColor(MutedTextBrush, Color.Parse(TerminalDarkMuted)));
+    }
+
     private void ApplyThemeToEditor()
     {
+        ApplyAtlasTheme();
         ApplyStickyScrollTheme();
         EditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);
         SecondaryEditorMinimapView?.SetTheme(EditorBackgroundBrush, MutedTextBrush, AccentBrush, DangerBrush);
-        if (TerminalHostControl is not null)
-        {
-            TerminalHostControl.ApplyKodoTheme(
-                GetTerminalThemeColor(EditorBackgroundBrush, Color.Parse(TerminalDarkBackground)),
-                GetTerminalThemeColor(PrimaryTextBrush, Color.Parse(TerminalDarkForeground)),
-                GetTerminalThemeColor(AccentBrush, KodoDesignTokens.AccentColor),
-                GetTerminalThemeColor(MutedTextBrush, Color.Parse(TerminalDarkMuted)));
-        }
+        if (_terminalHostControl is { } terminal)
+            ApplyTerminalTheme(terminal);
         if (EditorTextBox is null) return;
         _colorSwatchGenerator.PanelBrush = WindowBackgroundBrush;
+        _colorSwatchGenerator.ButtonBrush = ButtonBrush;
         _colorSwatchGenerator.BorderBrush = SurfaceBorderBrush;
         _colorSwatchGenerator.TextBrush = PrimaryTextBrush;
         _colorSwatchGenerator.AccentBrush = AccentBrush;
@@ -408,7 +412,9 @@ public partial class MainWindow
         if (extensionTheme is not null)
         {
             CurrentThemeName = extensionTheme.ThemeId;
-            Application.Current!.RequestedThemeVariant = string.Equals(extensionTheme.BaseTheme, "Light", StringComparison.OrdinalIgnoreCase) ? ThemeVariant.Light : ThemeVariant.Dark;
+            var extensionVariant = string.Equals(extensionTheme.BaseTheme, "Light", StringComparison.OrdinalIgnoreCase) ? ThemeVariant.Light : ThemeVariant.Dark;
+            if (!Equals(Application.Current!.RequestedThemeVariant, extensionVariant))
+                Application.Current.RequestedThemeVariant = extensionVariant;
             WindowBackgroundBrush = GetCachedBrush(extensionTheme.WindowBackground);
             TopBarBrush = GetCachedBrush(extensionTheme.TopBar);
             SidebarBrush = GetCachedBrush(extensionTheme.Sidebar);
@@ -429,7 +435,9 @@ public partial class MainWindow
         else
         {
             CurrentThemeName = effectiveThemeName == "Light" ? "Light" : "Dark";
-            Application.Current!.RequestedThemeVariant = CurrentThemeName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+            var builtInVariant = CurrentThemeName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+            if (!Equals(Application.Current!.RequestedThemeVariant, builtInVariant))
+                Application.Current.RequestedThemeVariant = builtInVariant;
             var pal = CurrentThemeName == "Light" ? LightPalette : DarkPalette;
             WindowBackgroundBrush = GetCachedBrush(pal["WindowBackground"]);
             TopBarBrush = GetCachedBrush(pal["TopBar"]);
@@ -944,10 +952,6 @@ public partial class MainWindow
         if (sender is Control { DataContext: ThemeExtensionGroup group })
             group.IsExpanded = !group.IsExpanded;
     }
-
-    private void ThemeDarkButton_OnClick(object? sender, RoutedEventArgs e) => ApplyTheme("Dark");
-
-    private void ThemeLightButton_OnClick(object? sender, RoutedEventArgs e) => ApplyTheme("Light");
 
     private void ThemesTabButton_OnClick(object? sender, RoutedEventArgs e) =>
         OpenMarketplaceTab(ExtensionsTabModes.Themes);

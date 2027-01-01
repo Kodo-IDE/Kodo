@@ -17,6 +17,7 @@ namespace Kodo;
 internal sealed class LspClient : IDisposable
 {
     private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(15);
+    private static readonly bool TraceEnabled = Environment.GetEnvironmentVariable("KODO_LSP_TRACE") == "1";
 
     private readonly LspConfiguration _config;
     private readonly string _workspaceRoot;
@@ -110,6 +111,9 @@ internal sealed class LspClient : IDisposable
         if (ServerCapabilities is not JsonElement caps || caps.ValueKind != JsonValueKind.Object) return false;
         if (method == "codeAction/resolve")
             return SupportsCodeActionResolve(caps);
+        if (method is "textDocument/prepareCallHierarchy" or "callHierarchy/incomingCalls" or "callHierarchy/outgoingCalls")
+            return caps.TryGetProperty("callHierarchyProvider", out var callHierarchy) &&
+                   callHierarchy.ValueKind is JsonValueKind.True or JsonValueKind.Object;
         if (method == "textDocument/didSave")
             return SupportsDidSaveNotification(caps);
         var property = method switch
@@ -299,6 +303,7 @@ internal sealed class LspClient : IDisposable
                     {
                         ["configuration"] = true,
                         ["workspaceFolders"] = true,
+                        ["diagnostics"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["refreshSupport"] = true },
                         ["workspaceEdit"] = new Dictionary<string, object?>(StringComparer.Ordinal)
                         {
                             ["documentChanges"] = true,
@@ -422,6 +427,8 @@ internal sealed class LspClient : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         var id = new JsonRpcId(null, Interlocked.Increment(ref _nextId), false);
+        var traceClock = Stopwatch.StartNew();
+        if (TraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "request", $"method={method} id={id.NumericValue} state=sent");
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task write;
         lock (_writeGate)
@@ -456,6 +463,7 @@ internal sealed class LspClient : IDisposable
             if (_pending.TryGetValue(id, out var pending) && ReferenceEquals(pending, tcs)) _pending.TryRemove(id, out _);
             tcs.TrySetCanceled();
             if (tcs.Task.IsFaulted) _ = tcs.Task.Exception;
+            if (TraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "request", $"method={method} id={id.NumericValue} state=finished elapsedMs={traceClock.ElapsedMilliseconds}");
         }
     }
 
@@ -556,6 +564,8 @@ internal sealed class LspClient : IDisposable
 
     private async Task WriteFrameAsync(PendingWrite item)
     {
+        var traceClock = Stopwatch.StartNew();
+        if (TraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "write", "state=start");
         try
         {
             lock (_writeGate)
@@ -580,6 +590,7 @@ internal sealed class LspClient : IDisposable
                 item.Writing = false;
                 item.Completion.TrySetResult(true);
             }
+            if (TraceEnabled) KodoDiagnostics.ReportRuntimeMetric("lsp-trace", "write", $"state=done elapsedMs={traceClock.ElapsedMilliseconds}");
         }
         catch (OperationCanceledException) when (item.CancellationToken.IsCancellationRequested)
         {

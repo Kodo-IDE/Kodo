@@ -1,9 +1,10 @@
 // Licensed under the GNU GPL-v3.0
+using Kodo.Insight;
+using Kodo.Models;
+using Kodo.QuickActions;
 using System;
 using System.IO;
 using System.Linq;
-using Kodo.Insight;
-using Kodo.Models;
 using Xunit;
 
 namespace Kodo.Tests;
@@ -11,17 +12,54 @@ namespace Kodo.Tests;
 public sealed class QuickAccessInsightHintTests
 {
     [Theory]
-    [InlineData(@"C:\work\a.cs|True|False", @"C:\work\a.cs|True|False", ".cs", 2)]
-    [InlineData(@"C:\work\b.cs|True|False", @"C:\work\a.cs|True|False", ".cs", 1)]
-    [InlineData(@"C:\work\b.CS|True|False", @"C:\work\a.cs|True|False", ".cs", 1)]
-    [InlineData(@"C:\work\b.cs|True|False", @"C:\work\a.cs|True|False", ".txt", -1)]
-    [InlineData("|True|False", @"C:\work\a.cs|True|False", ".cs", 0)]
-    [InlineData(@"C:\work\a.cs|False|False", @"C:\work\a.cs|True|False", ".cs", -1)]
-    [InlineData(@"C:\work\a.cs|True|False", @"C:\work\a.cs|True|False", "", 2)]
-    [InlineData("garbage", @"C:\work\a.cs|True|False", ".cs", -1)]
-    public void QuickAccessContextTier_RanksContextMatches(string candidate, string current, string extension, int expected)
+    [InlineData("qa|editor|.cs|editor|1|1", ".cs", "editor", true, true, 2)]
+    [InlineData("qa|symbol|.cs|editor|1|1", ".cs", "editor", true, true, 1)]
+    [InlineData("qa|editor|.cs|editor|1|1", ".txt", "editor", true, true, 0)]
+    [InlineData("qa|editor|.cs|editor|1|1", ".txt", "terminal", true, true, -1)]
+    [InlineData("qa|project|-|-|1|1", ".cs", "editor", true, true, 1)]
+    [InlineData("qa|project|-|-|1|1", "", "app", false, false, -1)]
+    [InlineData("qa|terminal|-|terminal|1|1", ".cs", "terminal", true, true, 2)]
+    [InlineData("editor|.cs", ".cs", "editor", true, true, 1)]
+    [InlineData("garbage", ".cs", "editor", true, true, -1)]
+    public void QuickActionContext_RanksContextMatches(
+        string candidate,
+        string extension,
+        string focus,
+        bool folderOpen,
+        bool terminalSupported,
+        int expected)
     {
-        Assert.Equal(expected, MainWindow.QuickAccessContextTier(candidate, current, extension));
+        Assert.Equal(expected, QuickActionContext.Tier(candidate, extension, focus, folderOpen, terminalSupported));
+    }
+}
+
+public sealed class InsightDashboardFormattingTests
+{
+    [Fact]
+    public void AnalysisProgress_UsesCompletedQualifyingDays()
+    {
+        Assert.Equal(0d, MainWindow.CalculateInsightAnalysisProgress(0, 3, analysisComplete: false));
+        Assert.Equal(2d / 3d, MainWindow.CalculateInsightAnalysisProgress(2, 3, analysisComplete: false), 6);
+        Assert.Equal(1d, MainWindow.CalculateInsightAnalysisProgress(3, 3, analysisComplete: true));
+        Assert.Equal(1d, MainWindow.CalculateInsightAnalysisProgress(0, 3, analysisComplete: true));
+        Assert.Equal(0d, MainWindow.CalculateInsightAnalysisProgress(3, 0, analysisComplete: false));
+    }
+
+    [Fact]
+    public void AnalysisProgressText_ReportsEmptyInProgressCompleteAndSkippedStates()
+    {
+        Assert.Contains("No coding days recorded yet", MainWindow.FormatInsightAnalysisProgressText(0, 3, false, false));
+        Assert.Equal("2 of 3 coding days completed, 1 day to go.", MainWindow.FormatInsightAnalysisProgressText(2, 3, false, false));
+        Assert.Equal("4 of 5 coding days completed, 1 day to go.", MainWindow.FormatInsightAnalysisProgressText(4, 5, false, false));
+        Assert.Equal("Analysis Period complete: 3 of 3 qualifying coding days recorded.", MainWindow.FormatInsightAnalysisProgressText(3, 3, true, false));
+        Assert.Equal("The Analysis Period is skipped, so results are available now.", MainWindow.FormatInsightAnalysisProgressText(0, 3, true, true));
+    }
+
+    [Fact]
+    public void LearnedTotal_SumsCategories()
+    {
+        Assert.Equal(6, MainWindow.CalculateInsightLearnedTotal(1, 2, 3));
+        Assert.Equal(0, MainWindow.CalculateInsightLearnedTotal(-1, 0, 0));
     }
 }
 
@@ -272,7 +310,13 @@ public sealed class InsightLearningStoreTests
     }
 
     [Fact]
-    public void AnalysisPeriod_CompletesAfterFiveDistinctDays()
+    public void AnalysisPeriod_IsThreeDays()
+    {
+        Assert.Equal(3, InsightLearningStore.AnalysisPeriodDays);
+    }
+
+    [Fact]
+    public void AnalysisPeriod_CompletesAfterThreeDistinctDays()
     {
         using var temp = new TempDirectory();
         var store = CreateStore(temp);
@@ -386,6 +430,7 @@ public sealed class InsightLearningStoreTests
 
         Assert.False(store.LoadFailed);
         Assert.Equal(0, store.AnalysisCompletedDays);
+        Assert.False(store.HasQuickActionData);
     }
 
     [Fact]
@@ -442,5 +487,215 @@ public sealed class InsightLearningStoreTests
         nested.Save();
 
         Assert.True(File.Exists(nested.FilePath));
+    }
+
+    [Fact]
+    public void PassiveRecording_IsWeakerThanExplicitSelection()
+    {
+        using var temp = new TempDirectory();
+        var passive = CreateStore(temp);
+        passive.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true);
+        var passiveAdjustment = passive.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        var explicitStore = new InsightLearningStore(temp.Combine("explicit.json"));
+        explicitStore.RecordQuickActionSelection("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true);
+        var explicitAdjustment = explicitStore.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        Assert.True(passiveAdjustment > 0);
+        Assert.True(passiveAdjustment < explicitAdjustment);
+    }
+
+    [Fact]
+    public void PassiveRecording_GrowsWithRepeatedBehavior()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+
+        store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true);
+        var once = store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        for (var i = 0; i < 9; i++)
+            store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true);
+        var repeated = store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now);
+
+        Assert.True(repeated > once);
+        Assert.True(repeated <= InsightLearningStore.MaximumQuickActionAdjustment);
+    }
+
+    [Fact]
+    public void PassiveRecording_IsIgnoredWhenLearningDisabled()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+
+        store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: false);
+
+        Assert.False(store.HasQuickActionData);
+        Assert.Equal(0, store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now));
+    }
+
+    [Fact]
+    public void PassivePreferences_SurviveSaveAndLoad()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        store.RecordQuickActionPassive("AtlasExploreDependencies", "editor|.cs", Now, learningEnabled: true);
+        store.Save();
+
+        var loaded = InsightLearningStore.Load(store.FilePath);
+
+        Assert.True(loaded.HasQuickActionData);
+        Assert.True(loaded.GetQuickActionAdjustment("AtlasExploreDependencies", "editor|.cs", Now) > 0);
+        var preference = Assert.Single(loaded.GetQuickActionPreferences(Now));
+        Assert.True(preference.Strength > 0);
+    }
+
+    [Fact]
+    public void PassiveLearning_CanChangeRanking()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        QuickActionItem[] actions = [Action("AtlasShowCallers", 70), Action("Stable", 72)];
+
+        for (var i = 0; i < 5; i++)
+            store.RecordQuickActionPassive("AtlasShowCallers", "editor", Now, learningEnabled: true);
+
+        var ranked = store.RankQuickActions(actions, learningEnabled: true, Now);
+
+        Assert.Equal("AtlasShowCallers", ranked[0].Id);
+    }
+
+    [Fact]
+    public void PassiveLearning_KeepsOtherActionsUnchanged()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+
+        store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true);
+
+        Assert.True(store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now) > 0);
+        Assert.Equal(0, store.GetQuickActionAdjustment("AtlasShowCallers", "editor|.cs", Now));
+        Assert.Equal(0, store.GetQuickActionAdjustment("AtlasReferences", "symbol|.cs", Now));
+    }
+
+    [Fact]
+    public void PassiveRecording_HasNoCooldown()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+
+        Assert.True(store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now, learningEnabled: true));
+        var first = store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(1));
+        Assert.True(store.RecordQuickActionPassive("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(1), learningEnabled: true));
+        var second = store.GetQuickActionAdjustment("AtlasShowCallers", "symbol|.cs", Now.AddSeconds(1));
+
+        Assert.True(second > first);
+    }
+
+    [Fact]
+    public void EstablishedPersonalization_RequiresRepeatedHistoryAcrossDays()
+    {
+        using var temp = new TempDirectory();
+        var store = CreateStore(temp);
+        Assert.False(store.HasEstablishedQuickActionPersonalization);
+
+        store.RecordQuickActionSelection("QuickFix", "editor", Now, learningEnabled: true);
+        store.RecordQuickActionSelection("Rename", "editor", Now, learningEnabled: true);
+        store.RecordQuickActionSelection("Format", "editor", Now, learningEnabled: true);
+        Assert.False(store.HasEstablishedQuickActionPersonalization);
+
+        store.RecordQuickActionSelection("QuickFix", "editor", Now.AddDays(1), learningEnabled: true);
+
+        Assert.True(store.HasEstablishedQuickActionPersonalization);
+        Assert.False(store.IsAnalysisComplete);
+    }
+
+    [Fact]
+    public void EstablishedPersonalization_AllowsPassiveInfluenceBeforeAnalysisCompletes()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("early.json"));
+        insight.RecordQuickActionSelection(Action("QuickFix", 1), Now);
+        insight.RecordQuickActionSelection(Action("Rename", 1), Now);
+        insight.RecordQuickActionSelection(Action("Format", 1), Now);
+        insight.RecordQuickActionSelection(Action("QuickFix", 1), Now.AddDays(1));
+        Assert.False(insight.IsAnalysisComplete);
+
+        for (var i = 0; i < 5; i++)
+            Assert.True(insight.RecordQuickActionPassive(Action("AtlasShowCallers", 70), Now.AddDays(1).AddSeconds(i * 10)));
+
+        var ranked = insight.RankQuickActions(
+            [Action("AtlasShowCallers", 70), Action("Stable", 72)],
+            Now.AddDays(1).AddMinutes(5));
+
+        Assert.Equal("AtlasShowCallers", ranked[0].Id);
+    }
+
+    [Fact]
+    public void NewPersonalization_DoesNotInfluenceBeforeAnalysisCompletes()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("new.json"));
+        insight.RecordQuickActionSelection(Action("QuickFix", 1), Now);
+        for (var i = 0; i < 9; i++)
+            Assert.True(insight.RecordQuickActionPassive(Action("AtlasShowCallers", 70), Now.AddSeconds(i * 10)));
+
+        var ranked = insight.RankQuickActions(
+            [Action("AtlasShowCallers", 70), Action("Stable", 72)],
+            Now.AddMinutes(10));
+
+        Assert.Equal("Stable", ranked[0].Id);
+        Assert.False(insight.IsAnalysisComplete);
+    }
+
+    [Fact]
+    public void SkipAnalysisPeriod_MarksAnalysisCompleteWithoutRecordedDays()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("skip.json"));
+
+        insight.SkipAnalysisPeriod = true;
+
+        Assert.True(insight.IsAnalysisComplete);
+        Assert.Equal(0, insight.AnalysisCompletedDays);
+        insight.SkipAnalysisPeriod = false;
+        Assert.False(insight.IsAnalysisComplete);
+    }
+
+    [Fact]
+    public void SkipAnalysisPeriod_AllowsInfluenceBeforeAnalysisCompletes()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("skip.json"));
+        insight.SkipAnalysisPeriod = true;
+
+        Assert.True(insight.RecordPaletteQuerySelection("git comm", "cmd.git", Now));
+        Assert.True(insight.GetPaletteQueryAdjustment("git comm", "cmd.git", Now.AddMinutes(1)) > 0);
+
+        for (var i = 0; i < 9; i++)
+            Assert.True(insight.RecordQuickActionPassive(Action("AtlasShowCallers", 70), Now.AddSeconds(i * 10)));
+
+        var ranked = insight.RankQuickActions(
+            [Action("AtlasShowCallers", 70), Action("Stable", 72)],
+            Now.AddMinutes(10));
+
+        Assert.Equal("AtlasShowCallers", ranked[0].Id);
+    }
+
+    [Fact]
+    public void PaletteQueryAssociation_RequiresCompletedAnalysisPeriod()
+    {
+        using var temp = new TempDirectory();
+        var insight = InsightUserIntelligence.Load(temp.Combine("query.json"));
+
+        Assert.True(insight.RecordPaletteQuerySelection("git comm", "cmd.git", Now));
+        Assert.Equal(0, insight.GetPaletteQueryAdjustment("git comm", "cmd.git", Now.AddMinutes(1)));
+
+        for (var day = 0; day < InsightLearningStore.AnalysisPeriodDays; day++)
+            insight.RecordQuickActionSelection(Action("QuickFix", 1), Now.AddDays(day));
+
+        Assert.True(insight.IsAnalysisComplete);
+        Assert.True(insight.GetPaletteQueryAdjustment("git comm", "cmd.git", Now) > 0);
+        Assert.True(insight.GetPaletteQueryAdjustment("git commit", "cmd.git", Now) > 0);
     }
 }

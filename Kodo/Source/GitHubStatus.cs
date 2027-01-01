@@ -1,5 +1,4 @@
 // Licensed under the GNU GPL-v3.0
-using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Kodo.Models;
 using System;
@@ -17,6 +16,11 @@ public partial class MainWindow
     {
         if (_githubStatusMonitor is not null)
             return;
+        if (!SafeModeSession.Policy.AllowStartupNetwork)
+        {
+            SafeModeSession.LogSkipped("GitHub status monitoring", "GitHub status monitoring needs network access.");
+            return;
+        }
 
         _githubStatusMonitor = new GitHubApiStatusMonitor(MarketplaceHttpClient, ApplyGitHubStatusBanner);
         _githubStatusMonitor.Start();
@@ -51,15 +55,10 @@ public partial class MainWindow
             _githubStatusBanners[bannerId] = banner;
         }
 
-        RaiseGitHubStatusProperties();
-
-        if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, ActiveGitHubStatusBanner(bannerId)))
+        var visible = banner is not null && IsDismissedGitHubStatusBanner(bannerId, banner) ? null : banner;
+        if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, visible))
             OnPropertyChanged(nameof(HasActiveNewsBanners));
     }
-
-    private void RaiseGitHubStatusProperties() =>
-        RaiseMany(nameof(HasGitOperationsOutage), nameof(GitOperationsOutageTitle), nameof(GitOperationsOutageBody),
-            nameof(HasApiRequestsOutage), nameof(ApiRequestsOutageTitle), nameof(ApiRequestsOutageBody));
 
     internal void DismissGitHubStatusBanner(string bannerId)
     {
@@ -69,59 +68,22 @@ public partial class MainWindow
             return;
         }
 
-        if (_githubStatusBanners.TryGetValue(bannerId, out var banner))
-            _dismissedGitHubStatusBanners[bannerId] = banner.Title;
+        if (!_githubStatusBanners.TryGetValue(bannerId, out var banner))
+            return;
 
-        if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, ActiveGitHubStatusBanner(bannerId)))
+        _dismissedGitHubStatusBanners[bannerId] = banner.Title;
+
+        if (GitHubApiStatus.SyncActiveBanners(ActiveNewsBanners, bannerId, null))
             OnPropertyChanged(nameof(HasActiveNewsBanners));
-
-        RaiseGitHubStatusProperties();
     }
-
-    private static bool IsGitHubStatusBanner(NewsItem item) =>
-        string.Equals(item.Id, GitHubApiStatus.GitOperationsBannerId, StringComparison.Ordinal) ||
-        string.Equals(item.Id, GitHubApiStatus.ApiRequestsBannerId, StringComparison.Ordinal);
-
-    public bool HasGitOperationsOutage => ActiveGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId) is not null;
-
-    public bool HasApiRequestsOutage => ActiveGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId) is not null;
-
-    public string GitOperationsOutageTitle => ActiveGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId)?.Title ?? string.Empty;
-
-    public string GitOperationsOutageBody => ActiveGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId)?.Body ?? string.Empty;
-
-    public string ApiRequestsOutageTitle => ActiveGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId)?.Title ?? string.Empty;
-
-    public string ApiRequestsOutageBody => ActiveGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId)?.Body ?? string.Empty;
-
-    private NewsItem? ActiveGitHubStatusBanner(string bannerId) =>
-        _githubStatusBanners.TryGetValue(bannerId, out var banner) && !IsDismissedGitHubStatusBanner(bannerId, banner)
-            ? banner
-            : null;
 
     private bool IsDismissedGitHubStatusBanner(string bannerId, NewsItem banner) =>
         _dismissedGitHubStatusBanners.TryGetValue(bannerId, out var dismissedTitle) &&
         string.Equals(dismissedTitle, banner.Title, StringComparison.Ordinal);
 
-    internal void OpenGitHubStatusPage()
-    {
-        try
-        {
-            OpenUrl(GitHubApiStatus.StatusPageUrl);
-        }
-        catch (Exception ex)
-        {
-            KodoDiagnostics.LogDebug("Could not open the GitHub status page.", ex);
-        }
-    }
-
-    private void OpenGitHubStatusButton_OnClick(object? sender, RoutedEventArgs e) => OpenGitHubStatusPage();
-
-    private void DismissGitOperationsOutageButton_OnClick(object? sender, RoutedEventArgs e) =>
-        DismissGitHubStatusBanner(GitHubApiStatus.GitOperationsBannerId);
-
-    private void DismissApiRequestsOutageButton_OnClick(object? sender, RoutedEventArgs e) =>
-        DismissGitHubStatusBanner(GitHubApiStatus.ApiRequestsBannerId);
+    private static bool IsGitHubStatusBanner(NewsItem item) =>
+        string.Equals(item.Id, GitHubApiStatus.GitOperationsBannerId, StringComparison.Ordinal) ||
+        string.Equals(item.Id, GitHubApiStatus.ApiRequestsBannerId, StringComparison.Ordinal);
 
     private void RestoreGitHubStatusBanners()
     {

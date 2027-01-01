@@ -95,15 +95,16 @@ public partial class MainWindow
         return exception.Message;
     }
 
-    private async Task CutEditorSelectionAsync()
+    private async Task<bool> CutEditorSelectionAsync()
     {
-        if (EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } sel) return;
+        if (EditorTextBox?.TextArea?.Selection is not { IsEmpty: false } sel) return false;
         var text = sel.GetText();
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text)) return false;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is not null)
             await clipboard.SetTextAsync(text);
         sel.ReplaceSelectionWithText(string.Empty);
+        return true;
     }
 
     private async Task<UnsavedTabAction> ShowUnsavedTabDialogAsync(EditorTab tab)
@@ -440,6 +441,98 @@ public partial class MainWindow
         {
             KodoDiagnostics.LogDebug($"ShowConfirmationDialogAsync failed to display for '{title}'.", dialogEx);
             return null;
+        }
+    }
+
+    private async Task<bool> ShowProjectReplacePreviewDialogAsync(string summary, string query, string replacement, IReadOnlyList<string> previewLines)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+            return await Dispatcher.UIThread.InvokeAsync(() => ShowProjectReplacePreviewDialogAsync(summary, query, replacement, previewLines));
+        try
+        {
+            var headerRow = DialogHeader.Create(AccentBrush, PrimaryTextBrush, AccentForegroundBrush, KodoIcons.FindInFile, "Replace in Project?");
+            var headerDivider = DialogHeader.CreateDivider(SurfaceBorderBrush);
+            var summaryText = new TextBlock
+            {
+                Text = summary,
+                FontSize = 13,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = PrimaryTextBrush,
+                TextWrapping = TextWrapping.Wrap,
+            };
+            var queryText = new TextBlock
+            {
+                Text = $"Search: {query}\nReplace with: {(string.IsNullOrEmpty(replacement) ? "(nothing)" : replacement)}",
+                FontSize = 12,
+                Foreground = MutedTextBrush,
+                TextWrapping = TextWrapping.Wrap,
+            };
+            var previewBlock = new TextBlock
+            {
+                Text = previewLines.Count == 0 ? "No preview lines." : string.Join("\n", previewLines),
+                FontFamily = new FontFamily("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,monospace"),
+                FontSize = 11,
+                Foreground = MutedTextBrush,
+                TextWrapping = TextWrapping.NoWrap,
+            };
+            var previewScroll = new ScrollViewer
+            {
+                Content = previewBlock,
+                MaxHeight = 220,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            };
+            var previewBorder = new Border
+            {
+                Background = ButtonBrush,
+                BorderBrush = SurfaceBorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = KodoDesignTokens.ControlRadius,
+                Padding = new Thickness(10),
+                Child = previewScroll,
+            };
+            var divider = DialogHeader.CreateDivider(SurfaceBorderBrush);
+            Window? dialog = null;
+            var result = false;
+            var cancelButton = CreateDialogButton("Cancel", ButtonBrush, SurfaceBorderBrush, MutedTextBrush, () => dialog!.Close());
+            var confirmButton = CreateDialogButton("Replace All", AccentBrush, AccentBrush, AccentForegroundBrush, () => { result = true; dialog!.Close(); });
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 10,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Children = { cancelButton, confirmButton },
+            };
+            var content = new StackPanel
+            {
+                Spacing = 12,
+                MaxWidth = 540,
+                Children = { headerRow, headerDivider, summaryText, queryText, previewBorder, divider, buttons },
+            };
+            var outer = CreateDialogSurface(content);
+            dialog = new Window
+            {
+                Title = "Kodo",
+                Width = 580,
+                SizeToContent = SizeToContent.Height,
+                MinWidth = 460,
+                MaxWidth = 640,
+                MaxHeight = 640,
+                CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = WindowBackgroundBrush,
+                Content = outer,
+            };
+            using (PerformanceBudget.TrackModal())
+            {
+                await dialog.ShowDialog(this);
+            }
+            return result;
+        }
+        catch (Exception dialogEx)
+        {
+            KodoDiagnostics.LogDebug("ShowProjectReplacePreviewDialogAsync failed to display.", dialogEx);
+            return false;
         }
     }
 

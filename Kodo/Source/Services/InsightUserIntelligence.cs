@@ -33,6 +33,8 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool IsLearningEnabled { get; set; } = true;
 
+    public bool SkipAnalysisPeriod { get; set; }
+
     public bool HasQuickActionLearningData => _store.HasQuickActionData;
 
     public bool HasPaletteLearningData => _store.HasPaletteData;
@@ -41,7 +43,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public bool HasAnyLearningData => HasQuickActionLearningData || HasPaletteLearningData;
 
-    public bool IsAnalysisComplete => _store.IsAnalysisComplete;
+    public bool IsAnalysisComplete => SkipAnalysisPeriod || _store.IsAnalysisComplete;
 
     public int AnalysisCompletedDays => _store.AnalysisCompletedDays;
 
@@ -53,9 +55,10 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     private bool PaletteLearningActive => IsLearningEnabled && IsPaletteLearningEnabled;
 
-    private bool QuickActionsInfluenceActive => QuickActionsLearningActive && IsAnalysisComplete;
+    public bool QuickActionsInfluenceActive =>
+        QuickActionsLearningActive && (IsAnalysisComplete || _store.HasEstablishedQuickActionPersonalization);
 
-    private bool PaletteInfluenceActive => PaletteLearningActive && IsAnalysisComplete;
+    public bool PaletteInfluenceActive => PaletteLearningActive && IsAnalysisComplete;
 
     public static string? NormalizeQuery(string? query) => InsightLearningStore.NormalizeQuery(query);
 
@@ -65,11 +68,17 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     public void RecordQuickActionSelection(QuickActionItem selected, DateTime utcNow) =>
         _store.RecordQuickActionSelection(selected.Id, selected.ContextKey, utcNow, QuickActionsLearningActive, selected.LearningFeatures);
 
+    public bool RecordQuickActionPassive(QuickActionItem selected, DateTime utcNow) =>
+        _store.RecordQuickActionPassive(selected.Id, selected.ContextKey, utcNow, QuickActionsLearningActive, selected.LearningFeatures);
+
     public double GetPaletteCommandAdjustment(string commandId, DateTime utcNow) =>
         PaletteInfluenceActive ? _store.GetPaletteAdjustment(commandId, utcNow) : 0;
 
     public void RecordPaletteCommandSelection(string commandId, DateTime utcNow) =>
         _store.RecordPaletteSelection(commandId, utcNow, PaletteLearningActive);
+
+    public bool RecordPalettePassive(string commandId, DateTime utcNow, string source = "") =>
+        _store.RecordPalettePassive(commandId, utcNow, PaletteLearningActive, source);
 
     public double GetPaletteQueryAdjustment(string? normalizedQuery, string commandId, DateTime utcNow) =>
         PaletteInfluenceActive ? _store.GetQueryAssociationAdjustment(normalizedQuery, commandId, utcNow) : 0;
@@ -77,10 +86,11 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
     public bool RecordPaletteQuerySelection(string? query, string commandId, DateTime utcNow) =>
         _store.RecordQueryAssociation(query, commandId, utcNow, PaletteLearningActive);
 
-    public double ScorePaletteCommand(int textualScore, string commandId, string? normalizedQuery, DateTime utcNow) =>
+    public double ScorePaletteCommand(int textualScore, string commandId, string? normalizedQuery, DateTime utcNow, double contextBoost = 0) =>
         textualScore
         + Math.Clamp(GetPaletteCommandAdjustment(commandId, utcNow), 0, InsightLearningStore.MaximumPaletteAdjustment)
-        + Math.Clamp(GetPaletteQueryAdjustment(normalizedQuery, commandId, utcNow), 0, InsightLearningStore.MaximumQueryAssociationAdjustment);
+        + Math.Clamp(GetPaletteQueryAdjustment(normalizedQuery, commandId, utcNow), 0, InsightLearningStore.MaximumQueryAssociationAdjustment)
+        + Math.Clamp(contextBoost, 0, InsightSuggestionEngine.MaximumPaletteContextBoost);
 
     public InsightLearningSnapshot GetSnapshot(DateTime utcNow) => new(
         IsLearningEnabled,
@@ -89,6 +99,9 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
         _store.GetQuickActionPreferences(utcNow),
         _store.GetPaletteCommandPreferences(utcNow),
         _store.GetQueryAssociations(utcNow));
+
+    public IReadOnlyList<InsightLearningDayActivity> GetRecentLearningActivity(DateTime utcNow, int days = 7) =>
+        _store.GetRecentLearningActivity(utcNow, days);
 
     public bool RemoveQuickActionPreference(InsightQuickActionPreference entry) =>
         _store.RemoveQuickActionPreference(entry.ActionId, entry.ContextKey);
@@ -120,7 +133,7 @@ public sealed class InsightUserIntelligence : IQuickAccessHintStateStore
 
     public void RecordQuickAccessHintShown(string id, DateTime utcNow) => _store.RecordQuickAccessHintShown(id, utcNow);
 
-    public void RecordQuickAccessHintDismissed(string id, DateTime utcNow) => _store.RecordQuickAccessHintDismissed(id, utcNow);
+    public void RecordQuickAccessHintIgnored(string id, DateTime utcNow) => _store.RecordQuickAccessHintIgnored(id, utcNow);
 
     public void RecordQuickAccessHintDiscovered(string id, DateTime utcNow) => _store.RecordQuickAccessHintDiscovered(id, utcNow);
 

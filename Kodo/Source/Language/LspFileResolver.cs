@@ -24,7 +24,7 @@ internal sealed class LspFileResolver
     {
         public readonly Dictionary<string, LoadedExtension?> ExtensionsByFileExtension = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, LspConfiguration?> ConfigurationsByFileExtension = new(StringComparer.OrdinalIgnoreCase);
-        public readonly Dictionary<string, string> WorkspaceRootByDirectory = new(FileSystemPaths.Comparer);
+        public readonly Dictionary<string, string> WorkspaceRootByKey = new(FileSystemPaths.Comparer);
     }
 
     private Caches? _caches;
@@ -54,6 +54,7 @@ internal sealed class LspFileResolver
                 if (ExtensionDeclaresFileExtension(candidate, ext)) { match = candidate; break; }
             }
             match ??= candidates.FirstOrDefault(candidate =>
+                !candidate.AllLspConfigurations.Any(configuration => configuration.FileExtensions.Length > 0) &&
                 candidate.Extensions.Any(fe => fe.Equals(ext, StringComparison.OrdinalIgnoreCase)));
         }
 
@@ -117,10 +118,11 @@ internal sealed class LspFileResolver
             var cache = EnsureCaches();
             var directory = Path.GetDirectoryName(filePath);
             if (string.IsNullOrWhiteSpace(directory)) return ResolveWorkspaceRootByWalking(filePath, currentFolderPath, resolveConfiguration, resolveExtension, isPathInsideDirectory);
-            if (cache.WorkspaceRootByDirectory.TryGetValue(directory, out var cachedRoot))
+            var cacheKey = string.Concat(directory, "\u001F", Path.GetExtension(filePath).ToLowerInvariant(), "\u001F", currentFolderPath ?? string.Empty);
+            if (cache.WorkspaceRootByKey.TryGetValue(cacheKey, out var cachedRoot))
                 return cachedRoot;
             var resolved = ResolveWorkspaceRootByWalking(filePath, currentFolderPath, resolveConfiguration, resolveExtension, isPathInsideDirectory);
-            cache.WorkspaceRootByDirectory[directory] = resolved;
+            cache.WorkspaceRootByKey[cacheKey] = resolved;
             return resolved;
         }
         if (!string.IsNullOrWhiteSpace(currentFolderPath) && Directory.Exists(currentFolderPath))

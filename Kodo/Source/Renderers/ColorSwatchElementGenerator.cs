@@ -18,6 +18,7 @@ namespace Kodo;
 public sealed class ColorSwatchElementGenerator : VisualLineElementGenerator
 {
     public IBrush PanelBrush { get; set; } = Brush.Parse("#1E1E1E");
+    public IBrush ButtonBrush { get; set; } = Brush.Parse("#2A2A2A");
     public IBrush BorderBrush { get; set; } = Brush.Parse("#3A3A3A");
     public IBrush TextBrush { get; set; } = Brushes.White;
     public IBrush AccentBrush { get; set; } = Brush.Parse("#8C00FF");
@@ -229,7 +230,7 @@ public sealed class ColorSwatchElementGenerator : VisualLineElementGenerator
             Text = FormatHex(initialColor, hasAlpha),
             PlaceholderText = hasAlpha ? "#AARRGGBB" : "#RRGGBB",
             Foreground = TextBrush,
-            Background = PanelBrush,
+            Background = ButtonBrush,
             BorderBrush = PanelBrush,
             BorderThickness = new Thickness(0),
             CornerRadius = KodoDesignTokens.CompactRadius,
