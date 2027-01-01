@@ -122,6 +122,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isDebouncedSearchEnabled;
     private bool _extensionSearchPending;
     private bool _settingsSearchPending;
+    private bool _searchQueryPending;
+    private bool _terminalFindPending;
+    private bool HasPendingSearchFilters =>
+        _extensionSearchPending || _settingsSearchPending || _searchQueryPending || _terminalFindPending || _atlasFilterPending;
 
     private string? _currentFilePath;
     private System.Text.Encoding _currentFileEncoding = Kodo.Models.EditorTab.DefaultEncoding;
@@ -4742,7 +4746,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         if (_searchFilterDebounceTimer.IsEnabled)
             _searchFilterDebounceTimer.Stop();
-        if (_settingsSearchPending)
+        if (HasPendingSearchFilters)
             FlushPendingSearchFilters();
     }
 
@@ -5055,6 +5059,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged(nameof(IsSearchPanelActive));
             if (!value)
             {
+                _searchQueryPending = false;
                 _searchDebounceTimer.Stop();
                 _searchCancellation?.Cancel();
                 _findHighlightRenderer.Clear();
@@ -5153,7 +5158,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             RefreshSearchFilterChips();
             if (IsProjectSearchMode && IsSearchPanelActive)
-                RestartSearchDebounce();
+                RestartSearchPanelDebounce();
         }
     }
 
@@ -5167,8 +5172,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged();
             RefreshSearchFilterChips();
             if (IsProjectSearchMode && IsSearchPanelActive)
-                RestartSearchDebounce();
+                RestartSearchPanelDebounce();
         }
+    }
+
+    private void RestartSearchPanelDebounce()
+    {
+        if (IsDebouncedSearchActive)
+        {
+            _searchQueryPending = true;
+            RestartSearchFilterDebounce();
+            return;
+        }
+        _searchQueryPending = false;
+        RestartSearchDebounce();
     }
 
     public bool IsFilterRowVisible
@@ -5480,8 +5497,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             OnPropertyChanged(nameof(CanSaveSearch));
             OnPropertyChanged(nameof(IsSavedSearchStripVisible));
             OnPropertyChanged(nameof(IsSearchEmptyStateVisible));
-            RestartSearchDebounce();
-            if (IsFindInFileSearchMode)
+            RestartSearchPanelDebounce();
+            if (IsFindInFileSearchMode && !IsDebouncedSearchActive)
                 UpdateFindHighlights();
         }
     }
@@ -9271,9 +9288,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_terminalFindText == text) return;
             _terminalFindText = text;
             OnPropertyChanged();
-            TerminalHostControl.SetSearchQuery(_terminalFindText);
-            OnPropertyChanged(nameof(TerminalFindCounterText));
+            if (IsDebouncedSearchActive)
+            {
+                _terminalFindPending = true;
+                RestartSearchFilterDebounce();
+            }
+            else
+            {
+                _terminalFindPending = false;
+                ApplyTerminalFindQuery();
+            }
         }
+    }
+
+    private void ApplyTerminalFindQuery()
+    {
+        TerminalHostControl.SetSearchQuery(_terminalFindText);
+        OnPropertyChanged(nameof(TerminalFindCounterText));
+    }
+
+    private void FlushPendingTerminalFind()
+    {
+        if (!_terminalFindPending) return;
+        _terminalFindPending = false;
+        ApplyTerminalFindQuery();
     }
 
     public bool IsTerminalFindMatchCaseEnabled
@@ -9334,6 +9372,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!IsTerminalSupported) return;
         RecordPassiveAction("cmd.terminal-find");
+        _terminalFindPending = false;
         IsTerminalFindVisible = true;
         TerminalHostControl.BeginSearch();
         if (!string.IsNullOrEmpty(_terminalFindText))
@@ -9350,6 +9389,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void CloseTerminalFind()
     {
         if (!_isTerminalFindVisible) return;
+        _terminalFindPending = false;
         IsTerminalFindVisible = false;
         TerminalHostControl.EndSearch();
         OnPropertyChanged(nameof(TerminalFindCounterText));
@@ -9367,6 +9407,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (e.Key == Key.Enter)
         {
             RecordPassiveAction(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "cmd.terminal-find-previous" : "cmd.terminal-find-next");
+            FlushPendingTerminalFind();
             TerminalHostControl.SearchNext(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             e.Handled = true;
         }
@@ -9375,12 +9416,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void TerminalFindPreviousButton_OnClick(object? sender, RoutedEventArgs e)
     {
         RecordPassiveAction("cmd.terminal-find-previous");
+        FlushPendingTerminalFind();
         TerminalHostControl.SearchNext(backwards: true);
     }
 
     private void TerminalFindNextButton_OnClick(object? sender, RoutedEventArgs e)
     {
         RecordPassiveAction("cmd.terminal-find-next");
+        FlushPendingTerminalFind();
         TerminalHostControl.SearchNext();
     }
 
@@ -9397,6 +9440,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void ToggleTerminalFindOption(Action toggle)
     {
+        FlushPendingTerminalFind();
         toggle();
         OnPropertyChanged(nameof(IsTerminalFindMatchCaseEnabled));
         OnPropertyChanged(nameof(IsTerminalFindWholeWordEnabled));
