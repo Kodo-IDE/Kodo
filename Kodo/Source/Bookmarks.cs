@@ -55,6 +55,45 @@ public partial class MainWindow
         }
     }
 
+    private double ComputeAutoFitBookmarksPanelWidth()
+    {
+        const double panelChrome = 1;
+        const double headerChrome = 24 + 3 + 6 + 6 + 2 + 28 + 28;
+        const double fitSafetyMargin = 16;
+        const double scrollPadding = 16;
+        const double groupChrome = scrollPadding + 8 + 6;
+        const double rowChrome = scrollPadding + 4 + 42 + 8 + 8 + 24;
+
+        var width = panelChrome + headerChrome + fitSafetyMargin
+            + MeasureSidebarTextWidth("BOOKMARKS", 11, semiBold: true)
+            + MeasureSidebarTextWidth(BookmarksCountText, 11);
+        if (!HasBookmarks) return width;
+
+        foreach (var group in BookmarkGroups)
+        {
+            var groupWidth = panelChrome + groupChrome + fitSafetyMargin
+                + MeasureSidebarTextWidth(group.FileName, 11, semiBold: true)
+                + MeasureSidebarTextWidth(group.CountText, 11);
+            if (groupWidth > width) width = groupWidth;
+
+            foreach (var item in group.Items)
+            {
+                var textWidth = 0d;
+                if (item.HasLabel)
+                    textWidth = Math.Max(textWidth, MeasureSidebarTextWidth(item.Label, 11, semiBold: true));
+                if (item.HasPreview)
+                    textWidth = Math.Max(textWidth, MeasureSidebarTextWidth(item.Preview, 11));
+                if (item.IsUnresolved)
+                    textWidth = Math.Max(textWidth, MeasureSidebarTextWidth(item.StatusText, 11));
+
+                var rowWidth = panelChrome + rowChrome + fitSafetyMargin + textWidth;
+                if (rowWidth > width) width = rowWidth;
+            }
+        }
+
+        return width;
+    }
+
     private void RefreshBookmarksList()
     {
         BookmarkGroups.Clear();

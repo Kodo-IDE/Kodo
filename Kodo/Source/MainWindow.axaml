@@ -10575,7 +10575,7 @@
                 Background="Transparent"
                 IsVisible="{Binding IsSidebarPanelVisible}"
                 Cursor="SizeWestEast"
-                ToolTip.Tip="Drag to resize the file explorer panel · double-click to fit file names"
+                ToolTip.Tip="Drag to resize the sidebar · double-click to fit content"
                 PointerPressed="ExplorerPanelSplitter_OnPointerPressed"
                 PointerMoved="ExplorerPanelSplitter_OnPointerMoved"
                 PointerReleased="ExplorerPanelSplitter_OnPointerReleased"
