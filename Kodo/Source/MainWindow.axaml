@@ -8364,13 +8364,13 @@
                             <Border Grid.Column="0"
                                     Width="34"
                                     Height="34"
-                                    Background="{Binding ButtonBrush}"
+                                    Background="{Binding AccentBrush}"
                                     BorderBrush="{Binding SurfaceBorderBrush}"
                                     BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                     CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
                                 <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                        <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
+                                        <svg:Svg Width="24" Height="24" CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
                                     </Canvas>
                                 </Viewbox>
                             </Border>
@@ -9404,13 +9404,13 @@
                                                 <Border Grid.Column="0"
                                                         Width="30"
                                                         Height="30"
-                                                        Background="{Binding ButtonBrush}"
+                                                        Background="{Binding AccentBrush}"
                                                         BorderBrush="{Binding SurfaceBorderBrush}"
                                                         BorderThickness="{x:Static kodo:KodoDesignTokens.BorderThin}"
                                                         CornerRadius="{x:Static kodo:KodoDesignTokens.ControlRadius}">
                                                     <Viewbox Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                         <Canvas Width="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}" Height="{x:Static kodo:KodoDesignTokens.GlyphCanvasSize}">
-                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding MutedTextBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
+                                                            <svg:Svg Width="24" Height="24" CurrentColor="{Binding AccentForegroundBrush, Converter={x:Static kodoModels:BrushColorConverter.Instance}}" Source="{x:Static kodo:KodoIcons.Magnifier}" />
                                                         </Canvas>
                                                     </Viewbox>
                                                 </Border>
