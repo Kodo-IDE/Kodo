@@ -638,21 +638,20 @@ internal sealed partial class GitSourceControlIntegration
         TrackTheme(_repositoryLabel, TextBlock.ForegroundProperty, "PrimaryTextBrush", _fixedThemeSyncs);
         repositoryHeader.Children.Add(_repositoryLabel);
 
-        var branchRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*") };
         var branch = new Button
         {
             Content = BuildGlyphText(KodoIcons.Branch, "Select branch", 12, FontWeight.SemiBold),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(9, 8),
             CornerRadius = KodoDesignTokens.ControlRadius,
             Cursor = HandCursor
         };
         branch.Click += BranchButton_OnClick;
-        TrackButton(branch, _fixedThemeSyncs);
+        TrackQuietButton(branch, _fixedThemeSyncs);
         _branchButton = branch;
         ToolTip.SetTip(branch, "Switch or create a branch");
-        branchRow.Children.Add(DialogHeader.WithDepth(branch));
-        repositoryHeader.Children.Add(branchRow);
+        repositoryHeader.Children.Add(branch);
 
         var remoteActions = new Grid
         {
