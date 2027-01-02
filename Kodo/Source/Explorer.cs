@@ -98,7 +98,7 @@ public partial class MainWindow
 
     private void ExplorerPanelSplitter_OnDoubleTapped(object? sender, TappedEventArgs e)
     {
-        ExplorerPanelWidth = ComputeAutoFitExplorerPanelWidth();
+        ExplorerPanelWidth = ComputeAutoFitSidebarPanelWidth();
         SaveSettings(immediate: true);
         e.Handled = true;
     }
@@ -148,23 +148,54 @@ public partial class MainWindow
             await ShowRefreshOpenEditorsSummaryDialogAsync(skipped, failures);
     }
 
+    private static readonly Typeface SidebarUiTypeface = new("Inter,Segoe UI,sans-serif");
+    private static readonly Typeface SidebarUiSemiBoldTypeface = new("Inter,Segoe UI,sans-serif", weight: FontWeight.SemiBold);
+    private static readonly Typeface SidebarMonoTypeface = new("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,Noto Color Emoji,Segoe UI Emoji,Apple Color Emoji,Monospace");
+
+    internal static double MeasureSidebarTextWidth(string? text, double fontSize, bool semiBold = false)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        return new FormattedText(
+            text,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            semiBold ? SidebarUiSemiBoldTypeface : SidebarUiTypeface,
+            fontSize,
+            Brushes.Black).Width;
+    }
+
+    internal static double MeasureSidebarMonoTextWidth(string? text, double fontSize)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        return new FormattedText(
+            text,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            SidebarMonoTypeface,
+            fontSize,
+            Brushes.Black).Width;
+    }
+
+    private double ComputeAutoFitSidebarPanelWidth()
+    {
+        var preferred = 0d;
+        if (IsFileExplorerVisible)
+            preferred = Math.Max(preferred, ComputeAutoFitExplorerPanelWidth());
+        if (IsBookmarksPanelOpen)
+            preferred = Math.Max(preferred, ComputeAutoFitBookmarksPanelWidth());
+        if (preferred <= 0)
+            return AppSettings.DefaultExplorerPanelWidth;
+        return NormalizeExplorerPanelWidth(Math.Max(preferred, ExplorerPanelMinWidth));
+    }
+
     private double ComputeAutoFitExplorerPanelWidth()
     {
         if (FileTreeItems.Count == 0) return AppSettings.DefaultExplorerPanelWidth;
 
-        var typeface = new Typeface("JetBrains Mono,DejaVu Sans Mono,Ubuntu Mono,Noto Sans Mono,Cascadia Code,Consolas,Menlo,Noto Color Emoji,Segoe UI Emoji,Apple Color Emoji,Monospace");
         var widest = 0.0;
         foreach (var item in FileTreeItems)
         {
-            var formatted = new FormattedText(
-                item.Name,
-                CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight,
-                typeface,
-                12,
-                Brushes.Black);
-
-            var total = item.IndentWidth + formatted.Width;
+            var total = item.IndentWidth + MeasureSidebarMonoTextWidth(item.Name, 12);
             if (total > widest) widest = total;
         }
 
