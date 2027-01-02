@@ -913,7 +913,7 @@ public partial class MainWindow
             AutoSaveEnabled = suggestion.AutoSaveEnabled,
             SplitVisible = suggestion.SplitVisible,
             HasMultipleOpenEditors = suggestion.OpenEditorCount > 1,
-            StickyScrollEnabled = IsStickyScrollEnabled,
+            StickyScrollEnabled = IsStickyScrollActive,
             HasBookmarks = suggestion.HasBookmarks,
             PaletteOpen = _commandPaletteOverlay is { IsVisible: true },
             HintsEnabled = IsQuickAccessHintsEnabled,

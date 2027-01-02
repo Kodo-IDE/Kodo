@@ -880,7 +880,7 @@ public partial class MainWindow
 
     private void WindowsAccentPollTimer_OnTick(object? sender, EventArgs e)
     {
-        if (!IsActive) return;
+        if (IsSystemPollingDisabled || !IsActive) return;
         if (_accentColorMode != "windows" && !IsSystemThemeActive) return;
         if (System.Threading.Interlocked.Exchange(ref _systemAccentProbeInFlight, 1) == 1) return;
 
@@ -916,7 +916,7 @@ public partial class MainWindow
 
     private void WindowsThemePollTimer_OnTick(object? sender, EventArgs e)
     {
-        if (!IsActive) return;
+        if (IsSystemPollingDisabled || !IsActive) return;
         if (!IsSystemThemeActive && _accentColorMode != "windows") return;
 
         _ = System.Threading.Tasks.Task.Run(async () =>

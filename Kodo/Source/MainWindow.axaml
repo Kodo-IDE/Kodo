@@ -6268,10 +6268,85 @@
                                                        Text="All search boxes only refresh after you stop typing, instead of on every keystroke. The Command Palette is not affected." />
                                         </StackPanel>
                                     </Grid>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
+                                          IsVisible="{Binding IsPerformanceModeEnabled}">
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding IsRestoreOnlyActiveTabEnabled, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Restore only the active tab" />
+                                            <TextBlock Foreground="{Binding MutedTextBrush}"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Loads only the active tab at launch. Other restored tabs load the first time you open them." />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
+                                          IsVisible="{Binding IsPerformanceModeEnabled}">
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding MinimapDisabled, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Disable Minimap" />
+                                            <TextBlock Foreground="{Binding MutedTextBrush}"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Hides the editor minimap and stops refreshing it after edits." />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
+                                          IsVisible="{Binding IsPerformanceModeEnabled}">
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding StickyScrollDisabled, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Disable Sticky Scroll" />
+                                            <TextBlock Foreground="{Binding MutedTextBrush}"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Hides sticky scroll scope headers and stops rebuilding them while you scroll and edit." />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
+                                          IsVisible="{Binding IsPerformanceModeEnabled}">
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding AnimationsDisabled, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Disable animations" />
+                                            <TextBlock Foreground="{Binding MutedTextBrush}"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Turns off transitions and hover animations, like the Reduce Motion setting." />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
+                                          IsVisible="{Binding IsPerformanceModeEnabled}">
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding SystemPollingDisabled, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Foreground="{Binding PrimaryTextBrush}"
+                                                       Text="Pause system polling" />
+                                            <TextBlock Foreground="{Binding MutedTextBrush}"
+                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
+                                                       TextWrapping="Wrap"
+                                                       Text="Stops the 30-second Windows theme and accent checks and the Discord reconnect timer." />
+                                        </StackPanel>
+                                    </Grid>
                                     <TextBlock Foreground="{Binding MutedTextBrush}"
                                                FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
                                                TextWrapping="Wrap"
-                                               Text="When Performance mode is on, you can choose which features to disable individually. Disabled features are hidden from the home screen and their refresh buttons are turned off." />
+                                               Text="When Performance mode is on, you can choose which features to disable individually. Each option shows what it turns off." />
                                 </StackPanel>
                             </Border>
 
