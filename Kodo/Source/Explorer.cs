@@ -31,6 +31,7 @@ public partial class MainWindow
 {
     private const int MaximumQueuedProjectFolderChanges = 4096;
     private const int MaximumFileTreeDepth = 64;
+    private const double MaxAutoFitSidebarWidth = 360;
     private readonly object _projectFolderChangeLock = new();
     private readonly HashSet<string> _pendingProjectFolderChangedPaths = new(FileSystemPaths.Comparer);
     private bool _projectFolderChangeDispatchPending;
@@ -187,7 +188,9 @@ public partial class MainWindow
             preferred = Math.Max(preferred, gitIntegration.ComputeAutoFitSidebarWidth());
         if (preferred <= 0)
             return AppSettings.DefaultExplorerPanelWidth;
-        return NormalizeExplorerPanelWidth(Math.Max(preferred, ExplorerPanelMinWidth));
+        var minimum = ExplorerPanelMinWidth;
+        var maximum = Math.Max(MaxAutoFitSidebarWidth, minimum);
+        return NormalizeExplorerPanelWidth(Math.Min(Math.Max(preferred, minimum), maximum));
     }
 
     private double ComputeAutoFitExplorerPanelWidth()
