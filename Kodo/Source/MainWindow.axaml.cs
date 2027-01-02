@@ -5351,7 +5351,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void RestartSearchPanelDebounce()
     {
-        if (IsDebouncedSearchActive)
+        if (IsDebouncedSearchActive && !IsProjectSearchMode)
         {
             _searchQueryPending = true;
             RestartSearchFilterDebounce();
