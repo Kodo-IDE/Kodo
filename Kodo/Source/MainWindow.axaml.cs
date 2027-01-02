@@ -123,7 +123,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isRestoreOnlyActiveTabEnabled;
     private bool _minimapDisabled;
     private bool _stickyScrollDisabled;
-    private bool _animationsDisabled;
     private bool _systemPollingDisabled;
     private bool _systemPollingInitialized;
     private bool _extensionSearchPending;
@@ -830,24 +829,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsStickyScrollActive => _isStickyScrollEnabled && !IsStickyScrollDisabled;
 
-    public bool AnimationsDisabled
-    {
-        get => _animationsDisabled;
-        set
-        {
-            if (_animationsDisabled == value) return;
-            _animationsDisabled = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsAnimationsDisabled));
-            OnPropertyChanged(nameof(IsReduceMotionActive));
-            SaveSettings();
-            ApplyReduceMotion();
-        }
-    }
-
-    public bool IsAnimationsDisabled => IsPerformanceModeEnabled && _animationsDisabled;
-
-    public bool IsReduceMotionActive => _isReduceMotionEnabled || IsAnimationsDisabled;
+    public bool IsReduceMotionActive => _isReduceMotionEnabled || IsPerformanceModeEnabled;
 
     public bool SystemPollingDisabled
     {
@@ -888,7 +870,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isPerformanceModeEnabled == value) return;
             _isPerformanceModeEnabled = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsLoadingVisible), nameof(IsNewsErrorVisible), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled), nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible), nameof(IsWhatsNewContentVisible), nameof(AreLatestReleaseLinksVisible), nameof(RefreshLatestReleaseButtonText), nameof(IsDebouncedSearchActive), nameof(IsMinimapDisabled), nameof(IsMinimapActive), nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible), nameof(IsStickyScrollDisabled), nameof(IsStickyScrollActive), nameof(IsAnimationsDisabled), nameof(IsReduceMotionActive), nameof(IsSystemPollingDisabled), nameof(IsRestoreOnlyActiveTabActive));
+            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsLoadingVisible), nameof(IsNewsErrorVisible), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled), nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible), nameof(IsWhatsNewContentVisible), nameof(AreLatestReleaseLinksVisible), nameof(RefreshLatestReleaseButtonText), nameof(IsDebouncedSearchActive), nameof(IsMinimapDisabled), nameof(IsMinimapActive), nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible), nameof(IsStickyScrollDisabled), nameof(IsStickyScrollActive), nameof(IsReduceMotionActive), nameof(IsSystemPollingDisabled), nameof(IsRestoreOnlyActiveTabActive));
             SaveSettings();
             ApplyMinimapState();
             InvalidateStickyScopes();
@@ -1269,7 +1251,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isRestoreOnlyActiveTabEnabled = settings.RestoreOnlyActiveTabEnabled;
         _minimapDisabled = settings.MinimapDisabled;
         _stickyScrollDisabled = settings.StickyScrollDisabled;
-        _animationsDisabled = settings.AnimationsDisabled;
         _systemPollingDisabled = settings.SystemPollingDisabled;
         _hasCompletedTutorial = settings.HasCompletedTutorial;
         _isDataTrackingEnabled = settings.AllowDataTracking;
@@ -7428,7 +7409,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             RestoreOnlyActiveTabEnabled = IsRestoreOnlyActiveTabEnabled,
             MinimapDisabled = MinimapDisabled,
             StickyScrollDisabled = StickyScrollDisabled,
-            AnimationsDisabled = AnimationsDisabled,
             SystemPollingDisabled = SystemPollingDisabled,
             SavedSearches = BuildSavedSearchesSnapshot(),
             PreferredTerminalShellId = SelectedTerminalShell?.Id,
