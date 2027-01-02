@@ -167,7 +167,7 @@ public partial class MainWindow
         var editor = sticky.Editor;
         var document = editor.Document;
         var textView = editor.TextArea.TextView;
-        if (!_isStickyScrollEnabled || !editor.IsVisible || document is null || !textView.VisualLinesValid ||
+        if (!IsStickyScrollActive || !editor.IsVisible || document is null || !textView.VisualLinesValid ||
             textView.VisualLines.Count == 0)
         {
             sticky.Root.IsVisible = false;
@@ -552,7 +552,20 @@ public partial class MainWindow
         if (_primaryStickyPane is not null) _primaryStickyPane.Stale = true;
         if (_secondaryStickyPane is not null) _secondaryStickyPane.Stale = true;
         _stickyScopeRefreshTimer.Stop();
+        if (!IsStickyScrollActive)
+        {
+            HideStickyScrollPane(_primaryStickyPane);
+            HideStickyScrollPane(_secondaryStickyPane);
+            return;
+        }
         _stickyScopeRefreshTimer.Start();
+    }
+
+    private static void HideStickyScrollPane(StickyScrollPane? sticky)
+    {
+        if (sticky is null) return;
+        sticky.Root.IsVisible = false;
+        sticky.RowSignature = string.Empty;
     }
 
     private async Task ReloadStickyScopesAsync()
@@ -570,7 +583,7 @@ public partial class MainWindow
         var pane = ReferenceEquals(editor, SecondaryEditorTextBox) ? _secondaryEditorPane : _editorPane;
         var tab = pane.ActiveTab;
         var document = editor.Document;
-        if (!_isStickyScrollEnabled || tab is null || document is null)
+        if (!IsStickyScrollActive || tab is null || document is null)
         {
             await Dispatcher.UIThread.InvokeAsync(() =>
             {

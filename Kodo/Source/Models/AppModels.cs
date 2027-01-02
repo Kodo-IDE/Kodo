@@ -121,6 +121,11 @@ internal sealed class AppSettings
     public bool NewsDisabled { get; set; }
     public bool WhatsNewDisabled { get; set; }
     public bool DebouncedSearchEnabled { get; set; }
+    public bool RestoreOnlyActiveTabEnabled { get; set; }
+    public bool MinimapDisabled { get; set; }
+    public bool StickyScrollDisabled { get; set; }
+    public bool AnimationsDisabled { get; set; }
+    public bool SystemPollingDisabled { get; set; }
     public List<SavedSearch> SavedSearches { get; set; } = [];
     public bool HasRespondedToDataTrackingPrompt { get; set; }
     public bool HasAcceptedPrivacyPolicy { get; set; }

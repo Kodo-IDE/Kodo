@@ -9,6 +9,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 
 namespace Kodo.Models;
 
@@ -150,6 +151,12 @@ public class EditorTab : INotifyPropertyChanged
     public LineEnding LineEnding { get; set; }
 
     internal TextDocument? Document { get; set; }
+
+    internal bool PendingRestoreLoad { get; set; }
+
+    internal Task? PendingRestoreLoadTask { get; set; }
+
+    internal string? PendingRestoreText { get; set; }
 
     internal ITextSourceVersion? IndentationDetectionVersion { get; set; }
 

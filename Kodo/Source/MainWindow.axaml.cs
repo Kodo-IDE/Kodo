@@ -120,6 +120,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _newsDisabled;
     private bool _whatsNewDisabled;
     private bool _isDebouncedSearchEnabled;
+    private bool _isRestoreOnlyActiveTabEnabled;
+    private bool _minimapDisabled;
+    private bool _stickyScrollDisabled;
+    private bool _animationsDisabled;
+    private bool _systemPollingDisabled;
+    private bool _systemPollingInitialized;
     private bool _extensionSearchPending;
     private bool _settingsSearchPending;
     private bool _searchQueryPending;
@@ -785,6 +791,95 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    public bool MinimapDisabled
+    {
+        get => _minimapDisabled;
+        set
+        {
+            if (_minimapDisabled == value) return;
+            _minimapDisabled = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsMinimapDisabled));
+            OnPropertyChanged(nameof(IsMinimapActive));
+            RaiseMany(nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible));
+            SaveSettings();
+            ApplyMinimapState();
+        }
+    }
+
+    public bool IsMinimapDisabled => IsPerformanceModeEnabled && _minimapDisabled;
+
+    public bool IsMinimapActive => _isMinimapVisible && !IsMinimapDisabled;
+
+    public bool StickyScrollDisabled
+    {
+        get => _stickyScrollDisabled;
+        set
+        {
+            if (_stickyScrollDisabled == value) return;
+            _stickyScrollDisabled = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsStickyScrollDisabled));
+            OnPropertyChanged(nameof(IsStickyScrollActive));
+            SaveSettings();
+            InvalidateStickyScopes();
+        }
+    }
+
+    public bool IsStickyScrollDisabled => IsPerformanceModeEnabled && _stickyScrollDisabled;
+
+    public bool IsStickyScrollActive => _isStickyScrollEnabled && !IsStickyScrollDisabled;
+
+    public bool AnimationsDisabled
+    {
+        get => _animationsDisabled;
+        set
+        {
+            if (_animationsDisabled == value) return;
+            _animationsDisabled = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsAnimationsDisabled));
+            OnPropertyChanged(nameof(IsReduceMotionActive));
+            SaveSettings();
+            ApplyReduceMotion();
+        }
+    }
+
+    public bool IsAnimationsDisabled => IsPerformanceModeEnabled && _animationsDisabled;
+
+    public bool IsReduceMotionActive => _isReduceMotionEnabled || IsAnimationsDisabled;
+
+    public bool SystemPollingDisabled
+    {
+        get => _systemPollingDisabled;
+        set
+        {
+            if (_systemPollingDisabled == value) return;
+            _systemPollingDisabled = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSystemPollingDisabled));
+            SaveSettings();
+            ApplySystemPollingState();
+        }
+    }
+
+    public bool IsSystemPollingDisabled => IsPerformanceModeEnabled && _systemPollingDisabled;
+
+    public bool IsRestoreOnlyActiveTabEnabled
+    {
+        get => _isRestoreOnlyActiveTabEnabled;
+        set
+        {
+            if (_isRestoreOnlyActiveTabEnabled == value) return;
+            _isRestoreOnlyActiveTabEnabled = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsRestoreOnlyActiveTabActive));
+            SaveSettings();
+        }
+    }
+
+    public bool IsRestoreOnlyActiveTabActive => IsPerformanceModeEnabled && _isRestoreOnlyActiveTabEnabled;
+
     public bool IsPerformanceModeEnabled
     {
         get => _isPerformanceModeEnabled;
@@ -793,8 +888,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isPerformanceModeEnabled == value) return;
             _isPerformanceModeEnabled = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsLoadingVisible), nameof(IsNewsErrorVisible), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled), nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible), nameof(IsWhatsNewContentVisible), nameof(AreLatestReleaseLinksVisible), nameof(RefreshLatestReleaseButtonText), nameof(IsDebouncedSearchActive));
+            RaiseMany(nameof(IsNewsDisabled), nameof(IsNewsLoadingVisible), nameof(IsNewsErrorVisible), nameof(IsNewsContentVisible), nameof(IsNewsEmpty), nameof(IsNewsRefreshEnabled), nameof(IsWhatsNewDisabled), nameof(IsWhatsNewRefreshEnabled), nameof(IsLatestReleaseStatusVisible), nameof(IsWhatsNewContentVisible), nameof(AreLatestReleaseLinksVisible), nameof(RefreshLatestReleaseButtonText), nameof(IsDebouncedSearchActive), nameof(IsMinimapDisabled), nameof(IsMinimapActive), nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible), nameof(IsStickyScrollDisabled), nameof(IsStickyScrollActive), nameof(IsAnimationsDisabled), nameof(IsReduceMotionActive), nameof(IsSystemPollingDisabled), nameof(IsRestoreOnlyActiveTabActive));
             SaveSettings();
+            ApplyMinimapState();
+            InvalidateStickyScopes();
+            ApplyReduceMotion();
+            ApplySystemPollingState();
             if (value)
             {
                 if (_newsDisabled)
@@ -1167,6 +1266,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _newsDisabled = settings.NewsDisabled;
         _whatsNewDisabled = settings.WhatsNewDisabled;
         _isDebouncedSearchEnabled = settings.DebouncedSearchEnabled;
+        _isRestoreOnlyActiveTabEnabled = settings.RestoreOnlyActiveTabEnabled;
+        _minimapDisabled = settings.MinimapDisabled;
+        _stickyScrollDisabled = settings.StickyScrollDisabled;
+        _animationsDisabled = settings.AnimationsDisabled;
+        _systemPollingDisabled = settings.SystemPollingDisabled;
         _hasCompletedTutorial = settings.HasCompletedTutorial;
         _isDataTrackingEnabled = settings.AllowDataTracking;
         _hasRespondedToDataTrackingPrompt = settings.HasRespondedToDataTrackingPrompt;
@@ -3646,6 +3750,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isReduceMotionEnabled == value) return;
             _isReduceMotionEnabled = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsReduceMotionActive));
             SaveSettings();
             ApplyReduceMotion();
         }
@@ -3667,8 +3772,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void ApplyReduceMotion()
     {
-        AnimationKit.ReduceMotion = _isReduceMotionEnabled;
-        if (_isReduceMotionEnabled)
+        AnimationKit.ReduceMotion = IsReduceMotionActive;
+        if (IsReduceMotionActive)
             RootWindow.Classes.Add("reducedmotion");
         else
             RootWindow.Classes.Remove("reducedmotion");
@@ -3876,16 +3981,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isMinimapVisible == value) return;
             _isMinimapVisible = value;
             OnPropertyChanged();
-            RaiseMany(nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible));
+            RaiseMany(nameof(IsMinimapActive), nameof(IsPrimaryPaneMinimapVisible), nameof(IsSecondaryPaneMinimapVisible));
             SaveSettings();
-            if (value) ScheduleEditorMinimapRefresh();
-            else
-            {
-                _editorMinimapRefreshTimer.Stop();
-                EditorMinimapView?.SetDocument(null);
-                SecondaryEditorMinimapView?.SetDocument(null);
-            }
+            ApplyMinimapState();
         }
+    }
+
+    private void ApplyMinimapState()
+    {
+        if (IsMinimapActive)
+        {
+            ScheduleEditorMinimapRefresh();
+            return;
+        }
+        _editorMinimapRefreshTimer.Stop();
+        EditorMinimapView?.SetDocument(null);
+        SecondaryEditorMinimapView?.SetDocument(null);
     }
 
     private static void InstallEditorWatermarkFixup(TextEditor editor)
@@ -3936,6 +4047,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_isStickyScrollEnabled == value) return;
             _isStickyScrollEnabled = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsStickyScrollActive));
             SaveSettings();
             InvalidateStickyScopes();
         }
@@ -3959,14 +4071,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void ScheduleEditorMinimapRefresh()
     {
         _editorMinimapRefreshTimer.Stop();
-        if (IsMinimapVisible)
+        if (IsMinimapActive)
             _editorMinimapRefreshTimer.Start();
     }
 
     private void EditorMinimapRefreshTimer_OnTick(object? sender, EventArgs e)
     {
         _editorMinimapRefreshTimer.Stop();
-        if (!IsMinimapVisible)
+        if (!IsMinimapActive)
         {
             EditorMinimapView?.SetDocument(null);
             SecondaryEditorMinimapView?.SetDocument(null);
@@ -4028,7 +4140,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             minimap?.SetDocument(null);
             return;
         }
-        if (!IsMinimapVisible || editor?.Document is not { } document || editor.TextArea?.TextView is not { } textView || minimap is null)
+        if (!IsMinimapActive || editor?.Document is not { } document || editor.TextArea?.TextView is not { } textView || minimap is null)
             return;
 
         var lineHeight = textView.DefaultLineHeight;
@@ -6916,7 +7028,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch
         {
             ResetDiscordPresenceForReconnect();
-            _discordReconnectTimer.Start();
+            if (!IsSystemPollingDisabled)
+                _discordReconnectTimer.Start();
         }
     }
 
@@ -6957,7 +7070,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch
         {
             ResetDiscordPresenceForReconnect();
-            _discordReconnectTimer.Start();
+            if (!IsSystemPollingDisabled)
+                _discordReconnectTimer.Start();
         }
     }
 
@@ -7046,7 +7160,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void DiscordReconnectTimer_OnTick(object? sender, EventArgs e)
     {
         _discordReconnectTimer.Stop();
-        if (!IsDiscordRichPresenceEnabled) return;
+        if (!IsDiscordRichPresenceEnabled || IsSystemPollingDisabled) return;
         if (!IsActive) { _discordReconnectTimer.Interval = TimeSpan.FromSeconds(30); _discordReconnectTimer.Start(); return; }
         _discordReconnectTimer.Interval = TimeSpan.FromSeconds(10);
         UpdateDiscordRichPresenceLifecycle();
@@ -7311,6 +7425,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             NewsDisabled = NewsDisabled,
             WhatsNewDisabled = WhatsNewDisabled,
             DebouncedSearchEnabled = IsDebouncedSearchEnabled,
+            RestoreOnlyActiveTabEnabled = IsRestoreOnlyActiveTabEnabled,
+            MinimapDisabled = MinimapDisabled,
+            StickyScrollDisabled = StickyScrollDisabled,
+            AnimationsDisabled = AnimationsDisabled,
+            SystemPollingDisabled = SystemPollingDisabled,
             SavedSearches = BuildSavedSearchesSnapshot(),
             PreferredTerminalShellId = SelectedTerminalShell?.Id,
             TerminalVisible = IsTerminalVisible,
@@ -7569,6 +7688,47 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private static System.Threading.Thread? UiThread;
 
+    private string? ResolveStartupActiveTabPath(IReadOnlyList<string> distinctPaths)
+    {
+        if (!string.IsNullOrWhiteSpace(_startupActiveTabPath))
+        {
+            var active = distinctPaths.FirstOrDefault(path => FileSystemPaths.Equals(path, _startupActiveTabPath));
+            if (active is not null) return active;
+        }
+        return distinctPaths.Count > 0 ? distinctPaths[0] : null;
+    }
+
+    private static async Task<(string? Path, string Content, Kodo.Models.LineEnding LineEnding, bool IsCorrupted, System.Text.Encoding Encoding, TextDocument? Document)> ReadRestoredTabContentAsync(string path)
+    {
+        var defaultLineEnding = Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
+        try
+        {
+            if (IsImagePreviewFile(path))
+                return (path, string.Empty, defaultLineEnding, false, System.Text.Encoding.UTF8, null);
+            var (encoding, corrupted) = await Task.Run(() =>
+            {
+                if (IsBinaryContent(path))
+                    return (System.Text.Encoding.UTF8, true);
+                return (SearchEngine.DetectFileEncoding(path), false);
+            }).ConfigureAwait(false);
+            if (corrupted)
+                return (path, string.Empty, defaultLineEnding, true, encoding, null);
+            if (new FileInfo(path).Length > MaxFileSizeForFullLoad)
+            {
+                var loaded = await Task.Run(() => ReadLargeFileDocument(path, encoding)).ConfigureAwait(false);
+                return (path, string.Empty, loaded.LineEnding, false, encoding, loaded.Document);
+            }
+            var content = await File.ReadAllTextAsync(path, encoding).ConfigureAwait(false);
+            var lineEnding = !string.IsNullOrEmpty(content) ? DetectLineEnding(content) : defaultLineEnding;
+            return (path, content, lineEnding, false, encoding, null);
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Unable to restore startup tab '{path}'", ex);
+            return (null, string.Empty, defaultLineEnding, false, System.Text.Encoding.UTF8, null);
+        }
+    }
+
     internal static TextDocument CreateOffThreadDocument(string content)
     {
         var document = new TextDocument(content);
@@ -7725,55 +7885,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     .Distinct(FileSystemPaths.Comparer)
                     .ToList();
 
+                var lazyRestore = IsRestoreOnlyActiveTabActive;
+                var pathsToRead = lazyRestore
+                    ? distinctPaths.Where(p => FileSystemPaths.Equals(p, ResolveStartupActiveTabPath(distinctPaths))).ToList()
+                    : distinctPaths;
+
                 if (distinctPaths.Count > 0)
                 {
-                    var readTasks = distinctPaths.Select(async path =>
-                    {
-                        try
-                        {
-                            if (IsImagePreviewFile(path))
-                            {
-                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null);
-                            }
-                            var (encoding, corrupted) = await Task.Run(() =>
-                            {
-                                if (IsBinaryContent(path))
-                                    return (System.Text.Encoding.UTF8, true);
-                                return (SearchEngine.DetectFileEncoding(path), false);
-                            }).ConfigureAwait(false);
-
-                            if (corrupted)
-                            {
-                                return (path: (string?)path, content: string.Empty, lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF, isCorrupted: true, encoding, document: (TextDocument?)null);
-                            }
-
-                            if (new FileInfo(path).Length > MaxFileSizeForFullLoad)
-                            {
-                                var loaded = await Task.Run(() => ReadLargeFileDocument(path, encoding)).ConfigureAwait(false);
-                                return (path: (string?)path, content: string.Empty, lineEnding: loaded.LineEnding, isCorrupted: false, encoding, document: (TextDocument?)loaded.Document);
-                            }
-
-                            var content = await File.ReadAllTextAsync(path, encoding).ConfigureAwait(false);
-                            var lineEnding = !string.IsNullOrEmpty(content)
-                                ? DetectLineEnding(content)
-                                : Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF;
-
-                            return (path: (string?)path, content, lineEnding, isCorrupted: false, encoding, document: (TextDocument?)null);
-                        }
-                        catch (Exception ex)
-                        {
-                            KodoDiagnostics.LogDebug($"Unable to restore startup tab '{path}'", ex);
-                            return (path: (string?)null, content: string.Empty,
-                                lineEnding: Environment.NewLine == "\r\n" ? Kodo.Models.LineEnding.CRLF : Kodo.Models.LineEnding.LF,
-                                isCorrupted: false, encoding: System.Text.Encoding.UTF8, document: (TextDocument?)null);
-                        }
-                    }).ToArray();
+                    var readTasks = pathsToRead.Select(path => ReadRestoredTabContentAsync(path)).ToArray();
 
                     var results = await Task.WhenAll(readTasks);
                     var restoredDocuments = await Task.WhenAll(results.Select(async result =>
-                        (result.path, document: result.document ?? (result.path is null || result.isCorrupted || IsImagePreviewFile(result.path)
+                        (result.Path, document: result.Document ?? (result.Path is null || result.IsCorrupted || IsImagePreviewFile(result.Path)
                             ? null
-                            : await Task.Run(() => CreateOffThreadDocument(result.content)).ConfigureAwait(false)))));
+                            : await Task.Run(() => CreateOffThreadDocument(result.Content)).ConfigureAwait(false)))));
                     startupRestoreLoading?.Report(0.6);
 
                     EditorTab? tabToActivate = null;
@@ -7781,22 +7906,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     {
                         foreach (var path in _startupOpenTabPaths)
                         {
-                            var result = results.FirstOrDefault(r => FileSystemPaths.Equals(r.path, path));
-                            if (result.path is null) continue;
-                            if (OpenTabs.Any(t => !t.IsUntitled && FileSystemPaths.Equals(t.Path, result.path)))
+                            var result = results.FirstOrDefault(r => FileSystemPaths.Equals(r.Path, path));
+                            if (result.Path is null)
+                            {
+                                if (!lazyRestore || !distinctPaths.Any(p => FileSystemPaths.Equals(p, path)) ||
+                                    OpenTabs.Any(t => !t.IsUntitled && FileSystemPaths.Equals(t.Path, path)))
+                                    continue;
+                                var pendingTab = new EditorTab(path, Path.GetFileName(path), string.Empty)
+                                {
+                                    PendingRestoreLoad = true
+                                };
+                                CaptureTabDiskState(pendingTab);
+                                OpenTabs.Add(pendingTab);
+                                AddRecentFile(path);
+                                continue;
+                            }
+                            if (OpenTabs.Any(t => !t.IsUntitled && FileSystemPaths.Equals(t.Path, result.Path)))
                                 continue;
 
-                            var restoredDocument = restoredDocuments.FirstOrDefault(item => FileSystemPaths.Equals(item.path, result.path)).document;
-                            var tab = new EditorTab(result.path, Path.GetFileName(result.path), string.Empty, lineEnding: result.lineEnding)
+                            var restoredDocument = restoredDocuments.FirstOrDefault(item => FileSystemPaths.Equals(item.Path, result.Path)).document;
+                            var tab = new EditorTab(result.Path, Path.GetFileName(result.Path), string.Empty, lineEnding: result.LineEnding)
                             {
-                                Encoding = result.encoding,
+                                Encoding = result.Encoding,
                                 Document = restoredDocument
                             };
-                            if (result.isCorrupted)
+                            if (result.IsCorrupted)
                                 _corruptedTabs.Add(tab);
                             CaptureTabDiskState(tab);
                             OpenTabs.Add(tab);
-                            AddRecentFile(result.path);
+                            AddRecentFile(result.Path);
                         }
 
                         if (!string.IsNullOrWhiteSpace(_startupActiveTabPath))
@@ -7901,6 +8039,42 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private void StartSystemPolling()
+    {
+        if (!SystemThemeHelper.SupportsAccent || IsSystemPollingDisabled) return;
+        if (!_systemPollingInitialized)
+        {
+            _systemPollingInitialized = true;
+            _lastSeenWindowsAccentHex = GetWindowsAccentColor() ?? string.Empty;
+            _windowsAccentPollTimer.Tick += WindowsAccentPollTimer_OnTick;
+            _lastSeenWindowsThemeName = ResolveSystemThemeName();
+            _windowsThemePollTimer.Tick += WindowsThemePollTimer_OnTick;
+        }
+        if (!_windowsAccentPollTimer.IsEnabled)
+            _windowsAccentPollTimer.Start();
+        if (!_windowsThemePollTimer.IsEnabled)
+            _windowsThemePollTimer.Start();
+    }
+
+    private void StopSystemPolling()
+    {
+        _windowsAccentPollTimer.Stop();
+        _windowsThemePollTimer.Stop();
+        _discordReconnectTimer.Stop();
+    }
+
+    private void ApplySystemPollingState()
+    {
+        if (IsSystemPollingDisabled)
+        {
+            StopSystemPolling();
+            return;
+        }
+        StartSystemPolling();
+        if (IsDiscordRichPresenceEnabled && _discordRpcClient is null)
+            UpdateDiscordRichPresenceLifecycle();
+    }
+
     private void InitializeDeferredCoreStartup()
     {
         StartupTrace.Mark("deferred core startup begin");
@@ -7995,16 +8169,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     UpdateExtensionAutoUpdateLifecycle();
                     _appUpdateScheduler.UpdateLifecycle();
 
-                    if (SystemThemeHelper.SupportsAccent)
-                    {
-                        _lastSeenWindowsAccentHex = GetWindowsAccentColor() ?? string.Empty;
-                        _windowsAccentPollTimer.Tick += WindowsAccentPollTimer_OnTick;
-                        _windowsAccentPollTimer.Start();
-
-                        _lastSeenWindowsThemeName = ResolveSystemThemeName();
-                        _windowsThemePollTimer.Tick += WindowsThemePollTimer_OnTick;
-                        _windowsThemePollTimer.Start();
-                    }
+                    StartSystemPolling();
                 });
             }
             catch (Exception ex) { KodoDiagnostics.LogDebug("Deferred network and update lifecycle setup failed", ex); }

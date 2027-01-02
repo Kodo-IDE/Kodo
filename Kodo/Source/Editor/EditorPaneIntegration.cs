@@ -72,8 +72,8 @@ public partial class MainWindow
         (_secondaryEditorPane.ActiveTab is null || !_corruptedTabs.Contains(_secondaryEditorPane.ActiveTab));
     private bool _isPrimaryPaneMinimapScrollable = true;
     private bool _isSecondaryPaneMinimapScrollable = true;
-    public bool IsPrimaryPaneMinimapVisible => IsMinimapVisible && IsPrimaryPaneTextEditorVisible && _isPrimaryPaneMinimapScrollable;
-    public bool IsSecondaryPaneMinimapVisible => IsMinimapVisible && IsSecondaryPaneTextEditorVisible && _isSecondaryPaneMinimapScrollable;
+    public bool IsPrimaryPaneMinimapVisible => IsMinimapActive && IsPrimaryPaneTextEditorVisible && _isPrimaryPaneMinimapScrollable;
+    public bool IsSecondaryPaneMinimapVisible => IsMinimapActive && IsSecondaryPaneTextEditorVisible && _isSecondaryPaneMinimapScrollable;
     public double PrimaryPaneImageZoomedWidth => PrimaryPaneImagePreview is { } primaryImage
         ? primaryImage.PixelSize.Width * (_editorPane.ActiveTab?.GetViewState(_editorPane.Id).ImageZoomLevel ?? 1.0)
         : 0;
@@ -996,7 +996,7 @@ public partial class MainWindow
         }
 
         SaveSettings();
-        if (IsMinimapVisible)
+        if (IsMinimapActive)
             SecondaryEditorMinimapView?.SetDocument(SecondaryEditorTextBox.Document);
         ScheduleEditorMinimapRefresh();
         UpdateEditorMinimapViewport(SecondaryEditorTextBox, SecondaryEditorMinimapView);
@@ -1105,6 +1105,12 @@ public partial class MainWindow
 
     private async Task EnsurePaneDocumentHasContentAsync(EditorPaneState pane, EditorTab tab)
     {
+        if (tab.PendingRestoreLoad || tab.PendingRestoreLoadTask is not null)
+        {
+            await EnsurePendingRestoreTabLoadedAsync(pane, tab);
+            return;
+        }
+
         var editor = GetEditorForPane(pane);
         var captured = await Dispatcher.UIThread.InvokeAsync(() =>
         {
@@ -1169,6 +1175,101 @@ public partial class MainWindow
         });
         if (!restored) return;
 
+        try
+        {
+            if (IsLspDocumentOpenOrOpening(tab.Path))
+                await LspNotifyDidCloseAsync(tab.Path).ConfigureAwait(false);
+            await LspNotifyDidOpenAsync(tab.Path, content).ConfigureAwait(false);
+            await Dispatcher.UIThread.InvokeAsync(() => QueueLspPresentationRefresh(immediate: true));
+        }
+        catch (Exception ex)
+        {
+            KodoDiagnostics.LogDebug($"Unable to refresh language services after restoring '{tab.Path}'", ex);
+        }
+    }
+
+    private async Task LoadPendingRestoreTabContentAsync(EditorTab tab)
+    {
+        var result = await Task.Run(() => ReadRestoredTabContentAsync(tab.Path)).ConfigureAwait(false);
+        TextDocument? document = null;
+        if (result.Path is not null && !result.IsCorrupted && !IsImagePreviewFile(tab.Path))
+        {
+            document = result.Document ?? await Task.Run(() => CreateOffThreadDocument(result.Content)).ConfigureAwait(false);
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (!tab.PendingRestoreLoad) return;
+            tab.PendingRestoreLoad = false;
+            tab.PendingRestoreText = result.Path is null ? null : result.Content;
+            if (result.Path is null)
+            {
+                tab.Content = string.Empty;
+                return;
+            }
+            tab.Encoding = result.Encoding;
+            tab.LineEnding = result.LineEnding;
+            if (result.IsCorrupted)
+                _corruptedTabs.Add(tab);
+            tab.Content = string.Empty;
+            tab.Document = document;
+            CaptureTabDiskState(tab);
+        });
+    }
+
+    private async Task EnsurePendingRestoreTabLoadedAsync(EditorPaneState pane, EditorTab tab)
+    {
+        var loadTask = tab.PendingRestoreLoadTask;
+        if (loadTask is null)
+        {
+            if (!tab.PendingRestoreLoad) return;
+            loadTask = LoadPendingRestoreTabContentAsync(tab);
+            tab.PendingRestoreLoadTask = loadTask;
+        }
+
+        await loadTask.ConfigureAwait(false);
+        if (tab.PendingRestoreLoad) return;
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (!ReferenceEquals(pane.ActiveTab, tab)) return;
+            var editor = GetEditorForPane(pane);
+            if (tab.Document is not null && IsEffectivelyEmptyRestoredDocument(editor.Document))
+            {
+                var observedDocument = editor.Document;
+                AssignPaneDocumentWithoutDirtyTracking(editor, tab.Document);
+                if (IsSplitScreenVisible)
+                {
+                    var mirrorPane = ReferenceEquals(pane, _editorPane) ? _secondaryEditorPane : _editorPane;
+                    var mirrorEditor = GetEditorForPane(mirrorPane);
+                    if (ReferenceEquals(mirrorPane.ActiveTab, tab) &&
+                        (ReferenceEquals(mirrorEditor.Document, observedDocument) || IsEffectivelyEmptyRestoredDocument(mirrorEditor.Document)))
+                    {
+                        AssignPaneDocumentWithoutDirtyTracking(mirrorEditor, tab.Document);
+                        var mirrorState = tab.GetViewState(mirrorPane.Id);
+                        mirrorEditor.TextArea.Caret.Offset = Math.Clamp(mirrorState.CaretOffset, 0, tab.Document.TextLength);
+                        mirrorEditor.ScrollToLine(Math.Clamp(mirrorState.TopLineNumber, 1, tab.Document.LineCount));
+                    }
+                }
+                var viewState = tab.GetViewState(pane.Id);
+                editor.TextArea.Caret.Offset = Math.Clamp(viewState.CaretOffset, 0, tab.Document.TextLength);
+                editor.ScrollToLine(Math.Clamp(viewState.TopLineNumber, 1, tab.Document.LineCount));
+            }
+            if (ReferenceEquals(tab, ActiveEditorTab))
+            {
+                _currentLineEnding = tab.LineEnding;
+                _currentFileEncoding = tab.Encoding;
+                SetFileCorrupted(_corruptedTabs.Contains(tab));
+                OnPropertyChanged(nameof(LineEndingDisplayText));
+                OnPropertyChanged(nameof(EncodingDisplayText));
+            }
+        });
+        tab.PendingRestoreLoadTask = null;
+
+        if (tab.Document is null || !ReferenceEquals(pane.ActiveTab, tab)) return;
+        var content = tab.PendingRestoreText ?? string.Empty;
+        tab.PendingRestoreText = null;
+        if (content.Length == 0) return;
         try
         {
             if (IsLspDocumentOpenOrOpening(tab.Path))

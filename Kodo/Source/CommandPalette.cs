@@ -946,7 +946,7 @@ public partial class MainWindow
             AutoSaveEnabled = suggestion.AutoSaveEnabled,
             SplitVisible = suggestion.SplitVisible,
             HasMultipleOpenEditors = suggestion.OpenEditorCount > 1,
-            StickyScrollEnabled = IsStickyScrollEnabled,
+            StickyScrollEnabled = IsStickyScrollActive,
             HasBookmarks = suggestion.HasBookmarks,
             TotalBookmarkCount = BookmarkService.GetBookmarks().Count,
             ActiveFileBookmarkCount = activeFileBookmarks,
