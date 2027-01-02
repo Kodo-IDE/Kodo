@@ -183,6 +183,8 @@ public partial class MainWindow
             preferred = Math.Max(preferred, ComputeAutoFitExplorerPanelWidth());
         if (IsBookmarksPanelOpen)
             preferred = Math.Max(preferred, ComputeAutoFitBookmarksPanelWidth());
+        if (IsGitSourceControlPanelOpen && _gitSourceControlIntegration is { } gitIntegration)
+            preferred = Math.Max(preferred, gitIntegration.ComputeAutoFitSidebarWidth());
         if (preferred <= 0)
             return AppSettings.DefaultExplorerPanelWidth;
         return NormalizeExplorerPanelWidth(Math.Max(preferred, ExplorerPanelMinWidth));

@@ -452,6 +452,93 @@ internal sealed partial class GitSourceControlIntegration
         _sourcePanel.MaxWidth = 600;
     }
 
+    internal double ComputeAutoFitSidebarWidth()
+    {
+        if (!_panelOpen || _sourcePanel is null) return 0;
+
+        const double panelBorder = 1;
+        const double fitSafetyMargin = 16;
+        const double headerChrome = 24 + 3 + 18 + 28 + 28;
+        var width = panelBorder + fitSafetyMargin + headerChrome
+            + MainWindow.MeasureSidebarTextWidth("SOURCE CONTROL", 11, semiBold: true);
+
+        var repositoryName = _repositoryRoot is null
+            ? "No repository"
+            : Path.GetFileName(_repositoryRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var branchText = _snapshot?.BranchDisplay ?? "Select branch";
+        var syncText = !string.IsNullOrWhiteSpace(_upstreamStatus)
+            ? _upstreamStatus
+            : _repositoryRoot is null ? string.Empty : _hasRemote ? "No upstream branch configured" : "No remote configured";
+        var branchButtonWidth = 20 + 16 + 7 + MainWindow.MeasureSidebarTextWidth(branchText, 12, semiBold: true);
+        var fetchWidth = 16 + MainWindow.MeasureSidebarTextWidth("Fetch", 11, semiBold: true);
+        var pullWidth = 16 + MainWindow.MeasureSidebarTextWidth("Pull", 11, semiBold: true);
+        var pushWidth = 16 + MainWindow.MeasureSidebarTextWidth(_pushContentKey ?? "Push", 11, semiBold: true);
+        var remoteActionsWidth = fetchWidth + pullWidth + pushWidth + 10;
+        var repositoryCardWidth = 46 + Math.Max(
+            Math.Max(MainWindow.MeasureSidebarTextWidth(repositoryName, 12, semiBold: true), branchButtonWidth),
+            Math.Max(remoteActionsWidth, MainWindow.MeasureSidebarTextWidth(syncText, 11)));
+        width = Math.Max(width, panelBorder + fitSafetyMargin + repositoryCardWidth);
+
+        if (_activeView == GitViewTab.Changes && _repositoryRoot is not null)
+        {
+            var amendWidth = 12 + 16 + 7 + MainWindow.MeasureSidebarTextWidth("Amend last commit", 11) + 2;
+            var fixupWidth = 12 + 16 + 7 + MainWindow.MeasureSidebarTextWidth("Fixup…", 11) + 2;
+            var commitButtonLabel = _amend ? "Amend Commit" : "Commit Changes";
+            var commitButtonWidth = 18 + 16 + 7 + MainWindow.MeasureSidebarTextWidth(commitButtonLabel, 12, semiBold: true) + 2;
+            var commitWidth = Math.Max(amendWidth + 6 + fixupWidth, commitButtonWidth);
+            if (_commitOptionsPanel?.IsVisible == true)
+            {
+                commitWidth = Math.Max(commitWidth, 24 + 20 + MainWindow.MeasureSidebarTextWidth("Allow empty commit", 11));
+                if (_amend)
+                    commitWidth = Math.Max(commitWidth, 24 + 20 + MainWindow.MeasureSidebarTextWidth("Amend message only (keep tree)", 11));
+                commitWidth = Math.Max(commitWidth, 24 + 20 + MainWindow.MeasureSidebarTextWidth("Sign commit (-S)", 11));
+            }
+            width = Math.Max(width, panelBorder + fitSafetyMargin + 24 + commitWidth);
+        }
+
+        if (_activeView == GitViewTab.Changes)
+        {
+            foreach (var change in _changes)
+            {
+                var (fileName, directory) = GitCommands.SplitPath(change.Path);
+                var suffix = change.IsRenameOrCopy && !string.IsNullOrEmpty(change.OriginalPath)
+                    ? $"  ← {change.OriginalPath.Replace('\\', '/')}"
+                    : directory.Length > 0 ? $"  {directory}" : string.Empty;
+                var labelWidth = 12 + 7
+                    + MainWindow.MeasureSidebarTextWidth(fileName, 12)
+                    + MainWindow.MeasureSidebarTextWidth(suffix, 11);
+                var actionCount = 0;
+                if (change.IsConflicted)
+                {
+                    actionCount = 2;
+                }
+                else
+                {
+                    if (change.IsStaged) actionCount = Math.Max(actionCount, 3);
+                    if (change.IsUnstaged) actionCount = Math.Max(actionCount, change.IsDeletedInWorktree ? 3 : 4);
+                }
+                var actionsWidth = actionCount > 0 ? actionCount * 24 + 8 : 0;
+                var rowWidth = 12 + 2 + 16 + labelWidth + actionsWidth;
+                width = Math.Max(width, panelBorder + fitSafetyMargin + rowWidth);
+            }
+
+            foreach (var commit in _commits)
+            {
+                var rowWidth = 12 + 2 + 16 + 8
+                    + MainWindow.MeasureSidebarMonoTextWidth(commit.ShortHash, 11)
+                    + MainWindow.MeasureSidebarTextWidth(commit.Subject, 12)
+                    + MainWindow.MeasureSidebarTextWidth($"  {commit.RelativeDate}", 11);
+                width = Math.Max(width, panelBorder + fitSafetyMargin + rowWidth);
+            }
+        }
+        else
+        {
+            width = Math.Max(width, panelBorder + fitSafetyMargin + ComputeAutoFitViewWidth());
+        }
+
+        return width;
+    }
+
     private void SetActivitySelected(bool selected) => _window?.SetGitSourceControlPanelOpen(selected);
 
     private void SyncWithHostPage()

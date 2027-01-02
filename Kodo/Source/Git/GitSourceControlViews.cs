@@ -483,6 +483,165 @@ internal sealed partial class GitSourceControlIntegration
 
     private static string? EmptyToNull(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    private static double MeasureSidebarButtonWidth(string label, bool compact = true, bool glyph = false)
+    {
+        var padding = compact ? 16 : 20;
+        return padding
+            + (glyph ? 23 : 0)
+            + MainWindow.MeasureSidebarTextWidth(label, compact ? 11 : 12, semiBold: true);
+    }
+
+    private static double MeasureSidebarFullButtonWidth(string label, bool glyph = true) =>
+        24 + MeasureSidebarButtonWidth(label, compact: false, glyph: glyph);
+
+    private double ComputeAutoFitViewWidth()
+    {
+        return _activeView switch
+        {
+            GitViewTab.History => ComputeAutoFitHistoryWidth(),
+            GitViewTab.Branches => ComputeAutoFitBranchesWidth(),
+            GitViewTab.Stashes => ComputeAutoFitStashesWidth(),
+            GitViewTab.Remotes => ComputeAutoFitRemotesWidth(),
+            GitViewTab.Tags => ComputeAutoFitTagsWidth(),
+            GitViewTab.Worktrees => ComputeAutoFitWorktreesWidth(),
+            GitViewTab.Command => ComputeAutoFitCommandWidth(),
+            _ => 0
+        };
+    }
+
+    private double ComputeAutoFitHistoryWidth()
+    {
+        const double rowChrome = 30;
+        var placeholder = _historyShowFilters ? "Revision, branch, tag, hash, or range" : "Search commit messages";
+        var width = 24 + 18 + MainWindow.MeasureSidebarTextWidth(placeholder, 12);
+        width = Math.Max(width, 24 + 4 + MeasureSidebarButtonWidth("Apply Filters") + MeasureSidebarButtonWidth("Clear"));
+        width = Math.Max(width, 24 + 4 + MeasureSidebarButtonWidth("Compare") + MeasureSidebarButtonWidth("Cherry-pick"));
+        foreach (var commit in _historyCommits)
+        {
+            var header = MainWindow.MeasureSidebarMonoTextWidth(commit.ShortHash, 11);
+            if (commit.IsMerge) header += 6 + MainWindow.MeasureSidebarTextWidth("merge", 10);
+            if (!string.IsNullOrWhiteSpace(commit.Refs)) header += 6 + MainWindow.MeasureSidebarTextWidth(commit.Refs, 10);
+            var author = MainWindow.MeasureSidebarTextWidth($"{commit.Author} · {commit.RelativeDate}", 11);
+            width = Math.Max(width, rowChrome + Math.Max(header, author));
+        }
+        return width;
+    }
+
+    private double ComputeAutoFitBranchesWidth()
+    {
+        const double rowChrome = 30;
+        var width = Math.Max(MeasureSidebarFullButtonWidth("New Branch"), MeasureSidebarFullButtonWidth("Checkout…"));
+        foreach (var branch in _viewBranches)
+        {
+            var title = MainWindow.MeasureSidebarTextWidth(branch.Name, 12, semiBold: branch.IsCurrent);
+            if (branch.IsCurrent) title += 5 + MainWindow.MeasureSidebarTextWidth("current", 10, semiBold: true);
+            if (branch.IsRemote) title += 5 + MainWindow.MeasureSidebarTextWidth("remote", 10);
+            var details = new List<string>();
+            if (!string.IsNullOrWhiteSpace(branch.Upstream)) details.Add($"upstream {branch.Upstream}");
+            if (branch.Ahead > 0) details.Add($"↑{branch.Ahead}");
+            if (branch.Behind > 0) details.Add($"↓{branch.Behind}");
+            if (branch.UpstreamGone) details.Add("upstream missing");
+            var detail = details.Count > 0 ? MainWindow.MeasureSidebarTextWidth(string.Join("  ", details), 11) : 0;
+            var subject = MainWindow.MeasureSidebarTextWidth(branch.Subject, 11);
+            width = Math.Max(width, rowChrome + Math.Max(title, Math.Max(detail, subject)));
+        }
+        return width;
+    }
+
+    private double ComputeAutoFitStashesWidth()
+    {
+        const double rowChrome = 30;
+        var width = Math.Max(MeasureSidebarFullButtonWidth("New Stash"), 24 + MeasureSidebarButtonWidth("Clear All", compact: false, glyph: true));
+        foreach (var stash in _viewStashes)
+        {
+            var top = MainWindow.MeasureSidebarMonoTextWidth(stash.Ref, 11);
+            if (stash.HasUntracked) top += 5 + MainWindow.MeasureSidebarTextWidth("untracked", 10);
+            var detail = MainWindow.MeasureSidebarTextWidth($"{stash.Branch} · {stash.Date}", 11);
+            width = Math.Max(width, rowChrome + Math.Max(top, detail));
+        }
+        foreach (var file in _stashFiles)
+        {
+            var rowWidth = rowChrome + MainWindow.MeasureSidebarMonoTextWidth(file.Status, 11) + 7 + MainWindow.MeasureSidebarTextWidth(file.Path, 12);
+            width = Math.Max(width, rowWidth);
+        }
+        var actionsColumnOne = Math.Max(MeasureSidebarButtonWidth("Apply", glyph: true), Math.Max(MeasureSidebarButtonWidth("Drop", glyph: true), MeasureSidebarButtonWidth("Diff", glyph: true)));
+        var actionsColumnTwo = Math.Max(MeasureSidebarButtonWidth("Pop", glyph: true), Math.Max(MeasureSidebarButtonWidth("Branch", glyph: true), MeasureSidebarButtonWidth("Compare", glyph: true)));
+        return Math.Max(width, 24 + 4 + actionsColumnOne + actionsColumnTwo);
+    }
+
+    private double ComputeAutoFitRemotesWidth()
+    {
+        var width = Math.Max(MeasureSidebarFullButtonWidth("Add Remote"), MeasureSidebarFullButtonWidth("Fetch All"));
+        width = Math.Max(width, 24 + 4 + MeasureSidebarButtonWidth("Pull…", glyph: true) + MeasureSidebarButtonWidth("Push…", glyph: true));
+        var actionColumnOne = Math.Max(MeasureSidebarButtonWidth("Fetch"), Math.Max(MeasureSidebarButtonWidth("Prune"), Math.Max(MeasureSidebarButtonWidth("Rename"), MeasureSidebarButtonWidth("Remove"))));
+        var actionColumnTwo = Math.Max(MeasureSidebarButtonWidth("Fetch Branch"), Math.Max(MeasureSidebarButtonWidth("Edit"), MeasureSidebarButtonWidth("Push")));
+        var actionGrid = actionColumnOne + actionColumnTwo + 4;
+        foreach (var remote in _viewRemotes)
+        {
+            var content = Math.Max(MainWindow.MeasureSidebarTextWidth(remote.Name, 12, semiBold: true),
+                MainWindow.MeasureSidebarTextWidth("fetch: " + remote.DisplayUrl, 11));
+            if (remote.HasSeparatePushUrl)
+                content = Math.Max(content, MainWindow.MeasureSidebarTextWidth("push: " + GitSecrets.RedactUrl(remote.PushUrl), 11));
+            width = Math.Max(width, 46 + Math.Max(content, actionGrid));
+        }
+        foreach (var branch in _viewBranches.Where(branch => branch.IsRemote))
+        {
+            var rowWidth = 12 + 2 + 16 + MainWindow.MeasureSidebarTextWidth(branch.Name, 12) + 3 + 24;
+            width = Math.Max(width, rowWidth);
+        }
+        return width;
+    }
+
+    private double ComputeAutoFitTagsWidth()
+    {
+        const double rowChrome = 30;
+        var width = MeasureSidebarFullButtonWidth("Create Tag");
+        width = Math.Max(width, 24 + 4 + MeasureSidebarButtonWidth("Fetch Tags") + MeasureSidebarButtonWidth("Push Tags"));
+        foreach (var tag in _viewTags)
+        {
+            var top = MainWindow.MeasureSidebarTextWidth(tag.Name, 12, semiBold: true)
+                + 5
+                + MainWindow.MeasureSidebarTextWidth(tag.IsAnnotated ? "annotated" : "lightweight", 10);
+            var target = tag.Target[..Math.Min(7, tag.Target.Length)];
+            var detail = $"{target}{(string.IsNullOrEmpty(tag.Tagger) ? string.Empty : " · " + tag.Tagger)}{(string.IsNullOrEmpty(tag.Date) ? string.Empty : " · " + tag.Date)}";
+            width = Math.Max(width, rowChrome + Math.Max(top, MainWindow.MeasureSidebarTextWidth(detail, 11)));
+        }
+        return width;
+    }
+
+    private double ComputeAutoFitWorktreesWidth()
+    {
+        var width = MeasureSidebarFullButtonWidth("New Worktree");
+        var worktreeButtons = MeasureSidebarButtonWidth("Lock") + MeasureSidebarButtonWidth("Remove…") + 4;
+        var submoduleButtons = Math.Max(MeasureSidebarButtonWidth("Update"), MeasureSidebarButtonWidth("Deinit"))
+            + MeasureSidebarButtonWidth("Sync") + 4;
+        foreach (var worktree in _viewWorktrees)
+        {
+            var content = Math.Max(MainWindow.MeasureSidebarTextWidth(worktree.Path, 12, semiBold: true), worktreeButtons);
+            if (!string.IsNullOrWhiteSpace(worktree.LockReason))
+                content = Math.Max(content, MainWindow.MeasureSidebarTextWidth("Lock: " + worktree.LockReason, 11));
+            if (!string.IsNullOrWhiteSpace(worktree.PrunableReason))
+                content = Math.Max(content, MainWindow.MeasureSidebarTextWidth("Prunable: " + worktree.PrunableReason, 11));
+            width = Math.Max(width, 46 + content);
+        }
+        foreach (var submodule in _viewSubmodules)
+        {
+            var content = Math.Max(MainWindow.MeasureSidebarTextWidth(submodule.Path, 12, semiBold: true), submoduleButtons);
+            width = Math.Max(width, 46 + content);
+        }
+        return width;
+    }
+
+    private double ComputeAutoFitCommandWidth()
+    {
+        var width = 24 + 18 + MainWindow.MeasureSidebarTextWidth("Repository or folder path", 12);
+        width = Math.Max(width, 24 + 18 + MainWindow.MeasureSidebarTextWidth("status, log --oneline -10, branch -a ...", 12));
+        width = Math.Max(width, MeasureSidebarFullButtonWidth("Run in Terminal"));
+        var toolsColumnOne = Math.Max(MeasureSidebarButtonWidth("Reflog"), Math.Max(MeasureSidebarButtonWidth("Config"), Math.Max(MeasureSidebarButtonWidth("Diagnostics"), MeasureSidebarButtonWidth("Search Tools"))));
+        var toolsColumnTwo = Math.Max(MeasureSidebarButtonWidth("Bisect"), Math.Max(MeasureSidebarButtonWidth("Hooks"), Math.Max(MeasureSidebarButtonWidth("Patches"), MeasureSidebarButtonWidth("Ignore File"))));
+        return Math.Max(width, 24 + 4 + toolsColumnOne + toolsColumnTwo);
+    }
+
     private void RenderActiveViewContent()
     {
         if (_viewContent is null || _window is null) return;
