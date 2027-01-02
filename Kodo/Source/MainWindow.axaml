@@ -6316,21 +6316,6 @@
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
                                           IsVisible="{Binding IsPerformanceModeEnabled}">
                                         <CheckBox Grid.Column="0"
-                                                  IsChecked="{Binding AnimationsDisabled, Mode=TwoWay}"
-                                                  VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" Spacing="2">
-                                            <TextBlock VerticalAlignment="Center"
-                                                       Foreground="{Binding PrimaryTextBrush}"
-                                                       Text="Disable animations" />
-                                            <TextBlock Foreground="{Binding MutedTextBrush}"
-                                                       FontSize="{x:Static kodo:KodoDesignTokens.SmallFontSize}"
-                                                       TextWrapping="Wrap"
-                                                       Text="Turns off transitions and hover animations, like the Reduce Motion setting." />
-                                        </StackPanel>
-                                    </Grid>
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="28,0,0,0"
-                                          IsVisible="{Binding IsPerformanceModeEnabled}">
-                                        <CheckBox Grid.Column="0"
                                                   IsChecked="{Binding SystemPollingDisabled, Mode=TwoWay}"
                                                   VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Spacing="2">
